@@ -147,7 +147,11 @@ export class AiChatService {
     if (keywordMatch) return keywordMatch;
     if (lower.split(/\s+/).length < 3) return null;
     this.rateLimiter.record(discordUserId);
-    return llmClassify(this.llmService, text);
+    return llmClassify(
+      this.llmService,
+      text,
+      this.sessionUserId(discordUserId),
+    );
   }
 
   /** Execute a resolved path or show the welcome menu. */
@@ -224,7 +228,13 @@ export class AiChatService {
       this.logger,
       result.data,
       result.systemHint,
+      this.sessionUserId(discordUserId),
     );
+  }
+
+  /** The linked RL user id for a Discord user's session, if any (ROK-2377). */
+  private sessionUserId(discordUserId: string): number | null {
+    return this.sessionStore.get(discordUserId)?.userId ?? null;
   }
 
   /** Build the dependency bag for tree handlers. */
