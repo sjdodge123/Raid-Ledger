@@ -3,6 +3,12 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DrizzleAsyncProvider } from './drizzle/drizzle.module';
 import { REDIS_CLIENT } from './redis/redis.module';
+import {
+  THROTTLER_LIMIT,
+  THROTTLER_SKIP,
+  THROTTLER_TTL,
+} from '@nestjs/throttler/dist/throttler.constants';
+import { RATE_LIMIT_TIERS } from './throttler/rate-limit.decorator';
 
 // Mock database for testing
 const mockDb = {
@@ -255,7 +261,11 @@ describe('AppController', () => describeAppController());
 
 describe('AppController — health throttling (ROK-2377)', () => {
   const skipped = (handler: object): unknown =>
-    Reflect.getMetadata('THROTTLER:SKIPdefault', handler);
+    Reflect.getMetadata(`${THROTTLER_SKIP}default`, handler);
+  const limitOf = (handler: object): unknown =>
+    Reflect.getMetadata(`${THROTTLER_LIMIT}default`, handler);
+  const ttlOf = (handler: object): unknown =>
+    Reflect.getMetadata(`${THROTTLER_TTL}default`, handler);
 
   it('skips the throttler only on the dependency-free liveness probe', () => {
     expect(skipped(AppController.prototype.getLive)).toBe(true);
@@ -264,5 +274,16 @@ describe('AppController — health throttling (ROK-2377)', () => {
   it('throttles /health/ready and /health, which probe DB + Redis', () => {
     expect(skipped(AppController.prototype.getReady)).toBeUndefined();
     expect(skipped(AppController.prototype.getHealth)).toBeUndefined();
+  });
+
+  it('gives /health/ready and /health the generous health tier (300/min)', () => {
+    for (const handler of [
+      AppController.prototype.getReady,
+      AppController.prototype.getHealth,
+    ]) {
+      expect(limitOf(handler)).toBe(RATE_LIMIT_TIERS.health.limit);
+      expect(ttlOf(handler)).toBe(60_000);
+    }
+    expect(RATE_LIMIT_TIERS.health.limit).toBe(300);
   });
 });

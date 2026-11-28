@@ -2,6 +2,7 @@ import { Controller, Get, Res } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AppService } from './app.service';
+import { RateLimit } from './throttler/rate-limit.decorator';
 
 @Controller()
 export class AppController {
@@ -26,8 +27,10 @@ export class AppController {
   /**
    * Readiness probe (ROK-1165). Retains the DB + Redis dependency check —
    * same semantics the legacy `/health` endpoint has always had. Throttled
-   * like any public route since it costs a DB + Redis round trip (ROK-2377).
+   * since it costs a DB + Redis round trip, with the generous `health` tier
+   * (300/min per IP) so shared-IP monitors are not refused (ROK-2377).
    */
+  @RateLimit('health')
   @Get('health/ready')
   async getReady(@Res() res: Response): Promise<void> {
     await this.respondWithHealth(res);
@@ -36,8 +39,10 @@ export class AppController {
   /**
    * @deprecated Use `/health/live` for liveness and `/health/ready` for
    * readiness (ROK-1165). Retained unchanged for backward compatibility; still
-   * performs the full DB + Redis probe on every request.
+   * performs the full DB + Redis probe on every request. Throttled with the
+   * `health` tier, like `/health/ready` (ROK-2377).
    */
+  @RateLimit('health')
   @Get('health')
   async getHealth(@Res() res: Response): Promise<void> {
     await this.respondWithHealth(res);
