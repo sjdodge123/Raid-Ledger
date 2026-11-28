@@ -28,10 +28,22 @@ export const eventHubColumns = {
 /** Join condition: the event's tagged hub (`events.guild_id`). */
 export const eventHubJoinOn = eq(schema.events.guildId, schema.guilds.id);
 
-/** A signup that still holds a place (bench included). */
-const activeSignup = notInArray(schema.eventSignups.status, [
+/**
+ * A signup that still holds a place (bench included). Shared by every event
+ * signup count and the list's signup preview (ROK-2380), so they agree.
+ */
+export const activeSignup = notInArray(schema.eventSignups.status, [
   ...INACTIVE_SIGNUP_STATUSES,
 ]);
+
+/**
+ * The event's active-signup count as a correlated subquery. ROK-2380 (#10):
+ * the list uses it too instead of aggregating the whole `event_signups`
+ * table on every page.
+ */
+export const eventSignupCount = sql<number>`coalesce((
+        SELECT count(*) FROM event_signups WHERE event_id = ${schema.events.id} AND ${activeSignup}
+      ), 0)`;
 
 /** Row shape returned by event queries with joined data. */
 export type EventRow = {
@@ -53,9 +65,7 @@ export async function findOneEvent(
       users: schema.users,
       games: schema.games,
       guilds: eventHubColumns,
-      signupCount: sql<number>`coalesce((
-        SELECT count(*) FROM event_signups WHERE event_id = ${schema.events.id} AND ${activeSignup}
-      ), 0)`,
+      signupCount: eventSignupCount,
     })
     .from(schema.events)
     .leftJoin(schema.users, eq(schema.events.creatorId, schema.users.id))
