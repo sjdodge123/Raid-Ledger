@@ -862,17 +862,18 @@ run_typecheck() {
     # one run covers shipped code, specs and test infra under it.
     npx tsc --noEmit -p api/tsconfig.json || return $?
   fi
-  # web/tsconfig.json is a solution-style config (`files: []` + references):
-  # `tsc -p` on it compiles an empty file list and exits 0 without following
-  # the references, so the web half of this step checked nothing. Point at the
-  # two leaf projects instead (app source, then vite.config.ts), then at
-  # tsconfig.test.json for the vitest specs and src/test/** that
-  # tsconfig.app.json excludes: vitest transpiles without typechecking, so
-  # without it a spec type error or a drifted fixture failed no gate.
-  # Mirrors the CI lint job's "Typecheck (web specs)" step.
+  # The two web leaf projects (tsconfig.app.json = app source,
+  # tsconfig.node.json = vite.config.ts) are typechecked by run_build:
+  # `npm run build -w web` is `tsc -b && vite build`, and `tsc -b` on the
+  # solution-style web/tsconfig.json builds both references with their own
+  # strict options. Build runs under the same scope condition right before this
+  # step and run_step stops on its FAIL, so re-running them here only repeated
+  # the check (ROK-2381 #52). What the build does NOT cover is
+  # tsconfig.test.json: the vitest specs and src/test/** that tsconfig.app.json
+  # excludes. vitest transpiles without typechecking, so without it a spec type
+  # error or a drifted fixture failed no gate. Mirrors the CI lint job's
+  # "Typecheck (web specs)" step.
   if [ "$effective_scope" != "api" ]; then
-    npx tsc --noEmit -p web/tsconfig.app.json || return $?
-    npx tsc --noEmit -p web/tsconfig.node.json || return $?
     npx tsc --noEmit -p web/tsconfig.test.json || return $?
   fi
   # Playwright transpiles the smoke specs without typechecking them, so a type
@@ -2929,9 +2930,9 @@ run_scoped_build() {
 run_scoped_typecheck() {
   local ran=false t
   if _scoped_has api; then npx tsc --noEmit -p api/tsconfig.json || return $?; ran=true; fi
+  # Web app + node leaves: run_scoped_build's `tsc -b` already checked them
+  # (see run_typecheck, ROK-2381 #52); only the spec project is left.
   if _scoped_has web; then
-    npx tsc --noEmit -p web/tsconfig.app.json || return $?
-    npx tsc --noEmit -p web/tsconfig.node.json || return $?
     npx tsc --noEmit -p web/tsconfig.test.json || return $?
     ran=true
   fi
