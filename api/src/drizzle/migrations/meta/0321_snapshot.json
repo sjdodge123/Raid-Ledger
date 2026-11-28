@@ -1,6 +1,6 @@
 {
-  "id": "9b0b4dc9-36ff-4db4-804c-9f78f573e6e8",
-  "prevId": "6a5fe731-2c1c-4bd4-ba11-03e00920ae01",
+  "id": "6a5fe731-2c1c-4bd4-ba11-03e00920ae01",
+  "prevId": "e91ac67c-82d4-4371-a209-f13fbea1e71e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10932,92 +10932,6 @@
         "lfg_group_messages_post_kind_check": {
           "name": "lfg_group_messages_post_kind_check",
           "value": "\"lfg_group_messages\".\"post_kind\" IN ('forum', 'text')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.wow_lfg_hand_details": {
-      "name": "wow_lfg_hand_details",
-      "schema": "",
-      "columns": {
-        "intent_id": {
-          "name": "intent_id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "roles": {
-          "name": "roles",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "character_id": {
-          "name": "character_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_wow_lfg_hand_details_character_id": {
-          "name": "idx_wow_lfg_hand_details_character_id",
-          "columns": [
-            {
-              "expression": "character_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "wow_lfg_hand_details_intent_id_lfg_intents_id_fk": {
-          "name": "wow_lfg_hand_details_intent_id_lfg_intents_id_fk",
-          "tableFrom": "wow_lfg_hand_details",
-          "tableTo": "lfg_intents",
-          "columnsFrom": [
-            "intent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "wow_lfg_hand_details_character_id_characters_id_fk": {
-          "name": "wow_lfg_hand_details_character_id_characters_id_fk",
-          "tableFrom": "wow_lfg_hand_details",
-          "tableTo": "characters",
-          "columnsFrom": [
-            "character_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "wow_lfg_hand_details_roles_check": {
-          "name": "wow_lfg_hand_details_roles_check",
-          "value": "\"wow_lfg_hand_details\".\"roles\" <@ ARRAY['tank', 'healer', 'dps']::text[] AND cardinality(\"wow_lfg_hand_details\".\"roles\") between 1 and 3"
         }
       },
       "isRLSEnabled": false
@@ -24221,6 +24135,124 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_auth_identities": {
+      "name": "user_auth_identities",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject": {
+          "name": "subject",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(320)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "user_auth_identities_provider_subject_uq": {
+          "name": "user_auth_identities_provider_subject_uq",
+          "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "subject",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "user_auth_identities_user_id_provider_uq": {
+          "name": "user_auth_identities_user_id_provider_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_auth_identities_user_id_users_id_fk": {
+          "name": "user_auth_identities_user_id_users_id_fk",
+          "tableFrom": "user_auth_identities",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "user_auth_identities_provider_chk": {
+          "name": "user_auth_identities_provider_chk",
+          "value": "\"user_auth_identities\".\"provider\" IN ('google')"
+        }
+      },
       "isRLSEnabled": false
     }
   },

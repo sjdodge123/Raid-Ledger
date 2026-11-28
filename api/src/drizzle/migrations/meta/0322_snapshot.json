@@ -1,6 +1,6 @@
 {
-  "id": "c4ea25a1-ed1b-4a53-b8cb-a49fe7e71d0e",
-  "prevId": "9b0b4dc9-36ff-4db4-804c-9f78f573e6e8",
+  "id": "9b0b4dc9-36ff-4db4-804c-9f78f573e6e8",
+  "prevId": "6a5fe731-2c1c-4bd4-ba11-03e00920ae01",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10420,24 +10420,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
-        },
-        "cleared_reason": {
-          "name": "cleared_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleared_into_group_key": {
-          "name": "cleared_into_group_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleared_notice_seen_at": {
-          "name": "cleared_notice_seen_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -10487,28 +10469,6 @@
           ],
           "isUnique": false,
           "where": "\"lfg_intents\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_lfg_intents_cleared_notice_unseen": {
-          "name": "idx_lfg_intents_cleared_notice_unseen",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "game_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"lfg_intents\".\"cleared_reason\" IS NOT NULL AND \"lfg_intents\".\"cleared_notice_seen_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -10618,10 +10578,6 @@
         "lfg_intents_ttl_minutes_check": {
           "name": "lfg_intents_ttl_minutes_check",
           "value": "\"lfg_intents\".\"ttl_minutes\" IS NULL OR \"lfg_intents\".\"ttl_minutes\" IN (30, 60)"
-        },
-        "lfg_intents_cleared_reason_check": {
-          "name": "lfg_intents_cleared_reason_check",
-          "value": "\"lfg_intents\".\"cleared_reason\" IS NULL OR \"lfg_intents\".\"cleared_reason\" IN ('sibling_locked_in')"
         },
         "lfg_intents_group_key_check": {
           "name": "lfg_intents_group_key_check",
@@ -24265,6 +24221,124 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_auth_identities": {
+      "name": "user_auth_identities",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject": {
+          "name": "subject",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(320)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "user_auth_identities_provider_subject_uq": {
+          "name": "user_auth_identities_provider_subject_uq",
+          "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "subject",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "user_auth_identities_user_id_provider_uq": {
+          "name": "user_auth_identities_user_id_provider_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_auth_identities_user_id_users_id_fk": {
+          "name": "user_auth_identities_user_id_users_id_fk",
+          "tableFrom": "user_auth_identities",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "user_auth_identities_provider_chk": {
+          "name": "user_auth_identities_provider_chk",
+          "value": "\"user_auth_identities\".\"provider\" IN ('google')"
+        }
+      },
       "isRLSEnabled": false
     }
   },
