@@ -99,7 +99,10 @@ async function testCharacterFieldsSurviveProjection() {
   const mine = signups.find(
     (s) => (s.user as { id: number }).id === member.userId,
   );
-  expect(mine?.user).toMatchObject({ id: member.userId, username: 'projmember' });
+  expect(mine?.user).toMatchObject({
+    id: member.userId,
+    username: 'projmember',
+  });
   expect(mine?.character).toMatchObject({
     id: char.id,
     name: 'Projectiontest',

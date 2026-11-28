@@ -308,7 +308,10 @@ export async function buildRosterWithAssignments(
 export async function buildRosterBundle(
   db: Tx,
   eventId: number,
-): Promise<{ roster: EventRosterDto; rosterAssignments: RosterWithAssignments }> {
+): Promise<{
+  roster: EventRosterDto;
+  rosterAssignments: RosterWithAssignments;
+}> {
   const [eventResult, rows] = await Promise.all([
     fetchEventForRoster(db, eventId),
     fetchSignupsWithAssignments(db, eventId),
