@@ -35,7 +35,7 @@ const TARGET: ClassicGuildTarget = {
 };
 
 const logger = { warn: jest.fn() };
-const delay = jest.fn((_ms: number) => Promise.resolve());
+const delay = jest.fn<Promise<void>, [number]>(() => Promise.resolve());
 let fetchSpy: jest.SpyInstance;
 
 function reply(
@@ -153,7 +153,9 @@ describe('mapClassicGuildRoster (AC2)', () => {
       members: [],
     });
   });
+});
 
+describe('mapClassicGuildRoster — fallbacks (AC2)', () => {
   it('keeps a member without class or id as nulls', () => {
     const body = {
       members: [
@@ -212,7 +214,9 @@ describe('fetchClassicGuildRoster (AC3)', () => {
     });
     expect(Sentry.captureException).not.toHaveBeenCalled();
   });
+});
 
+describe('fetchClassicGuildRoster — 429 backoff (AC3)', () => {
   it('retries 429, 429 then returns the 200 roster (three calls, 1 s then 2 s)', async () => {
     queue(reply(429), reply(429), reply(200, FIXTURE));
     const out = await fetchClassicGuildRoster(TARGET, 'tok', { logger, delay });
@@ -242,7 +246,9 @@ describe('fetchClassicGuildRoster (AC3)', () => {
     expect(delay.mock.calls).toEqual([[1000], [2000], [4000]]);
     expect(Sentry.captureException).not.toHaveBeenCalled();
   });
+});
 
+describe('fetchClassicGuildRoster — failures (AC3)', () => {
   it('throws a 502 on a 500', async () => {
     queue(reply(500));
     await expect(
