@@ -98,11 +98,7 @@ export const guildMembers = pgTable(
      * and addon rows (realm NULL) are not in it.
      */
     index('idx_guild_members_guild_realm_name')
-      .on(
-        table.guildId,
-        table.realmSlug,
-        sql`lower(${table.characterName})`,
-      )
+      .on(table.guildId, table.realmSlug, sql`lower(${table.characterName})`)
       .where(sql`${table.realmSlug} IS NOT NULL`),
   ],
 );
