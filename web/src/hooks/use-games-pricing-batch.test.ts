@@ -205,4 +205,24 @@ describe('useGamesPricingBatch', () => {
             vi.useRealTimers();
         }
     });
+
+    it('stops polling after 5 refetches while prices stay null (ROK-2384)', async () => {
+        vi.useFakeTimers();
+        try {
+            mockGetBatch.mockResolvedValue({ data: { '1': null } });
+            renderHook(() => useGamesPricingBatch([1]), { wrapper: createWrapper() });
+            await vi.waitFor(() => {
+                expect(mockGetBatch).toHaveBeenCalledTimes(1);
+            });
+
+            // Six 60s ticks: five refetches land (1 + MAX_POLLS = 6), the sixth tick adds nothing.
+            for (let tick = 0; tick < 6; tick++) await vi.advanceTimersByTimeAsync(60_000);
+            expect(mockGetBatch).toHaveBeenCalledTimes(6);
+
+            await vi.advanceTimersByTimeAsync(3 * 60_000);
+            expect(mockGetBatch).toHaveBeenCalledTimes(6);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
