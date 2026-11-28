@@ -31,6 +31,12 @@ export const guildMembers = pgTable(
     /** In-game GUID (addon source); null for Blizzard-only rows. */
     guid: varchar('guid', { length: 32 }),
     blizzardCharacterId: bigint('blizzard_character_id', { mode: 'number' }),
+    /**
+     * ROK-2266: the character's realm slug from a Classic Blizzard roster
+     * (connected realms put sibling-realm members in one roster). NULL on
+     * Forever and addon rows — never backfilled.
+     */
+    realmSlug: varchar('realm_slug', { length: 100 }),
     characterName: varchar('character_name', { length: 100 }).notNull(),
     level: integer('level'),
     class: varchar('class', { length: 50 }),
@@ -87,6 +93,17 @@ export const guildMembers = pgTable(
     index('idx_guild_members_guild_blizzard_id')
       .on(sql`(${table.blizzardCharacterId}::text)`, table.guildId)
       .where(sql`${table.blizzardCharacterId} IS NOT NULL`),
+    /**
+     * ROK-2266: the Classic matcher's (realm, name) arm. Partial, so Forever
+     * and addon rows (realm NULL) are not in it.
+     */
+    index('idx_guild_members_guild_realm_name')
+      .on(
+        table.guildId,
+        table.realmSlug,
+        sql`lower(${table.characterName})`,
+      )
+      .where(sql`${table.realmSlug} IS NOT NULL`),
   ],
 );
 
