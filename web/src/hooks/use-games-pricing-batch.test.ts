@@ -25,6 +25,15 @@ function createWrapper(): ({ children }: { children: ReactNode }) => ReactNode {
         createElement(QueryClientProvider, { client: queryClient }, children);
 }
 
+/** One client across unmount/remount; gcTime Infinity keeps the query cached (ROK-2384). */
+function sharedClientWrapper(): ({ children }: { children: ReactNode }) => ReactNode {
+    const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    return ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client: queryClient }, children);
+}
+
 describe('useGamesPricingBatch', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -224,5 +233,68 @@ describe('useGamesPricingBatch', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    describe('remount staleness (ROK-2384)', () => {
+        it('refetches once on a remount after 5 min when prices are still pending, without polling again', async () => {
+            vi.useFakeTimers();
+            try {
+                mockGetBatch.mockResolvedValue({ data: { '1': null } });
+                const wrapper = sharedClientWrapper();
+                const first = renderHook(() => useGamesPricingBatch([1]), { wrapper });
+                await vi.waitFor(() => {
+                    expect(mockGetBatch).toHaveBeenCalledTimes(1);
+                });
+                for (let tick = 0; tick < 6; tick++) await vi.advanceTimersByTimeAsync(60_000);
+                expect(mockGetBatch).toHaveBeenCalledTimes(6);
+                first.unmount();
+
+                // Last fetch was at 5 min; remount at 11+ min is past PENDING_STALE_MS.
+                await vi.advanceTimersByTimeAsync(6 * 60_000);
+                renderHook(() => useGamesPricingBatch([1]), { wrapper });
+                await vi.waitFor(() => {
+                    expect(mockGetBatch).toHaveBeenCalledTimes(7);
+                });
+
+                await vi.advanceTimersByTimeAsync(3 * 60_000);
+                expect(mockGetBatch).toHaveBeenCalledTimes(7);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('does not refetch on a remount after 5 min when every price is filled in', async () => {
+            vi.useFakeTimers();
+            try {
+                mockGetBatch.mockResolvedValue({
+                    data: {
+                        '1': {
+                            currentBest: null,
+                            stores: [],
+                            historyLow: null,
+                            dealQuality: null,
+                            currency: 'USD',
+                            itadUrl: null,
+                        },
+                    },
+                });
+                const wrapper = sharedClientWrapper();
+                const first = renderHook(() => useGamesPricingBatch([1]), { wrapper });
+                await vi.waitFor(() => {
+                    expect(mockGetBatch).toHaveBeenCalledTimes(1);
+                });
+                first.unmount();
+
+                await vi.advanceTimersByTimeAsync(6 * 60_000);
+                const second = renderHook(() => useGamesPricingBatch([1]), { wrapper });
+                await vi.waitFor(() => {
+                    expect(second.result.current.size).toBe(1);
+                });
+                await vi.advanceTimersByTimeAsync(60_000);
+                expect(mockGetBatch).toHaveBeenCalledTimes(1);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
     });
 });
