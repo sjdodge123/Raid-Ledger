@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { GuildBlizzardRosterSyncResult } from '@raid-ledger/contract';
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { DrizzleAsyncProvider } from '../../../../drizzle/drizzle.module';
 import * as schema from '../../../../drizzle/schema';
@@ -43,6 +43,19 @@ export const RUNNING_CLASSIC_ROSTER_SYNCS = new Set<number>();
 
 /** D6: pause between two guilds of one cron run (2 calls per guild). */
 export const CLASSIC_SYNC_GAP_MS = 250;
+
+/**
+ * Ruling 9 — consecutive guilds whose D5 backoff ran out (still 429) before
+ * the run stops; the rest are skipped until the next run.
+ */
+export const CLASSIC_RATE_LIMIT_STOP_AFTER = 2;
+
+/**
+ * Linear AC — a per-guild 403 (`unavailable`) is backed off: the cron skips
+ * the hub until this long after the status was written (`updated_at`).
+ * Sync now still tries it.
+ */
+export const CLASSIC_UNAVAILABLE_BACKOFF_MS = 24 * 60 * 60 * 1000;
 
 /**
  * ROK-2266 — the 6-hourly Classic guild roster cron (`run`, registered by
@@ -92,11 +105,13 @@ export class ClassicRosterSyncJob {
 
   /**
    * D3 — Classic `wow_guild`s (game prefix ∈ {@link CLASSIC_ROSTER_PREFIXES})
-   * with a realm and a guild slug, not hidden, not `disbanded`,
-   * least-recently synced first.
+   * with a realm and a guild slug, not hidden, not `disbanded`, not inside
+   * the `unavailable` back-off, least-recently synced first.
+   * @param now - The run's clock (injectable for specs).
    */
-  async listDueClassicGuildIds(): Promise<number[]> {
+  async listDueClassicGuildIds(now = new Date()): Promise<number[]> {
     const g = schema.guilds;
+    const backoffEnd = new Date(now.getTime() - CLASSIC_UNAVAILABLE_BACKOFF_MS);
     const rows = await this.db
       .select({ id: g.id })
       .from(g)
@@ -114,33 +129,59 @@ export class ClassicRosterSyncJob {
             isNull(g.blizzardSummaryStatus),
             ne(g.blizzardSummaryStatus, 'disbanded'),
           ),
+          or(
+            isNull(g.blizzardRosterStatus),
+            ne(g.blizzardRosterStatus, 'unavailable'),
+            lt(g.updatedAt, backoffEnd),
+          ),
         ),
       )
       .orderBy(sql`${g.blizzardRosterSyncedAt} ASC NULLS FIRST`, g.id);
     return rows.map((r) => r.id);
   }
 
-  /** Sequential loop with the D6 gap; a throw was already reported. */
+  /**
+   * Sequential loop with the D6 gap; a throw was already reported. Stops
+   * after {@link CLASSIC_RATE_LIMIT_STOP_AFTER} consecutive rate-limited
+   * guilds and tallies the rest as skipped (ruling 9).
+   */
   private async syncAll(ids: number[]): Promise<ClassicRosterSyncTally> {
     const tally = emptyClassicTally();
+    let throttled = 0;
     for (const [i, id] of ids.entries()) {
+      if (throttled >= CLASSIC_RATE_LIMIT_STOP_AFTER) {
+        tally.skipped += ids.length - i;
+        this.logger.warn('Classic roster sync stopped: Blizzard rate limiting');
+        break;
+      }
       if (i > 0) await this.pause(CLASSIC_SYNC_GAP_MS);
-      if (RUNNING_CLASSIC_ROSTER_SYNCS.has(id)) {
-        tally.skipped += 1;
-        continue;
-      }
-      try {
-        const res = await this.withLock(id, () =>
-          this.sync.syncClassicGuildRoster(id),
-        );
-        countClassicResult(tally, res);
-      } catch (err: unknown) {
-        tally.error += 1;
-        const msg = err instanceof Error ? err.message : 'Unknown error';
-        this.logger.warn(`Classic roster sync of guild ${id} failed: ${msg}`);
-      }
+      const status = await this.syncOneForRun(id, tally);
+      throttled = status === 'rate_limited' ? throttled + 1 : 0;
     }
     return tally;
+  }
+
+  /** One cron guild: tally it; returns its status (`error` on a throw). */
+  private async syncOneForRun(
+    id: number,
+    tally: ClassicRosterSyncTally,
+  ): Promise<ClassicRosterSyncResult['status'] | 'error'> {
+    if (RUNNING_CLASSIC_ROSTER_SYNCS.has(id)) {
+      tally.skipped += 1;
+      return 'skipped';
+    }
+    try {
+      const res = await this.withLock(id, () =>
+        this.sync.syncClassicGuildRoster(id),
+      );
+      countClassicResult(tally, res);
+      return res.status;
+    } catch (err: unknown) {
+      tally.error += 1;
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      this.logger.warn(`Classic roster sync of guild ${id} failed: ${msg}`);
+      return 'error';
+    }
   }
 
   /**
@@ -210,8 +251,8 @@ export class ClassicRosterSyncJob {
     }
   }
 
-  /** The D6 gap (a method so unit specs can stub it — no real sleep). */
-  protected pause(ms: number): Promise<void> {
+  /** The D6 gap (public so specs stub it — no real wall-clock wait). */
+  pause(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 }

@@ -20,7 +20,10 @@ import type {
   ClassicGuildRoster,
   ClassicGuildSummary,
 } from './classic-guild.fetch';
-import { ClassicRosterSyncJob } from './classic-roster-sync.job';
+import {
+  CLASSIC_UNAVAILABLE_BACKOFF_MS,
+  ClassicRosterSyncJob,
+} from './classic-roster-sync.job';
 import { WOW_CLASSIC_GUILD_ROSTER_SYNC_KEY } from './classic-roster.switch';
 
 const sentry = jest.requireActual<typeof SentryModule>('@sentry/nestjs');
@@ -32,6 +35,7 @@ let client: BlizzardClassicGuildClient;
 let configuredSpy: jest.SpyInstance;
 let rosterSpy: jest.SpyInstance;
 let summarySpy: jest.SpyInstance;
+let pauseSpy: jest.SpyInstance;
 let seq = 0;
 
 const ROSTER: ClassicFetchOutcome<ClassicGuildRoster> = {
@@ -129,6 +133,8 @@ beforeEach(() => {
   configuredSpy = jest.spyOn(client, 'isConfigured').mockResolvedValue(true);
   rosterSpy = jest.spyOn(client, 'fetchRoster').mockResolvedValue(ROSTER);
   summarySpy = jest.spyOn(client, 'fetchSummary').mockResolvedValue(NO_SUMMARY);
+  // No real D6 wall-clock gap between guilds (review MINOR-6).
+  pauseSpy = jest.spyOn(job, 'pause').mockResolvedValue(undefined);
   captureException.mockClear();
 });
 
@@ -136,6 +142,7 @@ afterEach(async () => {
   configuredSpy.mockRestore();
   rosterSpy.mockRestore();
   summarySpy.mockRestore();
+  pauseSpy.mockRestore();
   testApp.seed = await truncateAllTables(testApp.db);
   testApp.app.get(SettingsService).invalidateCache(true);
 });
@@ -164,6 +171,40 @@ describe('ROK-2266 S7 — listDueClassicGuildIds (AC10)', () => {
     const due = await job.listDueClassicGuildIds();
     expect(due).toEqual([anniv, eraOld, eraNew]);
     expect(due.filter((id) => excluded.includes(id))).toEqual([]);
+  });
+});
+
+describe('ROK-2266 S7 — a 403 guild is backed off (Linear, review MINOR-2)', () => {
+  const NOW = new Date('2026-11-28T12:00:00Z');
+  const ago = (ms: number) => new Date(NOW.getTime() - ms);
+
+  it('the cron skips an unavailable hub inside the back-off window, lists it after', async () => {
+    const recent = await hub(ERA, {
+      blizzardRosterStatus: 'unavailable',
+      updatedAt: ago(CLASSIC_UNAVAILABLE_BACKOFF_MS - 60_000),
+    });
+    const expired = await hub(ERA, {
+      blizzardRosterStatus: 'unavailable',
+      updatedAt: ago(CLASSIC_UNAVAILABLE_BACKOFF_MS + 60_000),
+    });
+    const okRecent = await hub(ERA, {
+      blizzardRosterStatus: 'ok',
+      updatedAt: ago(60_000),
+    });
+    const due = await job.listDueClassicGuildIds(NOW);
+    expect(due).not.toContain(recent);
+    expect([...due].sort()).toEqual([expired, okRecent].sort());
+  });
+
+  it('Sync now still tries a backed-off unavailable hub', async () => {
+    const id = await hub(ERA, {
+      blizzardRosterStatus: 'unavailable',
+      updatedAt: new Date(),
+    });
+    const res = await job.syncNow(id);
+    expect(rosterSpy).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe('ok');
+    expect(await statusOf(id)).toBe('ok');
   });
 });
 

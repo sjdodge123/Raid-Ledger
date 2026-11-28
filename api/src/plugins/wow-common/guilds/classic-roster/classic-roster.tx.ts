@@ -107,6 +107,10 @@ export function applyRefusal(
     return { kind: 'stale' };
   }
   const known = stored.blizzardGuildId;
+  if (known !== null && bodyGuildId === null) {
+    const reason = `Blizzard returned no guild id for ${guild.realmSlug}/${guild.guildSlug}, but this hub is guild id ${known}`;
+    return { kind: 'mismatch', reason };
+  }
   if (known !== null && bodyGuildId !== null && known !== bodyGuildId) {
     const reason = `Blizzard returned guild id ${bodyGuildId} for ${guild.realmSlug}/${guild.guildSlug}, but this hub is guild id ${known}`;
     return { kind: 'mismatch', reason };

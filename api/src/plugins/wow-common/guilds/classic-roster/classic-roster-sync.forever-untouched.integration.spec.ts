@@ -168,6 +168,10 @@ beforeEach(() => {
     foreverFetchSpy,
     jest.spyOn(client, 'isConfigured').mockResolvedValue(true),
     jest.spyOn(client, 'fetchSummary').mockResolvedValue({ kind: 'not_found' }),
+    // No real D6 wall-clock gap between guilds (review MINOR-6).
+    jest
+      .spyOn(testApp.app.get(ClassicRosterSyncJob), 'pause')
+      .mockResolvedValue(undefined),
   ];
 });
 

@@ -1,6 +1,11 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type { BlizzardRosterStatus } from '@raid-ledger/contract';
 import { DrizzleAsyncProvider } from '../../../../drizzle/drizzle.module';
@@ -48,8 +53,19 @@ interface ClassicSyncTarget {
 
 type Db = PostgresJsDatabase<typeof schema>;
 
-/** Outcomes after which the summary is not fetched (D9 / slug moved / 429). */
-const NO_SUMMARY_AFTER = new Set(['mismatch', 'superseded', 'rate_limited']);
+/** The hub identity a status write is pinned to (id + the fetched slugs). */
+type StatusTarget = Pick<ClassicSyncGuild, 'id' | 'realmSlug' | 'guildSlug'>;
+
+/**
+ * Outcomes after which the summary is not fetched (D9 / slug moved / 429 /
+ * 403 — a refused guild's summary is refused too, so it is not re-asked).
+ */
+const NO_SUMMARY_AFTER = new Set([
+  'mismatch',
+  'superseded',
+  'rate_limited',
+  'unavailable',
+]);
 
 /**
  * ROK-2266 — `syncClassicGuildRoster(guildId)`: pull one realmed Classic
@@ -129,11 +145,11 @@ export class ClassicRosterSyncService {
       return { status: 'rate_limited' };
     }
     if (out.kind === 'not_found' || out.kind === 'unavailable') {
-      await this.writeStatus(id, out.kind);
+      await this.writeStatus(target.guild, out.kind);
       return { status: out.kind };
     }
     if (out.value.members.length === 0) {
-      await this.writeStatus(id, 'skipped_empty');
+      await this.writeStatus(target.guild, 'skipped_empty');
       return { status: 'skipped_empty' };
     }
     const now = new Date();
@@ -172,31 +188,49 @@ export class ClassicRosterSyncService {
     );
   }
 
-  /** Status only — `blizzard_roster_synced_at` moves on an applied sync. */
+  /**
+   * Status only — `blizzard_roster_synced_at` moves on an applied sync. The
+   * write lands only while the hub still has the realm + slug the fetch used,
+   * so a slug changed mid-fetch never inherits the old identity's status.
+   * `updated_at` doubles as the `unavailable` back-off clock (cron listing).
+   */
   private async writeStatus(
-    guildId: number,
+    guild: StatusTarget,
     status: BlizzardRosterStatus,
   ): Promise<void> {
+    const g = schema.guilds;
     await this.db
-      .update(schema.guilds)
+      .update(g)
       .set({ blizzardRosterStatus: status, updatedAt: new Date() })
-      .where(eq(schema.guilds.id, guildId));
+      .where(
+        and(
+          eq(g.id, guild.id),
+          eq(g.realmSlug, guild.realmSlug),
+          eq(g.guildSlug, guild.guildSlug),
+        ),
+      );
   }
 
-  /** Status `error` + Sentry (tags only — never the token or the body). */
+  /**
+   * Status `error` + Sentry (tags only — never the token or the body). A
+   * slug/realm the URL builder rejects (400) is the hub's data, not an
+   * upstream fault: status `error` and a log line, no Sentry issue per run.
+   */
   private async recordFailure(
     guild: ClassicSyncGuild,
     err: unknown,
   ): Promise<void> {
-    Sentry.captureException(err, {
-      tags: { guildId: String(guild.id), region: guild.region },
-    });
+    if (!(err instanceof BadRequestException)) {
+      Sentry.captureException(err, {
+        tags: { guildId: String(guild.id), region: guild.region },
+      });
+    }
     const msg = err instanceof Error ? err.message : 'Unknown error';
     this.logger.warn(
       `Classic roster sync failed for guild ${guild.id}: ${msg}`,
     );
     try {
-      await this.writeStatus(guild.id, 'error');
+      await this.writeStatus(guild, 'error');
     } catch (e: unknown) {
       const m = e instanceof Error ? e.message : 'Unknown error';
       this.logger.warn(
@@ -218,7 +252,7 @@ export class ClassicRosterSyncService {
       tags: { guildId: String(guild.id), region: guild.region },
       fingerprint: ['classic-roster-guild-id-mismatch', String(guild.id)],
     });
-    await this.writeStatus(guild.id, 'error');
+    await this.writeStatus(guild, 'error');
     return { status: 'mismatch', reason };
   }
 }

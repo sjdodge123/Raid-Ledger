@@ -4,6 +4,7 @@
  * methods are stubbed (no network: AC16); the service is built by hand so the
  * spec does not depend on module wiring. Fleet-only.
  */
+import { BadRequestException } from '@nestjs/common';
 import type * as SentryModule from '@sentry/nestjs';
 import { and, eq } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../../../../common/testing/test-app';
@@ -405,5 +406,52 @@ describe('ROK-2266 S6 — Classic roster sync applies a fetched roster', () => {
     } finally {
       await settings.delete(WOW_CLASSIC_GUILD_ROSTER_SYNC_KEY);
     }
+  });
+});
+
+describe('ROK-2266 — Classic sync status writes (review MINOR-2/3/4)', () => {
+  /** Move the hub to another guild slug while the roster fetch is in flight. */
+  const renameDuringFetch =
+    (hubId: number, out: ClassicFetchOutcome<ClassicGuildRoster>) =>
+    async () => {
+      await testApp.db
+        .update(schema.guilds)
+        .set({ guildSlug: 'guild02' })
+        .where(eq(schema.guilds.id, hubId));
+      return out;
+    };
+
+  it.each(['not_found', 'unavailable'] as const)(
+    'a %s for the old slug is not written onto a hub renamed mid-fetch',
+    async (kind) => {
+      const hub = await seedHub();
+      rosterSpy.mockImplementation(renameDuringFetch(hub.id, { kind }));
+      expect(await sync(hub.id)).toEqual({ status: kind });
+      const g = await guildRow(hub.id);
+      expect(g.guildSlug).toBe('guild02');
+      expect(g.blizzardRosterStatus).toBeNull();
+    },
+  );
+
+  it('an empty 200 for the old slug is not written onto a hub renamed mid-fetch', async () => {
+    const hub = await seedHub();
+    rosterSpy.mockImplementation(renameDuringFetch(hub.id, roster([])));
+    expect(await sync(hub.id)).toEqual({ status: 'skipped_empty' });
+    expect((await guildRow(hub.id)).blizzardRosterStatus).toBeNull();
+  });
+
+  it('403 → the summary is not fetched (a refused guild is not re-asked)', async () => {
+    const hub = await seedHub();
+    rosterSpy.mockResolvedValue({ kind: 'unavailable' });
+    expect(await sync(hub.id)).toEqual({ status: 'unavailable' });
+    expect(summarySpy).not.toHaveBeenCalled();
+  });
+
+  it('a slug the URL builder rejects (400) → status error, rethrown, no Sentry', async () => {
+    const hub = await seedHub();
+    rosterSpy.mockRejectedValue(new BadRequestException('Invalid realm slug'));
+    await expect(sync(hub.id)).rejects.toBeInstanceOf(BadRequestException);
+    expect((await guildRow(hub.id)).blizzardRosterStatus).toBe('error');
+    expect(captureException).not.toHaveBeenCalled();
   });
 });
