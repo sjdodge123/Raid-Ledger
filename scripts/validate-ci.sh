@@ -883,6 +883,39 @@ run_typecheck() {
   npx tsc --noEmit -p scripts/smoke/tsconfig.typecheck.json || return $?
 }
 
+# ROK-2381 #56: web and test-bot lint with ESLint's content cache, as the CI
+# lint job does (.github/workflows/ci.yml "Lint (other workspaces, cached)" and
+# "Lint (tools/test-bot)"). Neither config is type-aware, so a file's verdict
+# depends only on the file and the config, and ESLint drops the cache itself
+# when the resolved config changes. A local rule's SOURCE (eslint-rules/**) or
+# a plugin upgrade is not part of that config hash, so the cache folder is
+# keyed on the same inputs as CI's cache key; a change to any of them starts a
+# fresh cache. api lint stays uncached (type-aware rules), like CI.
+_eslint_cache_dir() {
+  local key base="$REPO_ROOT/node_modules/.cache/eslint"
+  # `|| true`: an unmatched glob (no packages/*/eslint.config.* today) makes
+  # find exit 1, which pipefail would turn into a failed key.
+  key=$(cd "$REPO_ROOT" && { find package-lock.json tools/test-bot/package-lock.json eslint-rules \
+      web/eslint.config.* packages/*/eslint.config.* tools/*/eslint.config.* -type f 2>/dev/null || true; } \
+    | LC_ALL=C sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done \
+    | git hash-object --stdin) || return 1
+  mkdir -p "$base/$key" || return 1
+  find "$base" -mindepth 1 -maxdepth 1 ! -name "$key" -exec rm -rf {} + 2>/dev/null || true
+  printf '%s/\n' "$base/$key"
+}
+
+# Args: $1 - "web" or "test-bot".
+_cached_lint() {
+  local dir
+  dir="$(_eslint_cache_dir)" || return 1
+  local cache=(--cache --cache-strategy content --cache-location "$dir")
+  case "$1" in
+    web) (cd "$REPO_ROOT" && npm run lint -w web -- "${cache[@]}") ;;
+    test-bot) (cd "$REPO_ROOT/tools/test-bot" && npm run lint -- "${cache[@]}") ;;
+    *) echo "_cached_lint: unknown target $1" >&2; return 2 ;;
+  esac
+}
+
 run_lint() {
   # Check-only by design (ROK-1404): `lint` must never mutate the tree, so the
   # lint → prettier:check order is irrelevant; use `lint:fix` for auto-fixes.
@@ -891,7 +924,7 @@ run_lint() {
     npm run prettier:check -w api || return $?
   fi
   if [ "$effective_scope" != "api" ]; then
-    npm run lint -w web || return $?
+    _cached_lint web || return $?
   fi
   # ROK-1516: tools/test-bot is NOT an npm workspace, so `npm run lint
   # --workspaces` never reaches it. Its flat config resolves eslint + plugins
@@ -899,7 +932,7 @@ run_lint() {
   # `Lint (tools/test-bot)` step of the CI lint job. Skipped only when the
   # gate is narrowed to a single api/web workspace.
   if [ "$effective_scope" = "all" ]; then
-    (cd "$REPO_ROOT/tools/test-bot" && npm run lint) || return $?
+    _cached_lint test-bot || return $?
   fi
 }
 
@@ -2994,9 +3027,9 @@ run_scoped_lint() {
     npm run prettier:check -w api || return $?
     ran=true
   fi
-  if _scoped_has web; then npm run lint -w web || return $?; ran=true; fi
+  if _scoped_has web; then _cached_lint web || return $?; ran=true; fi
   if _scoped_has tool:test-bot; then
-    (cd "$REPO_ROOT/tools/test-bot" && npm run lint) || return $?
+    _cached_lint test-bot || return $?
     ran=true
   fi
   if ! $ran; then echo "nothing to lint in: $SCOPED_TARGETS"; skip_step; fi
