@@ -74,6 +74,10 @@ export class AvatarService {
         .webp({ quality: 85 })
         .toBuffer();
     } catch (err: unknown) {
+      // sharp reports bad input and libvips/server faults the same way, so
+      // both stay a 400, but log it so a real server fault is visible.
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`avatar decode failed: ${message}`);
       throw new BadRequestException(avatarDecodeError(err));
     }
   }
