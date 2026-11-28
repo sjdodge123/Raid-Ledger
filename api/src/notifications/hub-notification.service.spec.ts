@@ -83,19 +83,26 @@ describe('HubNotificationService.notifyLeaderPost (D3/D7)', () => {
       body: '**Hi** [all](/events)\nmore',
     });
     expect(dedup.checkAndMarkSent).toHaveBeenCalledWith('hub-post:7', 3600);
-    expect(notifications.create).toHaveBeenCalledTimes(2);
-    expect(notifications.create).toHaveBeenCalledWith({
-      userId: 1,
+    // ROK-2380: one batch for the whole fan-out, never a create() per member.
+    expect(notifications.create).not.toHaveBeenCalled();
+    expect(notifications.createMany).toHaveBeenCalledTimes(1);
+    const payload = {
+      guildId: 7,
+      guildName: 'Onyx',
+      url: '/hubs/7?post=42#posts',
+      postId: 42,
+    };
+    const notice = {
       type: 'hub_leader_post',
       title: 'New post in Onyx',
       message: 'Hi all',
-      payload: {
-        guildId: 7,
-        guildName: 'Onyx',
-        url: '/hubs/7?post=42#posts',
-        postId: 42,
-      },
-    });
+      payload,
+    };
+    expect(notifications.createMany).toHaveBeenCalledWith([
+      { userId: 1, ...notice },
+      { userId: 3, ...notice },
+    ]);
+    expect(dedup.releaseKey).not.toHaveBeenCalled();
   });
 
   it('sends nothing inside the cooldown', async () => {
@@ -106,7 +113,7 @@ describe('HubNotificationService.notifyLeaderPost (D3/D7)', () => {
       postId: 42,
       body: 'Edit',
     });
-    expect(notifications.create).not.toHaveBeenCalled();
+    expect(notifications.createMany).not.toHaveBeenCalled();
   });
 
   it('sends nothing for a blank post', async () => {
@@ -118,7 +125,7 @@ describe('HubNotificationService.notifyLeaderPost (D3/D7)', () => {
       body: '  \n ',
     });
     expect(dedup.checkAndMarkSent).not.toHaveBeenCalled();
-    expect(notifications.create).not.toHaveBeenCalled();
+    expect(notifications.createMany).not.toHaveBeenCalled();
   });
 
   it('sends nothing when the kind has no live adapter', async () => {
@@ -130,7 +137,7 @@ describe('HubNotificationService.notifyLeaderPost (D3/D7)', () => {
       postId: 42,
       body: 'Hi',
     });
-    expect(notifications.create).not.toHaveBeenCalled();
+    expect(notifications.createMany).not.toHaveBeenCalled();
   });
 });
 
@@ -156,12 +163,12 @@ describe('HubNotificationService.notifyLeaderPost cooldown give-back (D7)', () =
       body: 'Hi',
     });
     expect(dedup.checkAndMarkSent).not.toHaveBeenCalled();
-    expect(notifications.create).not.toHaveBeenCalled();
+    expect(notifications.createMany).not.toHaveBeenCalled();
   });
 
-  it('gives the cooldown back when every send fails', async () => {
+  it('gives the cooldown back, without throwing, when the batch fails', async () => {
     const { svc, notifications, dedup } = setup();
-    notifications.create.mockRejectedValue(new Error('boom'));
+    notifications.createMany.mockRejectedValue(new Error('boom'));
     await svc.notifyLeaderPost({
       guildId: 7,
       actorId: 2,
@@ -176,26 +183,22 @@ describe('HubNotificationService.notifyLeaderPost cooldown give-back (D7)', () =
 describe('HubNotificationService.notifyLeaderPost opted-out recipients (Codex r2)', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('gives the cooldown back when the only "success" is an opted-out recipient', async () => {
+  it('gives the cooldown back when every recipient opted out (no row stored)', async () => {
     const { svc, notifications, dedup } = setup();
-    notifications.create
-      .mockResolvedValueOnce(null)
-      .mockRejectedValueOnce(new Error('boom'));
+    notifications.createMany.mockResolvedValue([]);
     await svc.notifyLeaderPost({
       guildId: 7,
       actorId: 2,
       postId: 42,
       body: 'Hi',
     });
-    expect(notifications.create).toHaveBeenCalledTimes(2);
+    expect(notifications.createMany).toHaveBeenCalledTimes(1);
     expect(dedup.releaseKey).toHaveBeenCalledWith('hub-post:7');
   });
 
   it('keeps the cooldown once one notice is actually stored', async () => {
     const { svc, notifications, dedup } = setup();
-    notifications.create
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: 50 });
+    notifications.createMany.mockResolvedValue([{ userId: 3 }]);
     await svc.notifyLeaderPost({
       guildId: 7,
       actorId: 2,

@@ -92,7 +92,12 @@ export class HubNotificationService {
     }
   }
 
-  /** Send the leader-post notice to each id; resolves to the count actually stored. */
+  /**
+   * Send the leader-post notice to every id in one batch (ROK-2380); resolves
+   * to the count actually stored. Opted-out recipients store no row, and a
+   * failed batch stores none, so both count as not delivered (the caller then
+   * gives the cooldown back) — the old per-recipient `allSettled` never threw.
+   */
   private async sendLeaderPost(
     ids: number[],
     payload: {
@@ -103,20 +108,23 @@ export class HubNotificationService {
     },
     headline: string,
   ): Promise<number> {
-    const results = await Promise.allSettled(
-      ids.map((userId) =>
-        this.notificationService.create({
+    try {
+      const rows = await this.notificationService.createMany(
+        ids.map((userId) => ({
           userId,
-          type: 'hub_leader_post',
+          type: 'hub_leader_post' as const,
           title: `New post in ${payload.guildName}`,
           message: headline,
           payload,
-        }),
-      ),
-    );
-    // `create` resolves null for an opted-out recipient: not a delivery.
-    return results.filter((r) => r.status === 'fulfilled' && r.value !== null)
-      .length;
+        })),
+      );
+      return rows.length;
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Leader-post batch for guild ${payload.guildId} failed: ${String(err)}`,
+      );
+      return 0;
+    }
   }
 
   /** D3: the group's recipients for an event (creator excluded). */
