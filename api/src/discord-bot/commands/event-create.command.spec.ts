@@ -178,6 +178,14 @@ describe('EventCreateCommand — definition', () => {
     );
     expect(createSub).toBeDefined();
   });
+
+  it('caps the create title option at 200 characters (ROK-2377)', () => {
+    type Opt = { name: string; max_length?: number; options?: Opt[] };
+    const defn = JSON.parse(JSON.stringify(command.getDefinition())) as Opt;
+    const create = defn.options?.find((o) => o.name === 'create');
+    const title = create?.options?.find((o) => o.name === 'title');
+    expect(title?.max_length).toBe(200);
+  });
 });
 
 describe('EventCreateCommand — subcommand routing', () => {
@@ -352,6 +360,16 @@ describe('EventCreateCommand — create: time & slots', () => {
       mockUser.id,
       expect.objectContaining({ maxAttendees: 15 }),
     );
+  });
+
+  it('truncates a 300-character title to 200 before creating (ROK-2377)', async () => {
+    const interaction = makeInteraction({ title: 'x'.repeat(300) });
+    await command.handleInteraction(castInteraction(interaction));
+    const callArgs = at(
+      (eventsService.create as jest.Mock).mock.calls as unknown[][],
+      0,
+    )[1] as { title: string };
+    expect(callArgs.title).toHaveLength(200);
   });
 
   it('should use default 20 slots when null', async () => {

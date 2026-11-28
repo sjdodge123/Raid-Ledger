@@ -21,6 +21,7 @@ import { LFG_BLOCKED_REPLY } from './lfg.command.helpers';
 import type { SlashCommandHandler } from './register-commands';
 import type { CommandInteractionHandler } from '../listeners/interaction.listener';
 import {
+  EVENT_CREATE_TITLE_MAX,
   buildEventCommandDefinition,
   buildSlotConfig,
   buildConfirmationEmbed,
@@ -177,7 +178,10 @@ export class EventCreateCommand
     interaction: ChatInputCommandInteraction,
     userId: number,
   ): Promise<ParsedCreateOptions> {
-    const title = interaction.options.getString('title', true);
+    // Stale client registrations may lack the option's max length (ROK-2377).
+    const title = interaction.options
+      .getString('title', true)
+      .slice(0, EVENT_CREATE_TITLE_MAX);
     const gameName = interaction.options.getString('game', true);
     const timeInput = interaction.options.getString('time', true);
 

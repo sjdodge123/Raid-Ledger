@@ -40,12 +40,19 @@ function buildCreateSubcommand(
   );
 }
 
+/** Matches the contract's CreateEventSchema title max (ROK-2377). */
+export const EVENT_CREATE_TITLE_MAX = 200;
+
 function addCreateRequiredOptions(
   sub: import('discord.js').SlashCommandSubcommandBuilder,
 ): import('discord.js').SlashCommandSubcommandBuilder {
   return sub
     .addStringOption((opt) =>
-      opt.setName('title').setDescription('Event title').setRequired(true),
+      opt
+        .setName('title')
+        .setDescription('Event title')
+        .setRequired(true)
+        .setMaxLength(EVENT_CREATE_TITLE_MAX),
     )
     .addStringOption((opt) =>
       opt
