@@ -8,6 +8,12 @@ export const LoginMethodSchema = z.object({
     loginPath: z.string(),
     /** Hex color for the provider button (e.g. '#5865F2') */
     color: z.string().optional(),
+    /**
+     * ROK-2371: where the login page renders it. Absent = 'primary' (a
+     * top-level button, e.g. Discord and Google); 'alternate' sits behind
+     * "Sign in not working? Try another way".
+     */
+    placement: z.enum(['primary', 'alternate']).optional(),
 });
 
 export type LoginMethodDto = z.infer<typeof LoginMethodSchema>;
@@ -59,6 +65,9 @@ export const SystemStatusSchema = z.object({
     /** ROK-1701: ISO time the current setup code stops working; present only
      *  while claimRequired. Not secret. */
     claimExpiresAt: z.string().datetime().optional(),
+    /** ROK-2370: true when the login page may offer a Discord sign-in code
+     *  (bot online, guild set, trusted client URL). Absent = treat as off. */
+    discordSigninCode: z.boolean().optional(),
 });
 
 export type SystemStatusDto = z.infer<typeof SystemStatusSchema>;

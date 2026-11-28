@@ -29,10 +29,7 @@ import {
   type WipeTarget,
 } from './users-delete-secrets.manifest';
 import { wipeCommunityHubData } from '../guilds/community/community-user-wipe.helpers';
-import {
-  auditGuidReleases,
-  heldGuidsOf,
-} from '../plugins/wow-common/addon-import/external-id.guid-release';
+import { runPrepareWipe } from './lifecycle/user-lifecycle.registry';
 
 const logger = new Logger('UserDelete');
 
@@ -271,6 +268,12 @@ export const REASSIGN_TABLES: readonly PgTable[] = [
  */
 export const KEEP_TABLES: readonly PgTable[] = [
   schema.adminActions,
+  // ROK-2371: a Google sign-in identity (user_id CASCADE). Kept on ban+wipe so
+  // the banned `sub` still resolves to the banned row and is REFUSED — the
+  // Google twin of `users.discord_id` staying on a banned user. Wiping it would
+  // make the `sub` unknown and let it create a fresh, unbanned account. A hard
+  // delete (self or admin) removes the users row, so the CASCADE drops it.
+  schema.userAuthIdentities,
   schema.activityLog,
   schema.aiRequestLogs,
   schema.adHocParticipants,
@@ -423,11 +426,11 @@ export async function wipeUserData(
   userId: number,
   reassignToUserId: number,
 ): Promise<void> {
-  // ROK-2115 Codex r2 P1: rows the user's GUIDs held get new Blizzard-id
-  // winners — audit them as fresh links so no member grant carries over.
-  const held = await heldGuidsOf(tx, userId);
+  // ROK-2115 Codex r2 P1 / ROK-2364: plugin hooks read what the wipe is
+  // about to remove (wow-common: held GUIDs) BEFORE it, and audit AFTER it.
+  const finishWipe = await runPrepareWipe(tx, userId);
   await deleteUserOwnedData(tx, userId);
-  await auditGuidReleases(tx, held, null);
+  await finishWipe(tx);
   await reassignUserEntities(tx, userId, reassignToUserId);
 }
 
