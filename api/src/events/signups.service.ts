@@ -304,6 +304,11 @@ export class SignupsService {
     return rosterQH.buildRosterWithAssignments(this.db, eventId);
   }
 
+  /** ROK-2380: roster + assignments from one signups fetch (event detail). */
+  async getRosterBundle(eventId: number) {
+    return rosterQH.buildRosterBundle(this.db, eventId);
+  }
+
   async promoteFromBench(
     eventId: number,
     signupId: number,

@@ -54,12 +54,10 @@ function buildService(): EventDetailService {
   const creator = { id: 1, username: 'owner', avatar: null, discordId: null };
   const events = { findOne: jest.fn().mockResolvedValue({ id: 7, creator }) };
   const signups = {
-    getRoster: jest
-      .fn()
-      .mockResolvedValue({ eventId: 7, signups: [], count: 0 }),
-    getRosterWithAssignments: jest
-      .fn()
-      .mockResolvedValue({ eventId: 7, pool: [], assignments: [] }),
+    getRosterBundle: jest.fn().mockResolvedValue({
+      roster: { eventId: 7, signups: [], count: 0 },
+      rosterAssignments: { eventId: 7, pool: [], assignments: [] },
+    }),
   };
   const pugs = { findAll: jest.fn().mockResolvedValue({ pugs: [PUG] }) };
   return new EventDetailService(
