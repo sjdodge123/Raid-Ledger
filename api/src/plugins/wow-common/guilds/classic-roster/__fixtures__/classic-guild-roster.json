@@ -1,0 +1,88 @@
+{
+  "_links": {
+    "self": {
+      "href": "https://us.api.blizzard.com/data/wow/guild/whitemane/guild01/roster?namespace=profile-classic1x-us"
+    }
+  },
+  "guild": {
+    "key": {
+      "href": "https://us.api.blizzard.com/data/wow/guild/whitemane/guild01?namespace=profile-classic1x-us"
+    },
+    "name": "Guild01",
+    "id": 1001,
+    "realm": {
+      "key": {
+        "href": "https://us.api.blizzard.com/data/wow/realm/5066?namespace=dynamic-classic1x-us"
+      },
+      "name": "Whitemane",
+      "id": 5066,
+      "slug": "whitemane"
+    },
+    "faction": {
+      "type": "ALLIANCE",
+      "name": "Alliance"
+    }
+  },
+  "members": [
+    {
+      "character": {
+        "key": {
+          "href": "https://us.api.blizzard.com/profile/wow/character/whitemane/char01?namespace=profile-classic1x-us"
+        },
+        "name": "Char01",
+        "id": 1002,
+        "realm": {
+          "key": {
+            "href": "https://us.api.blizzard.com/data/wow/realm/5066?namespace=dynamic-classic1x-us"
+          },
+          "id": 5066,
+          "slug": "whitemane"
+        },
+        "level": 60,
+        "playable_class": {
+          "key": {
+            "href": "https://us.api.blizzard.com/data/wow/playable-class/1?namespace=static-1.15.6_58725-classic1x-us"
+          },
+          "id": 1
+        },
+        "playable_race": {
+          "key": {
+            "href": "https://us.api.blizzard.com/data/wow/playable-race/1?namespace=static-1.15.6_58725-classic1x-us"
+          },
+          "id": 1
+        }
+      },
+      "rank": 4
+    },
+    {
+      "character": {
+        "key": {
+          "href": "https://us.api.blizzard.com/profile/wow/character/bigglesworth/char02?namespace=profile-classic1x-us"
+        },
+        "name": "Char02",
+        "id": 1003,
+        "realm": {
+          "key": {
+            "href": "https://us.api.blizzard.com/data/wow/realm/5109?namespace=dynamic-classic1x-us"
+          },
+          "id": 5109,
+          "slug": "bigglesworth"
+        },
+        "level": 1,
+        "playable_class": {
+          "key": {
+            "href": "https://us.api.blizzard.com/data/wow/playable-class/1?namespace=static-1.15.6_58725-classic1x-us"
+          },
+          "id": 1
+        },
+        "playable_race": {
+          "key": {
+            "href": "https://us.api.blizzard.com/data/wow/playable-race/1?namespace=static-1.15.6_58725-classic1x-us"
+          },
+          "id": 1
+        }
+      },
+      "rank": 3
+    }
+  ]
+}
