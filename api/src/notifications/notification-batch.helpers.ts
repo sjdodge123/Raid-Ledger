@@ -2,7 +2,7 @@
  * Batch helpers for NotificationService.createMany (ROK-1043).
  * Extracted from notification.service.ts to keep it within file size limits.
  */
-import { defined } from '../common/defined.helpers';
+import * as Sentry from '@sentry/nestjs';
 import { Logger } from '@nestjs/common';
 import { inArray } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
@@ -55,6 +55,8 @@ export async function loadPreferencesForUsers(
   return byUser;
 }
 
+type NotificationRow = typeof schema.notifications.$inferSelect;
+
 interface EligibleInput {
   input: CreateNotificationInput;
   delivery: Exclude<Delivery, 'none'>;
@@ -79,7 +81,7 @@ async function insertNotificationBatch(
   db: PostgresJsDatabase<typeof schema>,
   logger: Logger,
   eligible: EligibleInput[],
-): Promise<(typeof schema.notifications.$inferSelect)[]> {
+): Promise<NotificationRow[]> {
   const now = new Date();
   const created = await db
     .insert(schema.notifications)
@@ -115,28 +117,60 @@ export async function createManyNotifications(
   return created.map(mapNotificationToDto);
 }
 
+/**
+ * Pair each sent input with its created row. Index alignment is the contract
+ * (Postgres keeps VALUES order in RETURNING). The rows are already committed,
+ * so a length mismatch must NOT throw — a throw here would make
+ * `createManyIsolated` re-create the whole chunk (duplicate rows + DMs). It is
+ * reported loudly and falls back to pairing by user id where that is
+ * unambiguous; anything else gets no DM.
+ */
+function pairInputsWithRows(
+  logger: Logger,
+  inputs: CreateNotificationInput[],
+  created: NotificationRow[],
+): { input: CreateNotificationInput; notification: NotificationRow }[] {
+  if (created.length === inputs.length) {
+    return inputs.flatMap((input, idx) => {
+      const notification = created[idx];
+      return notification ? [{ input, notification }] : [];
+    });
+  }
+  const message = `dispatchDiscordBatch: inputs/created length mismatch (${inputs.length} vs ${created.length}) — insert-order invariant broken; dispatching by user id`;
+  logger.error(message);
+  Sentry.captureException(new Error(message), {
+    tags: { context: 'notification-create-many-dispatch' },
+  });
+  return pairByUniqueUser(inputs, created);
+}
+
+function pairByUniqueUser(
+  inputs: CreateNotificationInput[],
+  created: NotificationRow[],
+): { input: CreateNotificationInput; notification: NotificationRow }[] {
+  const count = (ids: number[], id: number) =>
+    ids.filter((x) => x === id).length;
+  const inputIds = inputs.map((i) => i.userId);
+  const rowIds = created.map((r) => r.userId);
+  return inputs.flatMap((input) => {
+    const notification = created.find((r) => r.userId === input.userId);
+    const unique =
+      count(inputIds, input.userId) === 1 && count(rowIds, input.userId) === 1;
+    return notification && unique ? [{ input, notification }] : [];
+  });
+}
+
 function dispatchDiscordBatch(
   logger: Logger,
   discordService: DiscordNotificationService | null,
   inputs: CreateNotificationInput[],
-  created: (typeof schema.notifications.$inferSelect)[],
+  created: NotificationRow[],
 ): void {
   if (!discordService) return;
-  // Index alignment contract: inputs[idx] ↔ created[idx]. Postgres preserves
-  // input order for multi-row VALUES + RETURNING, so the Nth returned row
-  // corresponds to the Nth value tuple. Drizzle does not formally guarantee
-  // this, so the assertion below fails loudly if the invariant ever breaks
-  // (a mismatch would otherwise silently route DMs to the wrong notification).
-  if (created.length !== inputs.length) {
-    throw new Error(
-      `dispatchDiscordBatch: inputs/created length mismatch (${inputs.length} vs ${created.length}) — insert-order invariant broken`,
-    );
-  }
-  const jobs = inputs
-    .map((input, idx) => ({ input, notification: created[idx] }))
+  const jobs = pairInputsWithRows(logger, inputs, created)
     .filter(({ input }) => !input.skipDiscord)
     .map(({ input, notification }) => ({
-      notificationId: defined(notification, 'created notification').id,
+      notificationId: notification.id,
       userId: input.userId,
       type: input.type,
       title: input.title,

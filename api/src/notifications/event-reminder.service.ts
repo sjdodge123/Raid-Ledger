@@ -172,6 +172,7 @@ export class EventReminderService {
       this.db,
       events.map((e) => e.id),
       hostIds,
+      windowType,
     );
     if (!ctx) return;
     for (const event of events) {

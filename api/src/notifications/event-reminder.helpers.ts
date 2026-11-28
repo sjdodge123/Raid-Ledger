@@ -19,6 +19,22 @@ export interface UserCharacter {
 }
 
 /**
+ * ROK-2380 (#43): anti-join the window's dedup rows, so a signup already
+ * reminded for this window is not re-loaded and re-claimed every minute
+ * until the event starts. The claim stays the authority (a delay deletes
+ * the rows to re-arm the window, and this filter then lets them back in).
+ * Column names are written out: the subquery must bind to the outer row.
+ */
+function notYetReminded(windowType: string) {
+  return sql`NOT EXISTS (
+    SELECT 1 FROM event_reminders_sent ers
+    WHERE ers.event_id = "event_signups"."event_id"
+      AND ers.user_id = "event_signups"."user_id"
+      AND ers.reminder_type = ${windowType}
+  )`;
+}
+
+/**
  * Fetch the players still coming, grouped by event. Rows for `declined`,
  * `roached_out` and `departed` persist, so the status filter is what keeps
  * people who said they're not coming out of the reminder DMs (ROK-1637).
@@ -27,6 +43,7 @@ export interface UserCharacter {
 export async function fetchSignupsByEvent(
   db: PostgresJsDatabase<typeof schema>,
   eventIds: number[],
+  windowType?: string,
 ): Promise<Map<number, number[]>> {
   const signups = await db
     .select({
@@ -38,6 +55,7 @@ export async function fetchSignupsByEvent(
       and(
         inArray(schema.eventSignups.eventId, eventIds),
         inArray(schema.eventSignups.status, [...ACTIVE_SIGNUP_STATUSES]),
+        windowType === undefined ? undefined : notYetReminded(windowType),
       ),
     );
   const map = new Map<number, number[]>();
@@ -251,14 +269,16 @@ export async function fetchCandidateEvents(
  *
  * Lives here rather than on EventReminderService (ROK-1201): it needs only
  * `db`, and the service was over the 300-line file cap once per-phase timing
- * landed.
+ * landed. With `windowType`, signups already reminded for that window are
+ * left out (ROK-2380); hosts are always loaded and deduped by the claim.
  */
 export async function loadReminderContext(
   db: PostgresJsDatabase<typeof schema>,
   eventIds: number[],
   hostIds: number[] = [],
+  windowType?: string,
 ) {
-  const signupsByEvent = await fetchSignupsByEvent(db, eventIds);
+  const signupsByEvent = await fetchSignupsByEvent(db, eventIds, windowType);
   const allUserIds = [
     ...new Set([...Array.from(signupsByEvent.values()).flat(), ...hostIds]),
   ];

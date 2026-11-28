@@ -27,6 +27,7 @@ import {
   mapPreferencesToDto,
 } from './notification-mapping.helpers';
 import { createManyNotifications } from './notification-batch.helpers';
+import { createManyIsolatedNotifications } from './notification-batch-isolated.helpers';
 import {
   buildNotificationValues,
   resolveInputDelivery,
@@ -106,6 +107,19 @@ export class NotificationService {
       this.db,
       this.logger,
       this.discordNotificationService,
+      inputs,
+    );
+  }
+
+  /**
+   * `createMany` in chunks of 500; a failed chunk retries per recipient so one
+   * bad row loses only that recipient (ROK-2380). Rejects only if all fail.
+   */
+  createManyIsolated(
+    inputs: CreateNotificationInput[],
+  ): Promise<NotificationDto[]> {
+    return createManyIsolatedNotifications(
+      { logger: this.logger, svc: this },
       inputs,
     );
   }

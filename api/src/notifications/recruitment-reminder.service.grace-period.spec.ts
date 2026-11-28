@@ -2,6 +2,7 @@ import { RecruitmentReminderService } from './recruitment-reminder.service';
 import {
   makeEventRow,
   createRecruitmentReminderTestModule,
+  notifiedInputs,
   type RecruitmentReminderTestMocks,
 } from './recruitment-reminder.service.spec-helpers';
 
@@ -42,7 +43,9 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
 
     expect(result).toBe(false);
     expect(mocks.mockDedupService.checkAndMarkSent).not.toHaveBeenCalled();
-    expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+    expect(
+      mocks.mockNotificationService.createManyIsolated,
+    ).not.toHaveBeenCalled();
     expect(mocks.mockDiscordBotClient.sendEmbed).not.toHaveBeenCalled();
   });
 
@@ -64,7 +67,7 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
 
     await service.checkAndSendReminders();
 
-    expect(mocks.mockNotificationService.create).toHaveBeenCalledTimes(1);
+    expect(notifiedInputs(mocks)).toHaveLength(1);
   });
 
   it('should skip event created 50h before start when cron runs 5h after creation (needs 12h grace)', async () => {
@@ -83,7 +86,9 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
     const result = await service.checkAndSendReminders();
 
     expect(result).toBe(false);
-    expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+    expect(
+      mocks.mockNotificationService.createManyIsolated,
+    ).not.toHaveBeenCalled();
   });
 
   it('should process event created 50h before start when cron runs 13h after creation (12h grace elapsed)', async () => {
@@ -144,7 +149,9 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
     const result = await service.checkAndSendReminders();
 
     expect(result).toBe(false);
-    expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+    expect(
+      mocks.mockNotificationService.createManyIsolated,
+    ).not.toHaveBeenCalled();
   });
 
   it('should ALSO skip event created 10h before start even when cron runs 2h later (short-notice suppression is permanent ROK-1240)', async () => {
@@ -166,7 +173,9 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
     const result = await service.checkAndSendReminders();
 
     expect(result).toBe(false);
-    expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+    expect(
+      mocks.mockNotificationService.createManyIsolated,
+    ).not.toHaveBeenCalled();
     expect(mocks.mockDiscordBotClient.sendEmbed).not.toHaveBeenCalled();
     expect(mocks.mockDedupService.checkAndMarkSent).not.toHaveBeenCalled();
   });
@@ -222,7 +231,7 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
       'recruitment-bump:event:10',
       172800,
     );
-    expect(mocks.mockNotificationService.create).toHaveBeenCalledTimes(1);
+    expect(notifiedInputs(mocks)).toHaveLength(1);
   });
 
   it('should return false when all events in batch are within grace period', async () => {
@@ -247,7 +256,9 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
     expect(result).toBe(false);
     expect(mocks.mockDedupService.checkAndMarkSent).not.toHaveBeenCalled();
     expect(mocks.mockDiscordBotClient.sendEmbed).not.toHaveBeenCalled();
-    expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+    expect(
+      mocks.mockNotificationService.createManyIsolated,
+    ).not.toHaveBeenCalled();
   });
 
   it('should NOT apply grace period to event created exactly 72h before start', () => {
@@ -313,7 +324,9 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
 
       expect(result).toBe(false);
       expect(mocks.mockDiscordBotClient.sendEmbed).not.toHaveBeenCalled();
-      expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
       expect(mocks.mockDedupService.checkAndMarkSent).not.toHaveBeenCalled();
     });
 
@@ -338,7 +351,7 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
       await service.checkAndSendReminders();
 
       expect(mocks.mockDiscordBotClient.sendEmbed).toHaveBeenCalledTimes(1);
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledTimes(1);
+      expect(notifiedInputs(mocks)).toHaveLength(1);
     });
 
     it('should suppress at boundary minus 1ms (start - created = 12h - 1ms)', async () => {
@@ -382,7 +395,7 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
       await service.checkAndSendReminders();
 
       expect(mocks.mockDiscordBotClient.sendEmbed).toHaveBeenCalledTimes(1);
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledTimes(1);
+      expect(notifiedInputs(mocks)).toHaveLength(1);
     });
 
     it('should suppress both channel bump AND DM dispatch in a single gating call', async () => {
@@ -405,7 +418,9 @@ describe('RecruitmentReminderService — grace period (ROK-826)', () => {
       // Channel embed not posted
       expect(mocks.mockDiscordBotClient.sendEmbed).not.toHaveBeenCalled();
       // DM not created
-      expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
       // Dedup keys NOT marked — re-runs of the cron must remain idempotent
       // and not "burn" the key for an event we never actually notified on
       expect(mocks.mockDedupService.checkAndMarkSent).not.toHaveBeenCalled();
