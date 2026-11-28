@@ -104,7 +104,9 @@ export class ClassicRosterSyncJob {
       .where(
         and(
           eq(g.kind, 'wow_guild'),
-          inArray(schema.games.apiNamespacePrefix, [...CLASSIC_ROSTER_PREFIXES]),
+          inArray(schema.games.apiNamespacePrefix, [
+            ...CLASSIC_ROSTER_PREFIXES,
+          ]),
           sql`coalesce(trim(${g.realmSlug}), '') <> ''`,
           sql`coalesce(trim(${g.guildSlug}), '') <> ''`,
           isNull(g.hiddenAt),

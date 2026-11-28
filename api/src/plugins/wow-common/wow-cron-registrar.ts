@@ -77,14 +77,17 @@ export class WowCronRegistrar implements CronRegistrar {
         cronExpression: '0 30 6 * * 3',
         handler: () => this.questImport.runWeekly(),
       },
-      {
-        name: 'classic-guild-roster-sync',
-        // Every 6h at :30 — realmed Classic guild rosters (ROK-2266 D6),
-        // sequential; clear of the :10/:20/:40/:50 jobs.
-        cronExpression: '0 30 */6 * * *',
-        handler: () => this.classicRosterSync.run().then(() => undefined),
-      },
+      this.classicRosterJob(),
     ];
+  }
+
+  /** Every 6h at :30 — realmed Classic guild rosters (ROK-2266 D6), clear of :10/:20/:40/:50. */
+  private classicRosterJob(): CronJobDefinition {
+    return {
+      name: 'classic-guild-roster-sync',
+      cronExpression: '0 30 */6 * * *',
+      handler: () => this.classicRosterSync.run().then(() => undefined),
+    };
   }
 
   /** The hourly Forever Armory jobs: auto-link (2124) + roster pass (2133). */
