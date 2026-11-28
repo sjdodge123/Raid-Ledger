@@ -6,6 +6,7 @@
 import * as Sentry from '@sentry/nestjs';
 import {
   createManyIsolatedNotifications,
+  FALLBACK_CONCURRENCY,
   ISOLATED_BATCH_CHUNK_SIZE,
   type IsolatedBatchDeps,
 } from './notification-batch-isolated.helpers';
@@ -108,6 +109,41 @@ describe('createManyIsolatedNotifications — failed batch', () => {
     await expect(
       createManyIsolatedNotifications(deps, [input(BAD_USER)]),
     ).rejects.toThrow('FK violation');
+  });
+});
+
+describe('createManyIsolatedNotifications — fallback bounds (review n-r2-2/3)', () => {
+  it(`runs at most ${FALLBACK_CONCURRENCY} per-recipient creates at once, keeping input order`, async () => {
+    const { deps, create } = makeDeps(true);
+    let inFlight = 0;
+    let peak = 0;
+    create.mockImplementation(async (i: CreateNotificationInput) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      inFlight -= 1;
+      return dto(i.userId);
+    });
+    const rows = await createManyIsolatedNotifications(
+      deps,
+      users(20).map(input),
+    );
+    expect(create).toHaveBeenCalledTimes(20);
+    expect(peak).toBe(FALLBACK_CONCURRENCY);
+    expect(rows.map((r) => r.userId)).toEqual(users(20));
+  });
+
+  it('rejects with a real Error even when the failures were not Errors', async () => {
+    const { deps, createMany, create } = makeDeps(true);
+    // The case under test IS a non-Error rejection reason.
+    /* eslint-disable @typescript-eslint/prefer-promise-reject-errors */
+    createMany.mockImplementation(() => Promise.reject(null));
+    create.mockImplementation(() => Promise.reject(null));
+    /* eslint-enable @typescript-eslint/prefer-promise-reject-errors */
+    const err: unknown = await createManyIsolatedNotifications(deps, [
+      input(1),
+    ]).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
   });
 });
 

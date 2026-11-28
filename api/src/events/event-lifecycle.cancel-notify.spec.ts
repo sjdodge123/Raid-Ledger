@@ -72,7 +72,7 @@ describe('notifyCancellation (ROK-2380 batch)', () => {
     ]);
   });
 
-  it('propagates a batch failure, like the old Promise.all did', async () => {
+  it('propagates an all-recipients failure (createManyIsolated rejects only then)', async () => {
     const svc = mockNotifications(null);
     svc.createManyIsolated.mockRejectedValue(new Error('insert failed'));
     await expect(run(svc, undefined, [11, 12])).rejects.toThrow(
