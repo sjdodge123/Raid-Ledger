@@ -38,15 +38,18 @@ export const withHeadroom = (kb) => Math.ceil(kb * HEADROOM * 10) / 10;
 export const BASELINE_KB = {
   // The `<script type="module">` chunk index.html loads (index-*.js).
   entry: 143.67,
-  // Entry + every chunk index.html loads eagerly (57 files: the entry script
-  // plus every `<link rel="modulepreload">`), plus the stylesheets it links
-  // (2 files: index-*.css + calendar-vendor-*.css, 39.59 KB) — they load and
-  // block render on every page. Catches growth that is spread across many
+  // Entry + every chunk index.html loads eagerly (the entry script plus every
+  // `<link rel="modulepreload">`), plus the stylesheets it links — they load
+  // and block render on every page. Catches growth that is spread across many
   // small eager chunks, or moved from a vendor chunk into another eager chunk,
   // which no per-chunk budget would notice.
-  // Recaptured 2026-09-26 when CSS joined the total: 490.70 JS + 39.59 CSS
-  // (the JS-only baseline was 490.71).
-  totalInitial: 530.29,
+  // ROK-2384 recapture 2026-11-28: 129.1 -> 119.1 KB measured (4 JS: index,
+  // rolldown-runtime, calendar-vendor, sentry + 1 CSS: calendar-vendor-*.css).
+  // date-fns left calendar-vendor (62.6 -> 52.5 KB). calendar-vendor is still
+  // eager because rolldown places react/index.js + react-dom/index.js in it and
+  // the eager sentry chunk imports React from there. The old 530.29 baseline
+  // predates ROK-1779 (app-entry became a dynamic import of main.tsx).
+  totalInitial: 119.1,
   // Keys are the output chunk names from VENDOR_CHUNKS in web/vite.config.ts.
   // Rolldown emits @sentry/react as TWO `sentry-*` chunks; every chunk
   // sharing a vendor name is summed into one group. Recaptured 2026-10-14 for
@@ -55,7 +58,8 @@ export const BASELINE_KB = {
   vendor: {
     'react-vendor': 62.54,
     'query-vendor': 10.02,
-    'calendar-vendor': 62.49,
+    // ROK-2384: date-fns left this group (62.49 -> 52.52 KB measured 2026-11-28).
+    'calendar-vendor': 52.52,
     sentry: 55.49,
     socket: 12.38,
   },
@@ -96,7 +100,7 @@ const LAZY_NAMED = [
   { name: 'sentry-replay', kb: 38.8, why: 'Sentry 11 Session Replay, dynamically imported after Sentry.init (src/lib/sentry-replay.ts); split out of the eager sentry vendor group' },
   { name: 'app-entry', kb: 152.9, why: "Operator ruling 2026-11-10 (baseline recapture): 132.9 -> 152.9 KB measured on main 98b384e51 (budget 175.9 KB, measured +15%). The old 152.9 KB budget had 0.0 KB left on main, so PR #2071 (ROK-2153 S3, 153.0 KB) and ROK-2172 (153.2 KB) failed on feature code that is eager by design (hub claim prompt registry, WoW role-filter pills); an entry-chunk diet is logged in TECH-DEBT-BACKLOG.md. Earlier history: ROK-1901 review fixes (2026-10-27): baseline 132.7 -> 132.9 KB measured (budget 152.9 KB, measured +15%): the idle prefetch moved out of app-entry.tsx into `idle-prefetch.ts` (fired by an effect inside the route Suspense, once the first route commits; also warms the More drawer chunks, skipped under Data Saver) and the drawer lazies gained the stale-chunk reload (`reloadOnChunkError` in lib/chunk-error.ts). ROK-1901 lane A (2026-10-27): baseline cut 190.0 -> 132.7 KB measured (budget 152.7 KB, measured +15%): `/events` + `/events/:id` moved into lazy-routes.ts (own chunks `events-page` 8.1 KB + `event-detail-page` 31.2 KB, idle-prefetched from app-entry.tsx, never modulepreloaded) and the More drawer's submenus + game-time editor into `more-drawer-lazy.tsx` (494 -> 346 modules; guarded by app-entry-lazy-boundaries.guard.test.ts). Before: 190.7 KB on main 36fea9f87. Operator ruling 2026-10-25: baseline recaptured to the measured 190.0 KB (main dc378ca86: 194,552 B gz, 8 B under the old 190 KB cap; per-build chunk-hash noise of ~±15 B failed PR #1796 at random, its app-entry byte-identical to main's minus hashes), so the budget is 218.5 KB, measured +15%; ROK-1901 (app-entry diet) still owed. Operator ruling 2026-10-22: raised 187.7 → 190 KB to unblock UI branches while ROK-1901 (app-entry diet) brings it back down. ROK-1779: the former entry body (App, router, query client, shared core). main.tsx now imports it dynamically, after the telemetry decision and Sentry.init, so Sentry's fetch/XHR wrappers exist before native-fetch.ts captures them; measured 2026-10-15, and the index-* entry fell to 5.4 KB by the same move" },
   { name: 'event-detail-page', kb: 35.9, why: "ROK-2272 S9 (2026-11-21): baseline 31.2 -> 35.9 KB measured on the S9 branch (budget 41.3 KB, measured +15%); the 31.2 KB budget (35.9 KB cap) had 0.0 KB left once the Discussion card parts moved to components/discussion and gained the poll/lineup subject plumbing the event card now shares. Earlier: route; ROK-1901 lazied it out of app-entry (it was eager in app-routes.tsx). Roster builder, assignment popup, banner, ActivityTimeline, GameTimeWidget; measured 31.2 KB gz 2026-10-27 vs the 11.3 default cap" },
-  { name: 'calendar-page', kb: 15.6, why: 'route; baseline recaptured 13.4 -> 15.6 KB measured (15.56 KB gz, budget = measured +15%): +0.2 KB live URL-sync hook — calendar view no longer bounces to Month (overnight td3), plus page-side adoption of ?view= on Back/Forward/links. Earlier: +0.7 KB ROK-1893 P4 hub chip + hub filter on the calendar (operator ruling 2026-10-22: raise to 15.5 KB limit; lazy-splitting the filter grew the chunk), +0.13 KB ROK-1775 server-schedule layer in Month (date-header glyph) and Schedule (muted rows), +0.1 KB Schedule lists server-only days with a muted header (Lead ruling) — the layer pieces share the calendar chunk with CalendarView, their only importer' },
+  { name: 'calendar-page', kb: 20.91, why: 'route; ROK-2384 baseline reset to the measured 20.91 KB gz (was 15.6, cap 18.0) per the 2026-10-23 raise rule: date-fns left the eager calendar-vendor chunk, so the 60 date-fns modules the calendar uses now ship in this lazy route chunk (-10.1 KB on the initial load, +3.5 KB app-entry). Earlier: baseline recaptured 13.4 -> 15.6 KB measured (15.56 KB gz, budget = measured +15%): +0.2 KB live URL-sync hook — calendar view no longer bounces to Month (overnight td3), plus page-side adoption of ?view= on Back/Forward/links. Earlier: +0.7 KB ROK-1893 P4 hub chip + hub filter on the calendar (operator ruling 2026-10-22: raise to 15.5 KB limit; lazy-splitting the filter grew the chunk), +0.13 KB ROK-1775 server-schedule layer in Month (date-header glyph) and Schedule (muted rows), +0.1 KB Schedule lists server-only days with a muted header (Lead ruling) — the layer pieces share the calendar chunk with CalendarView, their only importer' },
   { name: 'lfg-group-page', kb: 11.81, why: 'route' },
   { name: 'valheim-planner-hub-tab', kb: 14.3, why: 'route; ROK-1948 Planner spoiler gating (11.84 KB, operator-approved 2026-10-24) + ROK-1860 source picker (Modal/BottomSheet picker, source chooser, stored picks): measured 14.3 KB gz; overnight APPLY 2026-10-28, veto on the PR (alt: lazy-load the picker)' },
   { name: 'game-detail-page', kb: 11.9, why: 'Operator ruling 2026-11-10 (baseline recapture): 10.4 -> 11.9 KB measured on main 98b384e51 (budget 13.7 KB, measured +15%). The old 12.0 KB budget had 0.1 KB left and the ROK-2153 S5 branch measured 12.0 KB against it. Earlier history: route; was on lazyDefault (9.76). +0.3 KB ROK-1797 per-game notification bell: trigger, anchored popover / BottomSheet panel, deep-link hook; measured 11.6 KB gz vs the 11.3 default cap (fleet build 0.3 KB over). +0.2 KB ROK-1905 Forever hub widgets: five eager WoW plugin registrations (titles, descriptions, useVisible probes + roster-insights hook) ride along wherever the plugin registry loads; measured 11.8 KB gz vs the 11.73 cap (fleet build 0.0 KB over)' },

@@ -50,6 +50,12 @@ describe('ROK-1366: manualChunks keeps app code out of vendor chunks', () => {
         expect(manualChunks('C:\\repo\\node_modules\\@sentry\\react\\index.js')).toBe('sentry')
     })
 
+    it('leaves date-fns to the default chunking, out of calendar-vendor (ROK-2384)', () => {
+        expect(manualChunks(nm('date-fns/format.js'))).toBeUndefined()
+        expect(manualChunks(nm('date-fns/locale/en-US.js'))).toBeUndefined()
+        expect(VENDOR_CHUNKS['calendar-vendor']).toEqual(['react-big-calendar'])
+    })
+
     it('keeps the vendor chunk names stable (bundle budgets key on them)', () => {
         expect(Object.keys(VENDOR_CHUNKS)).toEqual([
             'react-vendor',
