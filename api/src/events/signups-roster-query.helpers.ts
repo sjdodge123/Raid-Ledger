@@ -19,10 +19,22 @@ import {
 } from './signups-roster.helpers';
 import { MMO_SLOT_DEFAULTS } from './signups-signup.helpers';
 import { assignmentOfSignupInEvent } from './roster-assignment-scope.helpers';
+import {
+  rosterCharacterColumns,
+  rosterUserColumns,
+  type RosterCharacterRow,
+  type RosterUserRow,
+} from './roster-columns.helpers';
+
+const rosterSignupSelect = {
+  event_signups: schema.eventSignups,
+  users: rosterUserColumns,
+  characters: rosterCharacterColumns,
+};
 
 export async function fetchRosterSignups(db: Tx, eventId: number) {
   return db
-    .select()
+    .select(rosterSignupSelect)
     .from(schema.eventSignups)
     .leftJoin(schema.users, eq(schema.eventSignups.userId, schema.users.id))
     .leftJoin(
@@ -63,7 +75,10 @@ export async function fetchEventForRoster(db: Tx, eventId: number) {
 
 export async function fetchSignupsWithAssignments(db: Tx, eventId: number) {
   return db
-    .select()
+    .select({
+      ...rosterSignupSelect,
+      roster_assignments: schema.rosterAssignments,
+    })
     .from(schema.eventSignups)
     .leftJoin(schema.users, eq(schema.eventSignups.userId, schema.users.id))
     .leftJoin(
@@ -90,8 +105,8 @@ export async function fetchSignupsWithAssignments(db: Tx, eventId: number) {
 export function partitionAssignments(
   rows: Array<{
     event_signups: typeof schema.eventSignups.$inferSelect;
-    users: typeof schema.users.$inferSelect | null;
-    characters: typeof schema.characters.$inferSelect | null;
+    users: RosterUserRow | null;
+    characters: RosterCharacterRow | null;
     roster_assignments: typeof schema.rosterAssignments.$inferSelect | null;
   }>,
 ) {
@@ -236,14 +251,16 @@ export async function findNextPosition(
   return positions.reduce((max, r) => Math.max(max, r.position), 0) + 1;
 }
 
-/** Build the full EventRosterDto from fetched signup rows. */
-export async function buildRosterResponse(
-  db: Tx,
+/** Map fetched signup rows to the EventRosterDto shape. */
+function toRosterDto(
   eventId: number,
-): Promise<EventRosterDto> {
-  const signups = await fetchRosterSignups(db, eventId);
-  if (signups.length === 0) await verifyEventExists(db, eventId);
-  const responses = signups.map((row) =>
+  rows: Array<{
+    event_signups: typeof schema.eventSignups.$inferSelect;
+    users: RosterUserRow | null;
+    characters: RosterCharacterRow | null;
+  }>,
+): EventRosterDto {
+  const responses = rows.map((row) =>
     row.event_signups.userId
       ? buildSignupResponseDto(
           row.event_signups,
@@ -253,6 +270,16 @@ export async function buildRosterResponse(
       : buildAnonymousSignupResponseDto(row.event_signups),
   );
   return { eventId, signups: responses, count: responses.length };
+}
+
+/** Build the full EventRosterDto from fetched signup rows. */
+export async function buildRosterResponse(
+  db: Tx,
+  eventId: number,
+): Promise<EventRosterDto> {
+  const signups = await fetchRosterSignups(db, eventId);
+  if (signups.length === 0) await verifyEventExists(db, eventId);
+  return toRosterDto(eventId, signups);
 }
 
 /** Build the full RosterWithAssignments from DB queries. */
@@ -271,4 +298,27 @@ export async function buildRosterWithAssignments(
   const { pool, assigned } = partitionAssignments(rows);
   const slots = await resolveSlotConfig(db, event, assigned);
   return { eventId, pool, assignments: assigned, slots };
+}
+
+/**
+ * ROK-2380 (#42): both roster shapes from ONE signups fetch, for the event
+ * detail bundle. Same rows, filters and order as `buildRosterResponse` +
+ * `buildRosterWithAssignments`; a missing event throws like `getRoster`.
+ */
+export async function buildRosterBundle(
+  db: Tx,
+  eventId: number,
+): Promise<{ roster: EventRosterDto; rosterAssignments: RosterWithAssignments }> {
+  const [eventResult, rows] = await Promise.all([
+    fetchEventForRoster(db, eventId),
+    fetchSignupsWithAssignments(db, eventId),
+  ]);
+  const event = eventResult[0];
+  if (!event) throw new NotFoundException(`Event with ID ${eventId} not found`);
+  const { pool, assigned } = partitionAssignments(rows);
+  const slots = await resolveSlotConfig(db, event, assigned);
+  return {
+    roster: toRosterDto(eventId, rows),
+    rosterAssignments: { eventId, pool, assignments: assigned, slots },
+  };
 }
