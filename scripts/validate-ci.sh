@@ -1259,9 +1259,23 @@ _api_lint_shards_for() {
   npx eslint "${globs[@]}" ${kind_flag[@]+"${kind_flag[@]}"} "${rest_ignores[@]}" || return $?
 }
 
+# ROK-2381 #54: the shards exist for the fleet runner's 4-6 GiB cgroup. A host
+# with no usable cgroup limit (laptop, unlimited runner) or one big enough for
+# GitHub CI's single 8192 MB process (a 3/4 heap of 7000 MB, i.e. a ~9.3 GiB
+# limit, lints at 7000*7/6 = 8166 MB) runs `npm run lint -w api`'s exact file
+# set as ONE eslint process, the way GitHub CI does, instead of building the
+# typed program fourteen times. Same glob, same config, same rules.
+API_LINT_ONE_PROCESS_MIN_HEAP_MB=7000
+
 run_api_lint() {
-  local opts
+  local opts heap_mb
   opts="$(_lint_node_opts)"
+  heap_mb="$(_cgroup_heap_mb)"
+  if [ -z "$heap_mb" ] || [ "$heap_mb" -ge "$API_LINT_ONE_PROCESS_MIN_HEAP_MB" ]; then
+    echo "api lint: one process (heap ${heap_mb:-unlimited})"
+    (cd "$REPO_ROOT/api" && export NODE_OPTIONS="$opts" && npx eslint "$API_LINT_GLOB") || return $?
+    return 0
+  fi
   (cd "$REPO_ROOT/api" && export NODE_OPTIONS="$opts" \
     && _api_lint_shards_for nonspec && _api_lint_shards_for spec) || return $?
 }
