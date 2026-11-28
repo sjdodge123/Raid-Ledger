@@ -6,15 +6,15 @@
  * (`wow_forever_armory_import`) — neither one gates the other.
  */
 import { ForbiddenException } from '@nestjs/common';
-import type { SettingKey } from '../../../../drizzle/schema/app-settings';
+import {
+  SETTING_KEYS,
+  type SettingKey,
+} from '../../../../drizzle/schema/app-settings';
 import type { SettingsService } from '../../../../settings/settings.service';
 
-/**
- * Plugin-owned key, not in core `SETTING_KEYS`; `SettingKey` is a closed
- * union, so it is cast (precedent: `forever.settings.ts`).
- */
-export const WOW_CLASSIC_GUILD_ROSTER_SYNC_KEY =
-  'wow_classic_guild_roster_sync' as SettingKey;
+/** The switch's key, declared in core `SETTING_KEYS` (no cast). */
+export const WOW_CLASSIC_GUILD_ROSTER_SYNC_KEY: SettingKey =
+  SETTING_KEYS.WOW_CLASSIC_GUILD_ROSTER_SYNC;
 
 /** The Classic roster setting keys, for the plugin manifest (L4). */
 export const CLASSIC_ROSTER_SETTING_KEYS: string[] = [
