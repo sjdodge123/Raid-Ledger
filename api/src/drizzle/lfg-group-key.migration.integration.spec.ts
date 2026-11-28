@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { sql, TransactionRollbackError, type SQL } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
 
-const MIGRATION = join(__dirname, 'migrations/0320_lfg_group_key.sql');
+const MIGRATION = join(__dirname, 'migrations/0321_lfg_group_key.sql');
 
 /** 0320's statements, verbatim — the spec and the migration share one text. */
 const statements = readFileSync(MIGRATION, 'utf8')
