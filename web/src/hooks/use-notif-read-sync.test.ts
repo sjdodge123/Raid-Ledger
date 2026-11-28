@@ -3,13 +3,11 @@ import { renderHook, act } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { createElement, type ReactNode } from 'react';
 
-// Mock useNotifications before importing the hook
+// Mock the mark-read hook before importing the hook (ROK-2384: no list query)
 const mockMarkRead = vi.fn();
 
 vi.mock('./use-notifications', () => ({
-    useNotifications: () => ({
-        markRead: mockMarkRead,
-    }),
+    useMarkNotificationRead: () => mockMarkRead,
 }));
 
 import { useNotifReadSync } from './use-notif-read-sync';
