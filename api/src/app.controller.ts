@@ -25,9 +25,9 @@ export class AppController {
 
   /**
    * Readiness probe (ROK-1165). Retains the DB + Redis dependency check —
-   * same semantics the legacy `/health` endpoint has always had.
+   * same semantics the legacy `/health` endpoint has always had. Throttled
+   * like any public route since it costs a DB + Redis round trip (ROK-2377).
    */
-  @SkipThrottle()
   @Get('health/ready')
   async getReady(@Res() res: Response): Promise<void> {
     await this.respondWithHealth(res);
@@ -38,7 +38,6 @@ export class AppController {
    * readiness (ROK-1165). Retained unchanged for backward compatibility; still
    * performs the full DB + Redis probe on every request.
    */
-  @SkipThrottle()
   @Get('health')
   async getHealth(@Res() res: Response): Promise<void> {
     await this.respondWithHealth(res);

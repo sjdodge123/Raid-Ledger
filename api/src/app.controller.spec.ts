@@ -252,3 +252,17 @@ function describeAppController() {
   describe('health/ready', () => describeReady());
 }
 describe('AppController', () => describeAppController());
+
+describe('AppController — health throttling (ROK-2377)', () => {
+  const skipped = (handler: object): unknown =>
+    Reflect.getMetadata('THROTTLER:SKIPdefault', handler);
+
+  it('skips the throttler only on the dependency-free liveness probe', () => {
+    expect(skipped(AppController.prototype.getLive)).toBe(true);
+  });
+
+  it('throttles /health/ready and /health, which probe DB + Redis', () => {
+    expect(skipped(AppController.prototype.getReady)).toBeUndefined();
+    expect(skipped(AppController.prototype.getHealth)).toBeUndefined();
+  });
+});
