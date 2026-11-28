@@ -75,7 +75,10 @@ export async function getSignedUpUserIds(
   return signups.map((s) => s.userId).filter((id): id is number => id !== null);
 }
 
-/** Sends cancellation notifications to all signed-up users. */
+/**
+ * Sends cancellation notifications to all signed-up users, as one
+ * `createMany` batch (ROK-2380) instead of a `create()` per recipient.
+ */
 export async function notifyCancellation(
   notificationService: NotificationService,
   eventId: number,
@@ -85,21 +88,20 @@ export async function notifyCancellation(
 ): Promise<void> {
   const reasonSuffix = dto.reason ? ` Reason: ${dto.reason}` : '';
   const discordUrl = await notificationService.getDiscordEmbedUrl(eventId);
-  await Promise.all(
-    usersToNotify.map((uid) =>
-      notificationService.create({
-        userId: uid,
-        type: 'event_cancelled',
-        title: 'Event Cancelled',
-        message: `"${existing.title}" has been cancelled.${reasonSuffix}`,
-        payload: {
-          eventId,
-          reason: dto.reason ?? null,
-          startTime: existing.duration[0].toISOString(),
-          ...(discordUrl ? { discordUrl } : {}),
-        },
-      }),
-    ),
+  const payload = {
+    eventId,
+    reason: dto.reason ?? null,
+    startTime: existing.duration[0].toISOString(),
+    ...(discordUrl ? { discordUrl } : {}),
+  };
+  await notificationService.createMany(
+    usersToNotify.map((uid) => ({
+      userId: uid,
+      type: 'event_cancelled' as const,
+      title: 'Event Cancelled',
+      message: `"${existing.title}" has been cancelled.${reasonSuffix}`,
+      payload,
+    })),
   );
 }
 
