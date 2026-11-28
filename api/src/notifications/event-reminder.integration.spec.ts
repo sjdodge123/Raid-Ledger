@@ -437,6 +437,39 @@ function describeEventReminderPipeline() {
       expect(ctx?.signupsByEvent.get(event.id)).toBeUndefined();
       expect(ctx?.userMap.has(hostId)).toBe(true);
     });
+
+    it('leaves out a signup already reminded for the window (ROK-2380)', async () => {
+      const hostId = testApp.seed.adminUser.id;
+      const done = await createUser(testApp, 'already-reminded');
+      const pending = await createUser(testApp, 'not-yet-reminded');
+      const event = await createEvent(testApp, hostId, 'Anti', 10 * 60_000);
+      await signUpUser(testApp, event.id, done.id);
+      await signUpUser(testApp, event.id, pending.id);
+      await testApp.db.insert(schema.eventRemindersSent).values({
+        eventId: event.id,
+        userId: done.id,
+        reminderType: '15min',
+      });
+
+      const same = await loadReminderContext(
+        testApp.db,
+        [event.id],
+        [hostId],
+        '15min',
+      );
+      const other = await loadReminderContext(
+        testApp.db,
+        [event.id],
+        [hostId],
+        '1hour',
+      );
+
+      expect(same?.signupsByEvent.get(event.id)).toEqual([pending.id]);
+      expect([...(other?.signupsByEvent.get(event.id) ?? [])].sort()).toEqual(
+        [done.id, pending.id].sort(),
+      );
+      expect(same?.userMap.has(hostId)).toBe(true);
+    });
   }
   describe('reminder recipients by signup status', () =>
     describeRecipientStatusFilter());
