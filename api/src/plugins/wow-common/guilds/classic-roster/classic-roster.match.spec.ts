@@ -78,7 +78,9 @@ describe('matchClassicRoster (AC5)', () => {
       departedIds: [1],
     });
   });
+});
 
+describe('matchClassicRoster — edge cases (D8)', () => {
   it('lets an id match claim its row even when a name match comes first', () => {
     const existing = [row(1, 'Ann', 'a', 5)];
     const impostor = member('Ann', 'a', null);

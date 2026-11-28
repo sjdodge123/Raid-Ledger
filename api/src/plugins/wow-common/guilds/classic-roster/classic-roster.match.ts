@@ -69,6 +69,28 @@ function nameHit(
   );
 }
 
+/** Pass 1: pair members to rows by Blizzard id, marking rows used. */
+function idPairs(
+  existing: readonly ClassicExistingRow[],
+  incoming: readonly ClassicGuildMember[],
+  used: Set<number>,
+): Map<ClassicGuildMember, number> {
+  const byId = new Map<number, ClassicExistingRow>();
+  for (const row of existing) {
+    const id = row.blizzardCharacterId;
+    if (id !== null && !byId.has(id)) byId.set(id, row);
+  }
+  const pairs = new Map<ClassicGuildMember, number>();
+  for (const member of incoming) {
+    const hit =
+      member.blizzardId === null ? undefined : byId.get(member.blizzardId);
+    if (hit === undefined || used.has(hit.id)) continue;
+    used.add(hit.id);
+    pairs.set(member, hit.id);
+  }
+  return pairs;
+}
+
 /**
  * Pair API members with stored rows (D8, AC5).
  * @param existing - Every stored member row of the guild.
@@ -78,37 +100,22 @@ export function matchClassicRoster(
   existing: readonly ClassicExistingRow[],
   incoming: readonly ClassicGuildMember[],
 ): ClassicRosterMatch {
-  const byId = new Map<number, ClassicExistingRow>();
-  for (const row of existing) {
-    const id = row.blizzardCharacterId;
-    if (id !== null && !byId.has(id)) byId.set(id, row);
-  }
   const used = new Set<number>();
-  const pairs = new Map<ClassicGuildMember, number>();
-  for (const member of incoming) {
-    const hit =
-      member.blizzardId === null ? undefined : byId.get(member.blizzardId);
-    if (hit === undefined || used.has(hit.id)) continue;
-    used.add(hit.id);
-    pairs.set(member, hit.id);
-  }
+  const pairs = idPairs(existing, incoming, used);
   const byKey = nameCandidates(existing);
-  const result: ClassicRosterMatch = {
-    matched: [],
-    unmatched: [],
-    departedIds: [],
-  };
+  const matched: ClassicRosterMatch['matched'] = [];
+  const unmatched: ClassicGuildMember[] = [];
   for (const member of incoming) {
     const existingId = pairs.get(member) ?? nameHit(member, byKey, used)?.id;
     if (existingId === undefined) {
-      result.unmatched.push(member);
+      unmatched.push(member);
       continue;
     }
     used.add(existingId);
-    result.matched.push({ existingId, member });
+    matched.push({ existingId, member });
   }
-  result.departedIds = existing.filter((r) => !used.has(r.id)).map((r) => r.id);
-  return result;
+  const departedIds = existing.filter((r) => !used.has(r.id)).map((r) => r.id);
+  return { matched, unmatched, departedIds };
 }
 
 /** The columns a Classic sync updates on a matched row. */
