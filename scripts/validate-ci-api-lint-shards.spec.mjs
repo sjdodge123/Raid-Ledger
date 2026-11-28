@@ -69,8 +69,9 @@ for (const kind of ['nonspec', 'spec']) {
 
 // ROK-2381 #54: which path run_api_lint takes, by cgroup heap. Unlimited or a
 // big enough host lints the whole npm-script glob in one process; a capped
-// fleet runner keeps the shards.
-function runApiLint(heapMb) {
+// fleet runner keeps the shards, and so does a fleet runner whose limit could
+// not be read (empty heap under RL_TARGET=remote).
+function runApiLint(heapMb, target = 'local') {
   const start = SCRIPT.indexOf("API_LINT_GLOB='");
   const fnStart = SCRIPT.indexOf('run_api_lint() {', start);
   const end = SCRIPT.indexOf('\n}\n', fnStart);
@@ -81,7 +82,8 @@ function runApiLint(heapMb) {
     '_lint_node_opts() { printf -- "--max-old-space-size=1"; }\n' +
     'npx() { printf "%s\\x1f" "$@"; printf "\\n"; }\n' +
     "run_api_lint | grep -v '^api lint'\n";
-  const res = spawnSync('bash', ['-c', prog], { encoding: 'utf8' });
+  const env = { ...process.env, RL_TARGET: target };
+  const res = spawnSync('bash', ['-c', prog], { encoding: 'utf8', env });
   assert.equal(res.status, 0, res.stderr);
   return res.stdout.trim().split('\n').map((l) => l.split('\x1f').filter(Boolean));
 }
@@ -96,4 +98,14 @@ for (const heap of ['', '7000', '12000']) {
 test('run_api_lint heap=6999 (capped fleet runner): keeps every shard', () => {
   const calls = runApiLint('6999');
   assert.equal(calls.length, runShards('nonspec').length + runShards('spec').length);
+});
+
+test('run_api_lint heap unknown on a fleet runner (RL_TARGET=remote): keeps every shard', () => {
+  const calls = runApiLint('', 'remote');
+  assert.equal(calls.length, runShards('nonspec').length + runShards('spec').length);
+});
+
+test('run_api_lint heap=12000 on a fleet runner: one eslint (memory known to be big enough)', () => {
+  const glob = SCRIPT.match(/^API_LINT_GLOB='([^']+)'/m)?.[1];
+  assert.deepEqual(runApiLint('12000', 'remote'), [['eslint', glob]]);
 });

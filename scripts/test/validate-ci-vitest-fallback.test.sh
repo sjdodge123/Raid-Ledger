@@ -87,8 +87,14 @@ PASS_ON="${STUB_VITEST_PASS_ON:-99}"
 if (( ATTEMPT >= PASS_ON )); then exit 0; fi
 # ROK-2381 #55: the chain retries only on the race's signature. Default is the
 # race; STUB_VITEST_FAILURE=real simulates a genuinely failing spec.
+# enotempty = the cleanup side of the same race; enotempty-elsewhere = the same
+# errno on a path outside coverage/.tmp, which is not the race.
 if [[ "${STUB_VITEST_FAILURE:-race}" == "race" ]]; then
     echo "Error: ENOENT: no such file or directory, open '/workspace/web/coverage/.tmp/coverage-$ATTEMPT.json'" >&2
+elif [[ "${STUB_VITEST_FAILURE}" == "enotempty" ]]; then
+    echo "Error: ENOTEMPTY: directory not empty, rmdir '/workspace/web/coverage/.tmp'" >&2
+elif [[ "${STUB_VITEST_FAILURE}" == "enotempty-elsewhere" ]]; then
+    echo "Error: ENOTEMPTY: directory not empty, rmdir '/workspace/web/dist/assets'" >&2
 else
     echo " FAIL  src/stub.test.ts > stub > fails: expected 1 to be 2" >&2
 fi
@@ -308,6 +314,42 @@ else
     attempts=$(grep -c 'ARGS=vitest run --coverage' "$argv_file" || true)
     if [[ "$exit_code" == "0" ]]; then pass; else fail "race then pass should exit 0, got $exit_code"; fi
     if [[ "$attempts" == "2" ]]; then pass; else fail "race then pass should run vitest coverage twice, ran it $attempts times"; fi
+
+    CURRENT_TEST_NAME="AC-2381-55c: behavioral ENOTEMPTY race on (a), pass on (b)"
+    : >"$attempt_file" : >"$argv_file"
+    out=$(
+        PATH="$stub_bin:$PATH" \
+        REPO_ROOT="$REPO_ROOT" \
+        RL_TARGET="remote" \
+        STUB_ATTEMPT_FILE="$attempt_file" \
+        STUB_ARGV_FILE="$argv_file" \
+        STUB_VITEST_PASS_ON=2 \
+        STUB_VITEST_FAILURE=enotempty \
+        bash -c "RL_VALIDATE_CI_DRY=1 source '$VALIDATE_CI_PATH'; run_unit_tests" 2>&1
+    )
+    exit_code=$?
+    attempts=$(grep -c 'ARGS=vitest run --coverage' "$argv_file" || true)
+    if [[ "$exit_code" == "0" ]]; then pass; else fail "ENOTEMPTY race then pass should exit 0, got $exit_code"; fi
+    if [[ "$attempts" == "2" ]]; then pass; else fail "ENOTEMPTY race then pass should run vitest coverage twice, ran it $attempts times"; fi
+    if grep -E -q 'race detected' <<<"$out"; then pass; else fail "ENOTEMPTY under coverage/.tmp must be reported as the race"; fi
+
+    CURRENT_TEST_NAME="AC-2381-55d: behavioral ENOTEMPTY outside coverage/.tmp — no retry"
+    : >"$attempt_file" : >"$argv_file"
+    out=$(
+        PATH="$stub_bin:$PATH" \
+        REPO_ROOT="$REPO_ROOT" \
+        RL_TARGET="remote" \
+        STUB_ATTEMPT_FILE="$attempt_file" \
+        STUB_ARGV_FILE="$argv_file" \
+        STUB_VITEST_PASS_ON=2 \
+        STUB_VITEST_FAILURE=enotempty-elsewhere \
+        bash -c "RL_VALIDATE_CI_DRY=1 source '$VALIDATE_CI_PATH'; run_unit_tests" 2>&1
+    )
+    exit_code=$?
+    attempts=$(grep -c 'ARGS=vitest run --coverage' "$argv_file" || true)
+    if [[ "$exit_code" != "0" ]]; then pass; else fail "an unrelated ENOTEMPTY must fail the step, got 0"; fi
+    if [[ "$attempts" == "1" ]]; then pass; else fail "an unrelated ENOTEMPTY must run vitest coverage once, ran it $attempts times"; fi
+    if grep -E -q 'not retrying' <<<"$out"; then pass; else fail "an unrelated ENOTEMPTY must say it is not retrying"; fi
 
     rm -rf "$stub_bin" "$attempt_file" "$argv_file"
 fi

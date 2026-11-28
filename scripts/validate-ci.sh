@@ -852,8 +852,8 @@ run_bundle_budget() {
 }
 
 run_typecheck() {
-  # ROK-1336 #5 — propagate failure of the FIRST tsc invocation. The script
-  # doesn't set -e, so without `|| return $?` the function reports the exit
+  # ROK-1336 #5 — propagate failure of the FIRST tsc invocation. run_step
+  # calls this in a tested context, where set -e does not apply, so without `|| return $?` the function reports the exit
   # code of the LAST command only. With this missing, api/ TS2741 errors
   # printed to stderr but the step's outer `$?` capture (run_step:195) saw
   # rc=0 from the web/ check and stamped "TypeScript (all): PASS".
@@ -1298,13 +1298,26 @@ _api_lint_shards_for() {
 # limit, lints at 7000*7/6 = 8166 MB) runs `npm run lint -w api`'s exact file
 # set as ONE eslint process, the way GitHub CI does, instead of building the
 # typed program fourteen times. Same glob, same config, same rules.
+# On a fleet runner (RL_TARGET=remote) an empty heap means the limit could not
+# be read (cgroup v1, a nested cgroupns, a parent-slice limit), not that there
+# is none, so it keeps the shards: one process runs only when the memory is
+# known to be big enough.
 API_LINT_ONE_PROCESS_MIN_HEAP_MB=7000
+
+# Args: $1 - heap MB from _cgroup_heap_mb (may be empty).
+_api_lint_one_process() {
+  if [ -n "$1" ]; then
+    [ "$1" -ge "$API_LINT_ONE_PROCESS_MIN_HEAP_MB" ]
+    return
+  fi
+  [ "${RL_TARGET:-local}" != remote ]
+}
 
 run_api_lint() {
   local opts heap_mb
   opts="$(_lint_node_opts)"
   heap_mb="$(_cgroup_heap_mb)"
-  if [ -z "$heap_mb" ] || [ "$heap_mb" -ge "$API_LINT_ONE_PROCESS_MIN_HEAP_MB" ]; then
+  if _api_lint_one_process "$heap_mb"; then
     echo "api lint: one process (heap ${heap_mb:-unlimited})"
     (cd "$REPO_ROOT/api" && export NODE_OPTIONS="$opts" && npx eslint "$API_LINT_GLOB") || return $?
     return 0
@@ -1319,12 +1332,13 @@ run_api_lint() {
 # re-runs with --pool=forks --maxWorkers=1 (one worker, files still isolated;
 # vitest 4 removed the old single-fork pool option). ROK-2381 #55: a retry
 # happens ONLY when the failed attempt's output carries the race's signature
-# (ENOENT under coverage/.tmp); any other failure, a real failing spec
+# (ENOENT under coverage/.tmp, or the cleanup side's ENOTEMPTY rmdir of it);
+# any other failure, a real failing spec
 # included, fails the step after that one run. If all three fail, exit
 # non-zero with an explicit PAUSED message — never silently drop --coverage.
 # Operator approval is required to ship a no-coverage workaround for the
 # fleet only.
-_web_coverage_race_hit() { grep -Eq 'ENOENT.*coverage/\.tmp' "$1"; }
+_web_coverage_race_hit() { grep -Eq '(ENOENT|ENOTEMPTY).*coverage/\.tmp' "$1"; }
 
 _web_coverage_remote_chain() (
   cd "$REPO_ROOT/web" || exit 1
@@ -1336,7 +1350,7 @@ _web_coverage_remote_chain() (
   _attempt() { npx vitest run --coverage "$@" 2>&1 | tee "$log"; return "${PIPESTATUS[0]}"; }
   _not_race() {
     _web_coverage_race_hit "$log" && return 1
-    echo "[validate-ci] vitest coverage failed (step $1) without the coverage-race signature (ENOENT under coverage/.tmp); not retrying" >&2
+    echo "[validate-ci] vitest coverage failed (step $1) without the coverage-race signature (ENOENT or ENOTEMPTY under coverage/.tmp); not retrying" >&2
   }
   if _attempt; then exit 0; fi
   _not_race a && exit 1
