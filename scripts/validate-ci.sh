@@ -1280,6 +1280,42 @@ run_api_lint() {
     && _api_lint_shards_for nonspec && _api_lint_shards_for spec) || return $?
 }
 
+# ROK-1331 M6b MED-5: vitest coverage race on fleet runners. Step (a) is the
+# normal attempt; (b) retries (relies on the mutagen recursive **/coverage/**
+# ignore in rl-infra/cli/rl / mutagen/sync-template.yml to break the race); (c)
+# re-runs with --pool=forks --maxWorkers=1 (one worker, files still isolated;
+# vitest 4 removed the old single-fork pool option). ROK-2381 #55: a retry
+# happens ONLY when the failed attempt's output carries the race's signature
+# (ENOENT under coverage/.tmp); any other failure, a real failing spec
+# included, fails the step after that one run. If all three fail, exit
+# non-zero with an explicit PAUSED message — never silently drop --coverage.
+# Operator approval is required to ship a no-coverage workaround for the
+# fleet only.
+_web_coverage_race_hit() { grep -Eq 'ENOENT.*coverage/\.tmp' "$1"; }
+
+_web_coverage_remote_chain() (
+  cd "$REPO_ROOT/web" || exit 1
+  # No `local`: the body is already a subshell, and the EXIT trap runs after
+  # the function's locals are gone (set -u would trip on them).
+  log=$(mktemp -t rl-vitest-coverage.XXXXXX) || exit 1
+  # shellcheck disable=SC2064 # expand now, on purpose
+  trap "rm -f '$log'" EXIT
+  _attempt() { npx vitest run --coverage "$@" 2>&1 | tee "$log"; return "${PIPESTATUS[0]}"; }
+  _not_race() {
+    _web_coverage_race_hit "$log" && return 1
+    echo "[validate-ci] vitest coverage failed (step $1) without the coverage-race signature (ENOENT under coverage/.tmp); not retrying" >&2
+  }
+  if _attempt; then exit 0; fi
+  _not_race a && exit 1
+  echo "[validate-ci] vitest coverage race detected (step a); retrying (step b — relies on mutagen **/coverage/** recursive ignore)" >&2
+  if _attempt; then exit 0; fi
+  _not_race b && exit 1
+  echo "[validate-ci] step (b) still failing; falling back to step (c) — --pool=forks --maxWorkers=1" >&2
+  if _attempt --pool=forks --maxWorkers=1; then exit 0; fi
+  echo "[validate-ci] PAUSED awaiting operator approval — all three remote fallback steps failed for the vitest coverage run. Refusing to silently degrade to a no-coverage run; the operator must explicitly authorize that workaround for the fleet only." >&2
+  exit 1
+)
+
 run_unit_tests() {
   if $no_coverage; then
     run_unit_tests_no_coverage
@@ -1310,25 +1346,9 @@ run_unit_tests() {
     npm run test:cov -w api -- --passWithNoTests || return $?
   fi
   # ROK-1331 M6b MED-5: vitest coverage race on fleet runners. When
-  # RL_TARGET=remote, fall through a three-step chain before declaring
-  # failure. Step (a) is the normal attempt; (b) retries (relies on the
-  # mutagen recursive **/coverage/** ignore in rl-infra/cli/rl /
-  # mutagen/sync-template.yml to break the race); (c) re-runs with
-  # --pool=forks --poolOptions.forks.singleFork=true. If all three fail,
-  # exit non-zero with an explicit PAUSED message — never silently drop
-  # --coverage. Operator approval is required to ship a no-coverage
-  # workaround for the fleet only.
+  # RL_TARGET=remote, _web_coverage_remote_chain retries only that race; see it.
   if [ "${RL_TARGET:-local}" = "remote" ]; then
-    (
-      cd "$REPO_ROOT/web"
-      if npx vitest run --coverage; then exit 0; fi
-      echo "[validate-ci] vitest coverage race detected (step a); retrying (step b — relies on mutagen **/coverage/** recursive ignore)" >&2
-      if npx vitest run --coverage; then exit 0; fi
-      echo "[validate-ci] step (b) still failing; falling back to step (c) — --pool=forks --poolOptions.forks.singleFork=true" >&2
-      if npx vitest run --coverage --pool=forks --poolOptions.forks.singleFork=true; then exit 0; fi
-      echo "[validate-ci] PAUSED awaiting operator approval — all three remote fallback steps failed for the vitest coverage run. Refusing to silently degrade to a no-coverage run; the operator must explicitly authorize that workaround for the fleet only." >&2
-      exit 1
-    )
+    _web_coverage_remote_chain || return $?
   else
     (cd "$REPO_ROOT/web" && npx vitest run --coverage) || return $?
   fi
