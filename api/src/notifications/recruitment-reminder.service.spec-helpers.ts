@@ -58,7 +58,7 @@ export interface RecruitmentReminderTestMocks {
   };
   mockDedupService: { checkAndMarkSent: jest.Mock };
   mockNotificationService: {
-    create: jest.Mock;
+    createMany: jest.Mock<Promise<{ id: string }[]>, [NotifiedInput[]]>;
     resolveVoiceForEvent: jest.Mock;
   };
   mockSettingsService: {
@@ -69,6 +69,24 @@ export interface RecruitmentReminderTestMocks {
   mockDiscordBotClient: { isConnected: jest.Mock; sendEmbed: jest.Mock };
   mockCronJobService: { executeWithTracking: jest.Mock };
   mockChannelResolver: { resolveChannelForEvent: jest.Mock };
+}
+
+/** One input of the recruitment fan-out's `createMany` batch. */
+export interface NotifiedInput {
+  userId: number;
+  type: string;
+  title: string;
+  message: string;
+  payload: Record<string, unknown>;
+}
+
+/** Every notice the service handed to `createMany`, across all calls. */
+export function notifiedInputs(
+  mocks: RecruitmentReminderTestMocks,
+): NotifiedInput[] {
+  return mocks.mockNotificationService.createMany.mock.calls.flatMap(
+    ([inputs]) => inputs,
+  );
 }
 
 export async function createRecruitmentReminderTestModule(): Promise<{
@@ -86,7 +104,10 @@ export async function createRecruitmentReminderTestModule(): Promise<{
       checkAndMarkSent: jest.fn().mockResolvedValue(false),
     },
     mockNotificationService: {
-      create: jest.fn().mockResolvedValue({ id: 'notif-uuid-1' }),
+      // ROK-2380: the fan-out is one createMany; every input gets a row.
+      createMany: jest.fn((inputs: NotifiedInput[]) =>
+        Promise.resolve(inputs.map((_, n) => ({ id: `notif-uuid-${n + 1}` }))),
+      ),
       resolveVoiceForEvent: jest.fn().mockResolvedValue({}),
     },
     mockSettingsService: {
