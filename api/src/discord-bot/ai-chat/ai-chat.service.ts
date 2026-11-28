@@ -147,11 +147,10 @@ export class AiChatService {
     if (keywordMatch) return keywordMatch;
     if (lower.split(/\s+/).length < 3) return null;
     this.rateLimiter.record(discordUserId);
-    return llmClassify(
-      this.llmService,
-      text,
-      this.sessionUserId(discordUserId),
-    );
+    // The session (and its linked user id) must exist before the first LLM
+    // call, or a fresh session skips the per-user limiter (ROK-2377).
+    const session = await this.ensureSession(discordUserId);
+    return llmClassify(this.llmService, text, session.userId);
   }
 
   /** Execute a resolved path or show the welcome menu. */
