@@ -39,6 +39,12 @@ export class TasteProfileContextBuilder {
    * Build taste context bundles for the given user IDs. Users without a
    * resolvable profile go into `missingUserIds` so callers can decide how
    * to surface partial results.
+   *
+   * WARNING (ROK-2377): returns UNREDACTED profiles: it ignores each user's
+   * `show_activity` opt-out (intensity metrics and co-play partners are
+   * included). A caller that shows the result to anyone other than the
+   * profile owner or an admin must apply `redactActivity`
+   * (`taste-profile/taste-profile-privacy.helpers.ts`) first.
    */
   async build(userIds: number[]): Promise<TasteProfileContextBundleDto> {
     if (userIds.length === 0) {
