@@ -214,8 +214,9 @@ export class RecruitmentReminderService {
   }
 
   /**
-   * One `createMany` for every recipient (ROK-2380). Opted-out recipients get
-   * no row ("skipped"). A failed batch is logged, never thrown, as the old
+   * One batch for every recipient (ROK-2380); a failed batch retries per
+   * recipient. Opted-out or failed recipients get no row ("skipped"). An
+   * all-failed batch is logged, never thrown, as the old
    * per-recipient `allSettled` never threw (the channel bump still posts).
    */
   private async storeRecruitmentNotices(
@@ -225,7 +226,7 @@ export class RecruitmentReminderService {
     payload: Record<string, unknown>,
   ): Promise<void> {
     try {
-      const rows = await this.notificationService.createMany(
+      const rows = await this.notificationService.createManyIsolated(
         recipientIds.map((userId) => ({
           userId,
           type: 'recruitment_reminder' as const,

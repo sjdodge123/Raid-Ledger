@@ -77,7 +77,8 @@ export async function getSignedUpUserIds(
 
 /**
  * Sends cancellation notifications to all signed-up users, as one
- * `createMany` batch (ROK-2380) instead of a `create()` per recipient.
+ * batch (ROK-2380) instead of a `create()` per recipient; a failed batch
+ * retries per recipient, and only an all-recipients failure throws.
  */
 export async function notifyCancellation(
   notificationService: NotificationService,
@@ -94,7 +95,7 @@ export async function notifyCancellation(
     startTime: existing.duration[0].toISOString(),
     ...(discordUrl ? { discordUrl } : {}),
   };
-  await notificationService.createMany(
+  await notificationService.createManyIsolated(
     usersToNotify.map((uid) => ({
       userId: uid,
       type: 'event_cancelled' as const,

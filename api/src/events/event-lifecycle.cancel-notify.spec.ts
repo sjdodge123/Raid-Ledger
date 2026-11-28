@@ -1,5 +1,5 @@
 /**
- * notifyCancellation fan-out (ROK-2380): one `createMany` batch carrying the
+ * notifyCancellation fan-out (ROK-2380): one `createManyIsolated` batch carrying the
  * same rows the old per-recipient `create()` loop wrote.
  */
 import { createMockEvent } from '../common/testing/factories';
@@ -9,7 +9,7 @@ import type { NotificationService } from '../notifications/notification.service'
 function mockNotifications(discordUrl: string | null) {
   return {
     create: jest.fn().mockResolvedValue(null),
-    createMany: jest.fn().mockResolvedValue([]),
+    createManyIsolated: jest.fn().mockResolvedValue([]),
     getDiscordEmbedUrl: jest.fn().mockResolvedValue(discordUrl),
   };
 }
@@ -31,11 +31,11 @@ function run(
 }
 
 describe('notifyCancellation (ROK-2380 batch)', () => {
-  it('writes every recipient in one createMany, never create()', async () => {
+  it('writes every recipient in one createManyIsolated, never create()', async () => {
     const svc = mockNotifications('https://discord.com/channels/1/2/3');
     await run(svc, 'Tank sick', [11, 12, 13]);
     expect(svc.create).not.toHaveBeenCalled();
-    expect(svc.createMany).toHaveBeenCalledTimes(1);
+    expect(svc.createManyIsolated).toHaveBeenCalledTimes(1);
     const notice = {
       type: 'event_cancelled',
       title: 'Event Cancelled',
@@ -47,7 +47,7 @@ describe('notifyCancellation (ROK-2380 batch)', () => {
         discordUrl: 'https://discord.com/channels/1/2/3',
       },
     };
-    expect(svc.createMany).toHaveBeenCalledWith([
+    expect(svc.createManyIsolated).toHaveBeenCalledWith([
       { userId: 11, ...notice },
       { userId: 12, ...notice },
       { userId: 13, ...notice },
@@ -57,7 +57,7 @@ describe('notifyCancellation (ROK-2380 batch)', () => {
   it('omits discordUrl and the reason suffix when neither exists', async () => {
     const svc = mockNotifications(null);
     await run(svc, undefined, [11]);
-    expect(svc.createMany).toHaveBeenCalledWith([
+    expect(svc.createManyIsolated).toHaveBeenCalledWith([
       {
         userId: 11,
         type: 'event_cancelled',
@@ -74,7 +74,7 @@ describe('notifyCancellation (ROK-2380 batch)', () => {
 
   it('propagates a batch failure, like the old Promise.all did', async () => {
     const svc = mockNotifications(null);
-    svc.createMany.mockRejectedValue(new Error('insert failed'));
+    svc.createManyIsolated.mockRejectedValue(new Error('insert failed'));
     await expect(run(svc, undefined, [11, 12])).rejects.toThrow(
       'insert failed',
     );

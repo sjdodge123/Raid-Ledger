@@ -43,7 +43,9 @@ describe('RecruitmentReminderService', () => {
       await service.checkAndSendReminders();
 
       expect(mocks.mockDedupService.checkAndMarkSent).not.toHaveBeenCalled();
-      expect(mocks.mockNotificationService.createMany).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
       expect(mocks.mockDiscordBotClient.sendEmbed).not.toHaveBeenCalled();
     });
   });
@@ -64,7 +66,9 @@ describe('RecruitmentReminderService', () => {
         'recruitment-dm:event:42',
         48 * 60 * 60,
       );
-      expect(mocks.mockNotificationService.createMany).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
     });
 
     it('should call checkAndMarkSent for DM dedup key with 48h TTL', async () => {
@@ -116,7 +120,9 @@ describe('RecruitmentReminderService', () => {
 
       expect(notifiedInputs(mocks)).toHaveLength(3);
       // ROK-2380: one batch for the whole fan-out.
-      expect(mocks.mockNotificationService.createMany).toHaveBeenCalledTimes(1);
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).toHaveBeenCalledTimes(1);
     });
 
     it('should exclude absent users from DM list', async () => {
@@ -145,7 +151,9 @@ describe('RecruitmentReminderService', () => {
 
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.createMany).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
     });
 
     it('should skip absent user check when recipient list is empty', async () => {
@@ -159,7 +167,9 @@ describe('RecruitmentReminderService', () => {
       // findAbsentUsers should not fire a DB query when there are no recipients
       // db.execute called: findEligibleEvents + findRecipients only = 2 times
       expect(mocks.mockDb.execute).toHaveBeenCalledTimes(2);
-      expect(mocks.mockNotificationService.createMany).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
     });
 
     it('should still post channel bump even when there are no recipients', async () => {
@@ -371,14 +381,14 @@ describe('RecruitmentReminderService', () => {
   });
 
   describe('checkAndSendReminders — error handling in sendRecruitmentDMs', () => {
-    it('does not throw when the createMany batch fails (ROK-2380)', async () => {
+    it('does not throw when the createManyIsolated batch fails (ROK-2380)', async () => {
       const event = makeEventRow();
       mocks.mockDb.execute
         .mockResolvedValueOnce([event])
         .mockResolvedValueOnce([{ id: 5 }, { id: 6 }])
         .mockResolvedValueOnce([]);
 
-      mocks.mockNotificationService.createMany.mockRejectedValueOnce(
+      mocks.mockNotificationService.createManyIsolated.mockRejectedValueOnce(
         new Error('insert failed'),
       );
 
@@ -394,7 +404,7 @@ describe('RecruitmentReminderService', () => {
         .mockResolvedValueOnce([{ id: 5 }])
         .mockResolvedValueOnce([]);
 
-      mocks.mockNotificationService.createMany.mockRejectedValue(
+      mocks.mockNotificationService.createManyIsolated.mockRejectedValue(
         new Error('DM failed'),
       );
 

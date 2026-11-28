@@ -355,6 +355,7 @@ describe('cancelSeriesEvents', () => {
   let mockNotification: {
     create: jest.Mock;
     createMany: jest.Mock;
+    createManyIsolated: jest.Mock;
     getDiscordEmbedUrl: jest.Mock;
   };
 
@@ -383,6 +384,7 @@ describe('cancelSeriesEvents', () => {
     mockNotification = {
       create: jest.fn(),
       createMany: jest.fn().mockResolvedValue([]),
+      createManyIsolated: jest.fn().mockResolvedValue([]),
       getDiscordEmbedUrl: jest.fn().mockResolvedValue(null),
     };
   });

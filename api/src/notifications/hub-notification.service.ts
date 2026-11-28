@@ -94,9 +94,10 @@ export class HubNotificationService {
 
   /**
    * Send the leader-post notice to every id in one batch (ROK-2380); resolves
-   * to the count actually stored. Opted-out recipients store no row, and a
-   * failed batch stores none, so both count as not delivered (the caller then
-   * gives the cooldown back) — the old per-recipient `allSettled` never threw.
+   * to the count actually stored. Opted-out recipients store no row; a failed
+   * batch retries per recipient, and an all-failed batch stores none — both
+   * count as not delivered (the caller then gives the cooldown back). It
+   * never throws, like the old per-recipient `allSettled`.
    */
   private async sendLeaderPost(
     ids: number[],
@@ -109,7 +110,7 @@ export class HubNotificationService {
     headline: string,
   ): Promise<number> {
     try {
-      const rows = await this.notificationService.createMany(
+      const rows = await this.notificationService.createManyIsolated(
         ids.map((userId) => ({
           userId,
           type: 'hub_leader_post' as const,

@@ -24,6 +24,9 @@ function setup(opts: { claimed?: boolean; marked?: boolean } = {}) {
     createMany: jest.fn((inputs: Array<{ userId: number }>) =>
       Promise.resolve(inputs.map(({ userId }) => ({ userId }))),
     ),
+    createManyIsolated: jest.fn((inputs: Array<{ userId: number }>) =>
+      Promise.resolve(inputs.map(({ userId }) => ({ userId }))),
+    ),
   };
   const dedup = {
     checkAndMarkSent: jest.fn().mockResolvedValue(opts.claimed ?? false),
@@ -85,7 +88,7 @@ describe('HubNotificationService.notifyLeaderPost (D3/D7)', () => {
     expect(dedup.checkAndMarkSent).toHaveBeenCalledWith('hub-post:7', 3600);
     // ROK-2380: one batch for the whole fan-out, never a create() per member.
     expect(notifications.create).not.toHaveBeenCalled();
-    expect(notifications.createMany).toHaveBeenCalledTimes(1);
+    expect(notifications.createManyIsolated).toHaveBeenCalledTimes(1);
     const payload = {
       guildId: 7,
       guildName: 'Onyx',
@@ -98,7 +101,7 @@ describe('HubNotificationService.notifyLeaderPost (D3/D7)', () => {
       message: 'Hi all',
       payload,
     };
-    expect(notifications.createMany).toHaveBeenCalledWith([
+    expect(notifications.createManyIsolated).toHaveBeenCalledWith([
       { userId: 1, ...notice },
       { userId: 3, ...notice },
     ]);
@@ -113,7 +116,7 @@ describe('HubNotificationService.notifyLeaderPost (D3/D7)', () => {
       postId: 42,
       body: 'Edit',
     });
-    expect(notifications.createMany).not.toHaveBeenCalled();
+    expect(notifications.createManyIsolated).not.toHaveBeenCalled();
   });
 
   it('sends nothing for a blank post', async () => {
@@ -125,7 +128,7 @@ describe('HubNotificationService.notifyLeaderPost (D3/D7)', () => {
       body: '  \n ',
     });
     expect(dedup.checkAndMarkSent).not.toHaveBeenCalled();
-    expect(notifications.createMany).not.toHaveBeenCalled();
+    expect(notifications.createManyIsolated).not.toHaveBeenCalled();
   });
 
   it('sends nothing when the kind has no live adapter', async () => {
@@ -137,7 +140,7 @@ describe('HubNotificationService.notifyLeaderPost (D3/D7)', () => {
       postId: 42,
       body: 'Hi',
     });
-    expect(notifications.createMany).not.toHaveBeenCalled();
+    expect(notifications.createManyIsolated).not.toHaveBeenCalled();
   });
 });
 
@@ -163,12 +166,12 @@ describe('HubNotificationService.notifyLeaderPost cooldown give-back (D7)', () =
       body: 'Hi',
     });
     expect(dedup.checkAndMarkSent).not.toHaveBeenCalled();
-    expect(notifications.createMany).not.toHaveBeenCalled();
+    expect(notifications.createManyIsolated).not.toHaveBeenCalled();
   });
 
   it('gives the cooldown back, without throwing, when the batch fails', async () => {
     const { svc, notifications, dedup } = setup();
-    notifications.createMany.mockRejectedValue(new Error('boom'));
+    notifications.createManyIsolated.mockRejectedValue(new Error('boom'));
     await svc.notifyLeaderPost({
       guildId: 7,
       actorId: 2,
@@ -185,20 +188,20 @@ describe('HubNotificationService.notifyLeaderPost opted-out recipients (Codex r2
 
   it('gives the cooldown back when every recipient opted out (no row stored)', async () => {
     const { svc, notifications, dedup } = setup();
-    notifications.createMany.mockResolvedValue([]);
+    notifications.createManyIsolated.mockResolvedValue([]);
     await svc.notifyLeaderPost({
       guildId: 7,
       actorId: 2,
       postId: 42,
       body: 'Hi',
     });
-    expect(notifications.createMany).toHaveBeenCalledTimes(1);
+    expect(notifications.createManyIsolated).toHaveBeenCalledTimes(1);
     expect(dedup.releaseKey).toHaveBeenCalledWith('hub-post:7');
   });
 
   it('keeps the cooldown once one notice is actually stored', async () => {
     const { svc, notifications, dedup } = setup();
-    notifications.createMany.mockResolvedValue([{ userId: 3 }]);
+    notifications.createManyIsolated.mockResolvedValue([{ userId: 3 }]);
     await svc.notifyLeaderPost({
       guildId: 7,
       actorId: 2,
