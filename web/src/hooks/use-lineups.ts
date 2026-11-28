@@ -81,23 +81,6 @@ function invalidateLineupDiscussion(qc: ReturnType<typeof useQueryClient>, lineu
   invalidateSubjectDiscussion(qc, { kind: 'lineup', id: lineupId });
 }
 
-/**
- * ROK-2384: a vote, star or nomination answers with the full lineup detail, so
- * write it into the detail cache and refresh every other lineup query instead
- * of refetching the detail the server just returned.
- */
-function applyLineupDetail(
-  qc: ReturnType<typeof useQueryClient>,
-  lineupId: number,
-  res: LineupDetailResponseDto,
-): void {
-  qc.setQueryData([...DETAIL_KEY, lineupId], res);
-  void qc.invalidateQueries({
-    queryKey: [...LINEUPS_PREFIX],
-    predicate: (q) => !(q.queryKey[1] === DETAIL_KEY[1] && q.queryKey[2] === lineupId),
-  });
-}
-
 /** Hook for nominating a game into a lineup. */
 export function useNominateGame() {
   const queryClient = useQueryClient();
@@ -108,8 +91,8 @@ export function useNominateGame() {
     { lineupId: number; body: NominateGameDto }
   >({
     mutationFn: ({ lineupId, body }) => nominateGame(lineupId, body),
-    onSuccess: (res, { lineupId }) => {
-      applyLineupDetail(queryClient, lineupId, res);
+    onSuccess: (_res, { lineupId }) => {
+      void queryClient.invalidateQueries({ queryKey: [...LINEUPS_PREFIX] });
       void queryClient.invalidateQueries({ queryKey: [...COMMON_GROUND_KEY] });
       invalidateLineupDiscussion(queryClient, lineupId);
     },
@@ -233,8 +216,8 @@ export function useToggleVote() {
     { lineupId: number; gameId: number }
   >({
     mutationFn: ({ lineupId, gameId }) => toggleVote(lineupId, gameId),
-    onSuccess: (res, { lineupId }) => {
-      applyLineupDetail(qc, lineupId, res);
+    onSuccess: (_res, { lineupId }) => {
+      void qc.invalidateQueries({ queryKey: [...LINEUPS_PREFIX] });
       invalidateLineupDiscussion(qc, lineupId);
     },
   });
@@ -243,7 +226,7 @@ export function useToggleVote() {
 /**
  * Hook for setting/clearing the viewer's top pick (ROK-1474).
  *
- * Sibling of {@link useToggleVote} — same `applyLineupDetail` cache write, so
+ * Sibling of {@link useToggleVote} — same `LINEUPS_PREFIX` invalidation, so
  * the star and the approval it implies land in the same refetch. `gameId:
  * null` clears the star.
  */
@@ -256,8 +239,8 @@ export function useSetStar() {
     { lineupId: number; gameId: number | null }
   >({
     mutationFn: ({ lineupId, gameId }) => setStar(lineupId, gameId),
-    onSuccess: (res, { lineupId }) => {
-      applyLineupDetail(qc, lineupId, res);
+    onSuccess: (_res, { lineupId }) => {
+      void qc.invalidateQueries({ queryKey: [...LINEUPS_PREFIX] });
       invalidateLineupDiscussion(qc, lineupId);
     },
   });
