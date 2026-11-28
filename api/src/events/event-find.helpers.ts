@@ -25,6 +25,36 @@ export const eventHubColumns = {
   hiddenAt: schema.guilds.hiddenAt,
 };
 
+/** ROK-2380 (#11): the creator columns `mapEventToResponse` reads. */
+export const eventCreatorColumns = {
+  id: schema.users.id,
+  username: schema.users.username,
+  avatar: schema.users.avatar,
+  discordId: schema.users.discordId,
+  customAvatarUrl: schema.users.customAvatarUrl,
+};
+
+/** ROK-2380 (#11): the game columns `mapEventToResponse` reads. */
+export const eventGameColumns = {
+  id: schema.games.id,
+  name: schema.games.name,
+  slug: schema.games.slug,
+  coverUrl: schema.games.coverUrl,
+  hasRoles: schema.games.hasRoles,
+};
+
+/** A creator row narrowed to {@link eventCreatorColumns}. */
+export type EventCreatorJoin = Pick<
+  typeof schema.users.$inferSelect,
+  keyof typeof eventCreatorColumns
+>;
+
+/** A game row narrowed to {@link eventGameColumns}. */
+export type EventGameJoin = Pick<
+  typeof schema.games.$inferSelect,
+  keyof typeof eventGameColumns
+>;
+
 /** Join condition: the event's tagged hub (`events.guild_id`). */
 export const eventHubJoinOn = eq(schema.events.guildId, schema.guilds.id);
 
@@ -48,8 +78,8 @@ export const eventSignupCount = sql<number>`coalesce((
 /** Row shape returned by event queries with joined data. */
 export type EventRow = {
   events: typeof schema.events.$inferSelect;
-  users: typeof schema.users.$inferSelect | null;
-  games: typeof schema.games.$inferSelect | null;
+  users: EventCreatorJoin | null;
+  games: EventGameJoin | null;
   guilds: EventHubJoin | null;
   signupCount: number;
 };
@@ -62,8 +92,8 @@ export async function findOneEvent(
   const results = await db
     .select({
       events: schema.events,
-      users: schema.users,
-      games: schema.games,
+      users: eventCreatorColumns,
+      games: eventGameColumns,
       guilds: eventHubColumns,
       signupCount: eventSignupCount,
     })
@@ -106,8 +136,8 @@ export async function findEventsByIds(
   return db
     .select({
       events: schema.events,
-      users: schema.users,
-      games: schema.games,
+      users: eventCreatorColumns,
+      games: eventGameColumns,
       guilds: eventHubColumns,
       signupCount: sql<number>`coalesce(${sq.count}, 0)`,
     })

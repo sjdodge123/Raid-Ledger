@@ -14,6 +14,8 @@ import { getSignupsPreviewForEvents } from './event-response.helpers';
 import { buildFilterConditions } from './event-query-filters.helpers';
 import { defined } from '../common/defined.helpers';
 import {
+  eventCreatorColumns,
+  eventGameColumns,
   eventHubColumns,
   eventHubJoinOn,
   eventSignupCount,
@@ -54,8 +56,8 @@ function selectEventRows(db: PostgresJsDatabase<typeof schema>) {
   return db
     .select({
       events: schema.events,
-      users: schema.users,
-      games: schema.games,
+      users: eventCreatorColumns,
+      games: eventGameColumns,
       guilds: eventHubColumns,
       signupCount: eventSignupCount,
     })

@@ -91,7 +91,38 @@ async function testPreviewLeavesOutInactive() {
   ]);
 }
 
-describe('GET /events list signups (ROK-2380 #9, #10)', () => {
+/** ROK-2380 (#11): narrowed creator/game columns still fill the DTO. */
+async function testCreatorAndGameFieldsUnchanged() {
+  const { eventId } = await setUpMixedSignups();
+  const { adminUser, game } = testApp.seed;
+  const expected = {
+    creator: {
+      id: adminUser.id,
+      username: adminUser.username,
+      avatar: adminUser.avatar,
+      discordId: adminUser.discordId,
+      customAvatarUrl: adminUser.customAvatarUrl,
+    },
+    game: {
+      id: game.id,
+      name: game.name,
+      slug: game.slug,
+      coverUrl: game.coverUrl,
+      hasRoles: game.hasRoles,
+    },
+  };
+  const listed = await getAs('/events?includeSignups=true');
+  const row = (listed.body.data as Array<Record<string, unknown>>).find(
+    (e) => e.id === eventId,
+  );
+  expect(row).toMatchObject(expected);
+  const detail = await getAs(`/events/${eventId}`);
+  expect(detail.body).toMatchObject(expected);
+}
+
+describe('GET /events list signups (ROK-2380 #9, #10, #11)', () => {
+  it('keeps every creator and game field the DTO maps', () =>
+    testCreatorAndGameFieldsUnchanged());
   it('counts active signups exactly like GET /events/:id', () =>
     testCountMatchesEventPage());
   it('leaves inactive signups out of the preview, characters kept', () =>
