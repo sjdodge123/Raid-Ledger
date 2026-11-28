@@ -77,8 +77,7 @@ export class WowCronRegistrar implements CronRegistrar {
         cronExpression: '0 30 6 * * 3',
         handler: () => this.questImport.runWeekly(),
       },
-      this.classicRosterJob(),
-    ];
+    ].concat(this.classicRosterJob());
   }
 
   /** Every 6h at :30 — realmed Classic guild rosters (ROK-2266 D6), clear of :10/:20/:40/:50. */
