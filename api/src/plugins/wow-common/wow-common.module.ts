@@ -298,6 +298,9 @@ export class WowCommonModule implements OnModuleInit, OnModuleDestroy {
         EXTENSION_POINTS.CHARACTER_SYNC,
         slug,
         this.characterSyncAdapter,
+        // ROK-2333: suspends with the plugin, at boot too — the invite resolve
+        // reads the adapter's presence as "the character import is on".
+        { ownerPluginId: WOW_COMMON_MANIFEST.id },
       );
     }
 
