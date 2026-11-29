@@ -5,6 +5,12 @@
  * that core needs belongs on an adapter method, resolved through
  * PluginRegistryService — so an inactive plugin's behaviour does not run
  * (ROK-1969). Modelled on web/src/test/pelican-core-boundary.guard.test.ts.
+ *
+ * Overlaps the eslint `rl-plugin-boundary/deep-import` rule (ROK-2366) on
+ * purpose: that rule reads `api/plugin-boundary-allowlist.json`, which a PR
+ * can grow, while this guard's allowlist is empty and stays empty for these
+ * trees. `characters/characters-wow-boundary.guard.spec.ts` (ROK-1733) is the
+ * separate Forever-token guard.
  */
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, relative } from 'path';
