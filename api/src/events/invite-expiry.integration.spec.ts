@@ -129,6 +129,12 @@ describe('Invite resolve follows the WoW plugin state (ROK-2333)', () => {
   beforeAll(async () => {
     testApp = await getTestApp();
   });
+  beforeEach(async () => {
+    // truncateAllTables may wipe `plugins`; re-install, then activate.
+    const registry = testApp.app.get(PluginRegistryService);
+    await registry.ensureInstalled('blizzard');
+    await registry.activate('blizzard');
+  });
   afterEach(async () => {
     testApp.seed = await truncateAllTables(testApp.db);
   });
