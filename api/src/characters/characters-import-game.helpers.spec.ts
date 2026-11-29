@@ -53,7 +53,11 @@ describe('resolveGameByVariant (ROK-2333)', () => {
   });
 
   it('matches the prefix-less row when the adapter maps to null', async () => {
-    await resolveGameByVariant(db, buildAdapter(() => null), 'retail');
+    await resolveGameByVariant(
+      db,
+      buildAdapter(() => null),
+      'retail',
+    );
     expect(renderedWhere(mockDb).sql).toContain(
       '"api_namespace_prefix" is null',
     );
@@ -69,7 +73,11 @@ describe('resolveGameByVariant (ROK-2333)', () => {
   it('throws NotFound when no games row matches', async () => {
     mockDb.limit.mockResolvedValue([]);
     await expect(
-      resolveGameByVariant(db, buildAdapter(() => 'classic1x'), 'classic_era'),
+      resolveGameByVariant(
+        db,
+        buildAdapter(() => 'classic1x'),
+        'classic_era',
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
