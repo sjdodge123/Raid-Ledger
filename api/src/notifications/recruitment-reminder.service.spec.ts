@@ -2,6 +2,7 @@ import { RecruitmentReminderService } from './recruitment-reminder.service';
 import {
   makeEventRow,
   createRecruitmentReminderTestModule,
+  notifiedInputs,
   type RecruitmentReminderTestMocks,
 } from './recruitment-reminder.service.spec-helpers';
 import { DEFAULT_CLIENT_URL } from '../settings/settings-bot.helpers';
@@ -42,7 +43,9 @@ describe('RecruitmentReminderService', () => {
       await service.checkAndSendReminders();
 
       expect(mocks.mockDedupService.checkAndMarkSent).not.toHaveBeenCalled();
-      expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
       expect(mocks.mockDiscordBotClient.sendEmbed).not.toHaveBeenCalled();
     });
   });
@@ -63,7 +66,9 @@ describe('RecruitmentReminderService', () => {
         'recruitment-dm:event:42',
         48 * 60 * 60,
       );
-      expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
     });
 
     it('should call checkAndMarkSent for DM dedup key with 48h TTL', async () => {
@@ -113,7 +118,11 @@ describe('RecruitmentReminderService', () => {
 
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledTimes(3);
+      expect(notifiedInputs(mocks)).toHaveLength(3);
+      // ROK-2380: one batch for the whole fan-out.
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).toHaveBeenCalledTimes(1);
     });
 
     it('should exclude absent users from DM list', async () => {
@@ -126,10 +135,8 @@ describe('RecruitmentReminderService', () => {
       await service.checkAndSendReminders();
 
       // Only 2 DMs: users 5 and 7 (not 6)
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledTimes(2);
-      const calls = mocks.mockNotificationService.create.mock.calls.map(
-        (c: Array<{ userId: number }>) => at(c, 0).userId,
-      );
+      expect(notifiedInputs(mocks)).toHaveLength(2);
+      const calls = notifiedInputs(mocks).map((n) => n.userId);
       expect(calls).toContain(5);
       expect(calls).toContain(7);
       expect(calls).not.toContain(6);
@@ -144,7 +151,9 @@ describe('RecruitmentReminderService', () => {
 
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
     });
 
     it('should skip absent user check when recipient list is empty', async () => {
@@ -158,7 +167,9 @@ describe('RecruitmentReminderService', () => {
       // findAbsentUsers should not fire a DB query when there are no recipients
       // db.execute called: findEligibleEvents + findRecipients only = 2 times
       expect(mocks.mockDb.execute).toHaveBeenCalledTimes(2);
-      expect(mocks.mockNotificationService.create).not.toHaveBeenCalled();
+      expect(
+        mocks.mockNotificationService.createManyIsolated,
+      ).not.toHaveBeenCalled();
     });
 
     it('should still post channel bump even when there are no recipients', async () => {
@@ -207,7 +218,7 @@ describe('RecruitmentReminderService', () => {
     it('should create notification with type recruitment_reminder', async () => {
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({ type: 'recruitment_reminder' }),
       );
     });
@@ -215,7 +226,7 @@ describe('RecruitmentReminderService', () => {
     it('should include eventId in notification payload', async () => {
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           payload: expect.objectContaining({ eventId: 42 }),
         }),
@@ -225,7 +236,7 @@ describe('RecruitmentReminderService', () => {
     it('should include gameName in notification payload', async () => {
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           payload: expect.objectContaining({ gameName: 'World of Warcraft' }),
         }),
@@ -235,7 +246,7 @@ describe('RecruitmentReminderService', () => {
     it('should include signupSummary with max_attendees when set', async () => {
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           payload: expect.objectContaining({
             signupSummary: '10/20 spots filled',
@@ -247,7 +258,7 @@ describe('RecruitmentReminderService', () => {
     it('should include event URL in payload', async () => {
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           payload: expect.objectContaining({
             url: 'http://localhost:5173/events/42',
@@ -259,7 +270,7 @@ describe('RecruitmentReminderService', () => {
     it('should include discordUrl in payload', async () => {
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           payload: expect.objectContaining({
             discordUrl:
@@ -272,7 +283,7 @@ describe('RecruitmentReminderService', () => {
     it('should include startTime in payload', async () => {
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           payload: expect.objectContaining({
             startTime: fixedStartTime,
@@ -288,7 +299,7 @@ describe('RecruitmentReminderService', () => {
 
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           payload: expect.objectContaining({ voiceChannelId: 'vc-999' }),
         }),
@@ -305,7 +316,7 @@ describe('RecruitmentReminderService', () => {
 
       await service.checkAndSendReminders();
 
-      const call = mocks.mockNotificationService.create.mock.calls[0][0];
+      const call = at(notifiedInputs(mocks), 0);
       expect(call.payload.plannedVoiceChannel).toEqual({
         name: 'Raid Night',
         opensAt: '2026-11-20T19:45:00.000Z',
@@ -318,14 +329,14 @@ describe('RecruitmentReminderService', () => {
 
       await service.checkAndSendReminders();
 
-      const call = mocks.mockNotificationService.create.mock.calls[0][0];
+      const call = at(notifiedInputs(mocks), 0);
       expect(call.payload).not.toHaveProperty('voiceChannelId');
     });
 
     it('should set title to "Spots Available — {eventTitle}"', async () => {
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           title: 'Spots Available — Mythic Raid Night',
         }),
@@ -343,7 +354,7 @@ describe('RecruitmentReminderService', () => {
 
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           payload: expect.objectContaining({ signupSummary: '5 signed up' }),
         }),
@@ -359,7 +370,7 @@ describe('RecruitmentReminderService', () => {
 
       await service.checkAndSendReminders();
 
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledWith(
+      expect(notifiedInputs(mocks)).toContainEqual(
         expect.objectContaining({
           payload: expect.objectContaining({
             signupSummary: '15/30 spots filled',
@@ -370,23 +381,20 @@ describe('RecruitmentReminderService', () => {
   });
 
   describe('checkAndSendReminders — error handling in sendRecruitmentDMs', () => {
-    it('should continue processing remaining recipients when one DM fails', async () => {
+    it('does not throw when the createManyIsolated batch fails (ROK-2380)', async () => {
       const event = makeEventRow();
       mocks.mockDb.execute
         .mockResolvedValueOnce([event])
         .mockResolvedValueOnce([{ id: 5 }, { id: 6 }])
         .mockResolvedValueOnce([]);
 
-      // First notification fails, second succeeds
-      mocks.mockNotificationService.create
-        .mockRejectedValueOnce(new Error('DM failed for user 5'))
-        .mockResolvedValueOnce({ id: 'notif-uuid-2' });
+      mocks.mockNotificationService.createManyIsolated.mockRejectedValueOnce(
+        new Error('insert failed'),
+      );
 
-      // Should not throw
       await expect(service.checkAndSendReminders()).resolves.not.toThrow();
-
-      // Both were attempted
-      expect(mocks.mockNotificationService.create).toHaveBeenCalledTimes(2);
+      // Both recipients were in the one attempted batch.
+      expect(notifiedInputs(mocks).map((n) => n.userId)).toEqual([5, 6]);
     });
 
     it('should still post channel bump when DM sending fails', async () => {
@@ -396,7 +404,7 @@ describe('RecruitmentReminderService', () => {
         .mockResolvedValueOnce([{ id: 5 }])
         .mockResolvedValueOnce([]);
 
-      mocks.mockNotificationService.create.mockRejectedValue(
+      mocks.mockNotificationService.createManyIsolated.mockRejectedValue(
         new Error('DM failed'),
       );
 
@@ -676,7 +684,7 @@ describe('RecruitmentReminderService', () => {
 
       // Should not throw — UTC fallback is used
       await expect(service.checkAndSendReminders()).resolves.not.toThrow();
-      expect(mocks.mockNotificationService.create).toHaveBeenCalled();
+      expect(notifiedInputs(mocks).length).toBeGreaterThan(0);
     });
   });
 

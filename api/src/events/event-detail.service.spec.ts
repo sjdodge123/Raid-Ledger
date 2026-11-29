@@ -37,8 +37,7 @@ const EVENT = {
 
 describe('EventDetailService.findDetail', () => {
   it('starts the conflict enrichment in parallel with the other lookups', async () => {
-    const roster = deferred<unknown>();
-    const assignments = deferred<unknown>();
+    const bundle = deferred<{ roster: unknown; rosterAssignments: unknown }>();
     const pugs = deferred<{ pugs: unknown[] }>();
     const conflicts = deferred<unknown[]>();
 
@@ -46,8 +45,7 @@ describe('EventDetailService.findDetail', () => {
 
     const eventsService = { findOne: jest.fn().mockResolvedValue(EVENT) };
     const signupsService = {
-      getRoster: jest.fn().mockReturnValue(roster.promise),
-      getRosterWithAssignments: jest.fn().mockReturnValue(assignments.promise),
+      getRosterBundle: jest.fn().mockReturnValue(bundle.promise),
     };
     const pugsService = { findAll: jest.fn().mockReturnValue(pugs.promise) };
     const channelResolverService = {
@@ -93,11 +91,12 @@ describe('EventDetailService.findDetail', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(signupsService.getRoster).toHaveBeenCalled();
+    // ROK-2380 (#42): one roster fetch feeds both shapes.
+    expect(signupsService.getRosterBundle).toHaveBeenCalledTimes(1);
+    expect(signupsService.getRosterBundle).toHaveBeenCalledWith(42);
     expect(conflictStarted).toBe(true);
 
-    roster.resolve([]);
-    assignments.resolve([]);
+    bundle.resolve({ roster: [], rosterAssignments: [] });
     pugs.resolve({ pugs: [] });
     conflicts.resolve([]);
 

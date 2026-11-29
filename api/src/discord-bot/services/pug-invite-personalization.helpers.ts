@@ -184,7 +184,7 @@ export async function loadPugInvitePersonalization(
  * tentative rendered "1 spot open · 7 of 8 signed up" beside a roster the rest
  * of the app already treated as full.
  *
- * CANONICAL SOURCE: `events/event-query.helpers.ts::buildSignupCountSubquery`.
+ * CANONICAL SOURCE: `events/signup-status.constants.ts::INACTIVE_SIGNUP_STATUSES` (via `event-find.helpers.ts::activeSignup`).
  * Deliberately duplicated rather than imported: that module pulls in the whole
  * event-listing chain (`event-response.helpers` → the embed mapper and
  * `@raid-ledger/contract`) which has no business on the DM notification path.
