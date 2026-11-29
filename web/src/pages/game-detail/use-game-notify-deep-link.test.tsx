@@ -8,7 +8,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { createElement, type ReactNode } from 'react';
 
 const markRead = vi.fn();
-vi.mock('../../hooks/use-notifications', () => ({ useNotifications: () => ({ markRead }) }));
+vi.mock('../../hooks/use-notifications', () => ({ useMarkNotificationRead: () => markRead }));
 
 import { useGameNotifyDeepLink } from './use-game-notify-deep-link';
 
