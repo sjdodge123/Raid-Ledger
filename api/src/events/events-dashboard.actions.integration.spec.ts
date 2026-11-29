@@ -11,6 +11,7 @@ import * as schema from '../drizzle/schema';
 import { and, eq } from 'drizzle-orm';
 import { EventsService } from './events.service';
 import { RunningLateService } from './running-late.service';
+import { DiscordNotificationService } from '../notifications/discord-notification.service';
 import { nonEmpty } from '../common/testing/narrow';
 
 async function createMemberAndLogin(
@@ -110,6 +111,9 @@ async function testSoftCancel() {
 }
 
 async function testCancelNotifications() {
+  const dispatchMany = jest
+    .spyOn(testApp.app.get(DiscordNotificationService), 'dispatchMany')
+    .mockResolvedValue(0);
   const eventId = await createFutureEvent(testApp, adminToken, {
     title: 'Notified Cancel',
   });
@@ -131,6 +135,13 @@ async function testCancelNotifications() {
     .from(schema.notifications)
     .where(eq(schema.notifications.userId, userId));
   expect(notifications.find((n) => n.type === 'event_cancelled')).toBeDefined();
+  // ROK-2380 m2: the batched fan-out still enqueues the cancellation DM.
+  expect(dispatchMany).toHaveBeenCalledWith(
+    expect.arrayContaining([
+      expect.objectContaining({ userId, type: 'event_cancelled' }),
+    ]),
+  );
+  dispatchMany.mockRestore();
 }
 
 async function testCancelAlreadyCancelled() {
