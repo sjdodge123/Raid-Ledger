@@ -15,10 +15,14 @@ import type {
   SignupCharacterDto,
   AttendanceStatus,
 } from '@raid-ledger/contract';
+import type {
+  RosterCharacterRow,
+  RosterUserRow,
+} from './roster-columns.helpers';
 
 type SignupRow = typeof schema.eventSignups.$inferSelect;
-type UserRow = typeof schema.users.$inferSelect | null;
-type CharacterRow = typeof schema.characters.$inferSelect | null;
+type UserRow = RosterUserRow | null;
+type CharacterRow = RosterCharacterRow | null;
 
 export function buildRosterIdentity(row: {
   event_signups: SignupRow;
@@ -79,7 +83,7 @@ export function formatRoleLabel(r: string): string {
 
 /** Build character DTO for signup response — the single copy (ROK-1761 dedupe). */
 export function buildCharacterDto(
-  character: typeof schema.characters.$inferSelect,
+  character: RosterCharacterRow,
 ): SignupCharacterDto {
   const roleOverride = character.roleOverride as
     'tank' | 'healer' | 'dps' | null;
@@ -111,8 +115,8 @@ export function buildCharacterDto(
 /** Build signup response from signup, user, and optional character data. */
 export function buildSignupResponseDto(
   signup: typeof schema.eventSignups.$inferSelect,
-  user: typeof schema.users.$inferSelect | undefined,
-  character: typeof schema.characters.$inferSelect | null,
+  user: RosterUserRow | undefined,
+  character: RosterCharacterRow | null,
   assignedSlot?: string,
 ): SignupResponseDto {
   return {
@@ -182,8 +186,8 @@ export function buildAnonymousSignupResponseDto(
 export function buildRosterAssignmentResponseDto(
   row: {
     event_signups: typeof schema.eventSignups.$inferSelect;
-    users: typeof schema.users.$inferSelect | null;
-    characters: typeof schema.characters.$inferSelect | null;
+    users: UserRow;
+    characters: CharacterRow;
   },
   assignment?: typeof schema.rosterAssignments.$inferSelect,
 ): RosterAssignmentResponse {

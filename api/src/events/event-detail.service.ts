@@ -75,10 +75,10 @@ export class EventDetailService {
     // ROK-1189: the conflict enrichment only needs the event + userId, both of
     // which are in hand here, so it joins the parallel batch instead of adding
     // a serial round-trip after it.
-    const [roster, rosterAssignments, pugList, voiceChannel, enriched] =
+    // ROK-2380 (#42): one signups fetch feeds both roster shapes.
+    const [{ roster, rosterAssignments }, pugList, voiceChannel, enriched] =
       await Promise.all([
-        this.signupsService.getRoster(id),
-        this.signupsService.getRosterWithAssignments(id),
+        this.signupsService.getRosterBundle(id),
         this.pugsService.findAll(id, pugViewer),
         resolveVoiceChannelForEvent(
           {
