@@ -8,6 +8,7 @@ import { InviteService } from './invite.service';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import { SignupsService } from './signups.service';
 import { SettingsService } from '../settings/settings.service';
+import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { PugRoleSchema } from '@raid-ledger/contract';
 import { at } from '../common/testing/narrow';
 
@@ -80,6 +81,7 @@ const inviteProviders = () => [
   { provide: SettingsService, useValue: mockSettingsService },
   { provide: 'PugInviteService', useValue: null },
   { provide: 'DiscordBotClientService', useValue: null },
+  { provide: PluginRegistryService, useValue: { getAdapter: () => undefined } },
 ];
 
 function buildMockDb() {
