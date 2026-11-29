@@ -1,5 +1,13 @@
 {
   "extends": "./tsconfig.json",
+  // ROK-2381: tsconfig.json moves the typecheck's buildinfo out of dist/.
+  // nest build must not inherit that path: its deleteOutDir deletes dist/ AND
+  // the resolved tsBuildInfoFile, which would wipe the typecheck's cache on
+  // every build. This keeps nest build's own buildinfo where tsc put it before
+  // (inside dist/, deleted with it), so the build itself is unchanged.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo"
+  },
   // nest build compiles shipped api code only (src non-spec, scripts/, seeds/,
   // drizzle.config.ts). Compiler options, noUncheckedIndexedAccess included
   // (ROK-1161), come from tsconfig.json.
