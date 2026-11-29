@@ -6,6 +6,7 @@ import { WowDisplayTooltipService } from './wow-display-tooltip.service';
 import { BlizzardCharacterSyncAdapter } from './blizzard-character-sync.adapter';
 import { BlizzardService } from './blizzard.service';
 import { ALL_WOW_GAME_SLUGS } from './manifest';
+import { WOW_FOREVER_NAMESPACE_PREFIX } from './blizzard.constants';
 
 let adapter: BlizzardCharacterSyncAdapter;
 let talentsResolve: jest.Mock;
@@ -363,4 +364,24 @@ describe('BlizzardCharacterSyncAdapter — resolveDisplayEquipment (ROK-2176)', 
       expect(decorate).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('BlizzardCharacterSyncAdapter — resolveNamespacePrefix (ROK-2333)', () => {
+  beforeEach(() => setupEach());
+
+  it.each([
+    ['retail', null],
+    ['classic_era', 'classic1x'],
+    ['classic', 'classic'],
+    ['classic_anniversary', 'classicann'],
+    ['unknown_variant', null],
+  ])('maps %s to the games-row prefix %s', (variant, prefix) => {
+    expect(adapter.resolveNamespacePrefix(variant)).toBe(prefix);
+  });
+
+  it('maps wow_forever to the Forever games-row prefix', () => {
+    expect(adapter.resolveNamespacePrefix('wow_forever')).toBe(
+      WOW_FOREVER_NAMESPACE_PREFIX,
+    );
+  });
 });
