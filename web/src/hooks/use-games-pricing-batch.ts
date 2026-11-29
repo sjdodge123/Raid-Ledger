@@ -6,15 +6,24 @@
  * stale games come back as `null` while the backend enqueues a fetch.
  * When the response contains any nulls, this hook polls every 60s so
  * the UI fills in as the cache backfills, without requiring a manual
- * refresh.
+ * refresh. Polling stops after MAX_POLLS refetches (ROK-2384): a price
+ * that is still missing after ~5 minutes appears on the next mount after
+ * PENDING_STALE_MS (or a fresh 5-poll round if the query was garbage-collected),
+ * or on reload, instead of polling forever.
  */
 import { useMemo } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, type Query } from '@tanstack/react-query';
 import type { ItadGamePricingDto, ItadBatchPricingResponseDto } from '@raid-ledger/contract';
 import { getGamePricingBatch } from '../lib/api-client';
 
 const BATCH_SIZE = 100;
 const POLL_INTERVAL_MS = 60_000;
+/** Refetches after the first fetch before polling gives up (ROK-2384). */
+const MAX_POLLS = 5;
+/** staleTime while any price is still null, so a remount after polling stopped refetches. */
+const PENDING_STALE_MS = 5 * 60_000;
+/** staleTime once every price is filled in. */
+const PRICED_STALE_MS = 30 * 60_000;
 
 /**
  * Fetch batch pricing for an array of game IDs.
@@ -32,9 +41,11 @@ export function useGamesPricingBatch(
             queryKey: ['games', 'pricing', 'batch', chunk],
             queryFn: () => getGamePricingBatch(chunk),
             enabled: chunk.length > 0,
-            staleTime: 1000 * 60 * 30,
-            refetchInterval: (query: { state: { data?: ItadBatchPricingResponseDto | undefined } }) =>
-                hasPendingPrices(query.state.data) ? POLL_INTERVAL_MS : false,
+            // Pending prices go stale sooner, so a remount after the polls ran out refetches once (ROK-2384).
+            staleTime: (query: Query<ItadBatchPricingResponseDto>) =>
+                hasPendingPrices(query.state.data) ? PENDING_STALE_MS : PRICED_STALE_MS,
+            refetchInterval: (query: Query<ItadBatchPricingResponseDto>) =>
+                hasPendingPrices(query.state.data) && query.state.dataUpdateCount <= MAX_POLLS ? POLL_INTERVAL_MS : false,
         })),
     });
 

@@ -3,7 +3,7 @@
 #
 # When RL_TARGET=remote, the run_unit_tests step must implement a 3-step
 # fallback chain (slot-2 retry → mutagen recursive `**/coverage/**` ignore →
-# `--pool=forks --poolOptions.forks.singleFork=true`). If ALL THREE fail the
+# `--pool=forks --maxWorkers=1`). If ALL THREE fail the
 # script MUST exit with an explicit "PAUSED awaiting operator approval"
 # status — NEVER silently degrade to a no-coverage run.
 #
@@ -72,6 +72,10 @@ EOF
     cat >"$stub_dir/npx" <<'EOF'
 #!/usr/bin/env bash
 if [[ "$1" != "vitest" ]]; then exit 0; fi
+# The scripts/smoke helper suite (run_smoke_helper_specs) is not a leg of the
+# web coverage chain: it passes and is not counted, so an exit code here comes
+# from the chain alone.
+if [[ "$*" == *"scripts/smoke"* ]]; then exit 0; fi
 ATTEMPT=1
 if [[ -n "${STUB_ATTEMPT_FILE:-}" && -f "${STUB_ATTEMPT_FILE:-}" ]]; then
     ATTEMPT=$(<"$STUB_ATTEMPT_FILE")
@@ -81,7 +85,19 @@ if [[ -n "${STUB_ATTEMPT_FILE:-}" ]]; then echo "$ATTEMPT" >"$STUB_ATTEMPT_FILE"
 if [[ -n "${STUB_ARGV_FILE:-}" ]]; then echo "ATTEMPT=$ATTEMPT ARGS=$*" >>"$STUB_ARGV_FILE"; fi
 PASS_ON="${STUB_VITEST_PASS_ON:-99}"
 if (( ATTEMPT >= PASS_ON )); then exit 0; fi
-echo "stub-vitest: simulated coverage race failure on attempt $ATTEMPT" >&2
+# ROK-2381 #55: the chain retries only on the race's signature. Default is the
+# race; STUB_VITEST_FAILURE=real simulates a genuinely failing spec.
+# enotempty = the cleanup side of the same race; enotempty-elsewhere = the same
+# errno on a path outside coverage/.tmp, which is not the race.
+if [[ "${STUB_VITEST_FAILURE:-race}" == "race" ]]; then
+    echo "Error: ENOENT: no such file or directory, open '/workspace/web/coverage/.tmp/coverage-$ATTEMPT.json'" >&2
+elif [[ "${STUB_VITEST_FAILURE}" == "enotempty" ]]; then
+    echo "Error: ENOTEMPTY: directory not empty, rmdir '/workspace/web/coverage/.tmp'" >&2
+elif [[ "${STUB_VITEST_FAILURE}" == "enotempty-elsewhere" ]]; then
+    echo "Error: ENOTEMPTY: directory not empty, rmdir '/workspace/web/dist/assets'" >&2
+else
+    echo " FAIL  src/stub.test.ts > stub > fails: expected 1 to be 2" >&2
+fi
 exit 1
 EOF
     cat >"$stub_dir/mutagen" <<'EOF'
@@ -108,10 +124,12 @@ assert_grep 'RL_VALIDATE_CI_DRY' "$VALIDATE_CI_PATH" "validate-ci.sh must add RL
 CURRENT_TEST_NAME="AC-M6b-7: run_unit_tests branches on RL_TARGET"
 assert_grep 'RL_TARGET' "$VALIDATE_CI_PATH" "run_unit_tests must reference RL_TARGET to decide fallback"
 
-# AC-M6b-8: step (c) — --pool=forks --poolOptions.forks.singleFork=true gated on remote.
-CURRENT_TEST_NAME="AC-M6b-8: step (c) single-fork pool gated on remote"
-assert_grep '--pool=forks' "$VALIDATE_CI_PATH" "run_unit_tests must invoke vitest with --pool=forks in the remote fallback"
-assert_grep 'singleFork' "$VALIDATE_CI_PATH" "run_unit_tests must set poolOptions.forks.singleFork=true"
+# AC-M6b-8: step (c) — --pool=forks --maxWorkers=1 gated on remote. ROK-2381
+# #55: vitest 4 removed poolOptions.forks.singleFork, so step (c) passed an
+# option vitest no longer reads; one worker is the supported equivalent.
+CURRENT_TEST_NAME="AC-M6b-8: step (c) single-worker forks pool gated on remote"
+assert_grep '--pool=forks --maxWorkers=1' "$VALIDATE_CI_PATH" "run_unit_tests must invoke vitest with --pool=forks --maxWorkers=1 in the remote fallback"
+assert_not_grep 'singleFork' "$VALIDATE_CI_PATH" "the removed vitest option poolOptions.forks.singleFork must not come back"
 
 # AC-M6b-9: step (b) — recursive **/coverage/** mutagen ignore.
 CURRENT_TEST_NAME="AC-M6b-9: step (b) mutagen recursive coverage ignore"
@@ -260,6 +278,78 @@ else
     exit_code=$?
     if [[ "$exit_code" == "0" ]]; then pass; else fail "RL_TARGET=local should exit 0 on clean vitest"; fi
     if ! grep -E -q -- '--pool=forks' "$argv_file"; then pass; else fail "RL_TARGET=local must not apply --pool=forks penalty"; fi
+
+    # ROK-2381 #55: a genuinely failing spec fails the step after ONE run.
+    CURRENT_TEST_NAME="AC-2381-55a: behavioral real failure — no retry"
+    : >"$attempt_file" : >"$argv_file"
+    out=$(
+        PATH="$stub_bin:$PATH" \
+        REPO_ROOT="$REPO_ROOT" \
+        RL_TARGET="remote" \
+        STUB_ATTEMPT_FILE="$attempt_file" \
+        STUB_ARGV_FILE="$argv_file" \
+        STUB_VITEST_PASS_ON=99 \
+        STUB_VITEST_FAILURE=real \
+        bash -c "RL_VALIDATE_CI_DRY=1 source '$VALIDATE_CI_PATH'; run_unit_tests" 2>&1
+    )
+    exit_code=$?
+    attempts=$(grep -c 'ARGS=vitest run --coverage' "$argv_file" || true)
+    if [[ "$exit_code" != "0" ]]; then pass; else fail "a real failure must exit non-zero, got 0"; fi
+    if [[ "$attempts" == "1" ]]; then pass; else fail "a real failure must run vitest coverage once, ran it $attempts times"; fi
+    if grep -E -q 'not retrying' <<<"$out"; then pass; else fail "a real failure must say it is not retrying"; fi
+    if ! grep -E -q 'PAUSED' <<<"$out"; then pass; else fail "a real failure is not the race and must not print PAUSED"; fi
+
+    CURRENT_TEST_NAME="AC-2381-55b: behavioral race on (a), pass on (b)"
+    : >"$attempt_file" : >"$argv_file"
+    out=$(
+        PATH="$stub_bin:$PATH" \
+        REPO_ROOT="$REPO_ROOT" \
+        RL_TARGET="remote" \
+        STUB_ATTEMPT_FILE="$attempt_file" \
+        STUB_ARGV_FILE="$argv_file" \
+        STUB_VITEST_PASS_ON=2 \
+        bash -c "RL_VALIDATE_CI_DRY=1 source '$VALIDATE_CI_PATH'; run_unit_tests" 2>&1
+    )
+    exit_code=$?
+    attempts=$(grep -c 'ARGS=vitest run --coverage' "$argv_file" || true)
+    if [[ "$exit_code" == "0" ]]; then pass; else fail "race then pass should exit 0, got $exit_code"; fi
+    if [[ "$attempts" == "2" ]]; then pass; else fail "race then pass should run vitest coverage twice, ran it $attempts times"; fi
+
+    CURRENT_TEST_NAME="AC-2381-55c: behavioral ENOTEMPTY race on (a), pass on (b)"
+    : >"$attempt_file" : >"$argv_file"
+    out=$(
+        PATH="$stub_bin:$PATH" \
+        REPO_ROOT="$REPO_ROOT" \
+        RL_TARGET="remote" \
+        STUB_ATTEMPT_FILE="$attempt_file" \
+        STUB_ARGV_FILE="$argv_file" \
+        STUB_VITEST_PASS_ON=2 \
+        STUB_VITEST_FAILURE=enotempty \
+        bash -c "RL_VALIDATE_CI_DRY=1 source '$VALIDATE_CI_PATH'; run_unit_tests" 2>&1
+    )
+    exit_code=$?
+    attempts=$(grep -c 'ARGS=vitest run --coverage' "$argv_file" || true)
+    if [[ "$exit_code" == "0" ]]; then pass; else fail "ENOTEMPTY race then pass should exit 0, got $exit_code"; fi
+    if [[ "$attempts" == "2" ]]; then pass; else fail "ENOTEMPTY race then pass should run vitest coverage twice, ran it $attempts times"; fi
+    if grep -E -q 'race detected' <<<"$out"; then pass; else fail "ENOTEMPTY under coverage/.tmp must be reported as the race"; fi
+
+    CURRENT_TEST_NAME="AC-2381-55d: behavioral ENOTEMPTY outside coverage/.tmp — no retry"
+    : >"$attempt_file" : >"$argv_file"
+    out=$(
+        PATH="$stub_bin:$PATH" \
+        REPO_ROOT="$REPO_ROOT" \
+        RL_TARGET="remote" \
+        STUB_ATTEMPT_FILE="$attempt_file" \
+        STUB_ARGV_FILE="$argv_file" \
+        STUB_VITEST_PASS_ON=2 \
+        STUB_VITEST_FAILURE=enotempty-elsewhere \
+        bash -c "RL_VALIDATE_CI_DRY=1 source '$VALIDATE_CI_PATH'; run_unit_tests" 2>&1
+    )
+    exit_code=$?
+    attempts=$(grep -c 'ARGS=vitest run --coverage' "$argv_file" || true)
+    if [[ "$exit_code" != "0" ]]; then pass; else fail "an unrelated ENOTEMPTY must fail the step, got 0"; fi
+    if [[ "$attempts" == "1" ]]; then pass; else fail "an unrelated ENOTEMPTY must run vitest coverage once, ran it $attempts times"; fi
+    if grep -E -q 'not retrying' <<<"$out"; then pass; else fail "an unrelated ENOTEMPTY must say it is not retrying"; fi
 
     rm -rf "$stub_bin" "$attempt_file" "$argv_file"
 fi

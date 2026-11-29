@@ -4,7 +4,11 @@
 import type { EventResponseDto } from '@raid-ledger/contract';
 import type * as schema from '../drizzle/schema';
 import { toEmbedGame } from '../discord-bot/services/embed-game.helpers';
-import type { EventHubJoin } from './event-find.helpers';
+import type {
+  EventCreatorJoin,
+  EventGameJoin,
+  EventHubJoin,
+} from './event-find.helpers';
 
 /**
  * A mappable event row. `guilds` is optional: the list / detail / by-ids /
@@ -13,8 +17,8 @@ import type { EventHubJoin } from './event-find.helpers';
  */
 type EventRow = {
   events: typeof schema.events.$inferSelect;
-  users: typeof schema.users.$inferSelect | null;
-  games: typeof schema.games.$inferSelect | null;
+  users: EventCreatorJoin | null;
+  games: EventGameJoin | null;
   guilds?: EventHubJoin | null;
   signupCount: number;
 };
@@ -29,9 +33,7 @@ type SignupsPreviewItem = {
 };
 
 /** Maps a game entity to its response shape, or null. */
-function mapGame(
-  game: typeof schema.games.$inferSelect | null,
-): EventResponseDto['game'] {
+function mapGame(game: EventGameJoin | null): EventResponseDto['game'] {
   if (!game) return null;
   return {
     id: game.id,
@@ -56,7 +58,7 @@ export function mapHub(
 
 /** Maps a creator entity to its response shape. */
 function mapCreator(
-  creator: typeof schema.users.$inferSelect | null,
+  creator: EventCreatorJoin | null,
 ): EventResponseDto['creator'] {
   return {
     id: creator?.id ?? 0,

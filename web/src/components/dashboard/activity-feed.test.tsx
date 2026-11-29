@@ -6,6 +6,7 @@ import { ActivityFeed } from './activity-feed';
 // message here proves the activity-feed render path localizes tokens (ROK-1403
 // defense in depth — this call site was previously untested).
 vi.mock('../../hooks/use-notifications', () => ({
+  useMarkNotificationRead: () => vi.fn(),
   useNotifications: () => ({
     notifications: [
       {

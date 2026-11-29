@@ -87,6 +87,34 @@ export interface ChannelAvailability {
 const NOTIFICATION_STALE_TIME = 30 * 1000;
 const PREFERENCES_STALE_TIME = 5 * 60 * 1000;
 
+/**
+ * Unread badge count only (ROK-2384): the bell mounts this, so the list query
+ * runs only once the dropdown opens. Same key as before, so every
+ * `['notifications']` invalidation still refreshes the badge.
+ */
+export function useUnreadNotificationCount(): number {
+    const { data: unreadCount = 0 } = useQuery({
+        queryKey: ['notifications', 'unread-count'],
+        queryFn: fetchUnreadCount,
+        staleTime: NOTIFICATION_STALE_TIME,
+    });
+    return unreadCount;
+}
+
+/**
+ * Mark one notification read without mounting the list query (ROK-2384): for
+ * deep links and invite buttons that only need `markRead`. Invalidates every
+ * `['notifications']` query, so the badge and any open list refresh.
+ */
+export function useMarkNotificationRead(): (id: string) => void {
+    const queryClient = useQueryClient();
+    const { mutate } = useMutation({
+        mutationFn: markNotificationRead,
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+    });
+    return mutate;
+}
+
 /** Hook for managing notifications */
 export function useNotifications(limit = 20, offset = 0) {
     const queryClient = useQueryClient();
@@ -97,17 +125,13 @@ export function useNotifications(limit = 20, offset = 0) {
         staleTime: NOTIFICATION_STALE_TIME,
     });
 
-    const { data: unreadCount = 0 } = useQuery({
-        queryKey: ['notifications', 'unread-count'],
-        queryFn: fetchUnreadCount,
-        staleTime: NOTIFICATION_STALE_TIME,
-    });
+    const unreadCount = useUnreadNotificationCount();
 
     const invalidate = () => queryClient.invalidateQueries({ queryKey: ['notifications'] });
-    const markReadMutation = useMutation({ mutationFn: markNotificationRead, onSuccess: invalidate });
+    const markRead = useMarkNotificationRead();
     const markAllReadMutation = useMutation({ mutationFn: markAllNotificationsRead, onSuccess: invalidate });
 
-    return { notifications, unreadCount, isLoading, error, markRead: markReadMutation.mutate, markAllRead: markAllReadMutation.mutate };
+    return { notifications, unreadCount, isLoading, error, markRead, markAllRead: markAllReadMutation.mutate };
 }
 
 function buildOptimisticPrefs(

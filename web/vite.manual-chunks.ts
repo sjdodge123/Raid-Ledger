@@ -12,7 +12,7 @@
 export const VENDOR_CHUNKS: Record<string, string[]> = {
   'react-vendor': ['react', 'react-dom', 'react-router-dom'],
   'query-vendor': ['@tanstack/react-query', 'zustand'],
-  'calendar-vendor': ['react-big-calendar', 'date-fns'],
+  'calendar-vendor': ['react-big-calendar'],
   sentry: ['@sentry/'],
   socket: ['socket.io-client'],
 }
