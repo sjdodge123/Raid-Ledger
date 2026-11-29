@@ -287,9 +287,8 @@ export class WowCommonModule implements OnModuleInit, OnModuleDestroy {
       [PLUGIN_EVENTS.INSTALLED, this.installedHandler],
       [PLUGIN_EVENTS.UNINSTALLED, this.uninstalledHandler],
     ] as const;
-    for (const [event, handler] of handlers) {
+    for (const [event, handler] of handlers)
       if (handler) this.eventEmitter.removeListener(event, handler);
-    }
   }
 
   private registerAdapters(): void {
