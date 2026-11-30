@@ -61,6 +61,11 @@ export const RATE_LIMIT_TIERS = {
   // browse tiers: Playwright creates many polls from one IP, and the route is
   // auth-gated (NotDeactivatedGuard) anyway.
   pollCreate: { ttl: 60_000, limit: isBrowseRelaxed ? 999_999 : 10 },
+  // ROK-2377: /health and /health/ready probe DB + Redis, so they stay
+  // throttled, but with a generous bucket: monitors and status checks behind
+  // one shared IP (Cloudflare edge, NAT) must not 429 at the global 60/min.
+  // Lifted in fleet/demo envs, where env-spin and the gates poll them.
+  health: { ttl: 60_000, limit: isBrowseRelaxed ? 999_999 : 300 },
 } as const;
 
 export type RateLimitTier = keyof typeof RATE_LIMIT_TIERS;

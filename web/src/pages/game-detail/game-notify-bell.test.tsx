@@ -20,7 +20,7 @@ const GAME_ID = 7;
 const markRead = vi.fn();
 
 vi.mock('../../lib/toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
-vi.mock('../../hooks/use-notifications', () => ({ useNotifications: () => ({ markRead }) }));
+vi.mock('../../hooks/use-notifications', () => ({ useMarkNotificationRead: () => markRead }));
 
 const originalMatchMedia = window.matchMedia;
 function setDesktop(isDesktop: boolean): void {

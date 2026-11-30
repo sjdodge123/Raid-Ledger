@@ -2,7 +2,7 @@ import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import type { JwtService } from '@nestjs/jwt';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as bcrypt from 'bcrypt';
-import { LocalAuthService } from './local-auth.service';
+import { DUMMY_PASSWORD_HASH, LocalAuthService } from './local-auth.service';
 import * as schema from '../drizzle/schema';
 import { KICK_COOLDOWN_MS } from './auth-status.helpers';
 import type { ImpersonationSessionService } from './impersonation/impersonation-session.service';
@@ -95,6 +95,27 @@ describe('LocalAuthService.validateCredentials — ban/kick enforcement (ROK-313
 
     const user = await service.validateCredentials('a@b.com', 'pw');
     expect(user).toMatchObject({ id: 5 });
+  });
+});
+
+describe('LocalAuthService.validateCredentials — unknown email timing (ROK-2377)', () => {
+  beforeEach(() => {
+    (bcrypt.compare as jest.Mock).mockClear();
+  });
+
+  it('runs one bcrypt compare against the dummy hash before rejecting an unknown email', async () => {
+    const db = makeDb([[]]);
+    const service = new LocalAuthService(db, mockJwt, mockSessions);
+
+    await expect(
+      service.validateCredentials('nobody@b.com', 'pw'),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(bcrypt.compare).toHaveBeenCalledTimes(1);
+    expect(bcrypt.compare).toHaveBeenCalledWith('pw', DUMMY_PASSWORD_HASH);
+  });
+
+  it('uses a dummy hash at the same bcrypt cost as real hashes (12)', () => {
+    expect(DUMMY_PASSWORD_HASH).toMatch(/^\$2b\$12\$.{53}$/);
   });
 });
 

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useNotifications } from './use-notifications';
+import { useMarkNotificationRead } from './use-notifications';
 import { isUuid } from '../lib/is-uuid';
 
 /**
@@ -15,7 +15,7 @@ import { isUuid } from '../lib/is-uuid';
  */
 export function useNotifReadSync() {
     const [searchParams, setSearchParams] = useSearchParams();
-    const { markRead } = useNotifications();
+    const markRead = useMarkNotificationRead();
 
     useEffect(() => {
         const notifId = searchParams.get('notif');

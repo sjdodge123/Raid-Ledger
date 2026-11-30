@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNotifications } from '../../hooks/use-notifications';
+import { useUnreadNotificationCount } from '../../hooks/use-notifications';
 import { useScrollDirection } from '../../hooks/use-scroll-direction';
 import { NotificationDropdown } from './NotificationDropdown';
 
@@ -35,7 +35,7 @@ const BellIcon = () => (
 
 export function NotificationBell() {
     const [isOpen, setIsOpen] = useState(false);
-    const { unreadCount } = useNotifications();
+    const unreadCount = useUnreadNotificationCount();
     const dropdownRef = useRef<HTMLDivElement>(null);
 
     useCloseOnScrollDown(isOpen, setIsOpen);
