@@ -1,4 +1,4 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../../../drizzle/schema';
 import type { ValheimLinkTx } from '../link/valheim-link-token-lock';
@@ -31,8 +31,36 @@ const SCAN_UPDATE = {
   containerCount: sql.raw('excluded."container_count"'),
   stackCount: sql.raw('excluded."stack_count"'),
   sourceSnapshotId: sql.raw('excluded."source_snapshot_id"'),
+  payloadHash: sql.raw('excluded."payload_hash"'),
   importedAt: sql`now()`,
 };
+
+/**
+ * ROK-2335: the stored payload hash of a world's scan, row-locked
+ * (`FOR UPDATE`) until the import's transaction ends so a concurrent import
+ * of the same world cannot rewrite its containers between this read and
+ * the caller's skip-or-rewrite decision. Null when there is no scan yet or
+ * the scan predates the column. With no row yet nothing is locked: two
+ * concurrent first imports are serialised by the unique-constraint wait in
+ * `upsertContainerScan`; the waiter read null, so if newer it rewrites.
+ */
+export async function lockScanPayloadHash(
+  tx: ValheimLinkTx,
+  pelicanServerId: number,
+  worldUid: string,
+): Promise<string | null> {
+  const [row] = await tx
+    .select({ payloadHash: scans.payloadHash })
+    .from(scans)
+    .where(
+      and(
+        eq(scans.pelicanServerId, pelicanServerId),
+        eq(scans.worldUid, worldUid),
+      ),
+    )
+    .for('update');
+  return row?.payloadHash ?? null;
+}
 
 /**
  * D3 latest-wins: insert the scan, or overwrite it only when this one is
