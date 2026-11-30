@@ -4,7 +4,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
 } from '@nestjs/common';
 import type { GuildBlizzardRosterSyncResult } from '@raid-ledger/contract';
 import { and, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
@@ -14,10 +13,7 @@ import * as schema from '../../../../drizzle/schema';
 import { SettingsService } from '../../../../settings/settings.service';
 import { BlizzardNotConfiguredError } from '../../blizzard-not-configured.error';
 import { BlizzardClassicGuildClient } from './classic-guild.client';
-import {
-  CLASSIC_ROSTER_PREFIXES,
-  isClassicRosterHub,
-} from './classic-roster.gate';
+import { CLASSIC_ROSTER_PREFIXES } from './classic-roster.gate';
 import {
   assertClassicRosterSyncEnabled,
   isClassicRosterSyncEnabled,
@@ -187,14 +183,15 @@ export class ClassicRosterSyncJob {
   /**
    * Manual Sync now for one Classic hub (spec API table).
    * @throws ForbiddenException switch off; NotFoundException not a syncable
-   *   Classic hub (any Forever hub included); ConflictException running or
+   *   Classic hub (any Forever hub included) — the service's Classic gate
+   *   answers `skipped`, mapped to 404 by `toClassicHttpOutcome` (the one
+   *   enforcement point, AC13b); ConflictException running or
    *   superseded; UnprocessableEntityException guild-id mismatch;
    *   ServiceUnavailableException rate limited / keys missing;
    *   BadGatewayException other upstream failure.
    */
   async syncNow(guildId: number): Promise<GuildBlizzardRosterSyncResult> {
     await assertClassicRosterSyncEnabled(this.settings);
-    await this.assertSyncable(guildId);
     if (RUNNING_CLASSIC_ROSTER_SYNCS.has(guildId)) {
       throw new ConflictException('A roster sync is already running');
     }
@@ -205,20 +202,6 @@ export class ClassicRosterSyncJob {
       syncedAt: (await this.readSyncedAt(guildId))?.toISOString() ?? null,
       members: outcome.members,
     };
-  }
-
-  /** 404 unless the hub passes the Classic gate (D2/D3). */
-  private async assertSyncable(guildId: number): Promise<void> {
-    const g = schema.guilds;
-    const [row] = await this.db
-      .select({ guild: g, prefix: schema.games.apiNamespacePrefix })
-      .from(g)
-      .innerJoin(schema.games, eq(schema.games.id, g.gameId))
-      .where(eq(g.id, guildId))
-      .limit(1);
-    if (row === undefined || !isClassicRosterHub(row.guild, row.prefix)) {
-      throw new NotFoundException('Not a Classic guild with a Blizzard slug');
-    }
   }
 
   private async readSyncedAt(guildId: number): Promise<Date | null> {

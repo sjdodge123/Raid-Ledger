@@ -27,6 +27,10 @@ export interface ClassicRosterSyncTally {
 export const CLASSIC_SYNC_SUPERSEDED_MESSAGE =
   "The guild's Blizzard realm or slug changed while syncing — run it again";
 
+/** 404 copy when the hub fails the Classic gate (any Forever hub, AC13b). */
+export const CLASSIC_SYNC_NOT_CLASSIC_MESSAGE =
+  'Not a Classic guild with a Blizzard slug';
+
 /** 503 copy when Blizzard kept answering 429 after the D5 retries. */
 export const CLASSIC_SYNC_RATE_LIMITED_MESSAGE =
   'Blizzard is rate limiting, try again shortly';
@@ -79,7 +83,8 @@ export function toClassicHttpOutcome(
     case 'disabled':
       throw new ForbiddenException(CLASSIC_ROSTER_SYNC_OFF_MESSAGE);
     case 'skipped':
-      throw new NotFoundException('Guild not found');
+      // The only Sync now 404: the service gate refused the hub (D2/D3).
+      throw new NotFoundException(CLASSIC_SYNC_NOT_CLASSIC_MESSAGE);
     case 'superseded':
       throw new ConflictException(CLASSIC_SYNC_SUPERSEDED_MESSAGE);
     case 'mismatch':

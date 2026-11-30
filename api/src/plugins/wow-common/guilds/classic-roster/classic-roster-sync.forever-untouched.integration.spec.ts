@@ -19,6 +19,7 @@ import type {
   ClassicGuildRoster,
 } from './classic-guild.fetch';
 import { ClassicRosterSyncJob } from './classic-roster-sync.job';
+import { CLASSIC_SYNC_NOT_CLASSIC_MESSAGE } from './classic-roster-sync.outcome';
 import {
   CLASSIC_ROSTER_SYNC_OFF_MESSAGE,
   WOW_CLASSIC_GUILD_ROSTER_SYNC_KEY,
@@ -210,6 +211,7 @@ describe('ROK-2266 S8 — Forever hubs are untouched by the Classic sync (AC13)'
     const before = await snapshot(foreverId);
     const res = await post(foreverId);
     expect(res.status).toBe(404);
+    expect(res.body.message).toBe(CLASSIC_SYNC_NOT_CLASSIC_MESSAGE);
     expect(rosterSpy).not.toHaveBeenCalled();
     expect(foreverFetchSpy).not.toHaveBeenCalled();
     expect(await snapshot(foreverId)).toEqual(before);
