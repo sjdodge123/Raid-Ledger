@@ -6,6 +6,7 @@ import {
   timestamp,
   index,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { users } from './users';
 import { games } from './games';
 
@@ -40,5 +41,15 @@ export const gameActivitySessions = pgTable(
       table.gameId,
       table.startedAt,
     ),
+    /**
+     * ROK-2385: the 15-min stale sweep only touches open sessions
+     * (`ended_at IS NULL AND started_at < cutoff`), so a partial index on
+     * `started_at` over open rows stays small and serves the range probe.
+     */
+    openStartedIdx: index('game_activity_sessions_open_started_idx')
+      .on(table.startedAt)
+      .where(sql`${table.endedAt} IS NULL`),
+    /** ROK-2385: the daily rollup reads sessions closed since `ended_at >= since`. */
+    endedIdx: index('game_activity_sessions_ended_idx').on(table.endedAt),
   }),
 );

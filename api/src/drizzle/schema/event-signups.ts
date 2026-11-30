@@ -148,8 +148,9 @@ export const eventSignups = pgTable(
       'user_or_discord',
       sql`${table.userId} IS NOT NULL OR ${table.discordUserId} IS NOT NULL`,
     ),
-    // Performance indexes for common query patterns
-    index('idx_event_signups_event_id').on(table.eventId),
+    // Performance indexes for common query patterns. ROK-2385: no lone
+    // event_id index — unique_event_user and idx_event_signups_event_id_status
+    // both lead with event_id and cover it (incl. the FK RI scan).
     index('idx_event_signups_discord_user_id').on(table.discordUserId),
     index('idx_event_signups_user_id').on(table.userId),
     // ROK-704: Composite index for roster queries that filter by event + status
