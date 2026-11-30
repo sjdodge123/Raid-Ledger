@@ -21,6 +21,7 @@ import {
   auditRosterChange,
   checkRosterChange,
   type RosterActor,
+  type RosterCheck,
 } from '../../addon-import/addon-import-guild.guard';
 import { lockGuildName } from '../../addon-import/addon-import.locks';
 import type { ClassicGuildRoster } from './classic-guild.fetch';
@@ -189,7 +190,19 @@ async function writeMembers(
     );
 }
 
-/** Mass-removal guard + dings, keyed by stored member id (Forever rules). */
+/** The roster check of a hub's FIRST roster: unmeasured, never flagged. */
+const FIRST_ROSTER: RosterCheck = {
+  delta: { removed: 0, added: 0 },
+  flag: null,
+};
+
+/**
+ * Mass-removal guard + dings, keyed by stored member id (Forever rules). A
+ * hub with no stored member yet (a Classic hub is created empty) has no
+ * roster to protect: its first roster counts 0/0 and is the window's
+ * baseline, like the guild-creating addon import. Measured, it would flag
+ * its own arrival and zero the baseline the next drop is judged against.
+ */
 async function measureAndDing(
   tx: AddonImportTx,
   guildId: number,
@@ -198,12 +211,15 @@ async function measureAndDing(
   members: number,
 ) {
   const ids = new Set(match.matched.map((m) => m.existingId));
-  const check = await checkRosterChange(tx, {
-    guildId,
-    presence: { by: 'id', ids, members },
-    order: 'newer',
-    actor: CLASSIC_ROSTER_ACTOR,
-  });
+  const check =
+    existing.length === 0
+      ? FIRST_ROSTER
+      : await checkRosterChange(tx, {
+          guildId,
+          presence: { by: 'id', ids, members },
+          order: 'newer',
+          actor: CLASSIC_ROSTER_ACTOR,
+        });
   const next = match.matched.map((m) => ({
     id: m.existingId,
     level: m.member.level,

@@ -260,16 +260,22 @@ describe('ROK-2266 S6 — Classic roster sync applies a fetched roster', () => {
     const all = Array.from({ length: 8 }, (_, i) =>
       member(`Char0${i + 1}`, 'whitemane', 200 + i),
     );
+    const rosterFlags = () =>
+      testApp.db
+        .select()
+        .from(schema.notifications)
+        .where(eq(schema.notifications.title, ROSTER_FLAG_TITLE));
     rosterSpy.mockResolvedValue(roster(all));
     await sync(hub.id);
+    // The hub's first roster is the window's baseline: never flagged.
+    expect(await rosterFlags()).toEqual([]);
     rosterSpy.mockResolvedValue(roster(all.slice(0, 2)));
     expect((await sync(hub.id)).status).toBe('ok');
-    const flags = await testApp.db
-      .select()
-      .from(schema.notifications)
-      .where(eq(schema.notifications.title, ROSTER_FLAG_TITLE));
+    const flags = await rosterFlags();
     expect(flags.length).toBeGreaterThan(0);
-    expect(flags[0]?.payload).toMatchObject({ guildId: hub.id, removed: 6 });
+    for (const f of flags) {
+      expect(f.payload).toMatchObject({ guildId: hub.id, removed: 6, live: 8 });
+    }
   });
 
   it('AC8 (D9): a different Blizzard guild id writes nothing, status error, one Sentry warning', async () => {
