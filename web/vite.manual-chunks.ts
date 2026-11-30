@@ -15,14 +15,18 @@
  * gives every group the same priority, so `calendar-vendor` took React itself
  * out of react-big-calendar's closure, and every page modulepreloaded the
  * calendar to get React. Each group now gets a priority from its position:
- * `react-vendor` claims React first, the others take what is left.
+ * `react-vendor` claims React first, the others take what is left, and
+ * the lazy `calendar-vendor` claims last.
  */
 export const VENDOR_CHUNKS: Record<string, string[]> = {
   'react-vendor': ['react', 'react-dom', 'react-router-dom'],
   'query-vendor': ['@tanstack/react-query', 'zustand'],
-  'calendar-vendor': ['react-big-calendar'],
   sentry: ['@sentry/'],
   socket: ['socket.io-client'],
+  // Last: the only lazy group, and its closure is a utility grab-bag (lodash,
+  // clsx, @babel/runtime…). Ranked lowest so an eager group never has to
+  // import it for a shared dependency (scripts/bundle-never-eager.mjs guards it).
+  'calendar-vendor': ['react-big-calendar'],
 }
 
 /** One rolldown `output.codeSplitting.groups` entry (rolldown's CodeSplittingGroup subset). */

@@ -60,9 +60,9 @@ describe('ROK-1366: vendorChunkOf keeps app code out of vendor chunks', () => {
         expect(Object.keys(VENDOR_CHUNKS)).toEqual([
             'react-vendor',
             'query-vendor',
-            'calendar-vendor',
             'sentry',
             'socket',
+            'calendar-vendor',
         ])
     })
 })
@@ -92,8 +92,11 @@ describe('ROK-2388: vendorChunkGroups claims React before the calendar', () => {
         }
     })
 
-    it('ranks calendar-vendor below query-vendor and react-vendor', () => {
-        expect(group('calendar-vendor').priority).toBeLessThan(group('query-vendor').priority)
+    it('ranks the lazy calendar-vendor below every eager group, sentry included', () => {
+        const calendar = group('calendar-vendor').priority
+        for (const g of groups.filter((x) => x.name !== 'calendar-vendor')) {
+            expect(calendar, `calendar-vendor vs ${g.name}`).toBeLessThan(g.priority)
+        }
     })
 
     it('gives every group a distinct priority so the claim order never falls back to ties', () => {

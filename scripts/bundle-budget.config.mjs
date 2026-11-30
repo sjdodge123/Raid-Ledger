@@ -47,7 +47,8 @@ export const BASELINE_KB = {
   // rolldown-runtime, calendar-vendor, sentry + 1 CSS: calendar-vendor-*.css).
   // date-fns left calendar-vendor (62.6 -> 52.5 KB). calendar-vendor is still
   // eager because rolldown places react/index.js + react-dom/index.js in it and
-  // the eager sentry chunk imports React from there. The old 530.29 baseline
+  // the eager sentry chunk imports React from there (fixed by ROK-2388, below).
+  // The old 530.29 baseline
   // predates ROK-1779 (app-entry became a dynamic import of main.tsx).
   // ROK-2388 recapture 2026-11-30: 119.1 -> 129.99 KB measured (4 JS: index,
   // rolldown-runtime, react-vendor, sentry + 0 CSS). React now lives in
@@ -64,7 +65,8 @@ export const BASELINE_KB = {
   // (below), so the eager group fell 88.27 -> 55.49 KB (54.24 + 1.25).
   vendor: {
     // ROK-2388: react/index.js + react/jsx-runtime moved in from
-    // calendar-vendor and query-vendor (62.4 -> 65.75 KB measured 2026-11-30).
+    // calendar-vendor and query-vendor (62.54 baseline -> 65.75 KB measured
+    // 2026-11-30).
     'react-vendor': 65.75,
     'query-vendor': 10.02,
     // ROK-2384: date-fns left this group (62.49 -> 52.52 KB measured 2026-11-28).
@@ -142,4 +144,13 @@ export default {
     budgetKB: withHeadroom(kb),
   })),
   wasmAssets: WASM_NAMED.map(({ kb, ...rest }) => ({ ...rest, baselineKB: kb, budgetKB: withHeadroom(kb) })),
+  // ROK-2388: chunks (and their CSS) that must never load on every page. The
+  // check fails if index.html modulepreloads/links one, or if one is in the
+  // static import graph of a chunk index.html loads or of an `eagerRoots`
+  // chunk. calendar-vendor turned eager when it claimed React; its size never
+  // tripped `totalInitial`, so it is guarded by name.
+  neverEager: ['calendar-vendor'],
+  // Chunks every page loads although index.html does not preload them:
+  // main.tsx imports app-entry dynamically on every page (ROK-1779).
+  eagerRoots: ['app-entry'],
 };

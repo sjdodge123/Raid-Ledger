@@ -24,11 +24,16 @@
  * default-cap chunks and any failure are listed. A `WARN:` line names a budget
  * entry that matched no chunk; if a default-cap chunk then fails, the FAIL
  * names those entries so a renamed chunk's entry can be renamed with it.
+ * ROK-2388: a chunk named in `neverEager` fails the check when index.html
+ * loads it or a chunk every page loads imports it statically (see
+ * bundle-never-eager.mjs).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
+
+import { checkNeverEager } from './bundle-never-eager.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DIST = path.resolve(SCRIPT_DIR, '..', 'web', 'dist');
@@ -125,7 +130,7 @@ function readBuild(distDir) {
   const missing = [...eager.filter((f) => !sizes.has(f)), ...css.filter((f) => !fs.existsSync(cssPath(f)))];
   if (missing.length) throw new BundleCheckError(`index.html references missing asset(s): ${missing.join(', ')}`);
   const cssSizes = new Map(css.map((f) => [f, gzipSize(fs.readFileSync(cssPath(f)))]));
-  return { entry, eager, sizes, cssSizes };
+  return { entry, eager, sizes, cssSizes, assetsDir };
 }
 
 function lazyBudget(name, budgets) {
@@ -193,8 +198,9 @@ function renameHints(failures, unmatched) {
 
 /**
  * Measure `distDir` against `budgets`. Returns `{ rows, eagerTotalBytes,
- * cssBytes, failures, warnings, hints }`; throws BundleCheckError when the
- * build is unusable. `eagerTotalBytes` includes the linked CSS (`cssBytes`).
+ * cssBytes, failures, neverEager, warnings, hints }` (`neverEager`: one message
+ * per never-eager violation); throws BundleCheckError when the build is
+ * unusable. `eagerTotalBytes` includes the linked CSS (`cssBytes`).
  */
 export function checkBundle(distDir, budgets) {
   const build = readBuild(distDir);
@@ -214,8 +220,10 @@ export function checkBundle(distDir, budgets) {
   ];
   const failures = rows.filter((r) => !r.ok);
   const unmatched = unmatchedEntries(rows, budgets);
-  const warnings = unmatched.map(warningFor);
-  return { rows, eagerTotalBytes, cssBytes, failures, warnings, hints: renameHints(failures, unmatched) };
+  const never = checkNeverEager(build.assetsDir, { eager, css: [...cssSizes.keys()] }, budgets);
+  const warnings = [...unmatched, ...never.unmatched].map(warningFor);
+  const hints = renameHints(failures, unmatched);
+  return { rows, eagerTotalBytes, cssBytes, failures, neverEager: never.violations, warnings, hints };
 }
 
 const fmtKB = (bytes) => (bytes / KB).toFixed(1);
@@ -261,6 +269,18 @@ export function parseArgs(argv) {
   return opts;
 }
 
+function reportFailures({ failures, neverEager, hints }) {
+  if (failures.length) {
+    console.error(`\nFAIL — ${failures.length} over budget: ${failures.map((r) => r.chunk).join(', ')}`);
+    for (const hint of hints) console.error(`hint: ${hint}`);
+    console.error('Shrink the chunk, or raise its budget in scripts/bundle-budget.config.mjs (set its baseline to the NEW measured size, so the budget is measured +15% — see that file\'s header) and justify it in the PR.');
+  }
+  if (!neverEager.length) return;
+  console.error(`\nFAIL — ${neverEager.length} never-eager chunk(s) load on every page:`);
+  for (const msg of neverEager) console.error(`  ${msg}`);
+  console.error('These chunks are listed in `neverEager` (scripts/bundle-budget.config.mjs). Usually a vendor chunk group claimed a shared module (e.g. React) — check the group priorities in web/vite.manual-chunks.ts.');
+}
+
 /** CLI entry: returns the process exit code (0 pass, 1 fail/error). */
 export async function main(argv) {
   try {
@@ -270,13 +290,11 @@ export async function main(argv) {
     console.log(`Bundle size budget — ${opts.dist} (gzip -9, KB = 1024 B)\n`);
     console.log(formatTable(result.rows, { all: opts.all }));
     for (const warning of result.warnings) console.log(`WARN: ${warning}`);
-    if (!result.failures.length) {
-      console.log('\nPASS — every chunk is within budget.');
+    if (!result.failures.length && !result.neverEager.length) {
+      console.log('\nPASS — every chunk is within budget and no never-eager chunk loads on every page.');
       return 0;
     }
-    console.error(`\nFAIL — ${result.failures.length} over budget: ${result.failures.map((r) => r.chunk).join(', ')}`);
-    for (const hint of result.hints) console.error(`hint: ${hint}`);
-    console.error('Shrink the chunk, or raise its budget in scripts/bundle-budget.config.mjs (set its baseline to the NEW measured size, so the budget is measured +15% — see that file\'s header) and justify it in the PR.');
+    reportFailures(result);
     return 1;
   } catch (err) {
     console.error(`bundle size check: ${err instanceof BundleCheckError ? err.message : err.stack}`);

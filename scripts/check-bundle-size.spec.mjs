@@ -237,3 +237,51 @@ test('a .wasm asset is measured against its named budget; an unbudgeted one fail
 test('the real budgets name the vendored BG3 save reader (ROK-1960)', () => {
   assert.ok(realBudgets.wasmAssets.some((o) => o.name === 'rl_collectors_web_bg' && o.budgetKB > o.baselineKB));
 });
+
+// ROK-2388: calendar-vendor turned eager by claiming React; no size budget
+// noticed. The never-eager guard names it whenever every page would load it.
+const NEVER = { ...BUDGETS, neverEager: ['calendar-vendor'], eagerRoots: ['app-entry'] };
+const NEVER_CHUNKS = { ...CLEAN, 'app-entry-JJJJJJJJ.js': 1, 'calendar-vendor-KKKKKKKK.js': 1, 'calendar-vendor-KKKKKKKK.css': 1 };
+
+/** Overwrite a fixture chunk with real JS so its imports can be parsed. */
+const writeChunk = (dist, file, body) => fs.writeFileSync(path.join(dist, 'assets', file), body);
+
+test('never-eager: a modulepreloaded or index-linked calendar-vendor fails, naming the file', () => {
+  const preloaded = makeDist(NEVER_CHUNKS, { preloads: [...EAGER, 'calendar-vendor-KKKKKKKK.js'] });
+  const res = checkBundle(preloaded, NEVER);
+  assert.deepEqual(res.neverEager, ['calendar-vendor-KKKKKKKK.js is modulepreloaded by index.html']);
+  const linked = makeDist(NEVER_CHUNKS);
+  const html = fs.readFileSync(path.join(linked, 'index.html'), 'utf8')
+    .replace('</head>', '<link rel="stylesheet" href="/assets/calendar-vendor-KKKKKKKK.css"></head>');
+  fs.writeFileSync(path.join(linked, 'index.html'), html);
+  assert.deepEqual(checkBundle(linked, NEVER).neverEager, ['calendar-vendor-KKKKKKKK.css is linked as a stylesheet by index.html']);
+});
+
+test('never-eager: a static import from app-entry (an eager root) fails; a dynamic import or preload list does not', () => {
+  const dist = makeDist(NEVER_CHUNKS);
+  writeChunk(dist, 'calendar-vendor-KKKKKKKK.js', 'export const rbc=1;');
+  writeChunk(dist, 'app-entry-JJJJJJJJ.js', 'const m=["assets/calendar-vendor-KKKKKKKK.js"];const p=()=>import("./calendar-vendor-KKKKKKKK.js");');
+  assert.deepEqual(checkBundle(dist, NEVER).neverEager, [], 'dynamic import + __vite__mapDeps string must not count');
+  writeChunk(dist, 'app-entry-JJJJJJJJ.js', 'import{a as b}from"./big-page-FFFFFFFF.js";');
+  writeChunk(dist, 'big-page-FFFFFFFF.js', 'import"./calendar-vendor-KKKKKKKK.js";export const a=1;');
+  assert.deepEqual(checkBundle(dist, NEVER).neverEager, [
+    'calendar-vendor-KKKKKKKK.js is statically imported by a chunk every page loads ' +
+      '(app-entry-JJJJJJJJ.js -> big-page-FFFFFFFF.js -> calendar-vendor-KKKKKKKK.js)',
+  ]);
+  assert.deepEqual(checkBundle(dist, BUDGETS).neverEager, [], 'no neverEager list, no check');
+});
+
+test('never-eager: the CLI exits 1 naming calendar-vendor; an unmatched name warns', () => {
+  const config = path.join(CONFIG_DIR, 'never-eager.config.mjs');
+  fs.writeFileSync(config, `import b from './budget.config.mjs';\nexport default { ...b, neverEager: ['calendar-vendor', 'gone-vendor'], eagerRoots: ['app-entry'] };\n`);
+  const dist = makeDist(NEVER_CHUNKS, { preloads: [...EAGER, 'calendar-vendor-KKKKKKKK.js'] });
+  const res = spawnSync(process.execPath, [CHECKER, '--dist', dist, '--config', config], { encoding: 'utf8' });
+  assert.equal(res.status, 1, `expected exit 1, got ${res.status}\n${res.stdout}${res.stderr}`);
+  assert.match(res.stderr, /FAIL — 1 never-eager chunk\(s\) load on every page:\n {2}calendar-vendor-KKKKKKKK\.js is modulepreloaded/);
+  assert.match(res.stdout, /^WARN: budget entry neverEager "gone-vendor" matched no chunk/m);
+});
+
+test('the real budgets keep calendar-vendor never-eager, rooted at app-entry (ROK-2388)', () => {
+  assert.ok(realBudgets.neverEager.includes('calendar-vendor'));
+  assert.ok(realBudgets.eagerRoots.includes('app-entry'));
+});
