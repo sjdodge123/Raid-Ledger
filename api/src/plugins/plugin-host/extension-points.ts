@@ -64,6 +64,12 @@ export interface DisplayLockoutsRow {
 export interface CharacterSyncAdapter {
   readonly gameSlugs: string[];
   resolveGameSlugs(gameVariant?: string): string[];
+  /**
+   * ROK-2333: the games-row `api_namespace_prefix` an import of
+   * `gameVariant` belongs to. `null` = the games row that has no namespace
+   * prefix. An adapter without this method imports into that row.
+   */
+  resolveNamespacePrefix?(gameVariant: string): string | null;
   fetchProfile(
     name: string,
     realm: string | null,

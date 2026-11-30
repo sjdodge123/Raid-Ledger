@@ -8,12 +8,17 @@ import { z } from "zod";
 
 const isoDate = z.iso.datetime({ offset: true });
 
-/** Outcome of the last Blizzard roster sync (`guilds.blizzard_roster_status`). */
+/**
+ * Outcome of the last Blizzard roster sync (`guilds.blizzard_roster_status`).
+ * ROK-2266: `unavailable` = Blizzard refuses this Classic guild's roster (a
+ * per-guild 403) — not an error, never written by the Forever sync.
+ */
 export const BLIZZARD_ROSTER_STATUSES = [
   "ok",
   "not_found",
   "error",
   "skipped_empty",
+  "unavailable",
 ] as const;
 export const BlizzardRosterStatusSchema = z.enum(BLIZZARD_ROSTER_STATUSES);
 export type BlizzardRosterStatus = z.infer<typeof BlizzardRosterStatusSchema>;

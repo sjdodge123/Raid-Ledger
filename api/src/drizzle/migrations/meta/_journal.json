@@ -2241,6 +2241,13 @@
       "when": 1795738697613,
       "tag": "0320_user_auth_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 321,
+      "version": "7",
+      "when": 1795846508283,
+      "tag": "0321_classic_guild_roster",
+      "breakpoints": true
     }
   ]
 }

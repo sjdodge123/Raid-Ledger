@@ -3,6 +3,7 @@
  * module under the 300-line limit, like `blizzard-roster-sync.registration`).
  */
 import * as rosterSync from './blizzard-roster-sync.registration';
+import * as classicRoster from './classic-roster/classic-roster.registration';
 import { GuildAddonsService } from './guild-addons.service';
 import { GuildBlizzardRosterController } from './guild-blizzard-roster.controller';
 import { GuildBlizzardRosterService } from './guild-blizzard-roster.service';
@@ -43,6 +44,8 @@ export const CONTROLLERS = [
   GuildContributionsController,
   GuildBlizzardRosterController,
   ...rosterSync.CONTROLLERS,
+  // ROK-2266: Classic roster Sync now (`…/classic-roster/sync`).
+  ...classicRoster.CONTROLLERS,
   RosterClaimController,
   CharacterOwnerAdminController,
   RosterMemberController,
@@ -60,6 +63,8 @@ export const PROVIDERS = [
   GuildContributionsService,
   GuildBlizzardRosterService,
   ...rosterSync.PROVIDERS,
+  // ROK-2266: realmed Classic guild roster sync (client, service, job).
+  ...classicRoster.PROVIDERS,
   RosterClaimService,
   // ROK-2153 S5: the core "claim your character" provider for WoW guild hubs.
   WowHubClaimProvider,

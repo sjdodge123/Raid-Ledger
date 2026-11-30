@@ -11,6 +11,14 @@ import {
 } from '../ai-chat.constants';
 import { formatLeafResponse, formatRawFallback } from './response-formatter';
 import type { AiChatResponse } from '../ai-chat.service';
+import type { LlmRequestContext } from '../../../ai/llm-provider.interface';
+
+/** Request context carrying the user id so the per-user limiter runs (ROK-2377). */
+function chatContext(userId?: number | null): LlmRequestContext {
+  return userId
+    ? { feature: LLM_FEATURE_TAG, userId }
+    : { feature: LLM_FEATURE_TAG };
+}
 
 /**
  * Summarize data using the LLM service with fallback. While the `ai`
@@ -22,6 +30,7 @@ export async function summarizeWithLlm(
   logger: Logger,
   data: string,
   hint?: string,
+  userId?: number | null,
 ): Promise<string> {
   if (!llmService.isPluginActive()) return formatRawFallback(data);
   try {
@@ -37,7 +46,7 @@ export async function summarizeWithLlm(
         maxTokens: SUMMARY_MAX_TOKENS,
         temperature: SUMMARY_TEMPERATURE,
       },
-      { feature: LLM_FEATURE_TAG },
+      chatContext(userId),
     );
     return formatLeafResponse(response.content);
   } catch (err) {
@@ -51,6 +60,7 @@ export async function summarizeWithLlm(
 export async function llmClassify(
   llmService: LlmService,
   text: string,
+  userId?: number | null,
 ): Promise<string | null> {
   if (!llmService.isPluginActive()) return null;
   try {
@@ -63,7 +73,7 @@ export async function llmClassify(
         maxTokens: 10,
         temperature: 0,
       },
-      { feature: LLM_FEATURE_TAG },
+      chatContext(userId),
     );
     return mapClassification(res.content);
   } catch {

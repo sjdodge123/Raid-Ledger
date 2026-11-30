@@ -185,7 +185,7 @@ const blizzard = {
   ],
   behaviours: [
     { id: 'wow_guild', kind: 'hub-kind', label: 'World of Warcraft guild hubs' },
-    { id: 'blizzard', kind: 'scheduled-job', label: 'Character sync and raid data refresh' },
+    { id: 'blizzard', kind: 'scheduled-job', label: 'Character sync, guild roster sync and raid data refresh' },
     // ROK-1964: the `wow-ledgerlink` companion contract handler.
     { id: 'wow-ledgerlink', kind: 'ingest-source', label: 'Reads LedgerLink exports the Companion uploads' },
     // ROK-2099: the `wow-addon-errors` companion contract handler (admins read the errors).
