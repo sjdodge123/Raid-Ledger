@@ -172,7 +172,7 @@ export const BLIZZARD_SETUP = {
       kind: 'admin_setting',
       title: 'Battle.net API client',
       instructions:
-        '1. Create a client at the Blizzard developer portal.\n2. Enter its client ID and secret in Admin → Integrations → Blizzard API. Character sync and raid data refresh use it.',
+        '1. Create a client at the Blizzard developer portal.\n2. Enter its client ID and secret in Admin → Integrations → Blizzard API. Character sync, raid data refresh and Classic guild roster sync use it.',
       required: true,
       links: [{ label: 'Blizzard developer portal', url: 'https://develop.battle.net/access/clients' }],
       check: 'blizzard.api_credentials',

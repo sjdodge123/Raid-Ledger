@@ -5,6 +5,7 @@ import { BossDataRefreshService } from './boss-data-refresh.service';
 import { WowItemMetaService } from './wowhead-item/wow-item-meta.service';
 import { at } from '../../common/testing/narrow';
 import { BlizzardRosterSyncJob } from './guilds/blizzard-roster-sync.job';
+import { ClassicRosterSyncJob } from './guilds/classic-roster/classic-roster-sync.job';
 import { ForeverAutoLinkService } from './forever-auto-link/forever-auto-link.service';
 import { RosterArmoryService } from './forever-armory-snapshot/roster-armory.service';
 import { ForeverQuestAutoImportService } from './forever-quest-import/forever-quest-auto-import.service';
@@ -15,6 +16,7 @@ let mockCharactersService: { syncAllCharacters: jest.Mock };
 let mockBossDataRefresh: { refresh: jest.Mock };
 let mockItemMeta: { retryDue: jest.Mock; backfillBossLoot: jest.Mock };
 let mockRosterJob: { run: jest.Mock };
+let mockClassicRosterJob: { run: jest.Mock };
 let mockAutoLink: { runDue: jest.Mock };
 let mockRosterArmory: { runDue: jest.Mock };
 let mockQuestImport: { runWeekly: jest.Mock };
@@ -32,6 +34,7 @@ async function setupEach() {
     backfillBossLoot: jest.fn().mockResolvedValue(0),
   };
   mockRosterJob = { run: jest.fn().mockResolvedValue(null) };
+  mockClassicRosterJob = { run: jest.fn().mockResolvedValue(null) };
   mockAutoLink = { runDue: jest.fn().mockResolvedValue(null) };
   mockRosterArmory = { runDue: jest.fn().mockResolvedValue(null) };
   mockQuestImport = { runWeekly: jest.fn().mockResolvedValue(undefined) };
@@ -52,6 +55,7 @@ async function setupEach() {
       { provide: RosterArmoryService, useValue: mockRosterArmory },
       { provide: ForeverQuestAutoImportService, useValue: mockQuestImport },
       { provide: SettingsService, useValue: mockSettings },
+      { provide: ClassicRosterSyncJob, useValue: mockClassicRosterJob },
     ],
   }).compile();
 
@@ -84,7 +88,7 @@ describe('WowCronRegistrar — getCronJobs', () => {
 
   it('should return cron jobs for character sync and boss data refresh', () => {
     const jobs = registrar.getCronJobs();
-    expect(jobs).toHaveLength(7);
+    expect(jobs).toHaveLength(8);
     expect(jobs[0]?.name).toBe('character-auto-sync');
     expect(jobs[0]?.cronExpression).toBe('0 10 * * * *');
     expect(typeof at(jobs, 0).handler).toBe('function');
@@ -106,7 +110,19 @@ describe('WowCronRegistrar — getCronJobs', () => {
       'forever-armory-autolink',
       'forever-roster-armory',
       'forever-quest-import',
+      'classic-guild-roster-sync',
     ]);
+  });
+
+  it('registers the 6-hourly Classic guild roster sync once (ROK-2266 AC14)', async () => {
+    const jobs = registrar.getCronJobs();
+    const classic = jobs.filter((j) => j.name === 'classic-guild-roster-sync');
+    expect(classic).toHaveLength(1);
+    const job = at(classic, 0);
+    expect(job.cronExpression).toBe('0 30 */6 * * *');
+    await expect(job.handler()).resolves.toBeUndefined();
+    expect(mockClassicRosterJob.run).toHaveBeenCalledTimes(1);
+    expect(mockRosterJob.run).not.toHaveBeenCalled();
   });
 
   it('registers the weekly Forever quest import refresh once (ROK-2162)', async () => {

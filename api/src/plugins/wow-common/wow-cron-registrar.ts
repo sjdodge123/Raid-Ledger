@@ -4,6 +4,7 @@ import { SettingsService } from '../../settings/settings.service';
 import { BossDataRefreshService } from './boss-data-refresh.service';
 import { WowItemMetaService } from './wowhead-item/wow-item-meta.service';
 import { BlizzardRosterSyncJob } from './guilds/blizzard-roster-sync.job';
+import { ClassicRosterSyncJob } from './guilds/classic-roster/classic-roster-sync.job';
 import { ForeverAutoLinkService } from './forever-auto-link/forever-auto-link.service';
 import { RosterArmoryService } from './forever-armory-snapshot/roster-armory.service';
 import { ForeverQuestAutoImportService } from './forever-quest-import/forever-quest-auto-import.service';
@@ -12,7 +13,8 @@ import type { CronJobDefinition } from '../plugin-host/extension-types';
 
 /**
  * Registers cron jobs for WoW character auto-sync, boss data refresh, the
- * Forever guild roster sync (ROK-1928), the Forever Armory auto-link
+ * Forever guild roster sync (ROK-1928), the Classic guild roster sync
+ * (ROK-2266), the Forever Armory auto-link
  * (ROK-2124), the roster Armory pass (ROK-2133) and the weekly Forever quest
  * import refresh (ROK-2162). Only active when the
  * plugin is enabled. The Forever namespace probe (ROK-1716) is NOT scheduled:
@@ -34,6 +36,7 @@ export class WowCronRegistrar implements CronRegistrar {
     private readonly rosterArmory: RosterArmoryService,
     private readonly questImport: ForeverQuestAutoImportService,
     private readonly settings: SettingsService,
+    private readonly classicRosterSync: ClassicRosterSyncJob,
   ) {}
 
   getCronJobs(): CronJobDefinition[] {
@@ -74,7 +77,16 @@ export class WowCronRegistrar implements CronRegistrar {
         cronExpression: '0 30 6 * * 3',
         handler: () => this.questImport.runWeekly(),
       },
-    ];
+    ].concat(this.classicRosterJob());
+  }
+
+  /** Every 6h at :30 — realmed Classic guild rosters (ROK-2266 D6), clear of :10/:20/:40/:50. */
+  private classicRosterJob(): CronJobDefinition {
+    return {
+      name: 'classic-guild-roster-sync',
+      cronExpression: '0 30 */6 * * *',
+      handler: () => this.classicRosterSync.run().then(() => undefined),
+    };
   }
 
   /** The hourly Forever Armory jobs: auto-link (2124) + roster pass (2133). */
