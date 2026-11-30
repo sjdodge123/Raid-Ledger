@@ -251,7 +251,7 @@ describe('loadPugInviteData', () => {
  * `countSignedUp` originally matched `status = 'signed_up'` only, so an 8-cap
  * event with 7 confirmed + 1 tentative rendered "1 spot open · 7 of 8 signed
  * up" next to a roster the app already considered full. The canonical count
- * (`events/event-query.helpers.ts::buildSignupCountSubquery`) excludes
+ * (`events/signup-status.constants.ts::INACTIVE_SIGNUP_STATUSES` (via `event-find.helpers.ts::activeSignup`)) excludes
  * `roached_out` / `departed` / `declined` and treats everything else —
  * including `tentative` — as holding a spot.
  */

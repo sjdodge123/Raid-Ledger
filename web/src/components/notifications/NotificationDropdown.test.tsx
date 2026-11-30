@@ -20,6 +20,7 @@ const mockUseNotifications = vi.fn(() => ({
 }));
 
 vi.mock('../../hooks/use-notifications', () => ({
+    useMarkNotificationRead: () => vi.fn(),
     useNotifications: () => mockUseNotifications(),
 }));
 

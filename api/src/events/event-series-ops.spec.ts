@@ -352,7 +352,12 @@ describe('deleteSeriesEvents', () => {
 
 describe('cancelSeriesEvents', () => {
   let mockDb: MockDb;
-  let mockNotification: { create: jest.Mock; getDiscordEmbedUrl: jest.Mock };
+  let mockNotification: {
+    create: jest.Mock;
+    createMany: jest.Mock;
+    createManyIsolated: jest.Mock;
+    getDiscordEmbedUrl: jest.Mock;
+  };
 
   /**
    * getSignedUpUserIds terminates at .where() (no .limit), requiring
@@ -378,6 +383,8 @@ describe('cancelSeriesEvents', () => {
     mockDb = createDrizzleMock();
     mockNotification = {
       create: jest.fn(),
+      createMany: jest.fn().mockResolvedValue([]),
+      createManyIsolated: jest.fn().mockResolvedValue([]),
       getDiscordEmbedUrl: jest.fn().mockResolvedValue(null),
     };
   });

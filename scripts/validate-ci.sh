@@ -852,8 +852,8 @@ run_bundle_budget() {
 }
 
 run_typecheck() {
-  # ROK-1336 #5 — propagate failure of the FIRST tsc invocation. The script
-  # doesn't set -e, so without `|| return $?` the function reports the exit
+  # ROK-1336 #5 — propagate failure of the FIRST tsc invocation. run_step
+  # calls this in a tested context, where set -e does not apply, so without `|| return $?` the function reports the exit
   # code of the LAST command only. With this missing, api/ TS2741 errors
   # printed to stderr but the step's outer `$?` capture (run_step:195) saw
   # rc=0 from the web/ check and stamped "TypeScript (all): PASS".
@@ -862,17 +862,18 @@ run_typecheck() {
     # one run covers shipped code, specs and test infra under it.
     npx tsc --noEmit -p api/tsconfig.json || return $?
   fi
-  # web/tsconfig.json is a solution-style config (`files: []` + references):
-  # `tsc -p` on it compiles an empty file list and exits 0 without following
-  # the references, so the web half of this step checked nothing. Point at the
-  # two leaf projects instead (app source, then vite.config.ts), then at
-  # tsconfig.test.json for the vitest specs and src/test/** that
-  # tsconfig.app.json excludes: vitest transpiles without typechecking, so
-  # without it a spec type error or a drifted fixture failed no gate.
-  # Mirrors the CI lint job's "Typecheck (web specs)" step.
+  # The two web leaf projects (tsconfig.app.json = app source,
+  # tsconfig.node.json = vite.config.ts) are typechecked by run_build:
+  # `npm run build -w web` is `tsc -b && vite build`, and `tsc -b` on the
+  # solution-style web/tsconfig.json builds both references with their own
+  # strict options. Build runs under the same scope condition right before this
+  # step and run_step stops on its FAIL, so re-running them here only repeated
+  # the check (ROK-2381 #52). What the build does NOT cover is
+  # tsconfig.test.json: the vitest specs and src/test/** that tsconfig.app.json
+  # excludes. vitest transpiles without typechecking, so without it a spec type
+  # error or a drifted fixture failed no gate. Mirrors the CI lint job's
+  # "Typecheck (web specs)" step.
   if [ "$effective_scope" != "api" ]; then
-    npx tsc --noEmit -p web/tsconfig.app.json || return $?
-    npx tsc --noEmit -p web/tsconfig.node.json || return $?
     npx tsc --noEmit -p web/tsconfig.test.json || return $?
   fi
   # Playwright transpiles the smoke specs without typechecking them, so a type
@@ -880,6 +881,39 @@ run_typecheck() {
   # surface only when a gate loaded the file. Runs on every scope (~1.3s): an
   # api-only diff can still carry a smoke spec. Mirrors the CI lint job's step.
   npx tsc --noEmit -p scripts/smoke/tsconfig.typecheck.json || return $?
+}
+
+# ROK-2381 #56: web and test-bot lint with ESLint's content cache, as the CI
+# lint job does (.github/workflows/ci.yml "Lint (other workspaces, cached)" and
+# "Lint (tools/test-bot)"). Neither config is type-aware, so a file's verdict
+# depends only on the file and the config, and ESLint drops the cache itself
+# when the resolved config changes. A local rule's SOURCE (eslint-rules/**) or
+# a plugin upgrade is not part of that config hash, so the cache folder is
+# keyed on the same inputs as CI's cache key; a change to any of them starts a
+# fresh cache. api lint stays uncached (type-aware rules), like CI.
+_eslint_cache_dir() {
+  local key base="$REPO_ROOT/node_modules/.cache/eslint"
+  # `|| true`: an unmatched glob (no packages/*/eslint.config.* today) makes
+  # find exit 1, which pipefail would turn into a failed key.
+  key=$(cd "$REPO_ROOT" && { find package-lock.json tools/test-bot/package-lock.json eslint-rules \
+      web/eslint.config.* packages/*/eslint.config.* tools/*/eslint.config.* -type f 2>/dev/null || true; } \
+    | LC_ALL=C sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done \
+    | git hash-object --stdin) || return 1
+  mkdir -p "$base/$key" || return 1
+  find "$base" -mindepth 1 -maxdepth 1 ! -name "$key" -exec rm -rf {} + 2>/dev/null || true
+  printf '%s/\n' "$base/$key"
+}
+
+# Args: $1 - "web" or "test-bot".
+_cached_lint() {
+  local dir
+  dir="$(_eslint_cache_dir)" || return 1
+  local cache=(--cache --cache-strategy content --cache-location "$dir")
+  case "$1" in
+    web) (cd "$REPO_ROOT" && npm run lint -w web -- "${cache[@]}") ;;
+    test-bot) (cd "$REPO_ROOT/tools/test-bot" && npm run lint -- "${cache[@]}") ;;
+    *) echo "_cached_lint: unknown target $1" >&2; return 2 ;;
+  esac
 }
 
 run_lint() {
@@ -890,7 +924,7 @@ run_lint() {
     npm run prettier:check -w api || return $?
   fi
   if [ "$effective_scope" != "api" ]; then
-    npm run lint -w web || return $?
+    _cached_lint web || return $?
   fi
   # ROK-1516: tools/test-bot is NOT an npm workspace, so `npm run lint
   # --workspaces` never reaches it. Its flat config resolves eslint + plugins
@@ -898,7 +932,7 @@ run_lint() {
   # `Lint (tools/test-bot)` step of the CI lint job. Skipped only when the
   # gate is narrowed to a single api/web workspace.
   if [ "$effective_scope" = "all" ]; then
-    (cd "$REPO_ROOT/tools/test-bot" && npm run lint) || return $?
+    _cached_lint test-bot || return $?
   fi
 }
 
@@ -1258,12 +1292,76 @@ _api_lint_shards_for() {
   npx eslint "${globs[@]}" ${kind_flag[@]+"${kind_flag[@]}"} "${rest_ignores[@]}" || return $?
 }
 
+# ROK-2381 #54: the shards exist for the fleet runner's 4-6 GiB cgroup. A host
+# with no usable cgroup limit (laptop, unlimited runner) or one big enough for
+# GitHub CI's single 8192 MB process (a 3/4 heap of 7000 MB, i.e. a ~9.3 GiB
+# limit, lints at 7000*7/6 = 8166 MB) runs `npm run lint -w api`'s exact file
+# set as ONE eslint process, the way GitHub CI does, instead of building the
+# typed program fourteen times. Same glob, same config, same rules.
+# On a fleet runner (RL_TARGET=remote) an empty heap means the limit could not
+# be read (cgroup v1, a nested cgroupns, a parent-slice limit), not that there
+# is none, so it keeps the shards: one process runs only when the memory is
+# known to be big enough.
+API_LINT_ONE_PROCESS_MIN_HEAP_MB=7000
+
+# Args: $1 - heap MB from _cgroup_heap_mb (may be empty).
+_api_lint_one_process() {
+  if [ -n "$1" ]; then
+    [ "$1" -ge "$API_LINT_ONE_PROCESS_MIN_HEAP_MB" ]
+    return
+  fi
+  [ "${RL_TARGET:-local}" != remote ]
+}
+
 run_api_lint() {
-  local opts
+  local opts heap_mb
   opts="$(_lint_node_opts)"
+  heap_mb="$(_cgroup_heap_mb)"
+  if _api_lint_one_process "$heap_mb"; then
+    echo "api lint: one process (heap ${heap_mb:-unlimited})"
+    (cd "$REPO_ROOT/api" && export NODE_OPTIONS="$opts" && npx eslint "$API_LINT_GLOB") || return $?
+    return 0
+  fi
   (cd "$REPO_ROOT/api" && export NODE_OPTIONS="$opts" \
     && _api_lint_shards_for nonspec && _api_lint_shards_for spec) || return $?
 }
+
+# ROK-1331 M6b MED-5: vitest coverage race on fleet runners. Step (a) is the
+# normal attempt; (b) retries (relies on the mutagen recursive **/coverage/**
+# ignore in rl-infra/cli/rl / mutagen/sync-template.yml to break the race); (c)
+# re-runs with --pool=forks --maxWorkers=1 (one worker, files still isolated;
+# vitest 4 removed the old single-fork pool option). ROK-2381 #55: a retry
+# happens ONLY when the failed attempt's output carries the race's signature
+# (ENOENT under coverage/.tmp, or the cleanup side's ENOTEMPTY rmdir of it);
+# any other failure, a real failing spec
+# included, fails the step after that one run. If all three fail, exit
+# non-zero with an explicit PAUSED message — never silently drop --coverage.
+# Operator approval is required to ship a no-coverage workaround for the
+# fleet only.
+_web_coverage_race_hit() { grep -Eq '(ENOENT|ENOTEMPTY).*coverage/\.tmp' "$1"; }
+
+_web_coverage_remote_chain() (
+  cd "$REPO_ROOT/web" || exit 1
+  # No `local`: the body is already a subshell, and the EXIT trap runs after
+  # the function's locals are gone (set -u would trip on them).
+  log=$(mktemp -t rl-vitest-coverage.XXXXXX) || exit 1
+  # shellcheck disable=SC2064 # expand now, on purpose
+  trap "rm -f '$log'" EXIT
+  _attempt() { npx vitest run --coverage "$@" 2>&1 | tee "$log"; return "${PIPESTATUS[0]}"; }
+  _not_race() {
+    _web_coverage_race_hit "$log" && return 1
+    echo "[validate-ci] vitest coverage failed (step $1) without the coverage-race signature (ENOENT or ENOTEMPTY under coverage/.tmp); not retrying" >&2
+  }
+  if _attempt; then exit 0; fi
+  _not_race a && exit 1
+  echo "[validate-ci] vitest coverage race detected (step a); retrying (step b — relies on mutagen **/coverage/** recursive ignore)" >&2
+  if _attempt; then exit 0; fi
+  _not_race b && exit 1
+  echo "[validate-ci] step (b) still failing; falling back to step (c) — --pool=forks --maxWorkers=1" >&2
+  if _attempt --pool=forks --maxWorkers=1; then exit 0; fi
+  echo "[validate-ci] PAUSED awaiting operator approval — all three remote fallback steps failed for the vitest coverage run. Refusing to silently degrade to a no-coverage run; the operator must explicitly authorize that workaround for the fleet only." >&2
+  exit 1
+)
 
 run_unit_tests() {
   if $no_coverage; then
@@ -1295,25 +1393,9 @@ run_unit_tests() {
     npm run test:cov -w api -- --passWithNoTests || return $?
   fi
   # ROK-1331 M6b MED-5: vitest coverage race on fleet runners. When
-  # RL_TARGET=remote, fall through a three-step chain before declaring
-  # failure. Step (a) is the normal attempt; (b) retries (relies on the
-  # mutagen recursive **/coverage/** ignore in rl-infra/cli/rl /
-  # mutagen/sync-template.yml to break the race); (c) re-runs with
-  # --pool=forks --poolOptions.forks.singleFork=true. If all three fail,
-  # exit non-zero with an explicit PAUSED message — never silently drop
-  # --coverage. Operator approval is required to ship a no-coverage
-  # workaround for the fleet only.
+  # RL_TARGET=remote, _web_coverage_remote_chain retries only that race; see it.
   if [ "${RL_TARGET:-local}" = "remote" ]; then
-    (
-      cd "$REPO_ROOT/web"
-      if npx vitest run --coverage; then exit 0; fi
-      echo "[validate-ci] vitest coverage race detected (step a); retrying (step b — relies on mutagen **/coverage/** recursive ignore)" >&2
-      if npx vitest run --coverage; then exit 0; fi
-      echo "[validate-ci] step (b) still failing; falling back to step (c) — --pool=forks --poolOptions.forks.singleFork=true" >&2
-      if npx vitest run --coverage --pool=forks --poolOptions.forks.singleFork=true; then exit 0; fi
-      echo "[validate-ci] PAUSED awaiting operator approval — all three remote fallback steps failed for the vitest coverage run. Refusing to silently degrade to a no-coverage run; the operator must explicitly authorize that workaround for the fleet only." >&2
-      exit 1
-    )
+    _web_coverage_remote_chain || return $?
   else
     (cd "$REPO_ROOT/web" && npx vitest run --coverage) || return $?
   fi
@@ -2929,9 +3011,9 @@ run_scoped_build() {
 run_scoped_typecheck() {
   local ran=false t
   if _scoped_has api; then npx tsc --noEmit -p api/tsconfig.json || return $?; ran=true; fi
+  # Web app + node leaves: run_scoped_build's `tsc -b` already checked them
+  # (see run_typecheck, ROK-2381 #52); only the spec project is left.
   if _scoped_has web; then
-    npx tsc --noEmit -p web/tsconfig.app.json || return $?
-    npx tsc --noEmit -p web/tsconfig.node.json || return $?
     npx tsc --noEmit -p web/tsconfig.test.json || return $?
     ran=true
   fi
@@ -2959,9 +3041,9 @@ run_scoped_lint() {
     npm run prettier:check -w api || return $?
     ran=true
   fi
-  if _scoped_has web; then npm run lint -w web || return $?; ran=true; fi
+  if _scoped_has web; then _cached_lint web || return $?; ran=true; fi
   if _scoped_has tool:test-bot; then
-    (cd "$REPO_ROOT/tools/test-bot" && npm run lint) || return $?
+    _cached_lint test-bot || return $?
     ran=true
   fi
   if ! $ran; then echo "nothing to lint in: $SCOPED_TARGETS"; skip_step; fi

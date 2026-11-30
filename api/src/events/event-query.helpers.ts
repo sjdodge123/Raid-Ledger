@@ -14,8 +14,11 @@ import { getSignupsPreviewForEvents } from './event-response.helpers';
 import { buildFilterConditions } from './event-query-filters.helpers';
 import { defined } from '../common/defined.helpers';
 import {
+  eventCreatorColumns,
+  eventGameColumns,
   eventHubColumns,
   eventHubJoinOn,
+  eventSignupCount,
   type EventRow,
 } from './event-find.helpers';
 
@@ -30,25 +33,6 @@ type SignupPreview = {
   customAvatarUrl?: string | null;
   characters?: { gameId: number; avatarUrl: string | null }[];
 };
-
-/** Builds the signup count subquery used by multiple query functions. */
-function buildSignupCountSubquery(db: PostgresJsDatabase<typeof schema>) {
-  return db
-    .select({
-      eventId: schema.eventSignups.eventId,
-      count: sql<number>`count(*)`.as('signup_count'),
-    })
-    .from(schema.eventSignups)
-    .where(
-      and(
-        ne(schema.eventSignups.status, 'roached_out'),
-        ne(schema.eventSignups.status, 'departed'),
-        ne(schema.eventSignups.status, 'declined'),
-      ),
-    )
-    .groupBy(schema.eventSignups.eventId)
-    .as('signup_counts');
-}
 
 /** Counts events matching the given where condition. */
 async function countEvents(
@@ -66,23 +50,21 @@ async function countEvents(
 
 /**
  * The event-row select: creator, game, tagged hub (ROK-1893 P4) and the
- * roster count — one left join each, so no per-row lookups.
+ * roster count (a correlated count, ROK-2380) — one left join each.
  */
 function selectEventRows(db: PostgresJsDatabase<typeof schema>) {
-  const sq = buildSignupCountSubquery(db);
   return db
     .select({
       events: schema.events,
-      users: schema.users,
-      games: schema.games,
+      users: eventCreatorColumns,
+      games: eventGameColumns,
       guilds: eventHubColumns,
-      signupCount: sql<number>`coalesce(${sq.count}, 0)`,
+      signupCount: eventSignupCount,
     })
     .from(schema.events)
     .leftJoin(schema.users, eq(schema.events.creatorId, schema.users.id))
     .leftJoin(schema.games, eq(schema.events.gameId, schema.games.id))
     .leftJoin(schema.guilds, eventHubJoinOn)
-    .leftJoin(sq, eq(schema.events.id, sq.eventId))
     .$dynamic();
 }
 

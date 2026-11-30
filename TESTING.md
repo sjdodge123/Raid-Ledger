@@ -35,8 +35,8 @@ npx playwright test                    # Auto-starts dev server
 
 **Web typecheck:** `web/tsconfig.json` is a solution-style config (`files: []`
 plus `references`), so `npx tsc --noEmit -p web/tsconfig.json` typechecks
-nothing and still exits 0. Use `npm run build -w web` (`tsc -b`), or the two
-leaf configs `scripts/validate-ci.sh` runs:
+nothing and still exits 0. Use `npm run build -w web` (`tsc -b`, which is how
+`scripts/validate-ci.sh` checks them: its Build step), or the two leaf configs
 `npx tsc --noEmit -p web/tsconfig.app.json` and
 `npx tsc --noEmit -p web/tsconfig.node.json`. Neither covers web test files —
 `web/tsconfig.app.json` excludes `src/**/*.test.ts(x)` and `src/test/**`.

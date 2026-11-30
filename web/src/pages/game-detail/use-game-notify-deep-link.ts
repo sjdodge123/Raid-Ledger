@@ -12,14 +12,14 @@
  */
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useNotifications } from '../../hooks/use-notifications';
+import { useMarkNotificationRead } from '../../hooks/use-notifications';
 import { isUuid } from '../../lib/is-uuid';
 
 export const NOTIFY_ACTION = 'notifications';
 
 export function useGameNotifyDeepLink(ready: boolean, openPanel: () => void): void {
     const [searchParams, setSearchParams] = useSearchParams();
-    const { markRead } = useNotifications();
+    const markRead = useMarkNotificationRead();
 
     useEffect(() => {
         const notifId = searchParams.get('notif');

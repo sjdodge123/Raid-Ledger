@@ -85,14 +85,14 @@ export function useCancelEventPlan() {
 }
 
 /**
- * Fetch poll results for an active plan (auto-refreshes every 30s).
+ * Fetch poll results for an active plan (auto-refreshes every 120s, ROK-2384).
  */
 export function useEventPlanPollResults(planId: string | undefined, enabled: boolean) {
     return useQuery({
         queryKey: ['event-plans', planId, 'poll-results'],
         queryFn: () => getEventPlanPollResults(planId!),
         enabled: !!planId && enabled,
-        refetchInterval: 30_000,
+        refetchInterval: 120_000,
     });
 }
 
