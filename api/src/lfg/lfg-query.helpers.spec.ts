@@ -265,7 +265,7 @@ describe('assertGameExists — id-only 404 guard (ROK-2383 #48)', () => {
     await expect(
       assertGameExists(mockDb as unknown as LfgDb, 7),
     ).resolves.toBeUndefined();
-    expect(Object.keys(mockDb.select.mock.calls[0]?.[0] ?? {})).toEqual(['id']);
+    expect(mockDb.select.mock.calls[0]?.[0]).toEqual({ id: expect.anything() });
   });
 
   it('404s an unknown game with the same message as requireGame', async () => {

@@ -6,10 +6,7 @@
  */
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
-import {
-  REFRESH_BATCH_SIZE,
-  refreshExistingGames,
-} from './igdb-sync.helpers';
+import { REFRESH_BATCH_SIZE, refreshExistingGames } from './igdb-sync.helpers';
 import { upsertGamesFromApi } from './igdb-upsert.helpers';
 
 jest.mock('./igdb-upsert.helpers', () => ({

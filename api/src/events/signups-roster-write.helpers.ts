@@ -151,7 +151,8 @@ async function updateCharacterOverrides(
   if (characterBySignup.size === 0) return;
   const values = sql.join(
     [...characterBySignup].map(
-      ([signupId, characterId]) => sql`(${signupId}::int, ${characterId}::uuid)`,
+      ([signupId, characterId]) =>
+        sql`(${signupId}::int, ${characterId}::uuid)`,
     ),
     sql`, `,
   );
