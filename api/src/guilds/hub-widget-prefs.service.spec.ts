@@ -157,6 +157,21 @@ describe('HubWidgetPrefsService.update validation', () => {
     expect(upsert).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
   });
+
+  // ROK-2389: since zod 4.6.6 an over-long list fails before its elements are
+  // parsed and aborts, so the bare union collapsed this to "Invalid input".
+  it('reports more than 64 ids as a field error on that list', async () => {
+    const order = Array.from({ length: 65 }, (_, i) => `w${i}`);
+    const err = await service()
+      .update(actor, 7, { order, hidden: [], added: [] })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    if (!(err instanceof BadRequestException)) throw new Error('not a 400');
+    expect(err.getResponse()).toEqual({
+      formErrors: [],
+      fieldErrors: { order: [expect.stringContaining('64')] },
+    });
+  });
 });
 
 describe('HubWidgetPrefsService.update on a missing hub', () => {
