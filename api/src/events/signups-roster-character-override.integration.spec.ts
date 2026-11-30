@@ -46,7 +46,8 @@ async function memberWithSignup(name: string, eventId: number, gameId: number) {
   const { userId } = await createMemberAndLogin(
     testApp,
     name,
-    `${name}@test.local`,
+    // local-auth lowercases the login email; the helper stores it as given.
+    `${name.toLowerCase()}@test.local`,
   );
   const signup = await signupViaDb(testApp, eventId, userId);
   const character = await createMainCharacter(testApp, userId, gameId, name);

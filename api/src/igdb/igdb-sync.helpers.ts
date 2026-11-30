@@ -41,7 +41,10 @@ const MAX_BATCH_ATTEMPTS = 2;
 const BATCH_RETRY_DELAY_MS = 1000;
 
 /** Games per IGDB refresh query (IGDB caps `limit` at 500) — ROK-2383 #16. */
-export const REFRESH_BATCH_SIZE = 100;
+export const REFRESH_BATCH_SIZE = 50;
+
+/** Per-call IGDB timeout for refresh batches (EXPANDED_FIELDS bodies are big). */
+export const IGDB_REFRESH_TIMEOUT_MS = 10_000;
 
 /** Timeout, network failure or IGDB 5xx — a second try usually lands. */
 function isTransientIgdbError(err: unknown): boolean {
@@ -79,7 +82,7 @@ async function queryBatchWithRetry(
  */
 export async function refreshExistingGames(
   db: PostgresJsDatabase<typeof schema>,
-  queryIgdb: (body: string) => Promise<IgdbApiGame[]>,
+  queryIgdb: (body: string, timeoutMs?: number) => Promise<IgdbApiGame[]>,
   adultThemeFilter: string,
   onGameChanged?: (gameId: number) => void,
 ): Promise<number> {
@@ -94,7 +97,7 @@ export async function refreshExistingGames(
       .join(',');
     try {
       const apiGames = await queryBatchWithRetry(
-        queryIgdb,
+        (body) => queryIgdb(body, IGDB_REFRESH_TIMEOUT_MS),
         `fields ${IGDB_CONFIG.EXPANDED_FIELDS}; where id = (${ids})${adultThemeFilter}; limit ${REFRESH_BATCH_SIZE};`,
       );
       await upsertGamesFromApi(db, apiGames, onGameChanged);

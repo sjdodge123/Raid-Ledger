@@ -79,7 +79,7 @@ export class ItadService {
     );
 
     // null = transport error: never cached. A real "not found" is (7d).
-    if (result != null && !result.found) {
+    if (result != null && result.found === false) {
       await setCachedLookup(
         this.redis,
         appId,

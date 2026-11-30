@@ -88,6 +88,17 @@ describe('GameTimeService.saveOverrides — batched upsert (ROK-2383 #12)', () =
     ]);
   });
 
+  it('treats an unpadded and a padded spelling of one day as one cell (last wins)', async () => {
+    const userId = await newUser('gt_pad');
+    await service.saveOverrides(userId, [
+      { date: '2026-12-1', hour: 9, status: 'blocked' },
+      { date: '2026-12-01', hour: 9, status: 'available' },
+    ]);
+    expect(await readOverrides(userId)).toEqual([
+      { date: '2026-12-01', hour: 9, status: 'available' },
+    ]);
+  });
+
   it('lands every cell of a save larger than one chunk', async () => {
     const userId = await newUser('gt_chunk');
     const days = Math.ceil(OVERRIDE_UPSERT_CHUNK_SIZE / 24) + 1;

@@ -176,6 +176,17 @@ describe('ItadService', () => {
       expect(itadFetch).not.toHaveBeenCalled();
     });
 
+    it('does not negative-cache a 200 body with no `found` key (schema drift)', async () => {
+      mockSettings.getItadApiKey.mockResolvedValue('test-key');
+      cacheUtil.getCachedLookup.mockResolvedValue(null);
+      itadFetch.mockResolvedValue({});
+
+      const result = await service.lookupBySteamAppId(999999);
+
+      expect(result).toBeNull();
+      expect(cacheUtil.setCachedLookup).not.toHaveBeenCalled();
+    });
+
     it('returns null and caches nothing when itadFetch returns null (transport error)', async () => {
       mockSettings.getItadApiKey.mockResolvedValue('test-key');
       cacheUtil.getCachedLookup.mockResolvedValue(null);

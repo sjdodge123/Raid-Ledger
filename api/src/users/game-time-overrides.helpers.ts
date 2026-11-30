@@ -20,12 +20,33 @@ export interface GameTimeOverrideInput {
   status: string;
 }
 
-/** Dedupe by (date, hour); a later entry replaces an earlier one. */
+const NUMERIC_YMD = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+
+/**
+ * Zero-pad a numeric Y-M-D ("2026-12-1" -> "2026-12-01") so two spellings of
+ * one day share a conflict key; any other string is returned as-is. No `Date`
+ * parsing, so no timezone shift.
+ */
+export function normaliseOverrideDate(date: string): string {
+  return date.replace(
+    NUMERIC_YMD,
+    (_m, y: string, mo: string, d: string) =>
+      `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`,
+  );
+}
+
+/**
+ * Dedupe by (normalised date, hour); a later entry replaces an earlier one.
+ * The returned rows carry the normalised date, so key and written value agree.
+ */
 export function dedupeOverrides(
   overrides: GameTimeOverrideInput[],
 ): GameTimeOverrideInput[] {
   const byCell = new Map<string, GameTimeOverrideInput>();
-  for (const o of overrides) byCell.set(`${o.date}:${o.hour}`, o);
+  for (const o of overrides) {
+    const date = normaliseOverrideDate(o.date);
+    byCell.set(`${date}:${o.hour}`, { ...o, date });
+  }
   return [...byCell.values()];
 }
 
