@@ -10,6 +10,7 @@ import type {
 import { TIER_DESCRIPTIONS } from '../archetype-copy';
 import { normalizeDimensions } from '../dimensions.helpers';
 import { ACTIVE_MEMBER_SQL_AND } from '../../users/users-active.helpers';
+import { SHOW_ACTIVITY_SQL_AND } from '../taste-profile-privacy.helpers';
 import {
   hasVectorSignal,
   similarityFromDistance,
@@ -126,6 +127,7 @@ export async function getTasteProfile(
   };
 }
 
+/** ROK-2377 #35: members who opted out of `show_activity` are never listed. */
 export async function findSimilarPlayers(
   db: Db,
   userId: number,
@@ -159,6 +161,7 @@ export async function findSimilarPlayers(
     JOIN users u ON u.id = v.user_id
     WHERE v.user_id <> ${userId}
       AND vector_norm(v.vector) > 0${sql.raw(ACTIVE_MEMBER_SQL_AND.trimEnd())}
+      ${sql.raw(SHOW_ACTIVITY_SQL_AND)}
     ORDER BY distance ASC
     LIMIT ${clamped}
   `);

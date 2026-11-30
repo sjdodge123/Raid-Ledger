@@ -210,22 +210,39 @@ export class RecruitmentReminderService {
       clientUrl,
       voice,
     );
-    const results = await Promise.allSettled(
-      recipientIds.map((userId) =>
-        this.notificationService.create({
+    await this.storeRecruitmentNotices(event, recipientIds, message, payload);
+  }
+
+  /**
+   * One batch for every recipient (ROK-2380); a failed batch retries per
+   * recipient. Opted-out or failed recipients get no row ("skipped"). An
+   * all-failed batch is logged, never thrown, as the old
+   * per-recipient `allSettled` never threw (the channel bump still posts).
+   */
+  private async storeRecruitmentNotices(
+    event: EligibleEvent,
+    recipientIds: number[],
+    message: string,
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      const rows = await this.notificationService.createManyIsolated(
+        recipientIds.map((userId) => ({
           userId,
-          type: 'recruitment_reminder',
+          type: 'recruitment_reminder' as const,
           title: `Spots Available — ${event.title}`,
           message,
           payload,
-        }),
-      ),
-    );
-    const succeeded = results.filter((r) => r.status === 'fulfilled').length;
-    const failed = results.filter((r) => r.status === 'rejected').length;
-    this.logger.log(
-      `Recruitment reminders for event ${event.id}: ${succeeded} sent, ${failed} failed (${recipientIds.length} recipients)`,
-    );
+        })),
+      );
+      this.logger.log(
+        `Recruitment reminders for event ${event.id}: ${rows.length} sent, ${recipientIds.length - rows.length} skipped (${recipientIds.length} recipients)`,
+      );
+    } catch (err: unknown) {
+      this.logger.error(
+        `Recruitment reminders for event ${event.id}: batch of ${recipientIds.length} failed: ${String(err)}`,
+      );
+    }
   }
 
   /** Build the recruitment notification payload. */

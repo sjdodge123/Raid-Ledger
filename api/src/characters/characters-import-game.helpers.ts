@@ -7,18 +7,20 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import type { CharacterSyncAdapter } from '../plugins/plugin-host/extension-points';
-import { variantToNamespacePrefix } from '../plugins/wow-common/blizzard.constants';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
-/** Resolve game by slug candidates + namespace prefix from adapter. */
+/**
+ * Resolve game by slug candidates + namespace prefix, both from the adapter
+ * (ROK-2333: the prefix rule is the plugin's, not core's).
+ */
 export async function resolveGameByVariant(
   db: Db,
   adapter: CharacterSyncAdapter,
   gameVariant: string,
 ): Promise<typeof schema.games.$inferSelect> {
   const slugCandidates = adapter.resolveGameSlugs(gameVariant);
-  const nsPrefix = variantToNamespacePrefix(gameVariant);
+  const nsPrefix = adapter.resolveNamespacePrefix?.(gameVariant) ?? null;
   const nsFilter =
     nsPrefix === null
       ? isNull(schema.games.apiNamespacePrefix)

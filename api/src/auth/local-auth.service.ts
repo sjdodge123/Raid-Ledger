@@ -38,6 +38,12 @@ export interface ImpersonationStartResult {
 }
 
 const SALT_ROUNDS = 12;
+/**
+ * A valid bcrypt hash at SALT_ROUNDS cost, compared against when the email is
+ * unknown so that path costs the same as a wrong password (ROK-2377).
+ */
+export const DUMMY_PASSWORD_HASH =
+  '$2b$12$hsI/dvfxqOvrs1KY5b7KyezX8hJ0H733k2N6MEfj84PqQXcJMaIIa';
 
 type Tx = Parameters<
   Parameters<PostgresJsDatabase<typeof schema>['transaction']>[0]
@@ -87,6 +93,17 @@ export class LocalAuthService {
     return bcrypt.hash(password, SALT_ROUNDS);
   }
 
+  private async findCredentialByEmail(
+    email: string,
+  ): Promise<typeof localCredentials.$inferSelect | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(localCredentials)
+      .where(eq(localCredentials.email, email.toLowerCase()))
+      .limit(1);
+    return row;
+  }
+
   /**
    * Validate email/password credentials
    * Returns the user if valid, throws UnauthorizedException if not
@@ -95,14 +112,10 @@ export class LocalAuthService {
     email: string,
     password: string,
   ): Promise<typeof users.$inferSelect> {
-    // Find local credential by email
-    const [localAdmin] = await this.db
-      .select()
-      .from(localCredentials)
-      .where(eq(localCredentials.email, email.toLowerCase()))
-      .limit(1);
+    const localAdmin = await this.findCredentialByEmail(email);
 
     if (!localAdmin) {
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
       throw new UnauthorizedException('Invalid credentials');
     }
 

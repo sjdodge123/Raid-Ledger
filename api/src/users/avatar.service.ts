@@ -22,6 +22,8 @@ const ALLOWED_MAGIC_BYTES: Array<{ type: string; bytes: number[] }> = [
 ];
 
 const MAX_UPLOADS_PER_HOUR = 5;
+/** Decode cap: same value as hub-crest.encode.ts (ROK-2377). */
+export const AVATAR_MAX_INPUT_PIXELS = 40_000_000;
 const RATE_LIMIT_WINDOW_SECONDS = 3600;
 
 @Injectable()
@@ -63,10 +65,21 @@ export class AvatarService {
       );
     }
 
-    return sharp(buffer)
-      .resize(256, 256, { fit: 'cover' })
-      .webp({ quality: 85 })
-      .toBuffer();
+    try {
+      return await sharp(buffer, {
+        limitInputPixels: AVATAR_MAX_INPUT_PIXELS,
+        pages: 1,
+      })
+        .resize(256, 256, { fit: 'cover' })
+        .webp({ quality: 85 })
+        .toBuffer();
+    } catch (err: unknown) {
+      // sharp reports bad input and libvips/server faults the same way, so
+      // both stay a 400, but log it so a real server fault is visible.
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`avatar decode failed: ${message}`);
+      throw new BadRequestException(avatarDecodeError(err));
+    }
   }
 
   /**
@@ -132,4 +145,12 @@ export class AvatarService {
     }
     return false;
   }
+}
+
+/** Map a sharp decode failure to a user-facing message (ROK-2377). */
+function avatarDecodeError(err: unknown): string {
+  const message = err instanceof Error ? err.message : '';
+  return message.includes('pixel limit')
+    ? 'Image dimensions too large'
+    : 'Image could not be processed';
 }

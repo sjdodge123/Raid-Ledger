@@ -14,6 +14,7 @@ import { SignupsService } from './signups.service';
 import { PugInviteService } from '../discord-bot/services/pug-invite.service';
 import { DiscordBotClientService } from '../discord-bot/discord-bot-client.service';
 import { SettingsService } from '../settings/settings.service';
+import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { isDiscordDmMuted } from '../notifications/discord-dm-mute.helpers';
 import {
   findSlotByCode,
@@ -51,6 +52,7 @@ export class InviteService {
     @Inject(forwardRef(() => DiscordBotClientService))
     private readonly discordClient: DiscordBotClientService | null,
     private readonly settingsService: SettingsService,
+    private readonly pluginRegistry: PluginRegistryService,
   ) {}
 
   /**
@@ -82,12 +84,19 @@ export class InviteService {
     return this.buildResolveResponse(null, event);
   }
 
+  /** The invite's game block; the plugin registry decides the import offer. */
+  private resolveGame(
+    event: typeof schema.events.$inferSelect,
+    createdBy: number,
+  ) {
+    return resolveGameInfo(this.db, this.pluginRegistry, event, createdBy);
+  }
+
   private async buildResolveResponse(
     slot: Awaited<ReturnType<typeof findSlotByCode>>,
     event: typeof schema.events.$inferSelect,
   ): Promise<InviteCodeResolveResponseDto> {
-    const game = await resolveGameInfo(
-      this.db,
+    const game = await this.resolveGame(
       event,
       slot?.createdBy ?? event.creatorId,
     );
