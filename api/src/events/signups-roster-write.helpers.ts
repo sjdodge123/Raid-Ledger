@@ -5,7 +5,7 @@
  * Moved out of signups-notification.helpers.ts.
  */
 import { BadRequestException } from '@nestjs/common';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import * as schema from '../drizzle/schema';
 import type { UpdateRosterDto } from '@raid-ledger/contract';
 import type { Tx } from './signups.service.types';
@@ -134,17 +134,33 @@ export async function replaceRosterAssignments(
   );
 }
 
+/**
+ * Set each admin-chosen character on its signup in ONE statement
+ * (ROK-2383 #13). An assignment without a `characterId` leaves its signup
+ * untouched; a signup listed twice takes its LAST character, as the old
+ * row-at-a-time loop did (`UPDATE … FROM` with duplicate keys is undefined).
+ */
 async function updateCharacterOverrides(
   db: Tx,
   assignments: ResolvedAssignment[],
 ): Promise<void> {
+  const characterBySignup = new Map<number, string>();
   for (const a of assignments) {
-    if (!a.characterId) continue;
-    await db
-      .update(schema.eventSignups)
-      .set({ characterId: a.characterId, confirmationStatus: 'confirmed' })
-      .where(eq(schema.eventSignups.id, a.signupId));
+    if (a.characterId) characterBySignup.set(a.signupId, a.characterId);
   }
+  if (characterBySignup.size === 0) return;
+  const values = sql.join(
+    [...characterBySignup].map(
+      ([signupId, characterId]) => sql`(${signupId}::int, ${characterId}::uuid)`,
+    ),
+    sql`, `,
+  );
+  await db.execute(sql`
+    UPDATE event_signups AS s
+    SET character_id = v.character_id, confirmation_status = 'confirmed'
+    FROM (VALUES ${values}) AS v(signup_id, character_id)
+    WHERE s.id = v.signup_id
+  `);
 }
 
 async function insertNewAssignments(

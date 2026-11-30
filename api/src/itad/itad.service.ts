@@ -11,11 +11,17 @@ import { itadFetch, itadPost, type ItadFetchOptions } from './itad-http.util';
 export type { ItadFetchOptions } from './itad-http.util';
 import type {
   ItadGame,
+  ItadLookupMiss,
   ItadLookupResponse,
   ItadGameInfo,
   ItadShopLookupResponse,
 } from './itad.constants';
-import { ITAD_STEAM_SHOP_ID } from './itad.constants';
+import {
+  ITAD_LOOKUP_MISS,
+  ITAD_LOOKUP_MISS_CACHE_TTL,
+  ITAD_STEAM_SHOP_ID,
+  isItadLookupMiss,
+} from './itad.constants';
 import {
   getCachedLookup,
   setCachedLookup,
@@ -60,8 +66,11 @@ export class ItadService {
     const apiKey = await this.getApiKey();
     if (!apiKey) return null;
 
-    const cached = await getCachedLookup<ItadGame>(this.redis, appId);
-    if (cached) return cached;
+    const cached = await getCachedLookup<ItadGame | ItadLookupMiss>(
+      this.redis,
+      appId,
+    );
+    if (cached) return isItadLookupMiss(cached) ? null : cached;
 
     const result = await itadFetch<ItadLookupResponse>(
       '/games/lookup/v1',
@@ -69,7 +78,17 @@ export class ItadService {
       opts,
     );
 
-    if (!result?.found || !result.game) return null;
+    // null = transport error: never cached. A real "not found" is (7d).
+    if (result != null && !result.found) {
+      await setCachedLookup(
+        this.redis,
+        appId,
+        ITAD_LOOKUP_MISS,
+        ITAD_LOOKUP_MISS_CACHE_TTL,
+      );
+      return null;
+    }
+    if (!result?.game) return null;
 
     await setCachedLookup(this.redis, appId, result.game);
     return result.game;

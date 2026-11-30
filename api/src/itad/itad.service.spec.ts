@@ -150,7 +150,7 @@ describe('ItadService', () => {
       );
     });
 
-    it('returns null when ITAD responds with not found', async () => {
+    it('negative-caches a "not found" for 7 days under the lookup key (ROK-2383 #15)', async () => {
       mockSettings.getItadApiKey.mockResolvedValue('test-key');
       cacheUtil.getCachedLookup.mockResolvedValue(null);
       itadFetch.mockResolvedValue({ found: false });
@@ -158,10 +158,25 @@ describe('ItadService', () => {
       const result = await service.lookupBySteamAppId(999999);
 
       expect(result).toBeNull();
-      expect(cacheUtil.setCachedLookup).not.toHaveBeenCalled();
+      expect(cacheUtil.setCachedLookup).toHaveBeenCalledWith(
+        mockRedis,
+        999999,
+        { found: false },
+        604_800,
+      );
     });
 
-    it('returns null when itadFetch returns null', async () => {
+    it('serves a cached "not found" as null without calling ITAD (ROK-2383 #15)', async () => {
+      mockSettings.getItadApiKey.mockResolvedValue('test-key');
+      cacheUtil.getCachedLookup.mockResolvedValue({ found: false });
+
+      const result = await service.lookupBySteamAppId(999999);
+
+      expect(result).toBeNull();
+      expect(itadFetch).not.toHaveBeenCalled();
+    });
+
+    it('returns null and caches nothing when itadFetch returns null (transport error)', async () => {
       mockSettings.getItadApiKey.mockResolvedValue('test-key');
       cacheUtil.getCachedLookup.mockResolvedValue(null);
       itadFetch.mockResolvedValue(null);
@@ -169,6 +184,7 @@ describe('ItadService', () => {
       const result = await service.lookupBySteamAppId(999999);
 
       expect(result).toBeNull();
+      expect(cacheUtil.setCachedLookup).not.toHaveBeenCalled();
     });
   });
 

@@ -75,6 +75,8 @@ export const CALENDAR_WRITE_JOB_OPTIONS = {
   // Exponential 30 s, raised to a provider's Retry-After (see helper).
   backoff: { type: CALENDAR_RETRY_BACKOFF_TYPE, delay: 30_000 },
   removeOnComplete: true,
+  // Bounded history: `clearFinishedJob` clears a same-id failure before re-add.
+  removeOnFail: 100,
 } as const satisfies JobsOptions;
 
 /** Cleanup kinds ignore the kill switch. */

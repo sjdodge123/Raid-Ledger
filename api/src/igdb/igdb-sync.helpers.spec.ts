@@ -6,7 +6,10 @@
  */
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
-import { refreshExistingGames } from './igdb-sync.helpers';
+import {
+  REFRESH_BATCH_SIZE,
+  refreshExistingGames,
+} from './igdb-sync.helpers';
 import { upsertGamesFromApi } from './igdb-upsert.helpers';
 
 jest.mock('./igdb-upsert.helpers', () => ({
@@ -41,6 +44,22 @@ describe('refreshExistingGames (ROK-1715)', () => {
     await refreshExistingGames(db as never, queryIgdb, '');
     expect(queryIgdb).toHaveBeenCalledTimes(1);
     expect(queryIgdb.mock.calls[0][0]).toContain('where id = (101,417650)');
+  });
+});
+
+describe('refreshExistingGames batch size (ROK-2383 #16)', () => {
+  it('queries 100 games per call, with a matching limit', async () => {
+    const rows = Array.from({ length: 150 }, (_, i) => ({ igdbId: i + 1 }));
+    const { db } = fakeDb(rows);
+    const queryIgdb = jest.fn().mockResolvedValue([]);
+    await refreshExistingGames(db as never, queryIgdb, '');
+    expect(REFRESH_BATCH_SIZE).toBe(100);
+    expect(queryIgdb).toHaveBeenCalledTimes(2);
+    const first = String(queryIgdb.mock.calls[0]?.[0]);
+    expect(first.match(/where id = \(([^)]*)\)/)?.[1]?.split(',')).toHaveLength(
+      100,
+    );
+    expect(first).toContain('limit 100;');
   });
 });
 
