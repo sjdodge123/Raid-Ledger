@@ -15,6 +15,7 @@ import type {
 } from '@raid-ledger/contract';
 import type { AuthenticatedRequest } from '../auth/types';
 import { TasteProfileService } from './taste-profile.service';
+import { redactActivity } from './taste-profile-privacy.helpers';
 
 const DEFAULT_SIMILAR_LIMIT = 10;
 const MAX_SIMILAR_LIMIT = 50;
@@ -44,6 +45,7 @@ export class TasteProfileController {
     await this.assertUserVisible(id, req);
     const result = await this.service.getTasteProfile(id);
     if (!result) throw new NotFoundException('User not found');
+    if (await this.isActivityHidden(id, req)) return redactActivity(result);
     return result;
   }
 
@@ -59,6 +61,19 @@ export class TasteProfileController {
       parseSimilarLimit(limitRaw),
     );
     return { similar };
+  }
+
+  /**
+   * ROK-2377 #35: a target who set `show_activity` to false has their
+   * activity-derived fields redacted for every viewer except themselves and
+   * admins.
+   */
+  private async isActivityHidden(
+    targetUserId: number,
+    req: AuthenticatedRequest,
+  ): Promise<boolean> {
+    if (req.user.role === 'admin' || req.user.id === targetUserId) return false;
+    return this.service.hasOptedOutOfActivity(targetUserId);
   }
 
   /**
