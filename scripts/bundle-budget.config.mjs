@@ -49,17 +49,28 @@ export const BASELINE_KB = {
   // eager because rolldown places react/index.js + react-dom/index.js in it and
   // the eager sentry chunk imports React from there. The old 530.29 baseline
   // predates ROK-1779 (app-entry became a dynamic import of main.tsx).
-  totalInitial: 119.1,
-  // Keys are the output chunk names from VENDOR_CHUNKS in web/vite.config.ts.
+  // ROK-2388 recapture 2026-11-30: 119.1 -> 129.99 KB measured (4 JS: index,
+  // rolldown-runtime, react-vendor, sentry + 0 CSS). React now lives in
+  // react-vendor (prioritised chunk groups), so index.html preloads
+  // react-vendor (65.75) instead of calendar-vendor (52.3 + 2.3 KB CSS).
+  // react-dom's client was already fetched right after by app-entry, so the
+  // real signed-out first load (eager + app-entry's static closure) fell
+  // 548.4 -> 496.4 KB gz: the calendar chunk and its CSS no longer load.
+  totalInitial: 129.99,
+  // Keys are the output chunk names from VENDOR_CHUNKS in web/vite.manual-chunks.ts.
   // Rolldown emits @sentry/react as TWO `sentry-*` chunks; every chunk
   // sharing a vendor name is summed into one group. Recaptured 2026-10-14 for
   // Sentry 11: Session Replay moved to its own lazy `sentry-replay` chunk
   // (below), so the eager group fell 88.27 -> 55.49 KB (54.24 + 1.25).
   vendor: {
-    'react-vendor': 62.54,
+    // ROK-2388: react/index.js + react/jsx-runtime moved in from
+    // calendar-vendor and query-vendor (62.4 -> 65.75 KB measured 2026-11-30).
+    'react-vendor': 65.75,
     'query-vendor': 10.02,
     // ROK-2384: date-fns left this group (62.49 -> 52.52 KB measured 2026-11-28).
-    'calendar-vendor': 52.52,
+    // ROK-2388: React left it too (52.52 -> 48.82 KB measured 2026-11-30); it
+    // is no longer eager, only the calendar and recharts chunks import it.
+    'calendar-vendor': 48.82,
     sentry: 55.49,
     socket: 12.38,
   },
