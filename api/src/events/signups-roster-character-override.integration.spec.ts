@@ -5,7 +5,8 @@
  * - each signup with a `characterId` gets that character and is confirmed;
  * - a signup whose assignment carries no character keeps its existing
  *   character and confirmation status (it is not nulled);
- * - signups outside the payload are untouched.
+ * - signups outside the payload are untouched (including the creator's own
+ *   signup, which `createFutureEvent` adds).
  */
 import { getTestApp, type TestApp } from '../common/testing/test-app';
 import {
@@ -94,9 +95,14 @@ describe('replaceRosterAssignments — character overrides (ROK-2383 #13)', () =
       .update(schema.eventSignups)
       .set({ characterId: c.characterId })
       .where(eq(schema.eventSignups.id, c.signup.id));
+    const members = [a, b, c, d];
     const signupById = new Map(
-      [a, b, c, d].map((m) => [m.signup.id, m.signup] as const),
+      members.map((m) => [m.signup.id, m.signup] as const),
     );
+    const memberIds = members.map((m) => m.signup.id);
+    const others = async () =>
+      (await readSignups(eventId)).filter((r) => !memberIds.includes(r.id));
+    const othersBefore = await others();
 
     await testApp.db.transaction((tx) =>
       replaceRosterAssignments(
@@ -112,7 +118,9 @@ describe('replaceRosterAssignments — character overrides (ROK-2383 #13)', () =
       ),
     );
 
-    expect(await readSignups(eventId)).toEqual([
+    expect(await others()).toEqual(othersBefore);
+    const after = await readSignups(eventId);
+    expect(after.filter((r) => memberIds.includes(r.id))).toEqual([
       {
         id: a.signup.id,
         characterId: a.characterId,
