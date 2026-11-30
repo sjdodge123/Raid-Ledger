@@ -23,6 +23,12 @@ const MANUAL_OVERRIDE_TTL_MS = 30 * 60 * 1000;
 const GAME_CACHE_TTL_MS = 10 * 60 * 1000;
 
 /**
+ * Most activity names the game cache holds. Insertion order is recency
+ * (`cacheGame` deletes before it sets), so the oldest entry goes first.
+ */
+export const PRESENCE_GAME_CACHE_MAX = 2000;
+
+/**
  * Minimum trigram similarity score for fuzzy game matching.
  * Raised from 0.3 to 0.5 to prevent false positives (ROK-753).
  * Example: "World of Warcraft Classic" was incorrectly matching
@@ -376,10 +382,15 @@ export class PresenceGameDetectorService implements OnModuleInit {
     gameId: number | null,
     gameName: string,
   ): void {
+    this.gameCache.delete(activityName);
     this.gameCache.set(activityName, {
       gameId,
       gameName,
       cachedAt: Date.now(),
     });
+    if (this.gameCache.size > PRESENCE_GAME_CACHE_MAX) {
+      const oldest = this.gameCache.keys().next();
+      if (!oldest.done) this.gameCache.delete(oldest.value);
+    }
   }
 }
