@@ -5,6 +5,7 @@ import { OgMetaService } from './og-meta.service';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import { SignupsService } from './signups.service';
 import { SettingsService } from '../settings/settings.service';
+import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { PugInviteService } from '../discord-bot/services/pug-invite.service';
 import { DiscordBotClientService } from '../discord-bot/discord-bot-client.service';
 import { RATE_LIMIT_TIERS } from '../throttler/rate-limit.decorator';
@@ -94,6 +95,10 @@ async function buildService(): Promise<InviteService> {
       {
         provide: DiscordBotClientService,
         useValue: { isConnected: () => false },
+      },
+      {
+        provide: PluginRegistryService,
+        useValue: { getAdapter: () => undefined },
       },
     ],
   }).compile();

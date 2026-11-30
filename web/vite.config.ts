@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
-import { manualChunks } from './vite.manual-chunks'
+import { vendorChunkGroups } from './vite.manual-chunks'
 
 const rootPkg = JSON.parse(
   readFileSync(resolve(__dirname, '../package.json'), 'utf-8'),
@@ -60,9 +60,11 @@ export default defineConfig({
   worker: { format: 'es' },
   build: {
     sourcemap: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks,
+        // ROK-2388: prioritised rolldown groups, not `manualChunks` — see
+        // vite.manual-chunks.ts for why React must be claimed first.
+        codeSplitting: { groups: vendorChunkGroups() },
       },
     },
   },

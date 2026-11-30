@@ -1,0 +1,5 @@
+ALTER TABLE "guilds" DROP CONSTRAINT "guilds_blizzard_roster_status_check";--> statement-breakpoint
+ALTER TABLE "guild_members" ADD COLUMN "realm_slug" varchar(100);--> statement-breakpoint
+CREATE UNIQUE INDEX "idx_guilds_realmed_slug" ON "guilds" USING btree ("game_id","region","realm_slug","guild_slug") WHERE "guilds"."realm_slug" IS NOT NULL AND "guilds"."kind" = 'wow_guild';--> statement-breakpoint
+CREATE INDEX "idx_guild_members_guild_realm_name" ON "guild_members" USING btree ("guild_id","realm_slug",lower("character_name")) WHERE "guild_members"."realm_slug" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "guilds" ADD CONSTRAINT "guilds_blizzard_roster_status_check" CHECK ("guilds"."blizzard_roster_status" IS NULL OR "guilds"."blizzard_roster_status" IN ('ok', 'not_found', 'error', 'skipped_empty', 'unavailable'));

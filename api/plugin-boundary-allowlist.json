@@ -82,9 +82,6 @@
   "src/canary/blizzard-forever.canary.ts": [
     "../plugins/wow-common/forever-namespace-probe.helpers.js"
   ],
-  "src/characters/characters-import-game.helpers.ts": [
-    "../plugins/wow-common/blizzard.constants"
-  ],
   "src/companion/ingest/testing/shadow-bg3-save-handler.ts": [
     "../../../plugins/bg3/ingest/bg3-save.handler"
   ],
@@ -140,9 +137,6 @@
   ],
   "src/discord-bot/services/server-presence-roster.service.ts": [
     "../../plugins/pelican/presence/server-presence.reader"
-  ],
-  "src/events/invite.helpers.ts": [
-    "../plugins/wow-common/manifest"
   ],
   "src/games-lookup/seed-games.data.ts": [
     "../plugins/minecraft/minecraft-bedrock-game",

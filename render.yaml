@@ -4,7 +4,7 @@ services:
     runtime: docker
     dockerfilePath: ./Dockerfile.allinone
     plan: starter
-    healthCheckPath: /api/health
+    healthCheckPath: /api/health/live
     disk:
       name: postgres-data
       mountPath: /data

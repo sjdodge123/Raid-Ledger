@@ -16,6 +16,7 @@ import {
   type TasteProfileResult,
   type TasteVectorRow,
 } from './queries/taste-profile-queries';
+import { hasOptedOutOfActivity } from './taste-profile-privacy.helpers';
 
 @Injectable()
 export class TasteProfileService {
@@ -74,6 +75,11 @@ export class TasteProfileService {
   /** ROK-1260: deactivated targets are hidden from non-admin viewers. */
   isUserDeactivated(userId: number): Promise<boolean> {
     return isUserDeactivated(this.db, userId);
+  }
+
+  /** ROK-2377 #35: true when the user set `show_activity` to false. */
+  hasOptedOutOfActivity(userId: number): Promise<boolean> {
+    return hasOptedOutOfActivity(this.db, userId);
   }
 
   findSimilarPlayers(

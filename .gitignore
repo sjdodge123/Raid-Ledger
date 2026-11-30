@@ -126,6 +126,7 @@ scripts/*
 !scripts/check-relay-hub-deps.mjs
 !scripts/check-relay-hub-deps.spec.mjs
 !scripts/bundle-budget.config.mjs
+!scripts/bundle-never-eager.mjs
 # node:test spec for the api ESLint guard against printf-style logger messages.
 !scripts/api-eslint-no-printf-logger.spec.mjs
 !scripts/test/
