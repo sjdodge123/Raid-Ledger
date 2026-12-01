@@ -132,7 +132,7 @@ describe('EventRosterPingService.request — outcomes (ROK-2390)', () => {
 
   it('inside the cooldown → retryInSec, no bell, no emit', async () => {
     const { svc, createManyIsolated, emit } = await build(
-      Promise.resolve(null),
+      jest.fn().mockResolvedValue(null),
     );
     await expect(svc.request(req('@event'), NOW)).resolves.toEqual({
       status: 'cooldown',
@@ -150,7 +150,9 @@ describe('EventRosterPingService.request — outcomes (ROK-2390)', () => {
     expect(createManyIsolated).not.toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalled();
   });
+});
 
+describe('EventRosterPingService.request — sent (ROK-2390)', () => {
   it('sends bells (no Discord DM, no payload.eventId) and emits the mention, author excluded', async () => {
     const { svc, createManyIsolated, emit } = await build();
     await expect(
