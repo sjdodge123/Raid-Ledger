@@ -28,7 +28,7 @@ export function CharacterOwnerName({ name, ownerDiscordName, className = '' }: C
         <span className={`inline-flex min-w-0 max-w-full items-baseline gap-1 ${className}`} data-testid="character-owner-name">
             <span className="min-w-0 max-w-full shrink-0 truncate">{name}</span>
             <span className="min-w-0 truncate text-xs font-normal text-muted" title={`Discord: ${owner}`} data-testid="character-owner-discord">
-                <span className="sr-only">, Discord </span>
+                <span className="sr-only">, Discord {owner}</span>
                 <span aria-hidden="true">({owner})</span>
             </span>
         </span>

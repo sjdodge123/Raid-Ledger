@@ -21,13 +21,18 @@ describe('CharacterOwnerName', () => {
         const owner = screen.getByTestId('character-owner-discord');
         expect(owner).toHaveTextContent('(roknua)');
         expect(owner.className).toContain('text-muted');
-        expect(screen.getByTestId('character-owner-name')).toHaveTextContent('Thrall, Discord (roknua)');
     });
 
     it('gives screen readers "Discord <name>" and hides the visual parentheses', () => {
         render(<CharacterOwnerName name="Thrall" ownerDiscordName="roknua" />);
-        expect(screen.getByText(', Discord').className).toContain('sr-only');
+        const srOnly = screen.getByText(', Discord roknua');
+        expect(srOnly.className).toContain('sr-only');
         expect(screen.getByText('(roknua)')).toHaveAttribute('aria-hidden', 'true');
+        const spoken = Array.from(screen.getByTestId('character-owner-name').querySelectorAll('*'))
+            .filter((el) => el.children.length === 0 && el.closest('[aria-hidden="true"]') === null)
+            .map((el) => el.textContent ?? '')
+            .join('');
+        expect(spoken).toBe('Thrall, Discord roknua');
     });
 
     it('truncates the Discord part first and keeps the name from shrinking', () => {

@@ -15,7 +15,7 @@ function rowWith(server: Partial<ServerFacts> | null): HubMemberRow {
 describe('Pelican CharacterCell — owner Discord name (ROK-2387)', () => {
     it('renders the character then the muted Discord owner', () => {
         render(<CharacterCell row={rowWith({ characterName: 'Thrall', ownerDiscordName: 'roknua' })} />);
-        expect(screen.getByTestId('server-member-character')).toHaveTextContent('Thrall, Discord (roknua)');
+        expect(screen.getByTestId('server-member-character')).toHaveTextContent('Thrall, Discord roknua');
         expect(screen.getByTestId('character-owner-discord')).toHaveTextContent('(roknua)');
     });
 
