@@ -10,6 +10,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   EVENT_DISCUSSION_LATEST_MAX,
   type EventDiscussion,
+  type EventDiscussionReplyCreated,
   type HubForumLock,
   type HubForumReply,
   type HubForumThread,
@@ -93,12 +94,16 @@ export class EventDiscussionService {
     return this.forum.forEventScope().get(actor, live.guildId, live.id, query);
   }
 
-  /** `POST events/:id/discussion/replies`. */
+  /**
+   * `POST events/:id/discussion/replies`. ROK-2390: the `@event` roster ping
+   * runs inside `HubForumService.createReply` (shared with the hub Forum tab,
+   * so it fires once); its outcome rides back only when there was a token.
+   */
   async createReply(
     actor: GuildActor,
     eventId: number,
     input: unknown,
-  ): Promise<HubForumReply> {
+  ): Promise<EventDiscussionReplyCreated> {
     const live = await this.requireLive(actor, eventId);
     return this.forum
       .forEventScope()

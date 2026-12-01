@@ -51,6 +51,16 @@ export function decodeForumCursor(cursor: string): HubForumCursor {
   return { at: createdAt, id };
 }
 
+/** An optional raw cursor → its position (absent = first page). */
+export function forumCursorOf(raw: string | undefined): HubForumCursor | null {
+  return raw === undefined ? null : decodeForumCursor(raw);
+}
+
+/** The next page's cursor, or null on the last page. */
+export function encodedForumCursor(next: HubForumCursor | null): string | null {
+  return next ? encodeForumCursor(next) : null;
+}
+
 /**
  * One-line plain-text preview of a markdown body: whitespace collapsed, at
  * most `HUB_FORUM_PREVIEW_MAX` code points including a trailing ellipsis.

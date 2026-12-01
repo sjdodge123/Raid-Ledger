@@ -58,6 +58,7 @@ export const notifications = pgTable(
         'valheim_claim_suggestion',
         'gg_ready',
         'calendar_needs_reconnect',
+        'event_roster_ping',
         'system',
       ],
     }).notNull(),

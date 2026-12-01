@@ -17,6 +17,7 @@ import {
     ForumLockBar,
 } from '../../components/hub/forum/forum-event-header';
 import { ForumRootMessage } from '../../components/hub/forum/forum-event-root';
+import { ROSTER_PING_HINT } from './roster-ping-toast';
 import { ForumReplyComposerView } from '../../components/hub/forum/forum-composer';
 import { ForumReplyItemView } from '../../components/hub/forum/forum-thread-items';
 import { MoreReplies } from '../../components/hub/forum/forum-thread-view';
@@ -140,11 +141,17 @@ function PanelReplyFoot({
     const canReply = thread.canReply === true && thread.deleted === null;
     if (canReply) {
         return (
-            <ForumReplyComposerView
-                threadId={thread.id}
-                create={create}
-                failureCopy={eventReplyFailureCopy}
-            />
+            <>
+                <ForumReplyComposerView
+                    threadId={thread.id}
+                    create={create}
+                    failureCopy={eventReplyFailureCopy}
+                />
+                {/* ROK-2390 */}
+                <p data-testid="event-roster-ping-hint" className="mt-1 text-xs text-muted">
+                    {ROSTER_PING_HINT}
+                </p>
+            </>
         );
     }
     return thread.lock == null ? (
