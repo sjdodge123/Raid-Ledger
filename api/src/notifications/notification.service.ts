@@ -1,4 +1,4 @@
-import { eventBoundNoticeStillLive } from './notification-expiry.helpers';
+import { deleteExpiredNotifications } from './notification-expiry.helpers';
 import { purgeOldReadNotifications } from './notification-retention.helpers';
 import { defined } from '../common/defined.helpers';
 import {
@@ -10,7 +10,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { eq, and, isNull, desc, lt, not, sql } from 'drizzle-orm';
+import { eq, and, isNull, desc, sql } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
@@ -325,19 +325,9 @@ export class NotificationService {
 
   /** Delete expired notifications. */
   async cleanupExpired(): Promise<number> {
-    const now = new Date();
-    const result = await this.db
-      .delete(schema.notifications)
-      .where(
-        and(
-          not(isNull(schema.notifications.expiresAt)),
-          lt(schema.notifications.expiresAt, now),
-          not(eventBoundNoticeStillLive(now)),
-        ),
-      )
-      .returning({ id: schema.notifications.id });
-    this.logger.log(`Cleaned up ${result.length} expired notifications`);
-    return result.length;
+    const deleted = await deleteExpiredNotifications(this.db, new Date());
+    this.logger.log(`Cleaned up ${deleted} expired notifications`);
+    return deleted;
   }
 
   /** Fire-and-forget Discord dispatch. */
