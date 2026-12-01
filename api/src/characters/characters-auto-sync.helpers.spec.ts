@@ -142,6 +142,45 @@ describe('syncAllCharacters — daily quests + change-only writes (ROK-2383)', (
       'Auto-sync: 0 written, 1 unchanged (no write)',
     );
   });
+});
+
+describe('syncAllCharacters — daily lastSyncedAt heartbeat (ROK-2383)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('stamps only lastSyncedAt/updatedAt when unchanged but the stamp is 23 h old', async () => {
+    const stale = row({ lastSyncedAt: new Date(NOW.getTime() - 23 * HOUR) });
+    const { db, logger, result } = await runSync(stale, adapterReturning(25));
+    expect(db.update).toHaveBeenCalledTimes(1);
+    expect(db.set.mock.calls).toEqual([
+      [{ lastSyncedAt: NOW, updatedAt: NOW }],
+    ]);
+    expect(result).toEqual({ synced: 1, failed: 0 });
+    expect(logger.log).toHaveBeenCalledWith(
+      'Auto-sync: 0 written, 1 unchanged (no write)',
+    );
+  });
+
+  it('stamps only lastSyncedAt/updatedAt when unchanged and never stamped', async () => {
+    const never = row({ lastSyncedAt: null });
+    const { db } = await runSync(never, adapterReturning(25));
+    expect(db.set.mock.calls).toEqual([
+      [{ lastSyncedAt: NOW, updatedAt: NOW }],
+    ]);
+  });
+
+  it('issues no write when unchanged and the stamp is just under 23 h old', async () => {
+    const fresh = row({
+      lastSyncedAt: new Date(NOW.getTime() - 23 * HOUR + 60_000),
+    });
+    const { db } = await runSync(fresh, adapterReturning(25));
+    expect(db.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('syncAllCharacters — change detection + selected columns (ROK-2383)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
 
   it('issues the UPDATE when a synced field changed', async () => {
     const { db, result } = await runSync(row(), adapterReturning(26));
@@ -152,8 +191,9 @@ describe('syncAllCharacters — daily quests + change-only writes (ROK-2383)', (
 
   it('selects only the columns the sync reads, not user-entered jsonb', async () => {
     const { db } = await runSync(row(), adapterReturning(25));
-    for (const used of ['id', 'name', 'equipment', 'armoryQuests']) {
-      expect(db.select.mock.calls[0]?.[0]).toHaveProperty(used);
+    const used = ['id', 'name', 'equipment', 'armoryQuests', 'lastSyncedAt'];
+    for (const key of used) {
+      expect(db.select.mock.calls[0]?.[0]).toHaveProperty(key);
     }
     expect(db.select.mock.calls[0]?.[0]).not.toHaveProperty('professions');
     expect(db.select.mock.calls[0]?.[0]).not.toHaveProperty('addonGuid');

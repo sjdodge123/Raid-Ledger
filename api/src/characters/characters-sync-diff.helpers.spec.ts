@@ -4,11 +4,55 @@
  */
 import {
   QUEST_SYNC_INTERVAL_MS,
+  SYNC_HEARTBEAT_INTERVAL_MS,
   hasSyncChanges,
   isQuestSyncDue,
+  isSyncStampStale,
 } from './characters-sync-diff.helpers';
 
 const NOW = new Date('2026-11-30T12:10:00Z');
+
+describe('isSyncStampStale — daily lastSyncedAt heartbeat (ROK-2383)', () => {
+  const ago = (ms: number): Date => new Date(NOW.getTime() - ms);
+
+  it('is stale when the row was never stamped', () => {
+    expect(isSyncStampStale(null, NOW)).toBe(true);
+  });
+
+  it('is fresh when the stamp is an hour old', () => {
+    expect(isSyncStampStale(ago(60 * 60 * 1000), NOW)).toBe(false);
+  });
+
+  it('is fresh one minute before the heartbeat interval', () => {
+    const justUnder = ago(SYNC_HEARTBEAT_INTERVAL_MS - 60_000);
+    expect(isSyncStampStale(justUnder, NOW)).toBe(false);
+  });
+
+  it('is stale once the heartbeat interval (23 h) has elapsed', () => {
+    expect(SYNC_HEARTBEAT_INTERVAL_MS).toBe(23 * 60 * 60 * 1000);
+    expect(isSyncStampStale(ago(SYNC_HEARTBEAT_INTERVAL_MS), NOW)).toBe(true);
+  });
+
+  it('is stale when the stamp is in the future (clock skew)', () => {
+    expect(isSyncStampStale(ago(-60 * 60 * 1000), NOW)).toBe(true);
+  });
+});
+
+describe('isQuestSyncDue — boundary + clock skew (ROK-2383 review)', () => {
+  const fetchedAgo = (ms: number): unknown => ({
+    fetchedAt: new Date(NOW.getTime() - ms).toISOString(),
+    completed: [1],
+  });
+
+  it('is not due one minute before the interval elapses', () => {
+    const ago = QUEST_SYNC_INTERVAL_MS - 60_000;
+    expect(isQuestSyncDue(fetchedAgo(ago), NOW)).toBe(false);
+  });
+
+  it('is due when the stored fetchedAt is in the future', () => {
+    expect(isQuestSyncDue(fetchedAgo(-60 * 60 * 1000), NOW)).toBe(true);
+  });
+});
 
 function questsFetchedAgo(ms: number): unknown {
   return {

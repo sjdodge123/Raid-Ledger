@@ -12,6 +12,33 @@ import { isDeepStrictEqual } from 'node:util';
  */
 export const QUEST_SYNC_INTERVAL_MS = 23 * 60 * 60 * 1000;
 
+/**
+ * An unchanged row still gets a stamp-only `lastSyncedAt` write once its
+ * stamp is this old, so the "Updated X ago" badge stays within a day.
+ * 23 h for the same cadence reason as {@link QUEST_SYNC_INTERVAL_MS}.
+ */
+export const SYNC_HEARTBEAT_INTERVAL_MS = 23 * 60 * 60 * 1000;
+
+/** True when `at` is in the future or at least `intervalMs` before `now`. */
+function isOlderThan(at: number, now: Date, intervalMs: number): boolean {
+  if (at > now.getTime()) return true; // clock skew / seeded data
+  return now.getTime() - at >= intervalMs;
+}
+
+/**
+ * True when an unchanged row's `lastSyncedAt` is missing, in the future, or
+ * at least {@link SYNC_HEARTBEAT_INTERVAL_MS} old (ROK-2383 heartbeat).
+ * @param lastSyncedAt the row's stored stamp
+ * @param now the run's clock
+ */
+export function isSyncStampStale(
+  lastSyncedAt: Date | null,
+  now: Date,
+): boolean {
+  if (lastSyncedAt === null) return true;
+  return isOlderThan(lastSyncedAt.getTime(), now, SYNC_HEARTBEAT_INTERVAL_MS);
+}
+
 /** Columns every sync rewrites by design; never a reason to write. */
 const SYNC_STAMPS = new Set(['lastSyncedAt', 'updatedAt']);
 
@@ -20,7 +47,8 @@ const STAMPED_JSONB = new Set(['equipment', 'armoryProfessions']);
 
 /**
  * True when the stored `armory_quests` payload is missing, has no parseable
- * `fetchedAt`, or was fetched at least {@link QUEST_SYNC_INTERVAL_MS} ago.
+ * `fetchedAt`, was fetched at least {@link QUEST_SYNC_INTERVAL_MS} ago, or
+ * carries a future `fetchedAt` (clock skew must not suppress the refresh).
  * @param stored the row's `armoryQuests` jsonb value
  * @param now the run's clock
  */
@@ -30,7 +58,7 @@ export function isQuestSyncDue(stored: unknown, now: Date): boolean {
   if (typeof fetchedAt !== 'string') return true;
   const at = Date.parse(fetchedAt);
   if (Number.isNaN(at)) return true;
-  return now.getTime() - at >= QUEST_SYNC_INTERVAL_MS;
+  return isOlderThan(at, now, QUEST_SYNC_INTERVAL_MS);
 }
 
 /** JSON round-trip (what a jsonb column stores) with `undefined` → null. */

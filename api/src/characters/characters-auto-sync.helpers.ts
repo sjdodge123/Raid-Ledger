@@ -13,7 +13,11 @@ import {
   buildSyncUpdateFieldsFromSync,
 } from './characters-sync.helpers';
 import { resolveNsPrefix } from './characters-crud.helpers';
-import { hasSyncChanges, isQuestSyncDue } from './characters-sync-diff.helpers';
+import {
+  hasSyncChanges,
+  isQuestSyncDue,
+  isSyncStampStale,
+} from './characters-sync-diff.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
 type Logger = {
@@ -52,6 +56,7 @@ const SYNCABLE_COLUMNS = {
   talents: c.talents,
   armoryProfessions: c.armoryProfessions,
   armoryQuests: c.armoryQuests,
+  lastSyncedAt: c.lastSyncedAt,
 };
 
 /** One row as {@link findSyncableCharacters} returns it. */
@@ -148,9 +153,29 @@ async function performCharacterSync(
     return 'skipped';
   }
   const fields = await fetchSyncFields(db, char, adapter, region, now);
-  if (!hasSyncChanges(char, fields)) return 'unchanged';
-  await db.update(c).set(fields).where(eq(c.id, char.id));
-  return 'synced';
+  if (hasSyncChanges(char, fields)) {
+    await db.update(c).set(fields).where(eq(c.id, char.id));
+    return 'synced';
+  }
+  await stampIfStale(db, char, now);
+  return 'unchanged';
+}
+
+/**
+ * Heartbeat for an unchanged row (ROK-2383): once its `lastSyncedAt` is a
+ * day old (or null), write only the two stamp columns so "Updated X ago"
+ * stays within a day. A fresh stamp → no write at all.
+ */
+async function stampIfStale(
+  db: Db,
+  char: SyncableCharacter,
+  now: Date,
+): Promise<void> {
+  if (!isSyncStampStale(char.lastSyncedAt, now)) return;
+  await db
+    .update(c)
+    .set({ lastSyncedAt: now, updatedAt: now })
+    .where(eq(c.id, char.id));
 }
 
 /**
