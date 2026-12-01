@@ -325,7 +325,7 @@ export class NotificationService {
           not(eventBoundNoticeStillLive(now)),
         ),
       )
-      .returning();
+      .returning({ id: schema.notifications.id });
     this.logger.log(`Cleaned up ${result.length} expired notifications`);
     return result.length;
   }

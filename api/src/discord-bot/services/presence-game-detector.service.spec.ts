@@ -1,6 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ActivityType } from 'discord.js';
-import { PresenceGameDetectorService } from './presence-game-detector.service';
+import {
+  PresenceGameDetectorService,
+  PRESENCE_GAME_CACHE_MAX,
+} from './presence-game-detector.service';
 import { DrizzleAsyncProvider } from '../../drizzle/drizzle.module';
 
 /** Build a minimal GuildMember-like object for testing. */
@@ -247,6 +250,41 @@ describe('PresenceGameDetectorService', () => {
       expect(mockLimitFn).toHaveBeenCalledTimes(2);
 
       jest.useRealTimers();
+    });
+
+    it('evicts the oldest activity name once the cache is over its cap (ROK-2383)', async () => {
+      mockLimitFn.mockImplementation(() =>
+        Promise.resolve([{ gameId: 1, gameName: 'Game' }]),
+      );
+      for (let i = 0; i <= PRESENCE_GAME_CACHE_MAX; i++) {
+        await service.resolveGame(`Activity ${i}`);
+      }
+      const callsAfterFill = mockLimitFn.mock.calls.length;
+
+      // The newest name is still cached; the first one was evicted.
+      await service.resolveGame(`Activity ${PRESENCE_GAME_CACHE_MAX}`);
+      expect(mockLimitFn.mock.calls.length).toBe(callsAfterFill);
+      await service.resolveGame('Activity 0');
+      expect(mockLimitFn.mock.calls.length).toBe(callsAfterFill + 1);
+      expect(service['gameCache'].size).toBe(PRESENCE_GAME_CACHE_MAX);
+    });
+
+    it('re-caching a name makes it the newest, so it survives eviction', async () => {
+      mockLimitFn.mockImplementation(() =>
+        Promise.resolve([{ gameId: 1, gameName: 'Game' }]),
+      );
+      jest.useFakeTimers();
+      await service.resolveGame('Activity 0');
+      jest.advanceTimersByTime(11 * 60 * 1000); // stale -> re-resolved
+      for (let i = 1; i < PRESENCE_GAME_CACHE_MAX; i++) {
+        await service.resolveGame(`Activity ${i}`);
+      }
+      await service.resolveGame('Activity 0'); // re-cached as newest
+      await service.resolveGame('Overflow'); // evicts "Activity 1"
+      jest.useRealTimers();
+
+      expect(service['gameCache'].has('Activity 0')).toBe(true);
+      expect(service['gameCache'].has('Activity 1')).toBe(false);
     });
 
     it('falls back gracefully when pg_trgm extension throws', async () => {

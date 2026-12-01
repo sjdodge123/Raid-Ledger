@@ -16,7 +16,6 @@ import type { ForeverGuildMember } from '../blizzard-forever-guild.helpers';
 import {
   classNameForForeverId,
   matchRosterMembers,
-  rosterUpdatePatch,
   type ExistingRosterRow,
   type RosterMatchResult,
 } from './blizzard-roster-sync.helpers';
@@ -27,6 +26,10 @@ import {
   withMergesApplied,
 } from './blizzard-roster-sync.identity';
 import { writeJunkMerges } from './blizzard-roster-sync.repair';
+import {
+  type MatchedRosterRow,
+  updateMatchedMembers,
+} from './blizzard-roster-sync.write';
 
 /**
  * ROK-1928 §B2 steps 4–10 — apply one fetched Forever roster inside ONE
@@ -146,14 +149,12 @@ async function writeMembers(
   now: Date,
 ): Promise<void> {
   const byId = new Map(existing.map((r) => [r.id, r]));
+  const rows: MatchedRosterRow[] = [];
   for (const { existingId, member } of match.matched) {
     const row = byId.get(existingId);
-    if (row === undefined) continue;
-    await tx
-      .update(guildMembers)
-      .set({ ...rosterUpdatePatch(row, member, now), blizzardSeenAt: now })
-      .where(eq(guildMembers.id, existingId));
+    if (row !== undefined) rows.push({ row, member });
   }
+  await updateMatchedMembers(tx, rows, now);
   if (match.unmatched.length === 0) return;
   await tx
     .insert(guildMembers)
