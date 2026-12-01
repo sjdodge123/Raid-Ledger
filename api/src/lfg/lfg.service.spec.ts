@@ -684,6 +684,7 @@ describe('LfgService lifecycle events', () => {
       mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
       mockDb.limit.mockResolvedValueOnce([]); // no live intent
       mockDb.limit.mockResolvedValueOnce([]); // no converted row either
+      mockDb.limit.mockResolvedValueOnce([]); // ROK-2331: no cleared event member
 
       await expect(
         service.convert(3, GAME_ID, { eventId: EVENT_ID }),

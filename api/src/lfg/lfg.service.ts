@@ -53,7 +53,6 @@ import { convertGroupLocked } from './lfg-convert-scoped.helpers';
 import {
   findActiveIntent,
   insertIntent,
-  resolveConvertRole,
   reviveIntent,
   toIntentDto,
   type LfgConversionTarget,
@@ -61,6 +60,7 @@ import {
   type LfgUrgencyRequest,
 } from './lfg-write.helpers';
 import { bumpIntentUrgency, refreshGroupExpiry } from './lfg-urgency.helpers';
+import { resolveConvertRole } from './lfg-convert-role.helpers';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { assertHandCap, resolveLfgGrouping } from './lfg-grouping.helpers';
 import { attachGroupCounts } from './lfg-group-list.helpers';
