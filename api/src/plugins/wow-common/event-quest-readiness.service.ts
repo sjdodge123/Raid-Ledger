@@ -70,6 +70,6 @@ export class EventQuestReadinessService {
     const dto = buildQuestReadiness({ quests, signups, snapshots, manual });
     // ROK-2387: names for staff / event-guild members only, never signup-only.
     if (!member) return dto;
-    return { ...dto, ...(await this.ownerNames.byCharacterIds(charIds)) };
+    return { ...dto, ...(await this.ownerNames.byCharacterRows(signups)) };
   }
 }

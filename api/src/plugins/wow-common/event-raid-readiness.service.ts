@@ -117,8 +117,7 @@ export class EventRaidReadinessService {
     const dto = await this.build(eventId, event);
     // ROK-2387: names for staff / event-guild members only, never signup-only.
     if (!member) return dto;
-    const ids = dto.signups.map((s) => s.characterId);
-    return { ...dto, ...(await this.ownerNames.byCharacterIds(ids)) };
+    return { ...dto, ...(await this.ownerNames.byCharacterRows(dto.signups)) };
   }
 
   private async build(

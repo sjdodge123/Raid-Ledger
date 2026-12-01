@@ -60,6 +60,21 @@ export class OwnerDiscordNamesService {
     return namesByKey(owners, await this.resolve([...owners.values()]));
   }
 
+  /**
+   * `{ ownerDiscordNames }` keyed by `characterId` for rows that already carry
+   * their user (event signups): one users read, no characters read. Rows
+   * without a character are skipped.
+   */
+  async byCharacterRows(
+    rows: readonly { characterId: string | null; userId: number }[],
+  ): Promise<OwnerDiscordNamesSection> {
+    const pairs = new Map<string, number>();
+    for (const r of rows) {
+      if (r.characterId) pairs.set(r.characterId, r.userId);
+    }
+    return this.byKey(pairs);
+  }
+
   /** `{ ownerDiscordNames }` for explicit `key → userId` pairs. */
   async byKey(
     pairs: ReadonlyMap<string, number>,

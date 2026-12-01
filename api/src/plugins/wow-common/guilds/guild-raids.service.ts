@@ -97,7 +97,6 @@ export class GuildRaidsService {
       attendance.attendedByUser,
       attendance.of,
     );
-    const names = await this.namesFor(composition, rows);
     return {
       upcoming: cards,
       recent: recent.map(toRecentCard),
@@ -105,13 +104,14 @@ export class GuildRaidsService {
       composition,
       attendance: { windowWeeks: ATTENDANCE_WINDOW_WEEKS, rows },
       nextRaid: nextRaidOf(cards, now),
-      ...names,
+      ...(await this.namesFor(composition, rows)),
     };
   }
 
   /**
    * ROK-2387 — owners' Discord names for the bench + attendance rows. The
    * endpoint is members-only (`assertViewable`), so it always resolves.
+   * Bench entries carry no `userId`, so the owners come from `characters`.
    */
   private namesFor(
     composition: GuildRaidsDto['composition'],

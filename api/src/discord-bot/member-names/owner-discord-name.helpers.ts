@@ -26,7 +26,10 @@ const MAX_LABEL = 64;
 
 function clean(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? '';
-  return trimmed === '' ? null : trimmed.slice(0, MAX_LABEL);
+  // By code point, so a surrogate pair (emoji) is never split in half.
+  return trimmed === ''
+    ? null
+    : Array.from(trimmed).slice(0, MAX_LABEL).join('');
 }
 
 /**

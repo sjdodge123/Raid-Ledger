@@ -42,6 +42,12 @@ describe('pickOwnerDiscordName (ROK-2387 fallback order)', () => {
     const long = 'x'.repeat(80);
     expect(pickOwnerDiscordName(member(long, null), 'stored')).toHaveLength(64);
   });
+
+  it('caps by code point, never splitting an emoji surrogate pair', () => {
+    const name = 'a'.repeat(63) + '😀😀';
+    const capped = pickOwnerDiscordName(member(name, null), 'stored');
+    expect(capped).toBe('a'.repeat(63) + '😀');
+  });
 });
 
 describe('loadLinkedDiscordUsers (ROK-2387)', () => {

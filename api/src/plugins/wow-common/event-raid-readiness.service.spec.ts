@@ -84,7 +84,7 @@ async function readinessFor(count: number) {
       { provide: SettingsService, useValue: { get: jest.fn() } },
       {
         provide: OwnerDiscordNamesService,
-        useValue: { byCharacterIds: jest.fn().mockResolvedValue({}) },
+        useValue: { byCharacterRows: jest.fn().mockResolvedValue({}) },
       },
     ],
   }).compile();
