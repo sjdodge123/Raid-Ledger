@@ -7,7 +7,7 @@ import {
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import {
   HubWidgetPrefsSchema,
-  UpdateHubWidgetPrefsSchema,
+  safeParseUpdateHubWidgetPrefs,
   normaliseHubWidgetPrefs,
   type HubWidgetPrefs,
   type HubWidgetPrefsResponse,
@@ -77,7 +77,7 @@ export class HubWidgetPrefsService {
     guildId: number,
     body: unknown,
   ): Promise<HubWidgetPrefsResponse> {
-    const parsed = UpdateHubWidgetPrefsSchema.safeParse(body);
+    const parsed = safeParseUpdateHubWidgetPrefs(body);
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.flatten());
     }

@@ -3,8 +3,8 @@
  * by an unmerged twin row, real DB.
  *
  * Prod: an IGDB-first row and an ITAD/Steam-first row of one title were never
- * merged. The refresh batch (refreshExistingGames → upsertGamesFromApi, ten
- * games in ONE transaction since ROK-1438) merged the IGDB game into the ITAD
+ * merged. The refresh batch (refreshExistingGames → upsertGamesFromApi,
+ * REFRESH_BATCH_SIZE games in ONE transaction since ROK-1438) merged the IGDB game into the ITAD
  * copy by steamAppId and set an igdb_id the twin already held — the violation
  * rolled back the whole batch. Each case seeds that twin pair and asserts the
  * write is skipped + reported while every other write commits.

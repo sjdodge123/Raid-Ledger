@@ -46,12 +46,36 @@ export async function isHiddenFrom(
   guildId: number,
 ): Promise<boolean> {
   if (isStaff(actor)) return false;
+  const row = await findHubVisibility(db, guildId);
+  if (row === undefined) return false;
+  return hubRowHiddenFrom(actor, row);
+}
+
+/** The columns {@link hubRowHiddenFrom} reads from a `guilds` row. */
+export interface HubVisibilityRow {
+  hiddenAt: Date | null;
+  status: string;
+}
+
+/** The guild's visibility columns, or undefined when it does not exist. */
+export async function findHubVisibility(
+  db: Db,
+  guildId: number,
+): Promise<HubVisibilityRow | undefined> {
   const [row] = await db
     .select({ hiddenAt: schema.guilds.hiddenAt, status: schema.guilds.status })
     .from(schema.guilds)
     .where(eq(schema.guilds.id, guildId))
     .limit(1);
-  if (row === undefined) return false;
+  return row;
+}
+
+/** The L-5 / A7 predicate on an already-read row: hidden or non-active, actor not staff. */
+export function hubRowHiddenFrom(
+  actor: GuildActor,
+  row: HubVisibilityRow,
+): boolean {
+  if (isStaff(actor)) return false;
   return row.hiddenAt !== null || row.status !== 'active';
 }
 

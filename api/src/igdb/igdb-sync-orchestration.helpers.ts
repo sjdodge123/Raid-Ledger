@@ -31,7 +31,7 @@ export interface SyncAllDeps {
   itadService: ItadService;
   /** ITAD fetch options for enrichment: default fail-fast (admin HTTP path). */
   itadOpts?: ItadFetchOptions;
-  queryIgdb: (body: string) => Promise<IgdbApiGame[]>;
+  queryIgdb: (body: string, timeoutMs?: number) => Promise<IgdbApiGame[]>;
   isAdultFilterEnabled: () => Promise<boolean>;
   onGameChanged: (gameId: number) => void;
 }
