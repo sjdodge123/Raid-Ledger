@@ -37,13 +37,13 @@ const EVENTS: NotificationTypeGroup = {
     rows: [
         { type: 'event_reminder', label: 'Event Reminders', description: 'Reminders for upcoming events' },
         // ROK-2311 Q1/Q2 — `new_event` has no sender except invites (member + character), so the row is "Event invites".
-        // ROK-2390 — mutes only the bell; the Discord @mention in the thread is not a DM and is still sent.
-        { type: 'event_roster_ping', label: 'Roster pings', description: 'Someone types @event in an event discussion you signed up for. Mutes only the bell in Raid Ledger; the Discord @mention is still sent' },
         { type: 'new_event', label: 'Event invites', description: 'Someone invites you or one of your characters to an event' },
         { type: 'event_cancelled', label: 'Event Cancelled', description: 'When an event you signed up for is cancelled' },
         { type: 'event_rescheduled', label: 'Event Rescheduled', description: 'When an event you signed up for is rescheduled' },
         { type: 'event_delayed', label: 'Event delayed', description: 'The organizer pushes the start time back' },
         { type: 'running_late', label: 'Running late', description: 'Someone on the roster says they are running late' },
+        // ROK-2390 — mutes only the bell; the Discord @mention in the thread is not a DM and is still sent.
+        { type: 'event_roster_ping', label: 'Roster pings', description: 'Someone types @event in an event discussion you signed up for. Mutes only the bell in Raid Ledger; the Discord @mention is still sent' },
         {
             type: 'post_event_followup',
             label: 'Post-Event Follow-Ups',
