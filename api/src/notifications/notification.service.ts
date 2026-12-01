@@ -1,4 +1,5 @@
 import { eventBoundNoticeStillLive } from './notification-expiry.helpers';
+import { purgeOldReadNotifications } from './notification-retention.helpers';
 import { defined } from '../common/defined.helpers';
 import {
   Inject,
@@ -281,7 +282,9 @@ export class NotificationService {
     await this.cronJobService.executeWithTracking(
       'NotificationService_cleanupExpiredNotifications',
       async () => {
-        if ((await this.cleanupExpired()) === 0) return false;
+        const expired = await this.cleanupExpired();
+        const purged = await this.purgeOldRead();
+        if (expired + purged === 0) return false;
       },
     );
   }
@@ -311,6 +314,13 @@ export class NotificationService {
     const row = await findAnnouncementMessage(this.db, eventId);
     if (!row) return null;
     return `https://discord.com/channels/${row.guildId}/${row.channelId}/${row.messageId}`;
+  }
+
+  /** ROK-2391: purge READ notifications older than the retention window. */
+  async purgeOldRead(): Promise<number> {
+    const purged = await purgeOldReadNotifications(this.db);
+    this.logger.log(`Purged ${purged} old read notifications`);
+    return purged;
   }
 
   /** Delete expired notifications. */
