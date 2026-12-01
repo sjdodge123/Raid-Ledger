@@ -382,6 +382,8 @@ describe('suggested-groups — no outbound network (I9)', () => {
 describe('suggested-groups — owner Discord names (ROK-2387)', () => {
   /** characterId → the owner's username (the offline-bot label). */
   const expected = new Map<string, string>();
+  /** userId → the seeded `smoke-guild-…` discordId, restored in afterAll. */
+  const original = new Map<number, string | null>();
 
   beforeAll(async () => {
     // Seeded owners carry `smoke-guild-…` ids; give each a real snowflake so
@@ -389,11 +391,29 @@ describe('suggested-groups — owner Discord names (ROK-2387)', () => {
     const owners = Object.values(sg.characters);
     for (const [i, c] of owners.entries()) {
       expected.set(c.characterId, c.username);
+      if (!original.has(c.userId)) {
+        const [row] = await testApp.db
+          .select({ discordId: schema.users.discordId })
+          .from(schema.users)
+          .where(eq(schema.users.id, c.userId));
+        original.set(c.userId, defined(row, `owner ${c.userId}`).discordId);
+      }
       await testApp.db
         .update(schema.users)
         .set({ discordId: `5123870000000002${String(i).padStart(2, '0')}` })
         .where(eq(schema.users.id, c.userId));
     }
+  });
+
+  // `--randomize` (CI) shuffles describe blocks: the seed upserts owners on
+  // their `smoke-guild-…` discordId, so a later re-seed (L14 idempotency)
+  // would mint NEW users if these snowflakes were left behind.
+  afterAll(async () => {
+    for (const [userId, discordId] of original)
+      await testApp.db
+        .update(schema.users)
+        .set({ discordId })
+        .where(eq(schema.users.id, userId));
   });
 
   it('a member gets every grouped claimed character labelled with its owner', async () => {
