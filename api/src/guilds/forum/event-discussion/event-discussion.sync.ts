@@ -16,7 +16,10 @@ import {
   type LiveEventThread,
 } from './event-discussion.queries';
 
-/** Writes stay open until the scheduled end + 1 h (ROK-2272: 1 h (was 24 h)). */
+/**
+ * Writes stay open until the scheduled end + 1 h (ROK-2272: 1 h (was 24 h)),
+ * or the cancel + 1 h for a cancelled event (ROK-2272 R2, ROK-2392).
+ */
 export const WRITE_GRACE_MS = 1 * 3_600_000;
 const TITLE_MAX = 120;
 
@@ -54,7 +57,7 @@ function derived(event: EventSyncRow) {
   return {
     title: eventThreadTitle(event.title),
     body: eventThreadRootBody(event.title, event.id),
-    writeClosesAt: writeClosesAtFor(event.end),
+    writeClosesAt: writeClosesAtFor(event.cancelledAt ?? event.end),
   };
 }
 
