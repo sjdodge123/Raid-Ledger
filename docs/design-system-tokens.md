@@ -70,6 +70,19 @@ schemes' surface, panel and `-500/10` tint (celestial binds).
 | `text-blue-400` / `-300` | `#60a5fa` / `#93c5fd` | `#1d4ed8` blue-700, worst 4.51:1 | `:710-711` |
 | `text-teal-400` | `#2dd4bf` | `#115e59` teal-800, worst 5.04:1 (celestial; teal-700 is 3.64) | `:708` |
 | `text-gray-400` | `#9ca3af` | `#374151` gray-700, worst 6.18:1 (celestial, raw `/20` chip) — inside a fixed `bg-gray-900` panel `:834` keeps `#9ca3af` (6.99:1 on `#111827`; `:827-830` keep green / blue / purple / yellow-400 the same way) | `:709` |
+| `text-gray-300` | `#d1d5db` | `#374151` gray-700, as `text-gray-400` (ROK-2338) | `:786` |
+| `text-gray-500` | `#6b7280` | `#4b5563` gray-600, worst 5.03:1 (ROK-2338) | `:787` |
+| `text-green-300` | `#86efac` | `#166534` green-800, as `text-green-400` (ROK-2338) | `:788` |
+| `text-purple-300` | `#d8b4fe` | `#6d28d9` violet-700, as `text-purple-400` (ROK-2338) | `:789` |
+| `text-violet-300` / `-400` | `#c4b5fd` / `#a78bfa` | `#6d28d9` violet-700, worst 4.73:1 (celestial tint) (ROK-2338) | `:790-791` |
+| `text-sky-300` | `#7dd3fc` | `#075985` sky-800, worst 5.16:1 (ROK-2338) | `:792` |
+| `text-orange-400` | `#fb923c` | `#9a3412` orange-800, worst 4.98:1 (ROK-2338) | `:793` |
+| `text-rose-400` | `#fb7185` | `#9f1239` rose-800, worst 5.31:1 (ROK-2338) | `:794` |
+| `text-fuchsia-400` | `#e879f9` | `#86198f` fuchsia-800, worst 5.51:1 — the `LiveBadge` on cover art keeps `#e879f9` via the `.badge-overlay` restore `:906` (ROK-2338) | `:795` |
+| `text-yellow-300` / `-600` | `#fde047` / `#ca8a04` | `#854d0e` yellow-800, as `text-yellow-400` (ROK-2338) | `:796-797` |
+| `hover:text-violet-300`, `hover:text-emerald-200` / `-400`, `hover:text-blue-300` / `-400`, `hover:text-indigo-300` / `-400` | the raw hue | one step darker than the plain repaint: violet-800 `#5b21b6`, emerald-900 `#064e3b`, blue-800 `#1e40af`, indigo-800 `#3730a3` (ROK-2338) | `:816-822` |
+| `group-hover:text-emerald-300` / `-400`, `group-hover:text-indigo-400` | the raw hue | emerald-900 `#064e3b` / indigo-800 `#3730a3` under `.group:hover` (ROK-2338) | `:823-825` |
+| keep-dark inside a fixed `bg-gray-900` panel (WoW item tooltip) | — | `text-gray-300` / `-500`, `text-orange-400`, `text-yellow-300` / `-600` keep their dark shades (`#d1d5db`, `#6b7280`, `#fb923c`, `#fde047`, `#ca8a04`), like gray / green / blue / purple / yellow-400 at `:932-936` (ROK-2338). gray-500 there is ~3.6:1 — pre-existing, in TECH-DEBT-BACKLOG | `:937-941` |
 | `bg-<hue>-500/10` tint | the raw 10% hue | `<hue>-100` at 0.4–0.5 alpha | `:732-756` |
 | `bg-indigo-500/15` / `bg-green-500/15` / `bg-teal-500/15` / `bg-purple-500/15` (cron category chips) | the raw 15% hue | `<hue>-100` at 0.6 alpha | `:757-760` |
 | `bg-amber-500/5` | the raw 5% hue | `amber-100` at 0.35 alpha (a wash — its border carries the edge) | `:738` |

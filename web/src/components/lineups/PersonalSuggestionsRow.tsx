@@ -33,7 +33,7 @@ function SuggestionSkeletons(): JSX.Element {
                     key={i}
                     className="min-w-0 rounded-xl bg-panel border border-edge/50 animate-pulse"
                 >
-                    <div className="aspect-[3/4] bg-panel/50 rounded-t-xl" />
+                    <div className="aspect-[3/4] bg-overlay/50 rounded-t-xl" />
                 </div>
             ))}
         </div>
