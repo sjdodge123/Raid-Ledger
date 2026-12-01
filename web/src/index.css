@@ -783,6 +783,19 @@ body {
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-blue-300 { color: #1d4ed8; }  /* blue-700: 6.70 / 6.12 / 5.51 */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-blue-400 { color: #1d4ed8; }  /* blue-700: 6.70 / 6.12 / 5.51 */
 
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-gray-300 { color: #374151; }  /* gray-700, as gray-400 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-gray-500 { color: #4b5563; }  /* gray-600: worst 5.03 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-green-300 { color: #166534; }  /* green-800, as green-400 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-purple-300 { color: #6d28d9; }  /* violet-700, as purple-400 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-violet-300 { color: #6d28d9; }  /* violet-700: worst 4.73 (celestial /10 tint) (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-violet-400 { color: #6d28d9; }  /* violet-700: worst 4.73 (celestial /10 tint) (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-sky-300 { color: #075985; }  /* sky-800: worst 5.16 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-orange-400 { color: #9a3412; }  /* orange-800: worst 4.98 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-rose-400 { color: #9f1239; }  /* rose-800: worst 5.31 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-fuchsia-400 { color: #86198f; }  /* fuchsia-800: worst 5.51 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-yellow-300 { color: #854d0e; }  /* yellow-800, as yellow-400 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-yellow-600 { color: #854d0e; }  /* yellow-800, as yellow-400 (ROK-2338) */
+
 /* Opacity variants of status text colors — same hue as the repaint above, alpha raised
    to the AA floor on every light scheme (a /60 at .65 alpha was ~2.5:1 on celestial) */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .text-red-400\/80 { color: rgba(153, 27, 27, 0.9); }  /* red-800 @ .9: worst 4.76 — .87 is the AA floor on celestial */
@@ -800,6 +813,16 @@ body {
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-green-300:hover { color: #14532d; }  /* green-900 */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-emerald-300:hover { color: #064e3b; }  /* emerald-900: worst 6.67 */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-cyan-300:hover { color: #164e63; }  /* cyan-900 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-violet-300:hover { color: #5b21b6; }  /* violet-800 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-emerald-200:hover { color: #064e3b; }  /* emerald-900 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-emerald-400:hover { color: #064e3b; }  /* emerald-900 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-blue-300:hover { color: #1e40af; }  /* blue-800 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-blue-400:hover { color: #1e40af; }  /* blue-800 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-indigo-300:hover { color: #3730a3; }  /* indigo-800 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:text-indigo-400:hover { color: #3730a3; }  /* indigo-800 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .group:hover .group-hover\:text-emerald-300 { color: #064e3b; }  /* emerald-900 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .group:hover .group-hover\:text-emerald-400 { color: #064e3b; }  /* emerald-900 (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .group:hover .group-hover\:text-indigo-400 { color: #3730a3; }  /* indigo-800 (ROK-2338) */
 
 /* --- Background tints: dark-mode-specific opacity tints need light-mode equivalents --- */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-red-950\/50 { background-color: rgba(254, 226, 226, 0.6); }       /* red-100 */
@@ -910,6 +933,11 @@ body {
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-gray-900 .text-blue-400 { color: #60a5fa; }  /* blue-400: 6.98 on #111827 */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-gray-900 .text-purple-400 { color: #c084fc; }  /* purple-400: 6.71 on #111827 */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-gray-900 .text-yellow-400 { color: #facc15; }  /* yellow-400: 11.58 on #111827 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-gray-900 .text-gray-300 { color: #d1d5db; }  /* gray-300: the dark-scheme shade, unchanged (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-gray-900 .text-gray-500 { color: #6b7280; }  /* gray-500: the dark-scheme shade, unchanged (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-gray-900 .text-orange-400 { color: #fb923c; }  /* orange-400: the dark-scheme shade, unchanged (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-gray-900 .text-yellow-300 { color: #fde047; }  /* yellow-300: the dark-scheme shade, unchanged (ROK-2338) */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-gray-900 .text-yellow-600 { color: #ca8a04; }  /* yellow-600: the dark-scheme shade, unchanged (ROK-2338) */
 
 /* --- Solid-color button text: force white on colored backgrounds ---
    Button brandColor is NOT listed: its label is picked by contrast below. */

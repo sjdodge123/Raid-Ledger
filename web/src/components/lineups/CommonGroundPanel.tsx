@@ -27,7 +27,7 @@ function LoadingSkeleton(): JSX.Element {
         <div className="flex gap-3 overflow-x-auto pb-2">
             {Array.from({ length: 6 }, (_, i) => (
                 <div key={i} className="w-[180px] flex-shrink-0 rounded-xl bg-panel border border-edge/50 animate-pulse">
-                    <div className="aspect-[3/4] bg-zinc-800/50 rounded-t-xl" />
+                    <div className="aspect-[3/4] bg-panel/50 rounded-t-xl" />
                 </div>
             ))}
         </div>
