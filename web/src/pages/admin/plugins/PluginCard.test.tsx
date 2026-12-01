@@ -72,7 +72,8 @@ describe('admin plugins PluginCard — hub contributions', () => {
         }
         const setup = setupBlock();
         expect(setup).not.toHaveAttribute('open');
-        expect(within(setup).getByText('3 optional')).toBeInTheDocument();
+        expect(within(setup).getByText('4 optional')).toBeInTheDocument(); // ROK-2393 adds the @event role item
+        expect(within(setup).getByText('Discord @event role')).toBeInTheDocument();
         expect(within(setup).getAllByText('Ready').length).toBeGreaterThan(0);
         expect(within(setup).getByText('Steam Web API key')).toBeInTheDocument();
         expect(within(setup).getByText('Players link Steam')).toBeInTheDocument();
