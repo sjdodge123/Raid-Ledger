@@ -72,8 +72,7 @@ export class TasteProfileController {
     targetUserId: number,
     req: AuthenticatedRequest,
   ): Promise<boolean> {
-    if (req.user.role === 'admin' || req.user.id === targetUserId) return false;
-    return this.service.hasOptedOutOfActivity(targetUserId);
+    return this.service.isActivityHiddenFrom(targetUserId, req.user);
   }
 
   /**
