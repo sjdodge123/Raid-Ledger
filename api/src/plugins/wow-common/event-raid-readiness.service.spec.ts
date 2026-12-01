@@ -17,6 +17,7 @@ import {
   loadReadinessRoster,
 } from './event-quest-readiness.query';
 import { EventRaidReadinessService } from './event-raid-readiness.service';
+import { OwnerDiscordNamesService } from '../../discord-bot/member-names/owner-discord-names.service';
 import { assertCanReadEvent } from './event-readiness.access';
 import { WowFactsService } from './facts/wow-facts.service';
 import { loadForeverCharSnapshot } from './forever-char-snapshot.query';
@@ -81,6 +82,10 @@ async function readinessFor(count: number) {
       { provide: GuildAccessService, useValue: {} },
       { provide: WowFactsService, useValue: { resolveFacts } },
       { provide: SettingsService, useValue: { get: jest.fn() } },
+      {
+        provide: OwnerDiscordNamesService,
+        useValue: { byCharacterIds: jest.fn().mockResolvedValue({}) },
+      },
     ],
   }).compile();
   const service = moduleRef.get(EventRaidReadinessService);

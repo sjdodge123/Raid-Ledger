@@ -249,6 +249,8 @@ export const GuildMemberRowSchema = z
     itemLevel: z.number().int().nonnegative().optional(),
     spec: z.string().max(50).optional(),
     role: CharacterRoleSchema.optional(),
+    /** ROK-2387 — the linked character owner's Discord name (members/staff). */
+    ownerDiscordName: OwnerDiscordNameSchema.optional(),
   })
   .strict();
 export type GuildMemberRow = z.infer<typeof GuildMemberRowSchema>;

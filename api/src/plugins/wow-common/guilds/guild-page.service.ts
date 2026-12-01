@@ -13,6 +13,7 @@ import {
   type MyGuilds,
 } from '@raid-ledger/contract';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
+import { OwnerDiscordNamesService } from '../../../discord-bot/member-names/owner-discord-names.service';
 import type { HubMineRank } from '../../plugin-host/extension-points';
 import * as schema from '../../../drizzle/schema';
 import {
@@ -73,6 +74,7 @@ export class GuildPageService {
     @Inject(DrizzleAsyncProvider)
     private readonly db: PostgresJsDatabase<typeof schema>,
     private readonly access: GuildAccessService,
+    private readonly ownerNames: OwnerDiscordNamesService,
   ) {}
 
   /** The viewer's guilds with their best rank and edit right. */
@@ -149,6 +151,10 @@ export class GuildPageService {
     const links = isStaff(actor)
       ? await loadRosterLinks(this.db, rows)
       : undefined;
+    // ROK-2387: past the members/staff 403 above, so the labels may ship.
+    const ownerNames = await this.ownerNames.resolve(
+      rows.flatMap((r) => (r.userId === null ? [] : [r.userId])),
+    );
     return {
       guild: {
         ...hubSummaryFor(hub, isStaff(actor)),
@@ -160,7 +166,7 @@ export class GuildPageService {
         // ROK-1815: a hero label only; rank 0 grants nothing (ROK-1794).
         ...(holdsGuildMasterRank(ownRows) ? { isGuildMaster: true } : {}),
       },
-      ranks: groupRoster(rows, links, actor.id),
+      ranks: groupRoster(rows, links, actor.id, ownerNames),
       roleCounts: computeRoleCounts(rows),
     };
   }

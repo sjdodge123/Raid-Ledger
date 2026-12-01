@@ -3,6 +3,7 @@ import {
   HubFactFreshnessSchema,
   HubFactSourceSchema,
 } from "./hub-facts.schema.js";
+import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
 
 /**
  * ROK-1926 (epic ROK-1905) — `GET /plugins/wow-classic/events/:eventId/raid-readiness`:
@@ -77,6 +78,8 @@ export const EventRaidReadinessSchema = z
       .max(100),
     /** The oldest fact that fed any cell. */
     freshness: HubFactFreshnessSchema.nullable(),
+    /** ROK-2387 — as on quest readiness: staff / event-guild members only. */
+    ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
   })
   .strict();
 export type EventRaidReadiness = z.infer<typeof EventRaidReadinessSchema>;

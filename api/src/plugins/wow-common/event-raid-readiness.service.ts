@@ -3,6 +3,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type { EventRaidReadiness } from '@raid-ledger/contract';
 import * as schema from '../../drizzle/schema';
 import { DrizzleAsyncProvider } from '../../drizzle/drizzle.module';
+import { OwnerDiscordNamesService } from '../../discord-bot/member-names/owner-discord-names.service';
 import { SettingsService } from '../../settings/settings.service';
 import {
   GuildAccessService,
@@ -89,6 +90,7 @@ export class EventRaidReadinessService {
     private readonly access: GuildAccessService,
     private readonly facts: WowFactsService,
     private readonly settings: SettingsService,
+    private readonly ownerNames: OwnerDiscordNamesService,
   ) {}
 
   /** The DB plus the quest-import switch the known-quest overlay reads. */
@@ -102,11 +104,21 @@ export class EventRaidReadinessService {
   ): Promise<EventRaidReadiness> {
     const event = await loadReadinessEvent(this.db, eventId);
     if (!event) throw new NotFoundException('Event not found');
-    await assertCanReadEvent(this.db, this.access, actor, eventId, event);
+    const member = await assertCanReadEvent(
+      this.db,
+      this.access,
+      actor,
+      eventId,
+      event,
+    );
     if (event.slug !== WOW_FOREVER_GAME_SLUG) {
       throw new NotFoundException('Raid readiness is for Forever events only');
     }
-    return this.build(eventId, event);
+    const dto = await this.build(eventId, event);
+    // ROK-2387: names for staff / event-guild members only, never signup-only.
+    if (!member) return dto;
+    const ids = dto.signups.map((s) => s.characterId);
+    return { ...dto, ...(await this.ownerNames.byCharacterIds(ids)) };
   }
 
   private async build(

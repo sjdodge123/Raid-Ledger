@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OwnerDiscordNamesByCharacterSchema } from './owner-discord-name.schema.js';
 import {
     ADDON_MAILWORTHY_DAYS_MAX,
     ADDON_MAILWORTHY_RULES_MAX,
@@ -118,5 +119,7 @@ export const GuildContributionsDtoSchema = z.object({
     masters: z.array(GuildContributionsMasterSchema).max(ADDON_MAILWORTHY_RULES_MAX),
     givers: GuildContributionsGiversSchema,
     users: z.array(GuildContributionsUserSchema).max(1000),
+    /** ROK-2387 — characterId → the owner's linked Discord name (members/staff). */
+    ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
 }).strict();
 export type GuildContributionsDto = z.infer<typeof GuildContributionsDtoSchema>;
