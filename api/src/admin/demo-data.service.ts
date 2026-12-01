@@ -1,4 +1,6 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
@@ -17,6 +19,13 @@ import {
 } from './demo-data-batch.utils';
 import * as orchH from './demo-data-install-orchestrate.helpers';
 import { installCommunityLineups } from './demo-data-install-lineups.helpers';
+import {
+  installPlanningSeeds,
+  type PlanningSeedHooks,
+} from './demo-data-install-plans.helpers';
+import { EVENT_PLANS_QUEUE } from '../events/event-plans.service';
+import { removePollCloseJob } from '../events/event-plans-poll-close-job.helpers';
+import { GameTimeService } from '../users/game-time.service';
 import { TasteProfileService } from '../taste-profile/taste-profile.service';
 import { CommunityInsightsService } from '../community-insights/community-insights.service';
 
@@ -30,6 +39,10 @@ export class DemoDataService {
     private readonly settingsService: SettingsService,
     private readonly tasteProfileService: TasteProfileService,
     private readonly communityInsightsService: CommunityInsightsService,
+    // ROK-2350: the demo plans' poll-close jobs + the seeded admin's
+    // game-time cache are kept in step with the rows install/clear write.
+    @InjectQueue(EVENT_PLANS_QUEUE) private readonly eventPlansQueue: Queue,
+    private readonly gameTimeService: GameTimeService,
   ) {}
 
   async getStatus(): Promise<DemoDataStatusDto> {
@@ -38,7 +51,8 @@ export class DemoDataService {
     return { demoMode, ...counts };
   }
 
-  async installDemoData(): Promise<DemoDataResultDto> {
+  /** @param installerId the admin running the install (gets the game-time seed). */
+  async installDemoData(installerId?: number): Promise<DemoDataResultDto> {
     const existing = await clearH.getCounts(this.db);
     if (existing.users > 0) {
       return {
@@ -50,7 +64,7 @@ export class DemoDataService {
     }
     this.logger.log('Installing demo data (~100 users)...');
     try {
-      const counts = await this.performInstall();
+      const counts = await this.performInstall(installerId);
       this.logger.log('Demo data installed');
       this.logger.debug(`Demo data counts: ${JSON.stringify(counts)}`);
       return this.buildInstallResult(true, counts);
@@ -69,7 +83,11 @@ export class DemoDataService {
     this.logger.log('Clearing demo data...');
     try {
       const countsBefore = await clearH.getCounts(this.db);
-      await clearH.performClear(this.db, this.settingsService);
+      await clearH.performClear(
+        this.db,
+        this.settingsService,
+        this.planningHooks(),
+      );
       this.logger.log('Demo data cleared');
       return {
         success: true,
@@ -87,6 +105,16 @@ export class DemoDataService {
     }
   }
 
+  /** Non-DB side effects of the planning seeds (ROK-2350). */
+  private planningHooks(): PlanningSeedHooks {
+    return {
+      removePollCloseJob: (planId) =>
+        removePollCloseJob(this.eventPlansQueue, planId),
+      invalidateGameTime: (userId) =>
+        this.gameTimeService.invalidateUserCache(userId),
+    };
+  }
+
   private buildInstallResult(
     success: boolean,
     counts: DemoDataCountsDto,
@@ -100,7 +128,9 @@ export class DemoDataService {
     return { success, message, counts };
   }
 
-  private async performInstall(): Promise<DemoDataCountsDto> {
+  private async performInstall(
+    installerId: number | undefined,
+  ): Promise<DemoDataCountsDto> {
     const rng = createRng();
     const now = new Date();
     const batchInsert = makeBatchInsert(this.db);
@@ -130,10 +160,27 @@ export class DemoDataService {
       allGames,
       gen,
     );
+    await this.installTail(allUsers, allGames, installerId);
+    return { users: allUsers.length, ...core, ...secondary };
+  }
+
+  /** Seeds that need the users + games above, then demo mode + taste profiles. */
+  private async installTail(
+    allUsers: (typeof schema.users.$inferSelect)[],
+    allGames: (typeof schema.games.$inferSelect)[],
+    installerId: number | undefined,
+  ): Promise<void> {
     // ROK-1346: seed community lineups across phases + visibilities so the
     // lineup surfaces (Participants button, voting, decided) are testable in
-    // any seeded env. Needs the seeded users + games above.
+    // any seeded env.
     await installCommunityLineups(this.db, allUsers, allGames);
+    // ROK-2350: event plans in each state + the installer's game-time blocks.
+    await installPlanningSeeds(
+      this.db,
+      this.settingsService,
+      { allUsers, allGames, installerId },
+      this.planningHooks(),
+    );
     await this.settingsService.setDemoMode(true);
     await orchH.runTasteProfileAggregation(
       this.db,
@@ -141,7 +188,5 @@ export class DemoDataService {
       this.communityInsightsService,
       this.logger,
     );
-
-    return { users: allUsers.length, ...core, ...secondary };
   }
 }
