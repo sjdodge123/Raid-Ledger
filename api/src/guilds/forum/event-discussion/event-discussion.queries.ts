@@ -11,7 +11,10 @@ import { selectReplies, type Db } from '../hub-forum.queries';
 /** A db handle or a transaction from `db.transaction`. */
 export type DbOrTx = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
 
-/** What the reconciler reads from `events`. `end` = scheduled end (`upper(duration)`). */
+/**
+ * What the reconciler reads from `events`. `end` = scheduled end
+ * (`upper(duration)`); `cancelledAt` moves the close (ROK-2272 R2).
+ */
 export interface EventSyncRow {
   id: number;
   title: string;
@@ -19,6 +22,7 @@ export interface EventSyncRow {
   guildId: number | null;
   isAdHoc: boolean;
   end: Date;
+  cancelledAt: Date | null;
 }
 
 /** The event's live thread (`event_detached_at IS NULL`) — at most one (unique index). */
@@ -49,6 +53,7 @@ export async function findEventForSync(
       guildId: schema.events.guildId,
       isAdHoc: schema.events.isAdHoc,
       duration: schema.events.duration,
+      cancelledAt: schema.events.cancelledAt,
     })
     .from(schema.events)
     .where(eq(schema.events.id, eventId))

@@ -7,7 +7,7 @@
  */
 import type { JSX } from 'react';
 import type { WowRosterLastSeenDto } from '@raid-ledger/contract';
-import { CharacterLink } from '../../../components/hub/character-link';
+import { OwnedCharacterLink } from '../../../components/hub/character-owner-name';
 import { LAST_SEEN_ROWS, awayLabel, awayTitle } from './last-seen.helpers';
 
 type AwayMember = WowRosterLastSeenDto['away'][number];
@@ -33,7 +33,7 @@ export function OnlineSection({ lastSeen }: { lastSeen: WowRosterLastSeenDto }):
                 {shown.map((m, i) => (
                     <li key={`${m.name}:${i}`} data-testid="last-seen-online" className={ROW_CLASS}>
                         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-success" />
-                        <CharacterLink name={m.name} characterId={m.characterId} className={NAME_CLASS} />
+                        <OwnedCharacterLink name={m.name} characterId={m.characterId} className={NAME_CLASS} />
                     </li>
                 ))}
             </ul>
@@ -51,7 +51,7 @@ export function AwaySection({ away }: { away: readonly AwayMember[] }): JSX.Elem
             <ul className="divide-y divide-edge" aria-label="Longest away">
                 {away.slice(0, LAST_SEEN_ROWS).map((m, i) => (
                     <li key={`${m.name}:${i}`} data-testid="last-seen-away" className={`${ROW_CLASS} justify-between`}>
-                        <CharacterLink name={m.name} characterId={m.characterId} className={NAME_CLASS} />
+                        <OwnedCharacterLink name={m.name} characterId={m.characterId} className={NAME_CLASS} />
                         <span title={awayTitle(m.days)} className="shrink-0 text-xs tabular-nums text-muted">
                             {awayLabel(m.days)}
                         </span>

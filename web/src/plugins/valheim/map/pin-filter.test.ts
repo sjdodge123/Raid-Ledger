@@ -221,3 +221,21 @@ describe('writeSelection (S17, Q1 = a)', () => {
             .toBe('pins=death&vc=5&vm=9');
     });
 });
+
+describe('server pin owner Discord names (ROK-2387)', () => {
+    it('labels a players-scope pin "<label> · <character> (<owner>)" when the API sent the owner', () => {
+        expect(serverPinAsMapPin(serverPin('Bed', 'Home', 'Ragnhild'), { '11': 'roknua' }).label).toBe('Home · Ragnhild (roknua)');
+    });
+
+    it('keeps the plain "<label> · <character>" form with no map, another id or a blank label', () => {
+        expect(serverPinAsMapPin(serverPin('Bed', 'Home', 'Ragnhild')).label).toBe('Home · Ragnhild');
+        expect(serverPinAsMapPin(serverPin('Bed', 'Home', 'Ragnhild'), { '12': 'someone' }).label).toBe('Home · Ragnhild');
+        expect(serverPinAsMapPin(serverPin('Bed', 'Home', 'Ragnhild'), { '11': '  ' }).label).toBe('Home · Ragnhild');
+    });
+
+    it('filterPins threads the owner map through to the server layer', () => {
+        const filter: PinFilter = { ...DEFAULT_PIN_FILTER, players: 'all' };
+        const pins = filterPins([], filter, [serverPin('Bed', 'Home', 'Ragnhild')], { '11': 'roknua' });
+        expect(pins.map((p) => p.label)).toEqual(['Home · Ragnhild (roknua)']);
+    });
+});

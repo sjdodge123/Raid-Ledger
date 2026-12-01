@@ -38,9 +38,19 @@ describe('DemoDataSettingsController (ROK-1700)', () => {
     await expect(controller.getDemoStatus()).resolves.toEqual({
       demoMode: true,
     });
-    await controller.installDemoData();
+    await controller.installDemoData({
+      user: {
+        id: 42,
+        username: 'a',
+        role: 'admin',
+        discordId: null,
+        deactivatedAt: null,
+        impersonatedBy: null,
+        tokenVersion: 0,
+      },
+    });
     await controller.clearDemoData();
-    expect(service.installDemoData).toHaveBeenCalledTimes(1);
+    expect(service.installDemoData).toHaveBeenCalledWith(42);
     expect(service.clearDemoData).toHaveBeenCalledTimes(1);
   });
 });

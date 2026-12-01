@@ -122,7 +122,13 @@ async function emitAndWait(
 }
 
 describe('planSync (§5.2 table)', () => {
-  const ev = { id: 1, title: 't', creatorId: 1, end: new Date() };
+  const ev = {
+    id: 1,
+    title: 't',
+    creatorId: 1,
+    end: new Date(),
+    cancelledAt: null,
+  };
   it.each([
     ['deleted + live thread', null, { guildId: 1 }, 'detach'],
     [
@@ -324,6 +330,18 @@ describe('event discussion lifecycle: detach (integration)', () => {
   });
 });
 
+/** The event's `cancelled_at` in ms (NaN when not cancelled). */
+async function cancelledAtMs(eventId: number): Promise<number> {
+  const [ev] = nonEmpty(
+    await testApp.db
+      .select({ at: schema.events.cancelledAt })
+      .from(schema.events)
+      .where(eq(schema.events.id, eventId)),
+    'event',
+  );
+  return ev.at?.getTime() ?? NaN;
+}
+
 describe('event discussion lifecycle: race, lazy, cancel (integration)', () => {
   it('AC9: two racing syncs produce one thread', async () => {
     const hub = await newHub();
@@ -344,18 +362,20 @@ describe('event discussion lifecycle: race, lazy, cancel (integration)', () => {
     expect((await liveThread(id))?.guildId).toBe(hub);
   });
 
-  it('AC11: cancelling leaves the thread unchanged and writable to end + 1 h', async () => {
+  it('AC11: cancelling moves write_closes_at to cancelled_at + 1 h (ROK-2392)', async () => {
     const hub = await newHub();
     const { id, end } = await newEvent({ guildId: hub });
     await syncEventDiscussion(testApp.db, id);
-    const before = await liveThread(id);
+    expect((await liveThread(id))?.writeClosesAt?.getTime()).toBe(
+      end.getTime() + WRITE_GRACE_MS,
+    );
     await testApp.app.get(EventsService).cancel(id, adminId(), true, {});
     expect(await syncEventDiscussion(testApp.db, id)).toBe('refresh');
     const after = await liveThread(id);
-    expect(after).toEqual(before);
     expect(after?.writeClosesAt?.getTime()).toBe(
-      end.getTime() + WRITE_GRACE_MS,
+      (await cancelledAtMs(id)) + WRITE_GRACE_MS,
     );
+    expect(after?.eventDetachedAt).toBeNull();
   });
 
   it('isEventSignup: signed_up and tentative write, declined does not', async () => {

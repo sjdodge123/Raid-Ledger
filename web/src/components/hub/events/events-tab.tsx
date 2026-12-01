@@ -13,6 +13,7 @@
  * ROK-2050: the lead renders in every query state (loading and error too), so
  * a WoW editor's "Schedule for guild" never waits on the events payload.
  */
+import { OwnerNamesContext } from '../character-owner-name.helpers';
 import type { JSX, ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { GuildKind, GuildRaidsDto } from '@raid-ledger/contract';
@@ -53,7 +54,7 @@ function EventsBody({ query, kind, past }: Omit<EventsTabProps, 'lead'>): JSX.El
         <div className="flex flex-col gap-8" data-testid="guild-events-tab">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <GuildRaidSchedule schedule={raids.schedule} kind={kind} />
-                <GuildAttendance attendance={raids.attendance} kind={kind} />
+                <OwnerNamesContext.Provider value={raids.ownerDiscordNames}><GuildAttendance attendance={raids.attendance} kind={kind} /></OwnerNamesContext.Provider>
             </div>
             <GuildEvents raids={raids} kind={kind} past={past} />
         </div>

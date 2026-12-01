@@ -1,3 +1,4 @@
+import type { OwnerDiscordNamesService } from '../../../discord-bot/member-names/owner-discord-names.service';
 /**
  * ROK-1832 — the `game_server` hub kind's member set. The SQL semantics of
  * the L-2 membership window are proven in `pelican-hub.integration.spec.ts`
@@ -31,6 +32,9 @@ beforeEach(() => {
   adapter = new PelicanHubKindAdapter(
     asDb as PostgresJsDatabase<typeof schema>,
     membership as ServerHubMembershipService,
+    {
+      resolve: () => Promise.resolve(new Map<number, string>()),
+    } as unknown as OwnerDiscordNamesService,
   );
 });
 

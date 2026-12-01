@@ -1,4 +1,4 @@
-import { Injectable, Inject, Logger } from '@nestjs/common';
+import { Injectable, Inject, Logger, ForbiddenException } from '@nestjs/common';
 import {
   SlashCommandBuilder,
   MessageFlags,
@@ -206,7 +206,12 @@ export class InviteCommand
         `Created named PUG invite: event ${eventId} for user ${targetUser.username} (by ${interaction.user.username})`,
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to send invite';
+      const msg =
+        err instanceof ForbiddenException
+          ? 'Only the event creator or an admin can invite a named player.'
+          : err instanceof Error
+            ? err.message
+            : 'Failed to send invite';
       await interaction.editReply(msg);
     }
   }

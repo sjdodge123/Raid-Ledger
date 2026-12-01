@@ -6,6 +6,8 @@
  */
 import type { JSX } from 'react';
 import type { SuggestedGroupDto, SuggestedGroupMemberDto } from '@raid-ledger/contract';
+import { CharacterOwnerName } from '../../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../../components/hub/character-owner-name.helpers';
 import { StatusChip } from '../../../../components/ui/status-chip';
 import { classDotClass } from '../wow-member-professions';
 import { groupLabel, memberLevelRange } from './suggested-groups-links';
@@ -50,11 +52,12 @@ function NameCell({ member, layout }: { member: SuggestedGroupMemberDto; layout:
     const dot = classDotClass(member.class);
     // Only the wide grid cell stops growing at lg; the compact widget row must keep flex-1 so the chip wraps (ROK-2212 verify).
     const growCls = layout === 'wide' ? ' lg:flex-none' : '';
+    const ownerOf = useOwnerFor();
     return (
         <span className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5${growCls}`} data-testid="suggested-group-member-name-cell">
             <span className="flex min-w-0 max-w-full items-center gap-2">
                 {dot !== null && <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />}
-                <span className="min-w-0 truncate text-foreground">{member.name}</span>
+                <CharacterOwnerName name={<span className="min-w-0 truncate text-foreground">{member.name}</span>} ownerDiscordName={ownerOf(member.characterId)} />
             </span>
             {member.characterId === null && (
                 <StatusChip tone="neutral" title="Not claimed by a Raid Ledger user yet">Unclaimed</StatusChip>

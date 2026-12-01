@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
 import { EventQuestReadinessSchema } from "./wow-event-quest-readiness.schema.js";
 
 /**
@@ -67,6 +68,8 @@ export const DungeonPlanSchema = z
     characters: z.array(DungeonPlanCharacterSchema).max(MAX_DUNGEON_PLAN_CHARACTERS),
     /** Requested ids not claimed on this guild's roster; nothing else about them is returned. */
     droppedCharacterIds: z.array(z.string().uuid()).max(MAX_DUNGEON_PLAN_CHARACTERS),
+    /** ROK-2387: characterId → owner Discord name; members/staff only. */
+    ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
     /** Same shape as the event readiness read; `quests` is the faction-filtered set. */
     readiness: EventQuestReadinessSchema,
   })

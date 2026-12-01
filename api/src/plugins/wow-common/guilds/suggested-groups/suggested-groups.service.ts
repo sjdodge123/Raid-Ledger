@@ -20,6 +20,7 @@ import {
   type GuildActor,
 } from '../../../../guilds/guild-access.service';
 import { SettingsService } from '../../../../settings/settings.service';
+import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
 import { loadEventQuestSet } from '../../event-forever-progress.query';
 import { WowFactsService } from '../../facts/wow-facts.service';
 import { loadForeverQuestSources } from '../../forever-quest-source.query';
@@ -82,6 +83,7 @@ export class SuggestedGroupsService implements OnModuleInit {
     private readonly catalogue: InstanceCatalogueService,
     private readonly facts: WowFactsService,
     private readonly access: GuildAccessService,
+    private readonly ownerNames: OwnerDiscordNamesService,
     private readonly moduleRef: ModuleRef,
   ) {}
 
@@ -122,7 +124,15 @@ export class SuggestedGroupsService implements OnModuleInit {
       }),
       this.access.canView(actor, guildId),
     ]);
-    return presentGroups(tagged.groups, query, member ? 'member' : 'visitor');
+    const dto = presentGroups(
+      tagged.groups,
+      query,
+      member ? 'member' : 'visitor',
+    );
+    if (!member) return dto;
+    // ROK-2387: owners' Discord names, members/staff only.
+    const ids = dto.groups.flatMap((g) => g.members.map((m) => m.characterId));
+    return { ...dto, ...(await this.ownerNames.byCharacterIds(ids)) };
   }
 
   /** `compute`, tagged with the generation captured BEFORE its reads. */

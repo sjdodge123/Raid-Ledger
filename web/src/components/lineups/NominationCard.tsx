@@ -37,7 +37,7 @@ function CardCover({ entry }: { entry: LineupEntryResponseDto }): JSX.Element {
                     width={COVER_INTRINSIC.width} height={COVER_INTRINSIC.height} loading="lazy" decoding="async"
                     {...coverSrcSetProps(entry.gameCoverUrl, '(max-width: 640px) 100vw, 320px')} />
             ) : (
-                <div className="w-full h-full bg-zinc-800" />
+                <div className="w-full h-full bg-panel" />
             )}
             {/* ROK-1472: the shared art scrim — it stays dark on every scheme, so the white title reads over
                 the IMAGE. The old from-surface fade went white on light schemes (~1.1:1 under a white title). */}
