@@ -454,3 +454,46 @@ describe('useConnectivityStore — part 7', () => {
     });
 
 });
+
+describe('useConnectivityStore — liveness probe (ROK-2377)', () => {
+    beforeEach(() => {
+        resetStore();
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it('polls the unthrottled /health/live route', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+        vi.stubGlobal('fetch', fetchMock);
+
+        await useConnectivityStore.getState().check();
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            'http://localhost:3000/health/live',
+            expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        );
+    });
+
+    it('treats a 429 as online, since the server answered', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429 }));
+        useConnectivityStore.setState({ status: 'offline', consecutiveFailures: 3 });
+
+        await useConnectivityStore.getState().check();
+        await useConnectivityStore.getState().check();
+
+        expect(useConnectivityStore.getState().status).toBe('online');
+        expect(useConnectivityStore.getState().consecutiveFailures).toBe(0);
+    });
+
+    it('still counts a 503 as a failure', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+
+        await useConnectivityStore.getState().check();
+        await useConnectivityStore.getState().check();
+
+        expect(useConnectivityStore.getState().status).toBe('offline');
+    });
+});

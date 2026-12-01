@@ -4,6 +4,7 @@
  * drained with `drainOnce()` into scans / containers / stacks, latest wins.
  */
 import { asc, eq } from 'drizzle-orm';
+import { ValheimContainersMessageSchema } from '@raid-ledger/contract';
 import { getTestApp, type TestApp } from '../../../common/testing/test-app';
 import { truncateAllTables } from '../../../common/testing/integration-helpers';
 import { nonEmpty } from '../../../common/testing/narrow';
@@ -15,6 +16,7 @@ import { valheimSnapshotRow } from '../link/ingest/valheim-link-snapshot.helpers
 import { ValheimArmoryImportService } from './valheim-armory-import.service';
 import { containerPublicKey } from './valheim-armory-containers.import';
 import { findLatestContainerScan } from './valheim-containers.repository';
+import { containersPayloadHash } from './valheim-container-payload-hash';
 
 let testApp: TestApp;
 let server: number;
@@ -93,6 +95,15 @@ const containers = () =>
 const stacks = () => testApp.db.select().from(schema.valheimContainerStacks);
 const keysOf = (rows: Array<{ publicKey: string }>) =>
   rows.map((r) => r.publicKey).sort();
+/** Stacks have no id of their own: identify them by their container's id. */
+const stackKeys = async () =>
+  (await stacks())
+    .map((r) => `${r.containerId}|${r.prefab}|${r.quality}|${r.stack}`)
+    .sort();
+const containerIds = async () => new Set((await containers()).map((r) => r.id));
+const hashOf = (f: Fixture) =>
+  containersPayloadHash(ValheimContainersMessageSchema.parse(f));
+const LATER = '2026-10-17T20:25:00Z';
 const stackTotal = (f: Fixture) =>
   f.containers.reduce((n, c) => n + (c['items'] as unknown[]).length, 0);
 
@@ -269,6 +280,110 @@ describe('Valheim containers importer (integration)', () => {
     });
     expect(await scans()).toEqual([]);
     expect(await containers()).toEqual([]);
+  });
+
+  describe('payload hash (ROK-2335)', () => {
+    it('the first scan writes its rows and stores the payload hash', async () => {
+      const f = fixture(BASIC);
+      await push(f);
+      expect((await drain()).imported).toBe(1);
+      const [scan] = nonEmpty(await scans(), 'scan');
+      expect(scan.payloadHash).toBe(hashOf(f));
+      expect((await stacks()).length).toBe(stackTotal(f));
+    });
+
+    it('a newer scan with an unchanged payload keeps every container and stack row', async () => {
+      const f = fixture(BASIC);
+      await push(f);
+      await drain();
+      const before = await containers();
+      const keysBefore = await stackKeys();
+      const reordered = [...f.containers].reverse();
+      await push({ ...f, capturedAt: LATER, containers: reordered });
+      expect((await drain()).imported).toBe(1);
+      expect(await containers()).toEqual(before);
+      expect(await stackKeys()).toEqual(keysBefore);
+      const [scan] = nonEmpty(await scans(), 'scan');
+      expect(scan.capturedAt.toISOString()).toBe('2026-10-17T20:25:00.000Z');
+      expect(scan.payloadHash).toBe(hashOf(f));
+    });
+
+    it('an unchanged payload on a new play day still records that day', async () => {
+      const f = fixture(BASIC);
+      await push(f);
+      await drain();
+      await push({ ...f, capturedAt: '2026-10-18T20:15:00Z' });
+      expect((await drain()).imported).toBe(1);
+      const dayRows = await testApp.db
+        .select({ playDate: schema.valheimContainerDays.playDate })
+        .from(schema.valheimContainerDays);
+      expect(dayRows.map((d) => d.playDate).sort()).toEqual([
+        '2026-10-17',
+        '2026-10-18',
+      ]);
+    });
+
+    it('a changed payload rewrites the rows and stores the new hash', async () => {
+      const f = fixture(BASIC);
+      await push(f);
+      await drain();
+      const idsBefore = await containerIds();
+      const [first, ...rest] = nonEmpty(f.containers, 'containers');
+      const items = nonEmpty(first['items'] as unknown[], 'items');
+      const changed = {
+        ...f,
+        capturedAt: LATER,
+        containers: [{ ...first, items: items.slice(1) }, ...rest],
+      };
+      await push(changed);
+      expect((await drain()).imported).toBe(1);
+      expect((await stacks()).length).toBe(stackTotal(changed));
+      const after = [...(await containerIds())];
+      expect(after.filter((id) => idsBefore.has(id))).toEqual([]);
+      const [scan] = nonEmpty(await scans(), 'scan');
+      expect(scan.payloadHash).toBe(hashOf(changed));
+      expect(scan.payloadHash).not.toBe(hashOf(f));
+    });
+
+    it('an older scan with different content keeps the stored hash and rows', async () => {
+      const f = fixture(BASIC);
+      await push({ ...f, capturedAt: LATER });
+      await drain();
+      const before = await containers();
+      const keysBefore = await stackKeys();
+      const [first, ...rest] = nonEmpty(f.containers, 'containers');
+      const items = nonEmpty(first['items'] as unknown[], 'items');
+      const older = {
+        ...f,
+        capturedAt: T0,
+        containers: [{ ...first, items: items.slice(1) }, ...rest],
+      };
+      expect(hashOf(older)).not.toBe(hashOf(f));
+      await push(older);
+      expect((await drain()).skipped_stale).toBe(1);
+      expect(await containers()).toEqual(before);
+      expect(await stackKeys()).toEqual(keysBefore);
+      const [scan] = nonEmpty(await scans(), 'scan');
+      expect(scan.payloadHash).toBe(hashOf(f));
+      expect(scan.capturedAt.toISOString()).toBe('2026-10-17T20:25:00.000Z');
+    });
+
+    it('a stored null hash (scan from before the column) rewrites and stores it', async () => {
+      const f = fixture(BASIC);
+      await push(f);
+      await drain();
+      await testApp.db
+        .update(schema.valheimContainerScans)
+        .set({ payloadHash: null });
+      const idsBefore = await containerIds();
+      await push({ ...f, capturedAt: LATER });
+      expect((await drain()).imported).toBe(1);
+      expect((await stacks()).length).toBe(stackTotal(f));
+      const after = [...(await containerIds())];
+      expect(after.filter((id) => idsBefore.has(id))).toEqual([]);
+      const [scan] = nonEmpty(await scans(), 'scan');
+      expect(scan.payloadHash).toBe(hashOf(f));
+    });
   });
 
   it('imports a 500-chest / 6 000-stack world inside one drain', async () => {

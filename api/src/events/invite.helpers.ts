@@ -7,10 +7,13 @@ import {
 import { eq, and } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
-import { ALL_WOW_GAME_SLUGS } from '../plugins/wow-common/manifest';
+import { EXTENSION_POINTS } from '../plugins/plugin-host/extension-points';
+import type { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 
 type SlotRow = typeof schema.pugSlots.$inferSelect;
 type EventRow = typeof schema.events.$inferSelect;
+/** The one registry call the invite resolve makes (ROK-2333). */
+export type InviteAdapterLookup = Pick<PluginRegistryService, 'getAdapter'>;
 
 /**
  * Build the DM sent after an invite is claimed (ROK-1627).
@@ -85,17 +88,26 @@ async function findGameRow(
   return row ?? null;
 }
 
+/**
+ * The invite page's game block. ROK-2333: whether the invitee is offered a
+ * character import is decided by a live CHARACTER_SYNC adapter for the slug,
+ * so an inactive plugin's game falls through to the manual role picker. The
+ * contract field keeps its historical `isBlizzardGame` name.
+ */
 export async function resolveGameInfo(
   db: PostgresJsDatabase<typeof schema>,
-  event: EventRow,
+  registry: InviteAdapterLookup,
+  event: Pick<EventRow, 'gameId'>,
   slotCreatedBy: number,
 ) {
   if (!event.gameId) return null;
   const gameRow = await findGameRow(db, event.gameId);
   if (!gameRow) return null;
-  const isBlizzardGame = ALL_WOW_GAME_SLUGS.includes(gameRow.slug);
+  const isBlizzardGame =
+    registry.getAdapter(EXTENSION_POINTS.CHARACTER_SYNC, gameRow.slug) !==
+    undefined;
   const hints = isBlizzardGame
-    ? await resolveBlizzardHints(db, event.gameId, slotCreatedBy)
+    ? await resolveCharacterImportHints(db, event.gameId, slotCreatedBy)
     : { inviterRealm: null, gameVariant: null };
   return {
     name: gameRow.name,
@@ -107,8 +119,8 @@ export async function resolveGameInfo(
   };
 }
 
-/** Resolve Blizzard-specific hints for an invite from the game row. */
-async function resolveBlizzardHints(
+/** The inviter's realm and the game's namespace prefix, for the import form. */
+async function resolveCharacterImportHints(
   db: PostgresJsDatabase<typeof schema>,
   gameId: number,
   createdBy: number,

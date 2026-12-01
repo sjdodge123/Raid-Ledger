@@ -19,7 +19,9 @@ const FAILURES_BEFORE_OFFLINE = 2;
 async function fetchHealth(): Promise<Response> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
-    const response = await fetch(`${API_BASE_URL}/health`, { signal: controller.signal });
+    // ROK-2377: the liveness probe skips the throttler and touches no DB, so a
+    // throttled /health can no longer show every tab behind one IP as offline.
+    const response = await fetch(`${API_BASE_URL}/health/live`, { signal: controller.signal });
     clearTimeout(timeout);
     return response;
 }
@@ -43,7 +45,8 @@ function computePollInterval(status: string, offlineAttempt: number): { interval
 async function performCheck(set: SetFn, get: GetFn): Promise<void> {
     try {
         const response = await fetchHealth();
-        if (response.ok) set({ status: 'online', hasBeenOnline: true, lastOnlineAt: new Date(), consecutiveFailures: 0 });
+        // A 429 still means the server answered, so it counts as online.
+        if (response.ok || response.status === 429) set({ status: 'online', hasBeenOnline: true, lastOnlineAt: new Date(), consecutiveFailures: 0 });
         else applyFailure(get, set);
     } catch { applyFailure(get, set); }
 }

@@ -7,6 +7,7 @@ import { InviteService } from './invite.service';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import { SignupsService } from './signups.service';
 import { SettingsService } from '../settings/settings.service';
+import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { DiscordBotClientService } from '../discord-bot/discord-bot-client.service';
 import { createDrizzleMock, type MockDb } from '../common/testing/drizzle-mock';
 import { isDiscordDmMuted } from '../notifications/discord-dm-mute.helpers';
@@ -38,6 +39,10 @@ beforeEach(async () => {
         },
       },
       { provide: DiscordBotClientService, useValue: discord },
+      {
+        provide: PluginRegistryService,
+        useValue: { getAdapter: () => undefined },
+      },
     ],
   }).compile();
   service = module.get(InviteService);

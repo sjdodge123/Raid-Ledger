@@ -10,6 +10,7 @@ const mockCreateEventPlan = vi.fn();
 const mockGetMyEventPlans = vi.fn();
 const mockGetEventPlan = vi.fn();
 const mockCancelEventPlan = vi.fn();
+const mockGetEventPlanPollResults = vi.fn();
 
 vi.mock('../lib/api-client', () => ({
     getTimeSuggestions: (...args: unknown[]) => mockGetTimeSuggestions(...args),
@@ -17,6 +18,7 @@ vi.mock('../lib/api-client', () => ({
     getMyEventPlans: (...args: unknown[]) => mockGetMyEventPlans(...args),
     getEventPlan: (...args: unknown[]) => mockGetEventPlan(...args),
     cancelEventPlan: (...args: unknown[]) => mockCancelEventPlan(...args),
+    getEventPlanPollResults: (...args: unknown[]) => mockGetEventPlanPollResults(...args),
 }));
 
 // ─── Toast mock ───────────────────────────────────────────────────────────────
@@ -36,6 +38,7 @@ import {
     useMyEventPlans,
     useEventPlan,
     useCancelEventPlan,
+    useEventPlanPollResults,
 } from './use-event-plans';
 import { toast } from '../lib/toast';
 
@@ -418,4 +421,33 @@ beforeEach(() => {
 
     usecanceleventplanGroup1();
     usecanceleventplanGroup2();
+});
+
+// ─── ROK-2384: poll-results refresh interval ──────────────────────────────────
+
+describe('useEventPlanPollResults', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('refetches poll results every 120s, not every 30s (ROK-2384)', async () => {
+        vi.useFakeTimers();
+        try {
+            mockGetEventPlanPollResults.mockResolvedValue({ planId: mockPlan.id, options: [] });
+            renderHook(() => useEventPlanPollResults(mockPlan.id, true), { wrapper: createWrapper() });
+            await vi.waitFor(() => {
+                expect(mockGetEventPlanPollResults).toHaveBeenCalledTimes(1);
+            });
+
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(mockGetEventPlanPollResults).toHaveBeenCalledTimes(1);
+
+            await vi.advanceTimersByTimeAsync(90_000);
+            await vi.waitFor(() => {
+                expect(mockGetEventPlanPollResults).toHaveBeenCalledTimes(2);
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

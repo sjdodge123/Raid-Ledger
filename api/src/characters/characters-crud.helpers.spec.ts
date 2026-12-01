@@ -8,7 +8,8 @@ import { RefreshCharacterSchema } from '@raid-ledger/contract';
 import { createDrizzleMock } from '../common/testing/drizzle-mock';
 import type * as schema from '../drizzle/schema';
 import { mapCharacterToDto } from './characters-mapping.helpers';
-import { prepareRefresh, syncAllCharacters } from './characters-crud.helpers';
+import { prepareRefresh } from './characters-crud.helpers';
+import { syncAllCharacters } from './characters-auto-sync.helpers';
 import { NO_EXTERNAL_POLICY } from './characters-external-policy.helpers';
 import { foreverExternalPolicy } from '../plugins/wow-common/forever-armory-switch';
 

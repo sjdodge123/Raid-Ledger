@@ -2,7 +2,15 @@
  * ROK-1627 — the post-claim DM omits the event link when no client URL is
  * configured, rather than printing a localhost one.
  */
-import { assertClaimerIsInvitee, buildPostClaimDm } from './invite.helpers';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import type * as schema from '../drizzle/schema';
+import { createDrizzleMock, type MockDb } from '../common/testing/drizzle-mock';
+import { EXTENSION_POINTS } from '../plugins/plugin-host/extension-points';
+import {
+  assertClaimerIsInvitee,
+  buildPostClaimDm,
+  resolveGameInfo,
+} from './invite.helpers';
 
 describe('buildPostClaimDm', () => {
   it('includes the event link when a client URL is configured', () => {
@@ -42,5 +50,63 @@ describe('assertClaimerIsInvitee (ROK-1825)', () => {
     expect(() =>
       assertClaimerIsInvitee({ discordUserId: null }, 'local:a'),
     ).not.toThrow();
+  });
+});
+
+describe('resolveGameInfo — character import offer (ROK-2333)', () => {
+  const event = { gameId: 5 };
+  const gameRow = {
+    id: 5,
+    name: 'World of Warcraft',
+    coverUrl: null,
+    hasRoles: true,
+    slug: 'world-of-warcraft',
+  };
+  let mockDb: MockDb;
+  let db: PostgresJsDatabase<typeof schema>;
+
+  beforeEach(() => {
+    mockDb = createDrizzleMock();
+    db = mockDb as unknown as PostgresJsDatabase<typeof schema>;
+  });
+
+  const lookup = (adapter: object | undefined) => ({
+    getAdapter: jest.fn().mockReturnValue(adapter),
+  });
+
+  it('offers the import with hints when a character-sync adapter is live', async () => {
+    mockDb.limit
+      .mockResolvedValueOnce([gameRow])
+      .mockResolvedValueOnce([{ realm: 'Stormrage' }])
+      .mockResolvedValueOnce([{ apiNamespacePrefix: 'classic1x' }]);
+    const registry = lookup({});
+    const game = await resolveGameInfo(db, registry, event, 9);
+    expect(registry.getAdapter).toHaveBeenCalledWith(
+      EXTENSION_POINTS.CHARACTER_SYNC,
+      'world-of-warcraft',
+    );
+    expect(game).toMatchObject({
+      isBlizzardGame: true,
+      inviterRealm: 'Stormrage',
+      gameVariant: 'classic1x',
+    });
+  });
+
+  it('falls through to the role picker when no adapter is live (plugin off)', async () => {
+    mockDb.limit.mockResolvedValueOnce([gameRow]);
+    const game = await resolveGameInfo(db, lookup(undefined), event, 9);
+    expect(game).toMatchObject({
+      isBlizzardGame: false,
+      inviterRealm: null,
+      gameVariant: null,
+    });
+    expect(mockDb.limit).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null for an event with no game, without a registry lookup', async () => {
+    const registry = lookup({});
+    const noGame = { gameId: null };
+    expect(await resolveGameInfo(db, registry, noGame, 9)).toBeNull();
+    expect(registry.getAdapter).not.toHaveBeenCalled();
   });
 });

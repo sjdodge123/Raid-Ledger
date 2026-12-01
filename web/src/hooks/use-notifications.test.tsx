@@ -9,8 +9,8 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { clearAccessToken } from '../lib/api/access-token-store';
 import { toast } from '../lib/toast';
-import { patchPreferences } from './notifications-api';
-import { useNotificationPreferences } from './use-notifications';
+import { fetchNotifications, markNotificationRead, patchPreferences } from './notifications-api';
+import { useMarkNotificationRead, useNotificationPreferences } from './use-notifications';
 import { dropViewerPrivateCaches } from './viewer-private-caches';
 
 vi.mock('../lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -81,5 +81,27 @@ describe('useNotificationPreferences — rollback across a logout', () => {
         await waitFor(() => { expect(toast.error).toHaveBeenCalledTimes(1); });
 
         expect(setQueryData).toHaveBeenCalledWith(PREFS_KEY, PREVIOUS_VIEWER_PREFS);
+    });
+});
+
+describe('useMarkNotificationRead (ROK-2384)', () => {
+    it('marks one notification read and refreshes the badge without mounting the list query', async () => {
+        vi.clearAllMocks();
+        vi.mocked(markNotificationRead).mockResolvedValue(undefined);
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        queryClient.setQueryData(['notifications', 'unread-count'], 3);
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        );
+        const { result } = renderHook(() => useMarkNotificationRead(), { wrapper });
+
+        act(() => { result.current('n-1'); });
+
+        await waitFor(() => {
+            expect(queryClient.getQueryState(['notifications', 'unread-count'])?.isInvalidated).toBe(true);
+        });
+        expect(vi.mocked(markNotificationRead).mock.calls[0]?.[0]).toBe('n-1');
+        expect(fetchNotifications).not.toHaveBeenCalled();
+        expect(queryClient.getQueryCache().find({ queryKey: ['notifications', 20, 0] })).toBeUndefined();
     });
 });

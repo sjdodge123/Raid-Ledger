@@ -20,7 +20,11 @@ import type {
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
 import { SettingsService } from '../settings/settings.service';
-import { requireGame, requireVisibleGame } from './lfg-query.helpers';
+import {
+  assertGameExists,
+  requireGame,
+  requireVisibleGame,
+} from './lfg-query.helpers';
 import { readGroupList } from './lfg-group-list.helpers';
 import { listClearedHandNotices } from './lfg-hand-notices.helpers';
 import { resolveLfgGrouping } from './lfg-grouping.helpers';
@@ -68,7 +72,7 @@ export class LfgReadsService {
    * @param gameId - Game whose history to read.
    */
   async getHistory(gameId: number): Promise<LfgHistoryResponseDto> {
-    await requireGame(this.db, gameId);
+    await assertGameExists(this.db, gameId);
     return { gameId, entries: await listGameHistory(this.db, gameId) };
   }
 

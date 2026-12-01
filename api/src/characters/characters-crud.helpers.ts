@@ -1,7 +1,8 @@
 /**
  * Character CRUD helpers.
  * Extracted from characters.service.ts for file size compliance (ROK-719).
- * The create path lives in characters-create.helpers.ts (ROK-1738).
+ * The create path lives in characters-create.helpers.ts (ROK-1738); the
+ * hourly auto-sync in characters-auto-sync.helpers.ts (ROK-2383).
  */
 import {
   NotFoundException,
@@ -9,15 +10,11 @@ import {
   HttpException,
   HttpStatus,
 } from '@nestjs/common';
-import { eq, and, asc, isNotNull, or, type SQL } from 'drizzle-orm';
+import { eq, and, asc, type SQL } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import type { CharacterDto, RefreshCharacterDto } from '@raid-ledger/contract';
 import type { CharacterSyncAdapter } from '../plugins/plugin-host/extension-points';
-import {
-  fetchFullProfile,
-  buildSyncUpdateFieldsFromSync,
-} from './characters-sync.helpers';
 import { mapCharacterToDto } from './characters-mapping.helpers';
 import { defined } from '../common/defined.helpers';
 import type { ExternalImportPolicy } from '../plugins/plugin-host/character-external-import.types';
@@ -156,71 +153,6 @@ export async function findOneOwned(
   return mapCharacterToDto(character);
 }
 
-/**
- * Sync all externally-linked characters.
- * @param policy external-import policy: rows it excludes from the bulk sync
- *   are left out entirely (counted neither synced nor failed).
- */
-export async function syncAllCharacters(
-  db: Db,
-  findAdapter: (variant?: string) => CharacterSyncAdapter | undefined,
-  logger: Logger,
-  policy: ExternalImportPolicy,
-): Promise<{ synced: number; failed: number }> {
-  const linked = await findSyncableCharacters(db);
-  const externalCharacters = linked.filter((c) =>
-    policy.includeInBulkSync(c.gameVariant),
-  );
-  let synced = 0;
-  let failed = 0;
-  for (const char of externalCharacters) {
-    const result = await syncSingleCharacter(db, char, findAdapter, logger);
-    if (result === 'synced') synced++;
-    else if (result === 'failed') failed++;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  return { synced, failed };
-}
-
-/** Armory-linked rows the nightly sync may refresh. */
-async function findSyncableCharacters(
-  db: Db,
-): Promise<(typeof schema.characters.$inferSelect)[]> {
-  return db
-    .select()
-    .from(schema.characters)
-    .where(
-      and(
-        isNotNull(schema.characters.region),
-        // ROK-1722: Armory-linked rows only (game_variant set). A manual
-        // realmless row keeps game_variant NULL and stays out; an imported
-        // one (realm NULL, ruleset set) syncs by region + name.
-        isNotNull(schema.characters.gameVariant),
-        or(
-          isNotNull(schema.characters.realm),
-          isNotNull(schema.characters.ruleset),
-        ),
-      ),
-    );
-}
-
-/** Sync a single external character. */
-async function syncSingleCharacter(
-  db: Db,
-  char: typeof schema.characters.$inferSelect,
-  findAdapter: (variant?: string) => CharacterSyncAdapter | undefined,
-  logger: Logger,
-): Promise<'synced' | 'failed' | 'skipped'> {
-  try {
-    return await performCharacterSync(db, char, findAdapter, logger);
-  } catch (err) {
-    logger.warn(
-      `Auto-sync failed for character ${char.id} (${char.name}): ${err}`,
-    );
-    return 'failed';
-  }
-}
-
 /** Look up apiNamespacePrefix from the game row. */
 export async function resolveNsPrefix(
   db: Db,
@@ -232,36 +164,6 @@ export async function resolveNsPrefix(
     .where(eq(schema.games.id, gameId))
     .limit(1);
   return game?.apiNamespacePrefix ?? null;
-}
-
-/** Perform sync for a single character. */
-async function performCharacterSync(
-  db: Db,
-  char: typeof schema.characters.$inferSelect,
-  findAdapter: (variant?: string) => CharacterSyncAdapter | undefined,
-  logger: Logger,
-): Promise<'synced' | 'skipped'> {
-  const adapter = findAdapter(char.gameVariant ?? undefined);
-  const region = char.region;
-  if (!adapter || !region) {
-    logger.debug(
-      `No adapter for character ${char.id} (gameId: ${char.gameId}), skipping`,
-    );
-    return 'skipped';
-  }
-  const nsPrefix = await resolveNsPrefix(db, char.gameId);
-  const fetched = await fetchFullProfile(
-    adapter,
-    char.name,
-    char.realm,
-    region,
-    nsPrefix,
-  );
-  await db
-    .update(schema.characters)
-    .set(buildSyncUpdateFieldsFromSync(fetched.profile, fetched))
-    .where(eq(schema.characters.id, char.id));
-  return 'synced';
 }
 
 /** Check if an error is a Drizzle unique constraint violation. */

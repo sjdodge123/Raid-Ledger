@@ -5,7 +5,7 @@ import { useState, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useEvent } from '../../hooks/use-events';
 import { useSignup } from '../../hooks/use-signups';
-import { useNotifications } from '../../hooks/use-notifications';
+import { useMarkNotificationRead } from '../../hooks/use-notifications';
 import { useGameRegistry } from '../../hooks/use-game-registry';
 import { toast } from '../../lib/toast';
 import type { CharacterRole } from '@raid-ledger/contract';
@@ -40,7 +40,7 @@ async function performSignup(
 
 function useInviteHandlers({ eventId, notificationId, onComplete }: EventInviteActionsProps) {
     const navigate = useNavigate();
-    const { markRead } = useNotifications();
+    const markRead = useMarkNotificationRead();
     const { data: event } = useEvent(eventId);
     const { games } = useGameRegistry();
     const signup = useSignup(eventId);

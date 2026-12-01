@@ -342,6 +342,8 @@ describe('CharactersService — operations', () => {
           resolveGameSlugs: jest
             .fn()
             .mockReturnValue(['world-of-warcraft-forever']),
+          // ROK-2333: the WoW adapter owns the Forever namespace rule.
+          resolveNamespacePrefix: jest.fn().mockReturnValue('classicforever'),
           fetchProfile: jest
             .fn()
             .mockRejectedValue(

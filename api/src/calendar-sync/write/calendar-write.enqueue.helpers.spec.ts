@@ -93,6 +93,7 @@ describe('enqueueCalendarWriteJob — new jobs', () => {
           attempts: 6,
           backoff: { type: CALENDAR_RETRY_BACKOFF_TYPE, delay: 30_000 },
           removeOnComplete: true,
+          removeOnFail: 100,
         },
       },
     ]);

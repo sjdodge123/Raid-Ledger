@@ -23,6 +23,7 @@ import type {
   ExternalCharacterQuests,
 } from '../plugin-host/extension-types';
 import { ALL_WOW_GAME_SLUGS } from './manifest';
+import { variantToNamespacePrefix } from './blizzard.constants';
 
 /**
  * ROK-2176 review MAJOR 2: the vanilla-era `characters.game_variant` values
@@ -98,6 +99,11 @@ export class BlizzardCharacterSyncAdapter implements CharacterSyncAdapter {
   resolveGameSlugs(gameVariant?: string): string[] {
     if (!gameVariant) return ALL_WOW_GAME_SLUGS;
     return ALL_WOW_GAME_SLUGS;
+  }
+
+  /** ROK-2333: a WoW variant's games-row namespace prefix (null = retail). */
+  resolveNamespacePrefix(gameVariant: string): string | null {
+    return variantToNamespacePrefix(gameVariant);
   }
 
   async fetchProfile(

@@ -288,6 +288,9 @@ export const SETTING_KEYS = {
   /** ROK-1701 (DEMO_MODE fixture only): admin@local's password hash before a
    *  test arm, restored by `POST /admin/test/claim/reset`. */
   CLAIM_TEST_RESTORE_HASH: 'claim_test_restore_hash',
+  /** ROK-2266 D11: Classic guild roster sync kill switch — `'false'` = off,
+   *  absent = on. Independent of the Forever Armory switch. */
+  WOW_CLASSIC_GUILD_ROSTER_SYNC: 'wow_classic_guild_roster_sync',
 } as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[keyof typeof SETTING_KEYS];

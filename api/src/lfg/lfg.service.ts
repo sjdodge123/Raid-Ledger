@@ -32,6 +32,7 @@ import {
   type LfgGroupChangedPayload,
 } from './lfg.constants';
 import {
+  assertVisibleGame,
   getGroupSummary,
   listActiveGroups,
   listHeartedWithoutIntent,
@@ -263,7 +264,8 @@ export class LfgService {
     dto: ConvertLfgIntentsDto,
     group?: string,
   ): Promise<{ converted: number }> {
-    await requireVisibleGame(this.db, gameId);
+    // ROK-2383: the row is not used — an id-only read with the same 404.
+    await assertVisibleGame(this.db, gameId);
     const target = toConversionTarget(dto);
     // ROK-2352 review MAJOR-1: authorise against the GROUP being converted —
     // a hand in another group of the game grants nothing over this one.

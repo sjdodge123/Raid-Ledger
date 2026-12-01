@@ -25,8 +25,8 @@ import { users } from './users';
  * Realm-optional so both sources fit: a WoW addon import knows only the guild
  * name (WoW: Forever has no realm, `realm_slug` NULL), the Blizzard sync
  * (ROK-1170) knows the realm + slug + Blizzard id. Realm-less rows are unique
- * on (game, region, lower(name)); ROK-1170 adds its own
- * (game, region, realm_slug, guild_slug) unique for realmed rows.
+ * on (game, region, lower(name)); realmed rows (ROK-2266 Classic roster
+ * sync) are unique on (game, region, realm_slug, guild_slug).
  */
 export const guilds = pgTable(
   'guilds',
@@ -72,11 +72,13 @@ export const guilds = pgTable(
     }),
     /**
      * ROK-1928: the last Blizzard roster sync's outcome — `ok`, `not_found`,
-     * `error` or `skipped_empty` (`guilds_blizzard_roster_status_check`).
+     * `error` or `skipped_empty`; ROK-2266 adds `unavailable` (Blizzard
+     * refuses this Classic guild, a per-guild 403) —
+     * `guilds_blizzard_roster_status_check`.
      */
     blizzardRosterStatus: varchar('blizzard_roster_status', {
       length: 16,
-      enum: ['ok', 'not_found', 'error', 'skipped_empty'],
+      enum: ['ok', 'not_found', 'error', 'skipped_empty', 'unavailable'],
     }),
     /** ROK-1170: Forever guild summary `created_timestamp` (null until a 200). */
     foundedAt: timestamp('founded_at', { withTimezone: true }),
@@ -198,6 +200,16 @@ export const guilds = pgTable(
     uniqueIndex('idx_guilds_realmless_name')
       .on(table.gameId, table.region, table.nameKey)
       .where(sql`${table.realmSlug} IS NULL AND ${table.kind} = 'wow_guild'`),
+    /**
+     * ROK-2266: one realmed WoW guild per (game, region, realm, Blizzard
+     * slug) — the Classic roster sync key. Realm-less (Forever) rows are
+     * outside the predicate.
+     */
+    uniqueIndex('idx_guilds_realmed_slug')
+      .on(table.gameId, table.region, table.realmSlug, table.guildSlug)
+      .where(
+        sql`${table.realmSlug} IS NOT NULL AND ${table.kind} = 'wow_guild'`,
+      ),
     /** ROK-1831: one hub per Pelican server. */
     uniqueIndex('idx_guilds_pelican_server')
       .on(table.pelicanServerId)
@@ -252,7 +264,7 @@ export const guilds = pgTable(
     ),
     check(
       'guilds_blizzard_roster_status_check',
-      sql`${table.blizzardRosterStatus} IS NULL OR ${table.blizzardRosterStatus} IN ('ok', 'not_found', 'error', 'skipped_empty')`,
+      sql`${table.blizzardRosterStatus} IS NULL OR ${table.blizzardRosterStatus} IN ('ok', 'not_found', 'error', 'skipped_empty', 'unavailable')`,
     ),
     check(
       'guilds_blizzard_summary_status_check',

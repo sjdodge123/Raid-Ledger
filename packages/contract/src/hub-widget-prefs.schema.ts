@@ -142,6 +142,26 @@ export type UpdateHubWidgetPrefsBody = z.input<
   typeof UpdateHubWidgetPrefsSchema
 >;
 
+/**
+ * Parses a `PATCH /guilds/:id/widget-prefs` body. An object without a `reset`
+ * key can only be a layout, so it is parsed against the layout schema alone
+ * and its field errors survive: the bare union keeps one branch's errors only
+ * while that branch failed without aborting, and since zod 4.6.6 an over-long
+ * list aborts (size bounds are checked before the elements). ROK-2389.
+ */
+export function safeParseUpdateHubWidgetPrefs(
+  body: unknown,
+): z.ZodSafeParseResult<UpdateHubWidgetPrefs> {
+  const isLayout =
+    typeof body === "object" &&
+    body !== null &&
+    !Array.isArray(body) &&
+    !Object.prototype.hasOwnProperty.call(body, "reset");
+  return isLayout
+    ? HubWidgetPrefsSchema.safeParse(body)
+    : UpdateHubWidgetPrefsSchema.safeParse(body);
+}
+
 /** `PATCH /guilds/:id/widget-prefs` response: what is now stored. */
 export const HubWidgetPrefsResponseSchema = z
   .object({ widgetPrefs: HubWidgetPrefsSchema.nullable() })

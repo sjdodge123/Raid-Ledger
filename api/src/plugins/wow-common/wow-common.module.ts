@@ -287,9 +287,8 @@ export class WowCommonModule implements OnModuleInit, OnModuleDestroy {
       [PLUGIN_EVENTS.INSTALLED, this.installedHandler],
       [PLUGIN_EVENTS.UNINSTALLED, this.uninstalledHandler],
     ] as const;
-    for (const [event, handler] of handlers) {
+    for (const [event, handler] of handlers)
       if (handler) this.eventEmitter.removeListener(event, handler);
-    }
   }
 
   private registerAdapters(): void {
@@ -298,6 +297,9 @@ export class WowCommonModule implements OnModuleInit, OnModuleDestroy {
         EXTENSION_POINTS.CHARACTER_SYNC,
         slug,
         this.characterSyncAdapter,
+        // ROK-2333: suspends with the plugin, at boot too — the invite resolve
+        // reads the adapter's presence as "the character import is on".
+        { ownerPluginId: WOW_COMMON_MANIFEST.id },
       );
     }
 

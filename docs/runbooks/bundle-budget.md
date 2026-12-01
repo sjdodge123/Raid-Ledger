@@ -23,6 +23,14 @@ ratchet against regressions, not a target. The check exits 1 on any overrun. It
 also exits 1 when `index.html` or `assets/` is missing, so an empty build never
 passes.
 
+**Never-eager guard (ROK-2388).** Chunks listed in `neverEager` in the config
+(today `calendar-vendor`) fail the check, with no size involved, when
+`index.html` modulepreloads the chunk or links its CSS. They also fail when the
+chunk is in the static import graph of a chunk that every page loads: one that
+`index.html` loads, or one listed in `eagerRoots` (`app-entry`). Dynamic
+imports and `__vite__mapDeps` preload lists do not count. The FAIL names each
+file and the import chain that reaches it (`scripts/bundle-never-eager.mjs`).
+
 Where it runs:
 
 - **`scripts/validate-ci.sh`**: the `Bundle size budget` row, straight after
