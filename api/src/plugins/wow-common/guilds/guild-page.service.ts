@@ -45,7 +45,11 @@ import {
   isHiddenFrom,
 } from '../../../guilds/hub-hidden.helpers';
 import { computeRoleCounts } from './guild-role-counts.helpers';
-import { groupRoster, loadRosterRows } from './guild-roster.helpers';
+import {
+  groupRoster,
+  loadRosterRows,
+  type RawRosterRow,
+} from './guild-roster.helpers';
 import { logLinkDisagreements } from './guild-link.disagreements';
 import { loadRosterLinks } from './guild-roster-links.helpers';
 
@@ -147,14 +151,7 @@ export class GuildPageService {
       this.access.resolveLadder(actor, guildId),
       findLinkedMemberRows(this.db, actor.id, guildId),
     ]);
-    // ROK-1794 (review): who a row links to is STAFF-ONLY — the grant basis.
-    const links = isStaff(actor)
-      ? await loadRosterLinks(this.db, rows)
-      : undefined;
-    // ROK-2387: past the members/staff 403 above, so the labels may ship.
-    const ownerNames = await this.ownerNames.resolve(
-      rows.flatMap((r) => (r.userId === null ? [] : [r.userId])),
-    );
+    const { links, ownerNames } = await this.rowExtras(actor, rows);
     return {
       guild: {
         ...hubSummaryFor(hub, isStaff(actor)),
@@ -169,6 +166,21 @@ export class GuildPageService {
       ranks: groupRoster(rows, links, actor.id, ownerNames),
       roleCounts: computeRoleCounts(rows),
     };
+  }
+
+  /**
+   * ROK-1794 (review): who a row links to is STAFF-ONLY — the grant basis.
+   * ROK-2387: the owners' Discord labels; `page` is past the members/staff
+   * 403, so they always ship.
+   */
+  private async rowExtras(actor: GuildActor, rows: RawRosterRow[]) {
+    const [links, ownerNames] = await Promise.all([
+      isStaff(actor) ? loadRosterLinks(this.db, rows) : undefined,
+      this.ownerNames.resolve(
+        rows.flatMap((r) => (r.userId === null ? [] : [r.userId])),
+      ),
+    ]);
+    return { links, ownerNames };
   }
 
   /** The character's current guild + whether the viewer may open its page. */

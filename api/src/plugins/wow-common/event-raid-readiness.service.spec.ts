@@ -64,7 +64,7 @@ async function readinessFor(count: number) {
     slug: WOW_FOREVER_GAME_SLUG,
     contentInstances: [],
   });
-  jest.mocked(assertCanReadEvent).mockResolvedValue(undefined);
+  jest.mocked(assertCanReadEvent).mockResolvedValue(true);
   jest.mocked(loadEventQuestSet).mockResolvedValue({
     eventQuests: [],
     lookup: new Map(),
