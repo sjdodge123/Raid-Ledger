@@ -43,6 +43,8 @@ export const NOTIFICATION_TYPES = [
   'valheim_claim_suggestion',
   'gg_ready',
   'calendar_needs_reconnect',
+  /** ROK-2390: @event in an event discussion pings the roster. */
+  'event_roster_ping',
   'system',
 ] as const;
 
@@ -102,6 +104,8 @@ export const DEFAULT_CHANNEL_PREFS: ChannelPrefs = {
   gg_ready: { inApp: true, push: false, discord: true },
   // ROK-1866 D4: one nudge per reconnect episode, in-app + DM, default on.
   calendar_needs_reconnect: { inApp: true, push: false, discord: true },
+  // ROK-2390: bell only — the Discord ping is the thread @mention, not a DM.
+  event_roster_ping: { inApp: true, push: false, discord: false },
   system: { inApp: true, push: false, discord: false },
 };
 
