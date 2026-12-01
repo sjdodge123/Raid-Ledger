@@ -4792,6 +4792,13 @@ Evidence: `planning-artifacts/story-notes/overnight-2026-11-22/FLAKE-TRIAGE-5.md
 
 - **low (flake, not reproduced)** `api/src/lineups/lineups-matches.integration.spec.ts` (entries at the 2026-08-29 bullet and its recurrence datapoint) — 0 failures in 50 isolated runs on the fleet (task 6aa9b8c00bc2, main 9a611a2a, redis sidecar, 20/20 each run). Both recorded failures were mid-batch on the laptop and passed alone, so a cross-spec interaction is likelier than this file. Suggested: next time it fails, capture the batch order and rerun that batch with `spec-loop.sh`; no fix until it reproduces.
 
+### 2026-12-01 — rok-2338-light-family-repaint (surfaced during ROK-2338 review)
+
+- **low** `web/src/index.css:938` — keep-dark `.bg-gray-900 .text-gray-500` paints `#6b7280` on the fixed-dark WoW item fallback tooltip (`#111827`, `item-fallback-tooltip.tsx`) at about 3.6:1, under AA 4.5:1 for small text. Pre-existing: the tooltip rendered gray-500 on gray-900 in every scheme before ROK-2338; the branch's keep-dark rule only stops the light repaint from making it worse. Suggested: a lighter gray (gray-400 `#9ca3af`, 6.99:1) for the "Poor" quality line in the tooltip, in both families.
+
+### 2026-12-01 — rok-2338-light-family-repaint (surfaced during ROK-2338 verify)
+- med — `web/src/pages/event-detail/EventBanner.css:320` — `.event-banner__description` measures 2.26–2.45:1 in `default-light` and `celestial` (below 4.5:1). Not touched by ROK-2338 (no raw-hue class; banner CSS). Suggested: use the secondary text token on the banner's light surface.
+- low — event roster avatar "+N" overflow disc and initials discs measure ≈3.9–4.0:1 in light themes (event detail roster; not the lineup `MemberAvatarGroup` disc ROK-2338 fixed). Suggested: darker token for the disc text or a lighter disc fill.
 ### 2026-12-01 — rok-2391-pug-retention (surfaced during ROK-2391 review)
 - low — `api/src/notifications/notification-retention.helpers.ts:31-34` — the 90-day read-notification purge (`read_at < now() - 90 days`) cannot use the `(user_id, read_at)` index, so each 1000-row batch is a sequential scan of `notifications`. Fine at today's size. Suggested: a partial index `ON notifications (read_at) WHERE read_at IS NOT NULL` in its own migration if the table grows.
 ### 2026-12-01 — rok-2332-privacy-steam (surfaced during ROK-2332 Codex review)
