@@ -10,6 +10,7 @@ import type { JSX } from 'react';
 import type { HubMemberRow } from '../../hub-module';
 import { Pill } from '../../../components/hub/hub-bits';
 import { CharacterLink } from '../../../components/hub/character-link';
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
 import { CharRoleBadge } from './role-bits';
 import { rankLabel } from './wow-guild.helpers';
 import { ProfessionBadges } from '../components/ProfessionBadges';
@@ -35,7 +36,7 @@ export function NameCell({ row, stretched = false }: { row: HubMemberRow; stretc
     return (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle">
             {row.avatarUrl ? <MemberAvatar url={row.avatarUrl} /> : null}
-            <span className="min-w-0 truncate"><CharacterLink name={row.name} characterId={row.characterId} unlinkedTo={unlinkedTo} stretched={stretched} /></span>
+            <span className="min-w-0 truncate"><CharacterOwnerName name={<CharacterLink name={row.name} characterId={row.characterId} unlinkedTo={unlinkedTo} stretched={stretched} />} ownerDiscordName={row.ownerDiscordName} /></span>
             {row.isViewer === true && <span data-testid="guild-member-you"><Pill>You</Pill></span>}
         </span>
     );

@@ -9,6 +9,7 @@
  * (Q10), so it cannot leak through an added key.
  */
 import { z } from "zod";
+import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
 import {
   ValheimPrefabIdSchema,
   ValheimSha256Schema,
@@ -70,6 +71,12 @@ export const ValheimCharacterListResponseSchema = z
     data: z.array(ValheimCharacterSummarySchema),
     /** ROK-1836 follow-up (additive): total rows for this server/filter. */
     total: z.number().int().nonnegative().optional(),
+    /**
+     * ROK-2387 — character id (as a string) → the claimed owner's Discord
+     * name, only for rows on a server whose hub the viewer is a member of
+     * (staff: all). Unclaimed rows get none.
+     */
+    ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
   })
   .strict();
 export type ValheimCharacterListResponse = z.infer<

@@ -3,6 +3,8 @@
  * last 60 days, as wrapping name chips (first 12, then "Show all N" expands
  * in place). The chip's tooltip says when it was last seen.
  */
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../components/hub/character-owner-name.helpers';
 import { useState, type JSX } from 'react';
 import type { GuildContributionsUser } from '@raid-ledger/contract';
 import { QuietEmpty } from '../../../components/hub/card-bits';
@@ -13,13 +15,14 @@ import { ContributionsSection } from './contributions-section';
 import { USERS_EMPTY, USERS_PREVIEW, formatCount } from './contributions.helpers';
 
 function UserChip({ user }: { user: GuildContributionsUser }): JSX.Element {
+    const ownerOf = useOwnerFor();
     return (
         <li data-testid="contributions-user" title={`Last seen ${syncedAgo(user.lastSeenAt)}`}
             className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-edge bg-panel py-0.5 pl-0.5 pr-2.5 text-xs hover:border-edge-strong">
             <span aria-hidden="true" className="grid h-[22px] w-[22px] place-items-center rounded-full bg-overlay text-[11px] font-bold text-foreground">
                 {user.characterName.charAt(0).toUpperCase()}
             </span>
-            <CharacterLink name={user.characterName} characterId={user.characterId} className="text-secondary hover:text-foreground" />
+            <CharacterOwnerName name={<CharacterLink name={user.characterName} characterId={user.characterId} className="text-secondary hover:text-foreground" />} ownerDiscordName={ownerOf(user.characterId)} />
         </li>
     );
 }

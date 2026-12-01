@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
 
 /**
  * ROK-1919 — `GET /plugins/wow/guilds/:id/recent-dings`: the WoW: Forever
@@ -24,6 +25,10 @@ export const WowRecentDingSchema = z
 export type WowRecentDingDto = z.infer<typeof WowRecentDingSchema>;
 
 export const WowRecentDingsSchema = z
-  .object({ dings: z.array(WowRecentDingSchema).max(MAX_RECENT_DINGS) })
+  .object({
+    dings: z.array(WowRecentDingSchema).max(MAX_RECENT_DINGS),
+    /** ROK-2387: characterId → owner Discord name; members/staff only. */
+    ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
+  })
   .strict();
 export type WowRecentDingsDto = z.infer<typeof WowRecentDingsSchema>;

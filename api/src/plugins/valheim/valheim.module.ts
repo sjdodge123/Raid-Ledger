@@ -47,6 +47,7 @@ import { ValheimMaterialsRepository } from './armory/read/valheim-materials.repo
 import { ValheimMaterialsService } from './armory/read/valheim-materials.service';
 import { ValheimDeathsController } from './armory/read/valheim-deaths.controller';
 import { ValheimDeathsService } from './armory/read/valheim-deaths.service';
+import { ValheimOwnerNamesService } from './armory/read/valheim-owner-names.service';
 import { ValheimServerPortalsController } from './armory/read/valheim-server-portals.controller';
 import { ValheimServerPortalsService } from './armory/read/valheim-server-portals.service';
 import { ValheimDeathPinsRepository } from './armory/read/valheim-deaths-pins.repository';
@@ -147,6 +148,7 @@ import { ValheimGgCardRegistration } from './gg/valheim-gg.registration';
     ValheimMaterialsRepository,
     ValheimMaterialsService,
     ValheimDeathsService,
+    ValheimOwnerNamesService,
     ValheimServerPortalsService,
     ValheimDeathPinsRepository,
     // ROK-1941 D13 death pictures on the Deaths bars.

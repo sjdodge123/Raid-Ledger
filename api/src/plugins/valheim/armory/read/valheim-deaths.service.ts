@@ -18,6 +18,7 @@ import { toDeathsResponse } from './valheim-deaths.mappers';
 import { ValheimDeathPinsRepository } from './valheim-deaths-pins.repository';
 import { ValheimDeathsPicturesRepository } from './valheim-deaths-pictures.repository';
 import { toDeathPinsResponse } from './valheim-deaths-pins.mappers';
+import { ValheimOwnerNamesService } from './valheim-owner-names.service';
 
 @Injectable()
 export class ValheimDeathsService {
@@ -27,6 +28,7 @@ export class ValheimDeathsService {
     private readonly repo: ValheimDeathsRepository,
     private readonly pins: ValheimDeathPinsRepository,
     private readonly pictures: ValheimDeathsPicturesRepository,
+    private readonly ownerNames: ValheimOwnerNamesService,
   ) {}
 
   /** `GET …/servers/:serverId/deaths` (ROK-1941: + visible death pictures). */
@@ -39,7 +41,10 @@ export class ValheimDeathsService {
       this.repo.countByPlayer(serverId),
       this.pictures.bucketsFor(serverId),
     ]);
-    return toDeathsResponse(counts, pictures);
+    const dto = toDeathsResponse(counts, pictures);
+    // ROK-2387: past the D6 member/staff check, so the labels may ship.
+    const ids = dto.players.map((p) => p.characterId);
+    return { ...dto, ...(await this.ownerNames.byProfileIds(ids)) };
   }
 
   /** `GET …/servers/:serverId/deaths/pins?worldUid=` (L4a, same D6 check). */
@@ -50,7 +55,9 @@ export class ValheimDeathsService {
   ): Promise<ValheimDeathPinsResponse> {
     await this.assertMemberOrStaff(serverId, user);
     const rows = await this.pins.mapsOnWorld(serverId, worldUid);
-    return toDeathPinsResponse(worldUid, rows);
+    const dto = toDeathPinsResponse(worldUid, rows);
+    const ids = dto.pins.map((p) => p.characterId);
+    return { ...dto, ...(await this.ownerNames.byProfileIds(ids)) };
   }
 
   /** D6 — see `assertHubMemberOrStaff`. */

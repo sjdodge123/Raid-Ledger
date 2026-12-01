@@ -4,6 +4,7 @@ import { screen, within } from '@testing-library/react';
 import type { EventQuestReadinessDto } from '@raid-ledger/contract';
 import { renderWithProviders } from '../../../test/render-helpers';
 import { QuestCompactList, QuestMatrix } from './dungeon-quests-matrix';
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 
 type Quest = EventQuestReadinessDto['quests'][number];
 type Signup = EventQuestReadinessDto['signups'][number];
@@ -31,5 +32,28 @@ describe('Dungeon quests views — escort marker (ROK-2224)', () => {
         expect(screen.getAllByText('Escort')).toHaveLength(1);
         const item = screen.getByText('Guard the Caravan').closest('li');
         expect(item && within(item).getByText('Escort')).toBeInTheDocument();
+    });
+});
+
+describe('Dungeon quests views — owner Discord names (ROK-2387)', () => {
+    const CLAIMED: Signup[] = [
+        { userId: 2, characterId: 'char-2', name: 'Thrall', perQuest: [{ questId: 701, state: 'have', prereqsMet: true, source: null }] },
+        { userId: 1, characterId: null, name: 'Aelin', perQuest: [] },
+    ];
+
+    it('shows the owner after a claimed signup and nothing after an unclaimed one', () => {
+        renderWithProviders(
+            <OwnerNamesContext.Provider value={{ 'char-2': 'roknua' }}>
+                <QuestMatrix quests={QUESTS} signups={CLAIMED} label="Readiness" />
+            </OwnerNamesContext.Provider>,
+        );
+        expect(screen.getAllByTestId('character-owner-discord')).toHaveLength(1);
+        expect(screen.getByTestId('character-owner-discord')).toHaveTextContent('(roknua)');
+        expect(screen.getByRole('link', { name: 'Thrall' })).toBeInTheDocument();
+    });
+
+    it('renders no parenthetical when the response carries no names (visitor)', () => {
+        renderWithProviders(<QuestCompactList quests={QUESTS} signups={CLAIMED} label="Readiness" />);
+        expect(screen.queryByTestId('character-owner-discord')).toBeNull();
     });
 });

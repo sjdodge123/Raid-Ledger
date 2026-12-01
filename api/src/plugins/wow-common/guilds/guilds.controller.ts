@@ -156,6 +156,7 @@ export class GuildsController {
   @Get(':id/dungeon-plan')
   @UseGuards(jwt, HubVisibleGuard)
   dungeonPlan(
+    @Request() req: AuthenticatedRequest,
     @Param('id', ParseIntPipe) id: number,
     @Query() query: unknown,
   ): Promise<DungeonPlanDto> {
@@ -163,7 +164,7 @@ export class GuildsController {
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.flatten().fieldErrors);
     }
-    return this.dungeonPlans.plan(id, parsed.data);
+    return this.dungeonPlans.plan(id, parsed.data, req.user);
   }
 
   /**
@@ -188,9 +189,10 @@ export class GuildsController {
   @Get(':id/recent-dings')
   @UseGuards(jwt, HubVisibleGuard)
   recentDings(
+    @Request() req: AuthenticatedRequest,
     @Param('id', ParseIntPipe) id: number,
   ): Promise<WowRecentDingsDto> {
-    return this.dingsSvc.recentDings(id);
+    return this.dingsSvc.recentDings(id, req.user);
   }
 
   @Get(':id/editors')

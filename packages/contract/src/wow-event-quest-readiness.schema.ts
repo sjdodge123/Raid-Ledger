@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HubFactSourceSchema } from "./hub-facts.schema.js";
+import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
 
 /**
  * ROK-1906 (epic ROK-1905) — `GET /plugins/wow-classic/events/:eventId/quest-readiness`:
@@ -53,6 +54,11 @@ export const EventQuestReadinessSchema = z
           .strict(),
       )
       .max(100),
+    /**
+     * ROK-2387 — characterId → the owner's linked Discord name. Only for staff
+     * or a member of the event's guild hub; a signup-only viewer never gets it.
+     */
+    ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
   })
   .strict();
 export type EventQuestReadinessDto = z.infer<typeof EventQuestReadinessSchema>;

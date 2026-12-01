@@ -4,6 +4,7 @@
  * a ready / not ready / unknown summary and one row per signup. Lazy-loaded by
  * `ready-check.register.ts`; renders nothing when no event has content.
  */
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import type { JSX } from 'react';
 import { Link } from 'react-router-dom';
 import type { EventRaidReadiness, GuildEventCardDto } from '@raid-ledger/contract';
@@ -48,8 +49,10 @@ function Loaded({ data, wide }: { data: EventRaidReadiness; wide: boolean }): JS
             {data.signups.length === 0 ? <Quiet>No one has signed up yet.</Quiet> : (
                 <>
                     <Summary signups={data.signups} />
-                    <ReadyRows signups={data.signups} requirements={data.requirements} wide={wide}
-                        label={`${data.event.title} readiness`} />
+                    <OwnerNamesContext.Provider value={data.ownerDiscordNames}>
+                        <ReadyRows signups={data.signups} requirements={data.requirements} wide={wide}
+                            label={`${data.event.title} readiness`} />
+                    </OwnerNamesContext.Provider>
                 </>
             )}
             {data.freshness && <FreshnessFooter freshness={data.freshness} testId="ready-check-freshness" />}

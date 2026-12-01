@@ -5,7 +5,11 @@
  */
 import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { GuildActor } from '../../../../guilds/guild-access.service';
+import {
+  GuildAccessService,
+  type GuildActor,
+} from '../../../../guilds/guild-access.service';
+import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
 import { ValheimArmoryReadRepository } from './valheim-armory-read.repository';
 import { ValheimReportedDeathsRepository } from './valheim-reported-deaths.repository';
 import { ValheimArmoryReadService } from './valheim-armory-read.service';
@@ -26,6 +30,8 @@ async function service(): Promise<ValheimArmoryReadService> {
         },
       },
       { provide: ValheimReportedDeathsRepository, useValue: {} },
+      { provide: GuildAccessService, useValue: {} },
+      { provide: OwnerDiscordNamesService, useValue: {} },
     ],
   }).compile();
   return mod.get(ValheimArmoryReadService);

@@ -26,6 +26,7 @@ import { VALHEIM_GAME_SLUG, VALHEIM_PLUGIN_ID } from '../../valheim.constants';
 import { loadValheimFixture } from '../../link/ingest/valheim-link-ingest.testing';
 import { valheimSnapshotRow } from '../../link/ingest/valheim-link-snapshot.helpers';
 import { ValheimArmoryImportService } from '../valheim-armory-import.service';
+import { ensureFixtureHubId } from '../valheim-armory-map-hub.helpers';
 
 const STEAM = '76561198000000001'; // character + map fixtures
 const SHA = 'a'.repeat(64); // map-shared-layer base map
@@ -286,5 +287,82 @@ describe('Valheim armory — another member owns the character (ROK-1835 T14)', 
       expect.objectContaining({ id: bob.id, username: 'bob' }),
     );
     expect(list.text).not.toContain(STEAM);
+  });
+});
+
+/** ROK-2387 — a user with a real Discord snowflake claims profile `id`. */
+async function claimByLinkedOwner(
+  id: number,
+  owner: string,
+  snowflake: string,
+) {
+  const [u] = nonEmpty(
+    await testApp.db
+      .insert(schema.users)
+      .values({ discordId: snowflake, username: owner })
+      .returning({ id: schema.users.id }),
+    `owner ${owner}`,
+  );
+  const P = schema.valheimProfiles;
+  await testApp.db
+    .update(P)
+    .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
+    .where(eq(P.id, id));
+}
+
+/** A member-role user who belongs to the hub of `serverId`; returns a token. */
+async function hubMemberToken(username: string, serverId: number) {
+  const token = await memberToken(testApp, username);
+  const hubId = await ensureFixtureHubId(testApp.db, serverId, gameId);
+  const [u] = nonEmpty(
+    await testApp.db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.username, username)),
+    username,
+  );
+  await testApp.db.insert(schema.hubServerMembers).values({
+    guildId: hubId,
+    userId: u.id,
+    source: 'manual',
+    joinedAt: new Date(),
+  });
+  return token;
+}
+
+async function listOf(token: string) {
+  const res = await get(BASE, token);
+  expect(res.status).toBe(200);
+  return ValheimCharacterListResponseSchema.parse(res.body);
+}
+
+describe('Valheim armory characters list — owner Discord names (ROK-2387)', () => {
+  it('labels only rows on servers whose hub the viewer is a member of; staff see every row', async () => {
+    const a = await seedCharacter(1);
+    const b = await seedCharacter(2);
+    await ensureFixtureHubId(testApp.db, b.serverId, gameId);
+    await claimByLinkedOwner(a.id, 'owner_a', '623456789012345678');
+    await claimByLinkedOwner(b.id, 'owner_b', '623456789012345679');
+    const member = await hubMemberToken('alice', a.serverId);
+    expect((await listOf(member)).ownerDiscordNames).toEqual({
+      [String(a.id)]: 'owner_a',
+    });
+    const admin = await loginAsAdmin(testApp.request, testApp.seed);
+    expect((await listOf(admin)).ownerDiscordNames).toEqual({
+      [String(a.id)]: 'owner_a',
+      [String(b.id)]: 'owner_b',
+    });
+  });
+
+  it('a signed-in non-member sees the list but no labels', async () => {
+    const a = await seedCharacter(1);
+    await ensureFixtureHubId(testApp.db, a.serverId, gameId);
+    await claimByLinkedOwner(a.id, 'owner_a', '623456789012345678');
+    const res = await get(BASE, await memberToken(testApp, 'bob'));
+    expect(res.status).toBe(200);
+    expect(ValheimCharacterListResponseSchema.parse(res.body).data).toEqual([
+      expect.objectContaining({ id: a.id }),
+    ]);
+    expect(res.body).not.toHaveProperty('ownerDiscordNames');
   });
 });

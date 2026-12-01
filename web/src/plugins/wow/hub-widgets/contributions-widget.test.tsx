@@ -130,7 +130,12 @@ function probe() {
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const hook = renderHook(() => useContributionsVisible(ctx()), { wrapper });
     // Settled = the GET answered (success or a refused 403), so `false` is final, not "still loading".
-    const settled = () => waitFor(() => expect(client.getQueryState(guildContributionsKey(5))?.status).not.toBe('pending'));
+    // The key ends in the viewer scope (ROK-1314), so match it by prefix; exactly one query must exist.
+    const statuses = () => client.getQueryCache().findAll({ queryKey: guildContributionsKey(5) }).map((q) => q.state.status);
+    const settled = () => waitFor(() => {
+        expect(statuses()).toHaveLength(1);
+        expect(statuses()[0]).not.toBe('pending');
+    });
     return { ...hook, settled };
 }
 
