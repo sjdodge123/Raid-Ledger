@@ -392,7 +392,10 @@ describe('ROK-2390 — createReply pings the roster on @event', () => {
       },
       NOW,
     );
-    expect(out).toEqual({ ...posted, rosterPing: { status: 'sent', pinged: 3 } });
+    expect(out).toEqual({
+      ...posted,
+      rosterPing: { status: 'sent', pinged: 3 },
+    });
   });
 
   it('omits rosterPing when the ping returns null or throws', async () => {

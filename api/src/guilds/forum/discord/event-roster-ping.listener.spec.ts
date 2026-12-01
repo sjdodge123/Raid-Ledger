@@ -5,7 +5,11 @@
  */
 import type { Message } from 'discord.js';
 import type { DiscordBotClientService } from '../../../discord-bot/discord-bot-client.service';
-import { cooldownReply, NOBODY_TEXT, pingPrefix } from '../roster-ping/roster-ping.copy';
+import {
+  cooldownReply,
+  NOBODY_TEXT,
+  pingPrefix,
+} from '../roster-ping/roster-ping.copy';
 import type { EventRosterPingService } from '../roster-ping/roster-ping.service';
 import { EventRosterPingDiscordListener } from './event-roster-ping.listener';
 import {
