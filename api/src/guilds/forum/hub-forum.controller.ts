@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type {
+  EventDiscussionReplyCreated,
   HubForumLatest,
   HubForumReply,
   HubForumThread,
@@ -147,7 +148,7 @@ export class HubForumController {
     @Id() id: number,
     @ThreadId() threadId: number,
     @Body() body: unknown,
-  ): Promise<HubForumReply> {
+  ): Promise<EventDiscussionReplyCreated> {
     return this.forum.createReply(req.user, id, threadId, body);
   }
 

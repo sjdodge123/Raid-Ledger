@@ -4,7 +4,7 @@
  * Extracted from test-app.ts (ROK-1058) so the file stays under the
  * 300-line ESLint cap and so a future redis-mock unit test can target this
  * module directly. The mock implements only the subset of ioredis methods
- * the codebase touches (set with NX, setex, del, incr, expire, ttl, exists,
+ * the codebase touches (set with NX, setex, del, incr, expire, ttl, pttl, exists,
  * keys with `*` glob, getdel, sadd/srem/smembers/pexpireat (ROK-2260), ping, quit, disconnect, duplicate, and an
  * `eval` that runs only the compare-and-delete lease release and the
  * fixed-window counter). The `store` Map
@@ -64,13 +64,15 @@ function mockRedisSet(
 function mockRedisTtl(
   store: Map<string, string>,
   expiries: Map<string, number>,
+  /** 1000 for `ttl` (seconds), 1 for `pttl` (ms, ROK-2390). */
+  unitMs = 1000,
 ) {
   return (key: string) => {
     if (!store.has(key)) return Promise.resolve(-2);
     const expiresAt = expiries.get(key);
     if (expiresAt === undefined) return Promise.resolve(-1);
     return Promise.resolve(
-      Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)),
+      Math.max(0, Math.ceil((expiresAt - Date.now()) / unitMs)),
     );
   };
 }
@@ -280,6 +282,7 @@ function buildRedisMockClient(
       return Promise.resolve(1);
     },
     ttl: mockRedisTtl(store, expiries),
+    pttl: mockRedisTtl(store, expiries, 1),
     exists: (...keys: string[]) =>
       Promise.resolve(keys.filter((k) => store.has(k)).length),
     keys: mockRedisKeys(store),

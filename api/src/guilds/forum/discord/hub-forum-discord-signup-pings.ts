@@ -73,7 +73,11 @@ export function diffPings(
  * The roll-up mention(s) for `userIds`: one message when they fit, split
  * only where 2000 chars or 100 mentions force it. Nobody is dropped.
  */
-export function mentionMessages(userIds: readonly string[]): MentionMessage[] {
+export function mentionMessages(
+  userIds: readonly string[],
+  /** ROK-2390: the roster ping opens with its own words. */
+  prefix: string = MENTION_PREFIX,
+): MentionMessage[] {
   const out: MentionMessage[] = [];
   let current: MentionMessage | null = null;
   for (const id of userIds) {
@@ -83,7 +87,7 @@ export function mentionMessages(userIds: readonly string[]): MentionMessage[] {
       (current.userIds.length >= MENTIONS_MAX ||
         current.content.length + tag.length > CONTENT_MAX);
     if (current === null || full) {
-      current = { content: MENTION_PREFIX, userIds: [] };
+      current = { content: prefix, userIds: [] };
       out.push(current);
     }
     current.content += tag;
