@@ -486,7 +486,7 @@ describe('DesignSystemPage — ROK-1655 form foundation (Forms)', () => {
         expect(discord, 'the Discord brand variant demo must be present (ROK-2346)').toHaveClass('bg-brand-discord', 'text-white');
         expect(within(forms).queryByRole('button', { name: 'Link Steam' }), 'the Steam brand variant demo must be present (ROK-2346)')
             .toHaveClass('bg-brand-steam-dark', 'text-white');
-        expect(brand, 'white label on Discord blurple').toHaveAttribute('data-brand-label', 'light');
+        expect(brand, 'white label on the dark server-sent fill').toHaveAttribute('data-brand-label', 'light');
         const accent = within(forms).queryByRole('button', { name: 'Light accent' });
         expect(accent, 'a light-accent brandColor demo must show the dark label (ROK-1472)').toHaveAttribute('data-brand-label', 'dark');
     });

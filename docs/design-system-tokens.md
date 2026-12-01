@@ -316,7 +316,7 @@ remaps them — a brand is the same in every theme. The label on a brand fill is
 
 | Token | Utility | Every scheme | Role |
 |---|---|---|---|
-| `--color-brand-discord` | `bg-brand-discord`, `text-brand-discord`, `/10` `/20` `/30` tints | `#5865F2` | Discord blurple: the `Button variant="discord"` fill, the Discord logo tile, the Discord join banner, a Discord icon on a surface. White on it is 4.47:1. |
+| `--color-brand-discord` | `bg-brand-discord`, `text-brand-discord`, `/10` `/20` `/30` tints | `#5865F2` | Discord blurple: the `Button variant="discord"` fill, the Discord logo tile, the Discord join banner, a Discord icon on a surface. White on it is 4.61:1 (AA). |
 | `--color-brand-discord-hover` | `hover:bg-brand-discord-hover` | `#4752C4` | Discord button hover. |
 | `--color-brand-steam` | `bg-brand-steam` | `#1B2838` | Steam navy: the Steam logo tile (admin Steam panel, profile Steam row). |
 | `--color-brand-steam-dark` | `bg-brand-steam-dark` | `#171a21` | The `Button variant="steam"` fill. |

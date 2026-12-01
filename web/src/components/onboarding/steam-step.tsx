@@ -55,7 +55,7 @@ function SteamErrorMessage({ message, onRetry }: { message: string | null; onRet
     return (
         <div className="space-y-3 text-center">
             <p className="text-danger text-sm">{message || 'Something went wrong connecting Steam. Please try again.'}</p>
-            <Button variant="steam" onClick={onRetry} className="font-semibold">Retry</Button>
+            <Button variant="steam" onClick={onRetry}>Retry</Button>
         </div>
     );
 }
