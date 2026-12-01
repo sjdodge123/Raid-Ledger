@@ -6,6 +6,7 @@
 import type { JSX, ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { GuildSummary, WowRosterInsightsDto } from '@raid-ledger/contract';
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import { Switch } from '../../../components/ui/switch';
 import { QuietEmpty } from '../../../components/hub/card-bits';
 import { FreshnessFooter } from './freshness-footer';
@@ -37,7 +38,7 @@ export function RosterWidgetShell({ guild, query, mainsOnly, onMainsOnly, childr
     return (
         <div aria-busy={query.isFetching}>
             <MainsToggle checked={mainsOnly} onChange={onMainsOnly} />
-            {data !== undefined ? children(data) : (
+            {data !== undefined ? <OwnerNamesContext.Provider value={data.ownerDiscordNames}>{children(data)}</OwnerNamesContext.Provider> : (
                 <QuietEmpty>{isError ? 'Roster stats are unavailable right now.' : 'Loading roster…'}</QuietEmpty>
             )}
             {data !== undefined && <FreshnessFooter freshness={data.freshness.roster} rosterVia={rosterVia} />}

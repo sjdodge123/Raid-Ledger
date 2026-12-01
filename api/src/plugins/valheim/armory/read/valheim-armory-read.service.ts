@@ -23,9 +23,12 @@ import {
 } from './valheim-armory-catalog.helpers';
 import type { ArmoryListQuery } from './valheim-armory-read.query';
 import {
+  GuildAccessService,
   isStaff,
   type GuildActor,
 } from '../../../../guilds/guild-access.service';
+import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
+import { listOwnerNames } from './valheim-list-owner-names.helpers';
 import {
   assertCharacterHubVisible,
   assertServerHubVisible,
@@ -50,6 +53,8 @@ export class ValheimArmoryReadService {
   constructor(
     private readonly repo: ValheimArmoryReadRepository,
     private readonly reported: ValheimReportedDeathsRepository,
+    private readonly access: GuildAccessService,
+    private readonly ownerNames: OwnerDiscordNamesService,
   ) {}
 
   /**
@@ -64,7 +69,14 @@ export class ValheimArmoryReadService {
       ...q,
       hideHiddenHubs: !isStaff(actor),
     });
-    return { data: rows.map(toSummary), total };
+    const data = rows.map(toSummary);
+    const deps = {
+      repo: this.repo,
+      access: this.access,
+      ownerNames: this.ownerNames,
+    };
+    // ROK-2387: labels only on rows of servers whose hub the viewer is in.
+    return { data, total, ...(await listOwnerNames(deps, actor, data)) };
   }
 
   /**

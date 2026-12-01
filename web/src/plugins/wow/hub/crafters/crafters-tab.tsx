@@ -9,6 +9,7 @@
 import { useState, type JSX } from 'react';
 import type { HubCtx } from '../../../hub-module';
 import { Button } from '../../../../components/ui/button';
+import { OwnerNamesContext } from '../../../../components/hub/character-owner-name.helpers';
 import { useRosterInsights } from '../../hub-widgets/use-roster-insights';
 import { ProfessionsEmpty } from '../../hub-widgets/professions-empty';
 import { FreshnessFooter } from '../../hub-widgets/freshness-footer';
@@ -36,7 +37,9 @@ export default function CraftersTab({ page }: Pick<HubCtx, 'page'>): JSX.Element
     if (professions.length === 0) return <ProfessionsEmpty gameId={page.guild.gameId} />;
     return (
         <section aria-labelledby="crafters-title" className="flex flex-col gap-3">
-            <CraftersDirectory professions={professions} hubId={page.guild.id} />
+            <OwnerNamesContext.Provider value={data.ownerDiscordNames}>
+                <CraftersDirectory professions={professions} hubId={page.guild.id} />
+            </OwnerNamesContext.Provider>
             {data.freshness.roster !== null && <FreshnessFooter freshness={data.freshness.roster} testId="crafters-freshness" />}
         </section>
     );

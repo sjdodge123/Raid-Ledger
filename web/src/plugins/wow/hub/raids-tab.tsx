@@ -10,6 +10,7 @@
  * query state. Plain members never see it. ROK-2050 puts the same link on
  * the core Events tab via the module's `eventsLead` (`schedule-for-guild.tsx`).
  */
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import type { JSX } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { GuildPage, GuildRaidsDto } from '@raid-ledger/contract';
@@ -38,7 +39,7 @@ function RaidsBody({ query }: { query: UseQueryResult<GuildRaidsDto, Error> }): 
     if (!raids) return <div aria-busy="true" data-testid="guild-raids-loading" className="h-64 animate-pulse rounded-lg border border-edge bg-surface" />;
     return (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="guild-raids-tab">
-            <GuildRoleComposition composition={raids.composition} />
+            <OwnerNamesContext.Provider value={raids.ownerDiscordNames}><GuildRoleComposition composition={raids.composition} /></OwnerNamesContext.Provider>
         </div>
     );
 }

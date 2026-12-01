@@ -3,6 +3,8 @@
  * wide screens, a compact per-signup list on phone. Chips reuse `StatusChip`
  * (tokens only); an unmet prerequisite adds a "!" marker with its own label.
  */
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../components/hub/character-owner-name.helpers';
 import type { JSX } from 'react';
 import { Link } from 'react-router-dom';
 import type { EventQuestReadinessDto } from '@raid-ledger/contract';
@@ -34,9 +36,15 @@ function QuestLink({ quest }: { quest: Quest }): JSX.Element {
     );
 }
 
-function SignupName({ signup }: { signup: Signup }): JSX.Element {
+function SignupNameText({ signup }: { signup: Signup }): JSX.Element {
     if (!signup.characterId) return <span className="text-foreground">{signup.name}</span>;
     return <Link to={`/characters/${signup.characterId}`} className="text-foreground hover:underline">{signup.name}</Link>;
+}
+
+/** ROK-2387 — the signup's character, then its owner's Discord name (members only; the API omits it otherwise). */
+function SignupName({ signup }: { signup: Signup }): JSX.Element {
+    const ownerOf = useOwnerFor();
+    return <CharacterOwnerName name={<SignupNameText signup={signup} />} ownerDiscordName={ownerOf(signup.characterId)} />;
 }
 
 function ReadinessChip({ signup, quest }: { signup: Signup; quest: Quest }): JSX.Element {

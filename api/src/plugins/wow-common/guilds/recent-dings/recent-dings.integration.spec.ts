@@ -256,3 +256,40 @@ describe('GET recent-dings access (real DB)', () => {
     expect((await dings('visitor', gid)).status).toBe(404);
   });
 });
+
+describe('ROK-2387 recent dings — owner Discord names (members/staff only)', () => {
+  beforeAll(async () => {
+    // The fixture user is local-only; give it a real Discord snowflake so the
+    // resolver labels it (the test bot is offline → stored @username).
+    await testApp.db
+      .update(schema.users)
+      .set({ discordId: '512387000000000001' })
+      .where(eq(schema.users.id, memberUserId));
+  });
+
+  async function guildWithLinkedDing(name: string): Promise<number> {
+    const gid = await insertGuild(name);
+    const linked = await insertMember(gid, 'Player-9-dmember', 'Linked');
+    const pug = await insertMember(gid, `Player-9-${name.length}pug`, 'Pug');
+    await insertDing(gid, linked, 42, ago(1));
+    await insertDing(gid, pug, 22, ago(2));
+    return gid;
+  }
+
+  it('a roster member gets the linked owner label keyed by characterId; the unclaimed row gets none', async () => {
+    const gid = await guildWithLinkedDing('Dings Names Member');
+    const res = await dings('member', gid);
+    expect(res.status).toBe(200);
+    const dto = WowRecentDingsSchema.parse(res.body);
+    expect(dto.ownerDiscordNames).toEqual({ [memberCharId]: 'dings-member' });
+  });
+
+  it('a signed-in visitor sees the dings but never the labels', async () => {
+    const gid = await guildWithLinkedDing('Dings Names Visitor');
+    const res = await dings('visitor', gid);
+    expect(res.status).toBe(200);
+    expect(WowRecentDingsSchema.parse(res.body).dings).toHaveLength(2);
+    expect(res.body).not.toHaveProperty('ownerDiscordNames');
+    expect(JSON.stringify(res.body)).not.toContain('dings-member');
+  });
+});

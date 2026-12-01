@@ -25,6 +25,7 @@ import {
 import { ServerHubMembershipService } from './server-hub-membership.service';
 import { loadServerHubSourceName } from './server-hub-name.queries';
 import { buildServerHubPage } from './server-hub-page.helpers';
+import { OwnerDiscordNamesService } from '../../../discord-bot/member-names/owner-discord-names.service';
 import {
   claimedOnlineSteamIds,
   loadServerBlock,
@@ -47,6 +48,7 @@ export class PelicanHubKindAdapter implements HubKindAdapter {
     @Inject(DrizzleAsyncProvider)
     private readonly db: PostgresJsDatabase<typeof schema>,
     private readonly membership: ServerHubMembershipService,
+    private readonly ownerNames: OwnerDiscordNamesService,
   ) {}
 
   isMember(userId: number, guildId: number): Promise<boolean> {
@@ -93,6 +95,11 @@ export class PelicanHubKindAdapter implements HubKindAdapter {
       loadServerBlock(this.db, guild.pelicanServerId, now),
       claimedOnlineSteamIds(this.db, guild.pelicanServerId, online),
     ]);
+    // ROK-2387: the Discord labels are for members/staff only.
+    const ownerDiscordNames =
+      role === 'visitor'
+        ? undefined
+        : await this.ownerNames.resolve(members.map((m) => m.userId));
     return buildServerHubPage({
       guild: hubSummaryFor(hub, isStaff(actor)),
       role,
@@ -102,6 +109,7 @@ export class PelicanHubKindAdapter implements HubKindAdapter {
       // Only Valheim has characters to claim; elsewhere the count is unknown.
       claimedSteamIds: server?.gameSlug === VALHEIM_GAME_SLUG ? claimed : null,
       server,
+      ...(ownerDiscordNames ? { ownerDiscordNames } : {}),
     });
   }
 

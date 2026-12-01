@@ -8,7 +8,7 @@
  * No "specialty" line (operator ruling 2026-11-12 Q4: no source for it).
  */
 import type { JSX } from 'react';
-import { CharacterLink } from '../../../../components/hub/character-link';
+import { OwnedCharacterLink } from '../../../../components/hub/character-owner-name';
 import { GuildMeter } from '../../../../components/hub/events/guild-meter';
 import { professionMemberKey } from '../../lib/profession-member-key';
 import { memberPagePath } from '../../lib/member-routes';
@@ -47,7 +47,7 @@ function CrafterRow({ member, profession, hubId }: { member: ProfessionMember; p
     return (
         <li className="flex flex-col gap-1 text-sm">
             <span className="flex items-center justify-between gap-2">
-                <CharacterLink name={member.name} characterId={member.characterId} unlinkedTo={unlinkedTo}
+                <OwnedCharacterLink name={member.name} characterId={member.characterId} unlinkedTo={unlinkedTo}
                     className={`min-w-0 truncate ${nameClass}`} />
                 <span className="flex shrink-0 items-center gap-2">
                     <span className="tabular-nums text-foreground">{skill ?? '—'}</span>

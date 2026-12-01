@@ -1,6 +1,8 @@
 /** ROK-1836 — one character in the hub Characters tab: a §4.2 stretched-action card row. */
 import { Link } from 'react-router-dom';
 import type { ValheimCharacterSummary } from '@raid-ledger/contract';
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../components/hub/character-owner-name.helpers';
 import { STRETCHED_ACTION_CLASS } from '../../../components/ui/stretched-action';
 import { StatusChip } from '../../../components/ui/status-chip';
 import { AvatarWithFallback } from '../../../components/shared/AvatarWithFallback';
@@ -32,10 +34,15 @@ function Owner({ character }: { character: ValheimCharacterSummary }) {
 }
 
 function RowBody({ character }: { character: ValheimCharacterSummary }) {
+    // ROK-2387 — the owner's Discord name after the character (members/staff of its server only).
+    const ownerOf = useOwnerFor();
     return (
         <div className="min-w-0 flex-1">
             <div className="truncate font-semibold text-foreground">
-                {character.name}
+                <CharacterOwnerName
+                    name={character.name}
+                    ownerDiscordName={ownerOf(character.id)}
+                />
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <Owner character={character} />

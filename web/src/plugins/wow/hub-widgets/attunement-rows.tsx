@@ -5,6 +5,8 @@
  * the rest sit behind the 44px "N more" disclosure copied from
  * `ready-check-rows.tsx`. Chips are `StatusChip` (tokens only, every chip titled).
  */
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../components/hub/character-owner-name.helpers';
 import { useId, useState, type JSX } from 'react';
 import { Link } from 'react-router-dom';
 import { StatusChip } from '../../../components/ui/status-chip';
@@ -25,7 +27,13 @@ interface RowsProps {
 
 const TH = 'px-2 py-1 text-left text-xs font-medium text-muted';
 
+/** ROK-2387 — the member's character, then its owner's Discord name (members only; the API omits it otherwise). */
 function Name({ row }: { row: AttunementMemberRow }): JSX.Element {
+    const ownerOf = useOwnerFor();
+    return <CharacterOwnerName name={<NameText row={row} />} ownerDiscordName={ownerOf(row.characterId)} />;
+}
+
+function NameText({ row }: { row: AttunementMemberRow }): JSX.Element {
     if (row.characterId === null) return <span className="font-medium text-foreground">{row.name}</span>;
     return (
         <Link to={`/characters/${row.characterId}#quests`}

@@ -13,6 +13,7 @@ import {
   type MyGuilds,
 } from '@raid-ledger/contract';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
+import { OwnerDiscordNamesService } from '../../../discord-bot/member-names/owner-discord-names.service';
 import type { HubMineRank } from '../../plugin-host/extension-points';
 import * as schema from '../../../drizzle/schema';
 import {
@@ -44,7 +45,11 @@ import {
   isHiddenFrom,
 } from '../../../guilds/hub-hidden.helpers';
 import { computeRoleCounts } from './guild-role-counts.helpers';
-import { groupRoster, loadRosterRows } from './guild-roster.helpers';
+import {
+  groupRoster,
+  loadRosterRows,
+  type RawRosterRow,
+} from './guild-roster.helpers';
 import { logLinkDisagreements } from './guild-link.disagreements';
 import { loadRosterLinks } from './guild-roster-links.helpers';
 
@@ -73,6 +78,7 @@ export class GuildPageService {
     @Inject(DrizzleAsyncProvider)
     private readonly db: PostgresJsDatabase<typeof schema>,
     private readonly access: GuildAccessService,
+    private readonly ownerNames: OwnerDiscordNamesService,
   ) {}
 
   /** The viewer's guilds with their best rank and edit right. */
@@ -145,10 +151,7 @@ export class GuildPageService {
       this.access.resolveLadder(actor, guildId),
       findLinkedMemberRows(this.db, actor.id, guildId),
     ]);
-    // ROK-1794 (review): who a row links to is STAFF-ONLY — the grant basis.
-    const links = isStaff(actor)
-      ? await loadRosterLinks(this.db, rows)
-      : undefined;
+    const { links, ownerNames } = await this.rowExtras(actor, rows);
     return {
       guild: {
         ...hubSummaryFor(hub, isStaff(actor)),
@@ -160,9 +163,24 @@ export class GuildPageService {
         // ROK-1815: a hero label only; rank 0 grants nothing (ROK-1794).
         ...(holdsGuildMasterRank(ownRows) ? { isGuildMaster: true } : {}),
       },
-      ranks: groupRoster(rows, links, actor.id),
+      ranks: groupRoster(rows, links, actor.id, ownerNames),
       roleCounts: computeRoleCounts(rows),
     };
+  }
+
+  /**
+   * ROK-1794 (review): who a row links to is STAFF-ONLY — the grant basis.
+   * ROK-2387: the owners' Discord labels; `page` is past the members/staff
+   * 403, so they always ship.
+   */
+  private async rowExtras(actor: GuildActor, rows: RawRosterRow[]) {
+    const [links, ownerNames] = await Promise.all([
+      isStaff(actor) ? loadRosterLinks(this.db, rows) : undefined,
+      this.ownerNames.resolve(
+        rows.flatMap((r) => (r.userId === null ? [] : [r.userId])),
+      ),
+    ]);
+    return { links, ownerNames };
   }
 
   /** The character's current guild + whether the viewer may open its page. */

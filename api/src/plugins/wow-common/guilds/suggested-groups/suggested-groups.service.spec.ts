@@ -4,6 +4,7 @@
  */
 import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
 import { SuggestedGroupsSchema } from '@raid-ledger/contract';
 import { DrizzleAsyncProvider } from '../../../../drizzle/drizzle.module';
 import { GuildAccessService } from '../../../../guilds/guild-access.service';
@@ -104,6 +105,10 @@ async function makeService(): Promise<SuggestedGroupsService> {
       { provide: SettingsService, useValue: {} },
       { provide: WowFactsService, useValue: { resolveFacts } },
       { provide: GuildAccessService, useValue: { canView } },
+      {
+        provide: OwnerDiscordNamesService,
+        useValue: { byCharacterIds: jest.fn().mockResolvedValue({}) },
+      },
       { provide: RosterInsightsCache, useValue: { onGuildInvalidated } },
     ],
   }).compile();
@@ -239,6 +244,10 @@ describe('SuggestedGroupsService', () => {
         { provide: SettingsService, useValue: {} },
         { provide: WowFactsService, useValue: { resolveFacts } },
         { provide: GuildAccessService, useValue: { canView } },
+        {
+          provide: OwnerDiscordNamesService,
+          useValue: { byCharacterIds: jest.fn().mockResolvedValue({}) },
+        },
       ],
     }).compile();
     expect(() => mod.get(SuggestedGroupsService).onModuleInit()).toThrow(

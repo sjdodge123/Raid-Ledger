@@ -253,3 +253,43 @@ describe('GET …/deaths/pins — the layer (Q3 = A)', () => {
     expect(r.pins.filter((p) => p.characterName === 'Bjorn')).toEqual([]);
   });
 });
+
+/** ROK-2387 — claim the profile for a user with a real Discord snowflake. */
+async function claimByLinkedOwner(profileId: number, owner: string) {
+  const [u] = nonEmpty(
+    await testApp.db
+      .insert(schema.users)
+      .values({ discordId: '423456789012345678', username: owner })
+      .returning({ id: schema.users.id }),
+    `owner ${owner}`,
+  );
+  await testApp.db
+    .update(schema.valheimProfiles)
+    .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
+    .where(eq(schema.valheimProfiles.id, profileId));
+}
+
+describe('ROK-2387 …/deaths/pins — owner Discord names (members/staff only)', () => {
+  it('a member and staff get the claimed owner label keyed by characterId; unclaimed pins get none', async () => {
+    const claimed = await character('Ragnar', W1, [pin('Death', 10)]);
+    await character('Bjorn', W1, [pin('Death', 11)]);
+    await claimByLinkedOwner(claimed, 'pinowner');
+    const want = { [String(claimed)]: 'pinowner' };
+    expect((await pinsOf(tokens.member)).ownerDiscordNames).toEqual(want);
+    expect((await pinsOf(tokens.operator)).ownerDiscordNames).toEqual(want);
+  });
+
+  it('a signed-in visitor gets the hub 404 with no label in the body', async () => {
+    const claimed = await character('Ragnar', W1, [pin('Death', 10)]);
+    await claimByLinkedOwner(claimed, 'pinowner');
+    const visitor = await get(tokens.visitor);
+    expect(visitor.status).toBe(404);
+    expect(visitor.text).not.toContain('pinowner');
+    expect(visitor.body).not.toHaveProperty('ownerDiscordNames');
+  });
+
+  it('no linked owner → the key is omitted', async () => {
+    await character('Ragnar', W1, [pin('Death', 10)]);
+    expect(await pinsOf(tokens.member)).not.toHaveProperty('ownerDiscordNames');
+  });
+});

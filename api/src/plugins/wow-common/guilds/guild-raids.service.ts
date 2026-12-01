@@ -17,6 +17,7 @@ import {
   type GuildActor,
 } from '../../../guilds/guild-access.service';
 import { findGuild } from '../../../guilds/guild-core.queries';
+import { OwnerDiscordNamesService } from '../../../discord-bot/member-names/owner-discord-names.service';
 import {
   ATTENDANCE_WINDOW_WEEKS,
   neededFor,
@@ -73,6 +74,7 @@ export class GuildRaidsService {
     @Inject(DrizzleAsyncProvider)
     private readonly db: PostgresJsDatabase<typeof schema>,
     private readonly access: GuildAccessService,
+    private readonly ownerNames: OwnerDiscordNamesService,
   ) {}
 
   async raids(actor: GuildActor, guildId: number): Promise<GuildRaidsDto> {
@@ -89,21 +91,36 @@ export class GuildRaidsService {
         loadRosterRows(this.db, guildId),
       ]);
     const cards = upcoming;
+    const composition = compositionOf(comp);
+    const rows = toAttendanceRows(
+      members,
+      attendance.attendedByUser,
+      attendance.of,
+    );
     return {
       upcoming: cards,
       recent: recent.map(toRecentCard),
       schedule: toSchedule(schedule),
-      composition: compositionOf(comp),
-      attendance: {
-        windowWeeks: ATTENDANCE_WINDOW_WEEKS,
-        rows: toAttendanceRows(
-          members,
-          attendance.attendedByUser,
-          attendance.of,
-        ),
-      },
+      composition,
+      attendance: { windowWeeks: ATTENDANCE_WINDOW_WEEKS, rows },
       nextRaid: nextRaidOf(cards, now),
+      ...(await this.namesFor(composition, rows)),
     };
+  }
+
+  /**
+   * ROK-2387 — owners' Discord names for the bench + attendance rows. The
+   * endpoint is members-only (`assertViewable`), so it always resolves.
+   * Bench entries carry no `userId`, so the owners come from `characters`.
+   */
+  private namesFor(
+    composition: GuildRaidsDto['composition'],
+    rows: GuildRaidsDto['attendance']['rows'],
+  ) {
+    return this.ownerNames.byCharacterIds([
+      ...(composition?.benched ?? []).map((b) => b.characterId),
+      ...rows.map((r) => r.characterId),
+    ]);
   }
 
   /** Upcoming cards with `memberSignupCount` over linked members (ROK-2185). */
