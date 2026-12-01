@@ -1,4 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
 import { AdminController } from './admin.controller';
 import { AdminSettingsController } from './settings.controller';
 import { AdminSessionController } from './admin-session.controller';
@@ -87,6 +88,7 @@ import { GamesDedupAuditService } from './games-dedup-audit.service';
 import { DiscordBotModule } from '../discord-bot/discord-bot.module';
 import { LfgModule } from '../lfg/lfg.module';
 import { UsersModule } from '../users/users.module';
+import { EVENT_PLANS_QUEUE } from '../events/event-plans.service';
 
 @Module({
   imports: [
@@ -124,6 +126,9 @@ import { UsersModule } from '../users/users.module';
     // channels in the mirror. forwardRef: ChannelMirrorModule → DiscordBotModule
     // → … → AdminModule is the same cycle as above.
     forwardRef(() => ChannelMirrorModule),
+    // ROK-2350: DemoDataService drops the fixed-id demo plans' poll-close
+    // jobs on install/clear (same queue name as EventsModule registers).
+    BullModule.registerQueue({ name: EVENT_PLANS_QUEUE }),
   ],
   controllers: [
     AdminController,

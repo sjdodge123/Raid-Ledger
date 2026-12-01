@@ -25,6 +25,8 @@ export const SETTING_KEYS = {
   BLIZZARD_CLIENT_ID: 'blizzard_client_id',
   BLIZZARD_CLIENT_SECRET: 'blizzard_client_secret',
   DEMO_MODE: 'demo_mode',
+  /** ROK-2350: JSON array of user ids the demo install gave seeded game time. */
+  DEMO_ADMIN_GAMETIME_USER_IDS: 'demo_admin_gametime_user_ids',
   RELAY_ENABLED: 'relay_enabled',
   RELAY_URL: 'relay_url',
   RELAY_INSTANCE_ID: 'relay_instance_id',
