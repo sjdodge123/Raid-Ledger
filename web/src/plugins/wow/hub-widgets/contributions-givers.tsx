@@ -4,6 +4,8 @@
  * top giver) and the viewer's own row under the top 10 ("You" pill). Each row
  * is the shared `RankedMeterRow` with the medal `RankBadge` in its badge slot.
  */
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../components/hub/character-owner-name.helpers';
 import { useState, type JSX } from 'react';
 import type { GuildContributionsGiver, GuildContributionsGivers } from '@raid-ledger/contract';
 import { CharacterLink } from '../../../components/hub/character-link';
@@ -21,10 +23,11 @@ import {
 interface RowProps { giver: GuildContributionsGiver; top: number; as?: 'li' | 'div' }
 
 function GiverRow({ giver, top, as = 'li' }: RowProps): JSX.Element {
+    const ownerOf = useOwnerFor();
     const top3 = giver.rank <= 3;
     const name = (
         <>
-            <CharacterLink name={giver.characterName} characterId={giver.characterId} />
+            <CharacterOwnerName name={<CharacterLink name={giver.characterName} characterId={giver.characterId} />} ownerDiscordName={ownerOf(giver.characterId)} />
             {giver.isYou && <StatusChip tone="success" title="Your rank" className="ml-1">You</StatusChip>}
         </>
     );

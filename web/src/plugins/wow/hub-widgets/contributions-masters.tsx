@@ -3,6 +3,8 @@
  * "Guild Enchanter" label and the recipient (linked when it resolves to a
  * linked roster character; "not on roster" when it left the guild).
  */
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../components/hub/character-owner-name.helpers';
 import type { JSX } from 'react';
 import type { GuildContributionsMaster, GuildContributionsTemplate } from '@raid-ledger/contract';
 import { CardFootnote, QuietEmpty } from '../../../components/hub/card-bits';
@@ -11,11 +13,12 @@ import { ContributionsSection } from './contributions-section';
 import { MASTERS_EMPTY, NOT_ON_ROSTER, formatDay } from './contributions.helpers';
 
 function MasterRow({ master }: { master: GuildContributionsMaster }): JSX.Element {
+    const ownerOf = useOwnerFor();
     return (
         <li data-testid="contributions-master-row" className="flex min-h-8 items-baseline justify-between gap-2 text-sm sm:min-h-7">
             <span className="text-xs text-muted">{master.title}</span>
             <span className="min-w-0 text-right">
-                <CharacterLink name={master.recipientName} characterId={master.onRoster ? master.characterId : null} />
+                <CharacterOwnerName name={<CharacterLink name={master.recipientName} characterId={master.onRoster ? master.characterId : null} />} ownerDiscordName={ownerOf(master.characterId)} />
                 {!master.onRoster && <span className="ml-1 text-xs text-dim">{NOT_ON_ROSTER}</span>}
             </span>
         </li>
@@ -23,10 +26,11 @@ function MasterRow({ master }: { master: GuildContributionsMaster }): JSX.Elemen
 }
 
 function TemplateLine({ template }: { template: GuildContributionsTemplate }): JSX.Element {
+    const ownerOf = useOwnerFor();
     return (
         <CardFootnote testId="contributions-template">
             Guild template by{' '}
-            <CharacterLink name={template.authorName} characterId={template.authorCharacterId} className="text-muted" />
+            <CharacterOwnerName name={<CharacterLink name={template.authorName} characterId={template.authorCharacterId} className="text-muted" />} ownerDiscordName={ownerOf(template.authorCharacterId)} />
             {' · '}revised {formatDay(template.rev)}
         </CardFootnote>
     );

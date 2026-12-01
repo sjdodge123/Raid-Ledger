@@ -1,4 +1,6 @@
 /** ROK-1787 — attendance leaderboard over the last 8 weeks (prototype `proposed/AttendanceLeaderboard.tsx`). */
+import { CharacterOwnerName } from '../character-owner-name';
+import { useOwnerFor } from '../character-owner-name.helpers';
 import type { JSX } from 'react';
 import type { GuildKind, GuildRaidsDto, GuildAttendanceRowDto } from '@raid-ledger/contract';
 import { hubCopy } from '../hub-copy';
@@ -9,11 +11,12 @@ import { percent } from './guild-raids.helpers';
 import { CardFootnote, QuietEmpty } from '../card-bits';
 
 function LeaderRow({ row, rank }: { row: GuildAttendanceRowDto; rank: number }): JSX.Element {
+    const ownerOf = useOwnerFor();
     const pct = percent(row.attended, row.of);
     const trailing = <><span className="font-semibold text-foreground">{pct}%</span> · {row.attended}/{row.of}</>;
     return (
         <RankedMeterRow testId="guild-attendance-row" rank={rank} pct={pct} meterLabel={`${row.name} attendance`}
-            name={<CharacterLink name={row.name} characterId={row.characterId} />} trailing={trailing} />
+            name={<CharacterOwnerName name={<CharacterLink name={row.name} characterId={row.characterId} />} ownerDiscordName={ownerOf(row.characterId)} />} trailing={trailing} />
     );
 }
 
