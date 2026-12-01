@@ -21,10 +21,7 @@ type Db = PostgresJsDatabase<typeof schema>;
  * 'tagsChanged' (ROK-2121) or 'written'.
  */
 export type ItadWriteResult =
-  | 'skipped'
-  | 'unchanged'
-  | 'tagsChanged'
-  | 'written';
+  'skipped' | 'unchanged' | 'tagsChanged' | 'written';
 
 /** Info extracted from ITAD getGameInfo endpoint. */
 export interface ItadEnrichInfo {
