@@ -7,6 +7,7 @@
  * never returned to members" holds. Bars still group by SteamID server-side.
  */
 import { z } from 'zod';
+import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
 import {
     ValheimPinTypeSchema,
     ValheimWorldCoordSchema,
@@ -59,6 +60,8 @@ export const ValheimDeathsResponseSchema = z
         players: z.array(ValheimDeathPlayerSchema).max(200),
         /** Earliest recorded death on this server (for "counted since" copy); null when none. */
         since: Iso.nullable(),
+        /** ROK-2387: String(characterId) → owner Discord name; members/staff only. */
+        ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
     })
     .strict();
 export type ValheimDeathsResponse = z.infer<typeof ValheimDeathsResponseSchema>;
@@ -81,6 +84,8 @@ export const ValheimDeathPinsResponseSchema = z
     .object({
         worldUid: z.string(),
         pins: z.array(ValheimDeathPinSchema).max(2000),
+        /** ROK-2387: String(characterId) → owner Discord name; members/staff only. */
+        ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
     })
     .strict();
 export type ValheimDeathPinsResponse = z.infer<typeof ValheimDeathPinsResponseSchema>;

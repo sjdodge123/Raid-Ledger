@@ -6,6 +6,7 @@
  * `types` narrows it. D13: no SteamID in or out.
  */
 import { z } from 'zod';
+import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
 import { ValheimInt64StringSchema } from './valheim-link-common.schema.js';
 import { ValheimReadIsoSchema } from './valheim-armory.schema.js';
 import {
@@ -51,6 +52,8 @@ export const ValheimServerPinsResponseSchema = z
         pins: z.array(ValheimServerPinSchema).max(VALHEIM_SERVER_PINS_CAP),
         /** True when more pins matched than `VALHEIM_SERVER_PINS_CAP`. */
         truncated: z.boolean(),
+        /** ROK-2387: String(characterId) → owner Discord name; members/staff only. */
+        ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
     })
     .strict();
 export type ValheimServerPinsResponse = z.infer<typeof ValheimServerPinsResponseSchema>;
