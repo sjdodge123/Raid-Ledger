@@ -423,7 +423,15 @@
 }
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-detail-roster__group h3 {
-    color: #94a3b8;
+    color: #475569;  /* slate-600: was slate-400 at 2.44:1 (ROK-2338) */
+}
+
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .badge--green {
+    color: #166534;  /* green-800, as .text-green-400 (ROK-2338) */
+}
+
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .badge--indigo {
+    color: #4338ca;  /* indigo-700, as .text-indigo-400 (ROK-2338) */
 }
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-detail-roster__item {

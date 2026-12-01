@@ -65,6 +65,7 @@ their own roles.
 
 **Contrast guards.** `web/src/styles/semantic-tokens.guard.test.ts` checks semantic token
 contrast; `raw-hue-light.guard.test.ts` checks raw Tailwind hue contrast on the light families;
+`light-repaint-coverage.guard.test.ts` fails on a used raw text class with no light repaint;
 `faint-decorative.guard.test.ts` holds light `--color-dim` at AA on surface, panel and overlay (and each tinted
 scheme's own `--color-dim` on its own surface and panel) and
 fails on any `text-faint` / `placeholder-faint` that is not `aria-hidden`. Any colour token change
@@ -236,6 +237,18 @@ the token values (red-800 `#991b1b`, emerald-800 `#065f46`, violet-700 `#6d28d9`
 variants carry the AA alpha floor (red `.9`, amber `.95`). `web/src/styles/raw-hue-light.guard.test.ts` parses each
 light scheme's surface/panel out of `index.css` and enforces it (ROK-1586). Still prefer
 `text-success` / `text-warning` / `text-danger` for new semantic text.
+
+**Every used class is covered (ROK-2338).** `web/src/styles/light-repaint-coverage.guard.test.ts` scans shipped
+markup (`web/src` minus `dev/` and tests) and FAILS on any dark-first raw text class — `[variant:]text-{hue}-{50…600}[/alpha]`,
+accents and neutrals alike — that has no light `color:` repaint of that exact class. A `hover:` / `group-hover:` use needs
+its own repaint (the plain one is unlayered and freezes the hover state). Repaints added by ROK-2338: `text-gray-300` / `-500`,
+`text-green-300`, `text-purple-300`, `text-violet-300` / `-400`, `text-sky-300`, `text-orange-400`, `text-rose-400`,
+`text-fuchsia-400` (LIVE badge), `text-yellow-300` / `-600`, seven `hover:` and three `group-hover:` rules; the fixed-dark
+tooltip keeps gray-300/500, orange-400 and yellow-300/600 at their dark shades. The same guard fails on raw neutral chrome
+— `bg-{zinc,slate,neutral,stone}-700…950` and any `fill-`/`stroke-` neutral: use `bg-panel` / `bg-overlay` / `fill-panel` /
+`fill-overlay` / `fill-dim` / `stroke-faint` (the lineup skeletons, the "+N" avatar disc and the events empty-state
+calendar moved to these). On the event detail roster, the light `.badge--green` / `.badge--indigo` and the group `h3`
+headers are repainted in `event-detail-page.css`.
 
 **Crest-palette exception (ROK-1814).** A guild's preset crest is *data the guild chose*, not UI chrome, so
 its colours are the one sanctioned fixed hex in the app: `GUILD_CREST_PALETTE` in
