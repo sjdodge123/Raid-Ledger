@@ -273,10 +273,6 @@
     color: #0f172a;
 }
 
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .user-profile-meta {
-    color: #64748b;
-}
-
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .user-profile-section-title {
     color: #64748b;
 }

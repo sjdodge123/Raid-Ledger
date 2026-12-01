@@ -101,8 +101,8 @@
 
 .archetype-pill--tier-casual {
     color: var(--color-muted);
-    background: rgba(161, 161, 170, 0.12);
-    border-color: rgba(161, 161, 170, 0.3);
+    background: color-mix(in oklab, var(--color-muted) 12%, transparent);
+    border-color: color-mix(in oklab, var(--color-muted) 30%, transparent);
 }
 
 .archetype-pill--tier-newcomer {
@@ -252,15 +252,6 @@
 }
 
 /* Light theme overrides ------------------------------------------- */
-
-:is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
-    [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
-    .taste-profile-section__empty,
-:is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
-    [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
-    .taste-profile-section__loading {
-    color: #64748b;
-}
 
 :is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
     [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
