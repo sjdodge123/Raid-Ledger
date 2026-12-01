@@ -291,6 +291,9 @@ export const SETTING_KEYS = {
   /** ROK-2266 D11: Classic guild roster sync kill switch — `'false'` = off,
    *  absent = on. Independent of the Forever Armory switch. */
   WOW_CLASSIC_GUILD_ROSTER_SYNC: 'wow_classic_guild_roster_sync',
+  /** ROK-2393: id of the empty, mentionable Discord role `event` (makes
+   *  `@event` autocomplete). Written by EventRosterRoleService on connect. */
+  DISCORD_EVENT_ROLE_ID: 'discord_event_role_id',
 } as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[keyof typeof SETTING_KEYS];

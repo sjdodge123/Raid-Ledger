@@ -12,6 +12,8 @@
  *    to THAT message with the `⏳` cooldown text.
  * Negative cases (code span, webhook copy) stay in the unit specs: a
  * "nothing happened" smoke assertion would need a sleep.
+ * ROK-2393 variant: the first ping mentions the empty `event` role instead
+ * and the cooldown ping is the plain text, so both forms share one cooldown.
  * `finally` deletes the post and event, re-links B to its seed id and the
  * companion bot to the DM recipient.
  */
@@ -113,7 +115,30 @@ async function restoreLink(ctx: TestContext, u: CastUser | null): Promise<void> 
   });
 }
 
-async function rosterPingNonHub(ctx: TestContext): Promise<void> {
+/**
+ * ROK-2393 — the empty, mentionable `event` role the app bot provisions on
+ * connect (it needs Manage Roles in the test guild). A mention of it counts
+ * as `@event`; the role has no members, so it pings nobody.
+ */
+async function eventRoleId(): Promise<string> {
+  const roles = await getGuild().roles.fetch();
+  const role = roles.find((r) => r.name === "event");
+  if (!role) {
+    return fail('no "event" role in the test guild (does the app bot have Manage Roles?)', [...roles.keys()]);
+  }
+  return role.id;
+}
+
+type PingForm = "text" | "role";
+
+/** One `@event` message in the given form (the role form mentions only the role). */
+async function sendPing(post: ThreadChannel, form: PingForm, text: string): Promise<Message> {
+  if (form === "text") return post.send(`@event ${text}`);
+  const roleId = await eventRoleId();
+  return post.send({ content: `<@&${roleId}> ${text}`, allowedMentions: { roles: [roleId] } });
+}
+
+async function rosterPingNonHub(ctx: TestContext, form: PingForm): Promise<void> {
   const made: Made = {};
   const me = ctx.testBotDiscordId;
   let postId: string | null = null;
@@ -132,11 +157,12 @@ async function rosterPingNonHub(ctx: TestContext): Promise<void> {
     const post = await postCreatedOnAnnounce(forum, event.title);
     postId = post.id;
     for (const userId of [member.userId, officer.userId, gm.userId]) await signupAs(ctx.api, event.id, userId);
-    await post.send("Heads up @event, start moved");
+    await sendPing(post, form, "heads up, start moved");
     await expectRosterMention(post, me, b);
     await expectBell(ctx, officer.userId, event.id);
     await expectBell(ctx, gm.userId, event.id);
-    const second = await post.send("@event one more time");
+    // ROK-2393: the cooldown is shared — the second ping uses the other form.
+    const second = await sendPing(post, form === "text" ? "role" : "text", "one more time");
     await expectCooldownReply(post, me, second.id);
   } finally {
     await deletePost(postId);
@@ -151,6 +177,12 @@ export const eventRosterPingTests: SmokeTest[] = [
     name: "event-planning: @event in a non-hub event post pings the roster, then a cooldown reply (ROK-2390)",
     category: "flow",
     serial: true,
-    run: rosterPingNonHub,
+    run: (ctx) => rosterPingNonHub(ctx, "text"),
+  },
+  {
+    name: "event-planning: a mention of the empty @event role pings the roster; the text form then hits the shared cooldown (ROK-2393)",
+    category: "flow",
+    serial: true,
+    run: (ctx) => rosterPingNonHub(ctx, "role"),
   },
 ];
