@@ -42,6 +42,12 @@ export const valheimContainerScans = pgTable(
     stackCount: integer('stack_count').notNull(),
     sourceSnapshotId: snapshotCol(),
     importedAt: importedAt(),
+    /**
+     * ROK-2335: sha256 of the normalised container/stack content last
+     * written (`containersPayloadHash`). An equal hash skips the rewrite;
+     * null (scans from before the column) always rewrites.
+     */
+    payloadHash: text('payload_hash'),
   },
   (t) => [
     // Leading pelican_server_id also backs the server FK.
