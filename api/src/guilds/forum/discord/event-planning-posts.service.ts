@@ -4,7 +4,7 @@
  * the post (§3.9), tags it with the forum's `Event` kind tag only (§3.3) and
  * records it in `event_planning_posts`; nothing syncs back (§3.8). The post
  * closes `WRITE_GRACE_MS` after the event ends, or after it was cancelled
- * (§3.5 R2) — the lock sweep acts on `closes_at`.
+ * when that came first (§3.5 R2) — the lock sweep acts on `closes_at`.
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { EmbedState } from '../../../discord-bot/discord-bot.constants';
@@ -13,7 +13,7 @@ import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import type { EventPlanningPostSelect } from '../../../drizzle/schema/event-planning-posts';
 import { getClientUrl } from '../../../settings/settings-bot.helpers';
 import { SettingsService } from '../../../settings/settings.service';
-import { WRITE_GRACE_MS } from '../event-discussion/event-discussion.sync';
+import { eventWriteClosesAt } from '../event-discussion/event-discussion.sync';
 import {
   EventPlanningPostCreator,
   toPlanningPostRef,
@@ -39,10 +39,9 @@ export type { EventPlanningPostRef } from './event-planning-posts.create';
 
 const ABSOLUTE = /^https?:\/\//i;
 
-/** §3.5: end (or cancel, R2) + `WRITE_GRACE_MS`. */
+/** §3.5: `min(cancel, end) + WRITE_GRACE_MS` — the hub thread's rule (R2). */
 export function planningEventClosesAt(ev: PlanningEventSource): Date {
-  const from = ev.cancelledAt ?? ev.end;
-  return new Date(from.getTime() + WRITE_GRACE_MS);
+  return eventWriteClosesAt(ev);
 }
 
 /** §3.1: a non-hub, scheduled, live event whose post would still be open. */

@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { InviteCommand } from './invite.command';
 import { EmbedBuilder } from 'discord.js';
 import { LFG_BLOCKED_REPLY } from './lfg.command.helpers';
@@ -188,6 +189,19 @@ describe('InviteCommand — named invite errors', () => {
     await command.handleInteraction(interaction as never);
     expect(mockEditReply).toHaveBeenCalledWith('Event not found');
     expect(services.pugsService.create).not.toHaveBeenCalled();
+  });
+
+  it('tells a non-creator non-admin only the creator or an admin can invite', async () => {
+    services.pugsService.create.mockRejectedValue(
+      new ForbiddenException(
+        'Only event creator or admin/operator can manage PUG slots',
+      ),
+    );
+    const interaction = makeNamedInviteInteraction(mockEditReply);
+    await command.handleInteraction(interaction as never);
+    expect(mockEditReply).toHaveBeenCalledWith(
+      'Only the event creator or an admin can invite a named player.',
+    );
   });
 
   it('should reply with error if event is cancelled', async () => {
