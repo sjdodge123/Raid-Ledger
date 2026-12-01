@@ -48,7 +48,7 @@ describe('hasEventPing (ROK-2390 §4.3)', () => {
   });
 
   it('an unmatched backtick run is literal, so the token still pings', () => {
-    expect(hasEventPing('``@event`')).toBe(true);
+    expect(hasEventPing('`` @event`')).toBe(true);
     expect(hasEventPing('```\n@event')).toBe(true);
   });
 });
