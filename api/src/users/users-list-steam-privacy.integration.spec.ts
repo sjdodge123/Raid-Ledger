@@ -103,10 +103,12 @@ describe('GET /users Steam filters — ROK-2332', () => {
     },
   );
 
+  // Playtime filters alone keep the heart-source default (no steam_library
+  // rows), so they name the source to return rows (TECH-DEBT-BACKLOG).
   it.each([
     'sources=steam_library',
-    'playtimeMin=100',
-    'playHistory=played_recently',
+    'sources=steam_library&playtimeMin=100',
+    'sources=steam_library&playHistory=played_recently',
   ])('leaves an opted-out member out for another member (%s)', async (q) => {
     const w = await seedWorld();
     const path = `/users?gameId=${w.gameId}&${q}`;
@@ -121,7 +123,7 @@ describe('GET /users Steam filters — ROK-2332', () => {
 
   it('includes the opted-out member when they list themself', async () => {
     const w = await seedWorld();
-    const path = `/users?gameId=${w.gameId}&playtimeMin=100`;
+    const path = `/users?gameId=${w.gameId}&sources=steam_library&playtimeMin=100`;
     expect(await usernames(path, w.hiddenToken)).toEqual(['lh2332', 'ls2332']);
   });
 
