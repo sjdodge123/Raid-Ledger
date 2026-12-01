@@ -1,4 +1,5 @@
-import { eventBoundNoticeStillLive } from './notification-expiry.helpers';
+import { deleteExpiredNotifications } from './notification-expiry.helpers';
+import { purgeOldReadNotifications } from './notification-retention.helpers';
 import { defined } from '../common/defined.helpers';
 import {
   Inject,
@@ -9,7 +10,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { eq, and, isNull, desc, lt, not, sql } from 'drizzle-orm';
+import { eq, and, isNull, desc, sql } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
@@ -281,7 +282,9 @@ export class NotificationService {
     await this.cronJobService.executeWithTracking(
       'NotificationService_cleanupExpiredNotifications',
       async () => {
-        if ((await this.cleanupExpired()) === 0) return false;
+        const expired = await this.cleanupExpired();
+        const purged = await this.purgeOldRead();
+        if (expired + purged === 0) return false;
       },
     );
   }
@@ -313,21 +316,20 @@ export class NotificationService {
     return `https://discord.com/channels/${row.guildId}/${row.channelId}/${row.messageId}`;
   }
 
+  /** ROK-2391: purge READ notifications older than the retention window. */
+  async purgeOldRead(): Promise<number> {
+    const purged = await purgeOldReadNotifications(this.db);
+    if (purged > 0) {
+      this.logger.log(`Purged ${purged} old read notifications`);
+    }
+    return purged;
+  }
+
   /** Delete expired notifications. */
   async cleanupExpired(): Promise<number> {
-    const now = new Date();
-    const result = await this.db
-      .delete(schema.notifications)
-      .where(
-        and(
-          not(isNull(schema.notifications.expiresAt)),
-          lt(schema.notifications.expiresAt, now),
-          not(eventBoundNoticeStillLive(now)),
-        ),
-      )
-      .returning({ id: schema.notifications.id });
-    this.logger.log(`Cleaned up ${result.length} expired notifications`);
-    return result.length;
+    const deleted = await deleteExpiredNotifications(this.db, new Date());
+    this.logger.log(`Cleaned up ${deleted} expired notifications`);
+    return deleted;
   }
 
   /** Fire-and-forget Discord dispatch. */

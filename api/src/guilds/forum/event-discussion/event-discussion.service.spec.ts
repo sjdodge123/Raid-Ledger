@@ -69,6 +69,7 @@ const EVENT = {
   guildId: 7,
   isAdHoc: false,
   end: NOW,
+  cancelledAt: null,
 };
 
 function record(replyCount: number): HubForumThreadRecord {

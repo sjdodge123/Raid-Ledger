@@ -18,6 +18,7 @@ import {
 } from '../event-discussion/event-discussion.test-fixtures';
 import { EventPlanningForumResolver } from './event-planning-forum.resolver';
 import { EventPlanningPostsGateway } from './event-planning-posts.discord';
+import { dueRegistryLockChanges } from './event-planning-posts.lock';
 import { EventPlanningPostsService } from './event-planning-posts.service';
 import { EVENT_TAG_NAME } from './hub-forum-discord-decor';
 import { eventPostTitle } from './hub-forum-discord-event-outbound';
@@ -325,6 +326,37 @@ describe('ROK-2272 S4a syncEvent / closeForDeletedEvent', () => {
     const [row] = nonEmpty(await liveRows(eventId), 'post row');
     expect(row.closesAt?.getTime()).toBeLessThanOrEqual(Date.now());
     expect(row.closesAt?.getTime()).toBeGreaterThanOrEqual(before);
+  });
+});
+
+describe('ROK-2392 syncEvent — a cancel never reopens a closed post', () => {
+  it('ROK-2392: a cancel after the post closed keeps closes_at and does not reopen it', async () => {
+    const eventId = await newEvent({ endInMs: -3 * HOUR });
+    const end = (await eventRow(eventId)).duration[1];
+    const closesAt = new Date(end.getTime() + WRITE_GRACE_MS);
+    const [post] = nonEmpty(
+      await db()
+        .insert(schema.eventPlanningPosts)
+        .values({
+          subjectKind: 'event',
+          subjectId: eventId,
+          forumId,
+          discordThreadId: snowflake(),
+          closesAt,
+          discordLockedAt: closesAt,
+        })
+        .returning(),
+      'post',
+    );
+    await db()
+      .update(schema.events)
+      .set({ cancelledAt: new Date() })
+      .where(eq(schema.events.id, eventId));
+    await svc.syncEvent(eventId);
+    const [row] = nonEmpty(await liveRows(eventId), 'post row');
+    expect(row.closesAt?.getTime()).toBe(closesAt.getTime());
+    const due = await dueRegistryLockChanges(db(), new Date(), eventId);
+    expect(due.find((c) => c.postId === post.id)).toBeUndefined();
   });
 });
 

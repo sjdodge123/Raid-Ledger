@@ -107,6 +107,22 @@ describe('ROK-2272 S0a — closeCatchUp', () => {
     expect(await closesAt(eventId)).toBe(end.getTime() + HOUR);
   });
 
+  it('ROK-2392: a hub event cancelled before the fix moves to cancel + 1 h', async () => {
+    const { eventId, end } = await scene(26 * HOUR);
+    expect(await closesAt(eventId)).toBe(end.getTime() + HOUR);
+    const [row] = nonEmpty(
+      await testApp.db
+        .update(schema.events)
+        .set({ cancelledAt: new Date() })
+        .where(eq(schema.events.id, eventId))
+        .returning({ at: schema.events.cancelledAt }),
+      'event',
+    );
+    if (!row.at) throw new Error(`event ${eventId} is not cancelled`);
+    await closeCatchUp(testApp.db, new Date());
+    expect(await closesAt(eventId)).toBe(row.at.getTime() + HOUR);
+  });
+
   it('leaves a detached thread untouched', async () => {
     const { eventId, end } = await scene(2 * HOUR);
     const stale = end.getTime() + 24 * HOUR;
@@ -148,6 +164,9 @@ describe('ROK-2272 S0a — closeCatchUp selects stale rows only', () => {
   });
 
   it('an upcoming event with a correct end + 1 h deadline is not selected', async () => {
+    // Drain stale rows other specs left (e.g. a hub event cancelled by a
+    // direct update), so the zero below is about this event only.
+    await closeCatchUp(testApp.db, new Date());
     const { eventId, end } = await scene(6 * HOUR);
     expect(await closesAt(eventId)).toBe(end.getTime() + HOUR);
     expect(await closeCatchUp(testApp.db, new Date())).toBe(0);
