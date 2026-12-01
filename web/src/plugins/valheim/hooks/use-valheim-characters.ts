@@ -68,6 +68,8 @@ export function useValheimCharacterPages(serverId: number, unclaimed = false) {
     const moreFailed = pageCount > 1 && last?.isError === true;
     return {
         rows: results.flatMap((r) => r.data?.data ?? []),
+        /** ROK-2387 — owner Discord names across the loaded pages, keyed by `String(character.id)` (members/staff only). */
+        ownerDiscordNames: mergeOwnerNames(results.map((r) => r.data?.ownerDiscordNames)),
         /** The server's row total when the API sends one (newer API only). */
         total: first?.data?.total ?? null,
         isPending: first?.isPending ?? true,
@@ -78,6 +80,12 @@ export function useValheimCharacterPages(serverId: number, unclaimed = false) {
         hasMore: (lastLoaded?.length ?? 0) >= VALHEIM_CHARACTERS_PAGE_SIZE,
         loadMore: () => (moreFailed ? void last?.refetch() : nextPage()),
     };
+}
+
+/** Merges each page's owner map; undefined when no page sent one. */
+function mergeOwnerNames(maps: ReadonlyArray<Readonly<Record<string, string>> | undefined>): Readonly<Record<string, string>> | undefined {
+    const sent = maps.filter((m): m is Readonly<Record<string, string>> => m !== undefined);
+    return sent.length === 0 ? undefined : Object.assign({}, ...sent);
 }
 
 /** One character sheet. A 404 is final — no retry loop on a dead link. */

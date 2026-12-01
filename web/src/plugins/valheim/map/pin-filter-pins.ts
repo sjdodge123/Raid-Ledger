@@ -7,6 +7,7 @@
 import type { ValheimMapPin, ValheimReadMapPin, ValheimServerPin } from '@raid-ledger/contract';
 import type { PinFilter } from './pin-filter';
 import { groupOf } from './pin-type-groups';
+import { characterOwnerText, ownerFor } from '../../../components/hub/character-owner-name.helpers';
 import { deathPinLabel, pinDisplayLabel } from './pin-types';
 
 /** The fields every pin source shares — enough to filter on. */
@@ -30,12 +31,18 @@ export function readPinAsMapPin(pin: ValheimReadMapPin): ValheimMapPin {
     return diedAt === undefined ? rest : { ...rest, label: deathPinLabel(diedAt) };
 }
 
-/** D14 / Q3: a players-scope pin is labelled `"<display label> · <character>"`. */
-export function serverPinAsMapPin(pin: ValheimServerPin): ValheimMapPin {
+/** Owner labels keyed by `String(characterId)` (ROK-2387; members/staff only, absent otherwise). */
+type OwnerNames = Readonly<Record<string, string>> | undefined;
+
+/**
+ * D14 / Q3: a players-scope pin is labelled `"<display label> · <character>"`;
+ * ROK-2387 adds the owner's Discord name when the API sent it: `… · Thrall (roknua)`.
+ */
+export function serverPinAsMapPin(pin: ValheimServerPin, owners?: OwnerNames): ValheimMapPin {
     const text = pin.diedAt === undefined ? pinDisplayLabel(pin.label, pin.type) : deathPinLabel(pin.diedAt);
     return {
         type: pin.type,
-        label: `${text} · ${pin.characterName}`,
+        label: `${text} · ${characterOwnerText(pin.characterName, ownerFor(owners, pin.characterId))}`,
         x: pin.x,
         z: pin.z,
         checked: pin.checked,
@@ -57,7 +64,8 @@ export function filterPins(
     own: readonly ValheimReadMapPin[],
     filter: PinFilter,
     server: readonly ValheimServerPin[] | undefined,
+    owners?: OwnerNames,
 ): readonly ValheimMapPin[] {
     if (filter.players === 'character') return own.map(readPinAsMapPin).filter((p) => matchesPinFilter(p, filter));
-    return (server ?? []).filter((p) => matchesPinFilter(searchable(p), filter)).map(serverPinAsMapPin);
+    return (server ?? []).filter((p) => matchesPinFilter(searchable(p), filter)).map((p) => serverPinAsMapPin(p, owners));
 }
