@@ -11,10 +11,9 @@ import {
 import { delay } from './igdb-api.helpers';
 import { upsertGamesFromApi } from './igdb-upsert.helpers';
 import {
-  findOtherItadIdOwner,
-  reportDuplicatePair,
-} from './games-key-owner.helpers';
-import { itadTagsChanged } from './taste-input-change.helpers';
+  fetchInfoGracefully,
+  updateGameWithItadData,
+} from './igdb-sync-itad-write.helpers';
 import type { ItadGame, ItadGameInfo } from '../itad/itad.constants';
 
 const logger = new Logger('IgdbSyncHelpers');
@@ -166,13 +165,14 @@ export function buildAdultThemeFilter(adultFilterEnabled: boolean): string {
 
 /**
  * Enrich games that have a Steam App ID with ITAD metadata.
- * Re-enriches ALL games every sync (no skip for already-enriched).
+ * Re-checks ALL games every sync; a row already holding every ITAD value is
+ * not rewritten (ROK-2383 #14).
  * @param db - Database connection
  * @param lookupBySteamAppId - Function to look up ITAD game by Steam App ID
  * @param getGameInfo - Function to fetch full game info (including tags) by ITAD ID
  * @param onGameChanged - ROK-1082: fired per update whose ITAD tags changed
  *                        (ROK-2121) so the caller can enqueue a recompute.
- * @returns Number of successfully enriched games
+ * @returns Number of games whose row was written
  */
 export async function enrichSyncedGamesWithItad(
   db: PostgresJsDatabase<typeof schema>,
@@ -195,8 +195,9 @@ export async function enrichSyncedGamesWithItad(
       const info = await fetchInfoGracefully(getGameInfo, itadGame.id);
       // ROK-2120: skipped when another row holds the itad id.
       // ROK-2121: only a tag change moves the taste vector.
+      // ROK-2383 #14: an unchanged row is neither rewritten nor counted.
       const result = await updateGameWithItadData(db, game.id, itadGame, info);
-      if (result === 'skipped') continue;
+      if (result === 'skipped' || result === 'unchanged') continue;
       if (result === 'tagsChanged') onGameChanged?.(game.id);
       enriched++;
     } catch (err) {
@@ -204,78 +205,4 @@ export async function enrichSyncedGamesWithItad(
     }
   }
   return enriched;
-}
-
-/** Outcome of one ITAD enrichment write (ROK-2120 skip, ROK-2121 tag change). */
-type ItadWriteResult = 'skipped' | 'tagsChanged' | 'written';
-
-/** Info extracted from ITAD getGameInfo endpoint. */
-interface ItadEnrichInfo {
-  /** undefined = info unavailable (rate-limited/error): keep existing tags. */
-  tags: string[] | undefined;
-  earlyAccess: boolean | undefined;
-}
-
-/** Fetch tags and earlyAccess via getGameInfo, with safe defaults on failure. */
-async function fetchInfoGracefully(
-  getGameInfo: (itadId: string) => Promise<ItadGameInfo | null>,
-  itadId: string,
-): Promise<ItadEnrichInfo> {
-  try {
-    const info = await getGameInfo(itadId);
-    return { tags: info?.tags ?? [], earlyAccess: info?.earlyAccess };
-  } catch {
-    return { tags: undefined, earlyAccess: undefined };
-  }
-}
-
-/**
- * Persist ITAD metadata to a game row. Returns 'skipped' (no write) when
- * another row already holds this itad_game_id — ROK-2120: the pair is reported
- * for the dedup sweep instead of violating games_itad_game_id_unique. Else
- * 'tagsChanged' when its ITAD tags changed, compared against the row as locked
- * inside the write — not the start-of-phase snapshot, which an ITAD search
- * upsert may have overwritten since (ROK-2121) — or 'written'.
- */
-async function updateGameWithItadData(
-  db: PostgresJsDatabase<typeof schema>,
-  gameId: number,
-  itadGame: ItadGame,
-  info: ItadEnrichInfo,
-): Promise<ItadWriteResult> {
-  const owner = await findOtherItadIdOwner(db, itadGame.id, gameId);
-  if (owner != null) {
-    reportDuplicatePair(owner, gameId, 'itad_game_id');
-    return 'skipped';
-  }
-  const values: Record<string, unknown> = {
-    itadGameId: itadGame.id,
-    itadBoxartUrl: itadGame.assets?.boxart ?? null,
-  };
-  if (info.tags !== undefined) values.itadTags = info.tags;
-  if (info.earlyAccess !== undefined) {
-    values.earlyAccess = info.earlyAccess;
-  }
-  return writeItadRow(db, gameId, values, info.tags);
-}
-
-/** Lock the row, write the ITAD values, report whether its tags changed (ROK-2121). */
-function writeItadRow(
-  db: PostgresJsDatabase<typeof schema>,
-  gameId: number,
-  values: Record<string, unknown>,
-  tags: ItadEnrichInfo['tags'],
-): Promise<ItadWriteResult> {
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ itadTags: schema.games.itadTags })
-      .from(schema.games)
-      .where(eq(schema.games.id, gameId))
-      .for('update');
-    await tx
-      .update(schema.games)
-      .set(values)
-      .where(eq(schema.games.id, gameId));
-    return itadTagsChanged(row?.itadTags, tags) ? 'tagsChanged' : 'written';
-  });
 }

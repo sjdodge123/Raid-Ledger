@@ -7,7 +7,6 @@
  *   2. Deactivated / banned holders are excluded from counts, members and
  *      state derivation (ROK-313 guard family).
  */
-import { NotFoundException } from '@nestjs/common';
 import {
   and,
   asc,
@@ -36,6 +35,14 @@ import { VISIBILITY_FILTER } from '../igdb/igdb-visibility.helpers';
 import { MEMBER_COLUMNS, toMemberDto } from './lfg-member-projection.helpers';
 import { readPlayingNow } from './lfg-playing.helpers';
 import { LFG_LIST_LIMIT } from './lfg.constants';
+
+// ROK-2383: the `/lfg/:gameId/*` game guards live in their own file.
+export {
+  assertGameExists,
+  assertVisibleGame,
+  requireGame,
+  requireVisibleGame,
+} from './lfg-game-guard.helpers';
 
 export type LfgDb = PostgresJsDatabase<typeof schema>;
 
@@ -347,6 +354,22 @@ export function ownLiveIntents(db: LfgDb, viewerId: number, now: Date) {
     );
 }
 
+/** {@link listHeartedWithoutIntent}'s filter: visible manual hearts with no live intent of the viewer's. */
+function heartedWithoutIntentFilter(
+  db: LfgDb,
+  viewerId: number,
+  now: Date,
+): SQL | undefined {
+  return and(
+    eq(schema.gameInterests.userId, viewerId),
+    eq(schema.gameInterests.source, 'manual'),
+    // Same leak, other read: a hearted game the admin later hid must not
+    // come back as a cold-start suggestion.
+    VISIBILITY_FILTER(),
+    notInArray(schema.gameInterests.gameId, ownLiveIntents(db, viewerId, now)),
+  );
+}
+
 /**
  * `GET /lfg/hearted` — the caller's manual hearts with no active intent of
  * their own. Strictly read-only: LFG never writes to `game_interests`.
@@ -370,85 +393,10 @@ export async function listHeartedWithoutIntent(
     })
     .from(schema.gameInterests)
     .innerJoin(schema.games, eq(schema.games.id, schema.gameInterests.gameId))
-    .where(
-      and(
-        eq(schema.gameInterests.userId, viewerId),
-        eq(schema.gameInterests.source, 'manual'),
-        // Same leak, other read: a hearted game the admin later hid must not
-        // come back as a cold-start suggestion.
-        VISIBILITY_FILTER(),
-        notInArray(
-          schema.gameInterests.gameId,
-          ownLiveIntents(db, viewerId, now),
-        ),
-      ),
-    )
+    .where(heartedWithoutIntentFilter(db, viewerId, now))
     .orderBy(desc(schema.gameInterests.createdAt))
     .limit(LFG_LIST_LIMIT);
   return rows.map(toHeartedGame);
-}
-
-/**
- * Load a game row or 404 — every `/lfg/:gameId/*` read and write starts here,
- * so an unknown id is a `NotFoundException` about the GAME rather than a
- * missing-route 404 or an FK error further down.
- *
- * @param db - Drizzle handle.
- * @param gameId - Route parameter.
- */
-export function requireGame(
-  db: LfgDb,
-  gameId: number,
-): Promise<typeof schema.games.$inferSelect> {
-  return loadGameOr404(db, eq(schema.games.id, gameId));
-}
-
-/**
- * {@link requireGame} for reads that only need the 404 (ROK-2383 #48): the
- * same `NotFoundException`, but selects `id` alone instead of the whole row.
- *
- * @param db - Drizzle handle.
- * @param gameId - Route parameter.
- */
-export async function assertGameExists(
-  db: LfgDb,
-  gameId: number,
-): Promise<void> {
-  const [game] = await db
-    .select({ id: schema.games.id })
-    .from(schema.games)
-    .where(eq(schema.games.id, gameId))
-    .limit(1);
-  if (!game) throw new NotFoundException('Game not found');
-}
-
-/**
- * {@link requireGame} for the WRITE paths (post, invite, convert): an
- * admin-hidden or banned game 404s exactly like a missing one, so a write can
- * never raise a hand on, invite to, or convert a moderated game — and the
- * response does not reveal that the hidden row exists.
- *
- * @param db - Drizzle handle.
- * @param gameId - Route parameter.
- */
-export function requireVisibleGame(
-  db: LfgDb,
-  gameId: number,
-): Promise<typeof schema.games.$inferSelect> {
-  return loadGameOr404(
-    db,
-    and(eq(schema.games.id, gameId), VISIBILITY_FILTER()),
-  );
-}
-
-/** The first game matching `where`, or a `NotFoundException` about the game. */
-async function loadGameOr404(
-  db: LfgDb,
-  where: SQL | undefined,
-): Promise<typeof schema.games.$inferSelect> {
-  const [game] = await db.select().from(schema.games).where(where).limit(1);
-  if (!game) throw new NotFoundException('Game not found');
-  return game;
 }
 
 /**
