@@ -111,7 +111,7 @@ describe('EventRosterPingService.request (ROK-2390)', () => {
     const { svc } = await build();
     await expect(svc.request(req('@event', anon), NOW)).resolves.toEqual({
       status: 'sent',
-      pinged: 2,
+      pinged: 3,
     });
     expect(q.isRosterSignupByUser).not.toHaveBeenCalled();
     expect(q.isRosterSignupByDiscord).toHaveBeenCalledWith({}, 7, '444');
