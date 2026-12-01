@@ -58,7 +58,7 @@ async function submitReply(page: Page, text: string): Promise<void> {
 }
 
 test.describe('event roster ping', () => {
-    test('@event toasts the outcome, then the cooldown; the other signup gets a bell that opens the discussion', async ({ page, browser }, testInfo) => {
+    test('@event toasts the outcome, then the cooldown; the other signup gets a bell that opens the discussion', async ({ page, browser, baseURL }, testInfo) => {
         const seed = await seedPing(testInfo);
         await signInOnboardedMember(page, seed.memberUserId);
         await page.goto(`/events/${seed.eventId}?discussion=1`);
@@ -72,7 +72,7 @@ test.describe('event roster ping', () => {
         await submitReply(page, '@event again please');
         await expect(page.getByText(/The roster was pinged recently\. Try again in \d+ min\./), 'the second @event toasts the cooldown').toBeVisible({ timeout: 15_000 });
 
-        const pugContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+        const pugContext = await browser.newContext(baseURL === undefined ? {} : { baseURL });
         try {
             const pugPage = await pugContext.newPage();
             const pugJwt = await signInOnboardedMember(pugPage, seed.pugUserId);
