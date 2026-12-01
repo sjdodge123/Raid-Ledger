@@ -17,6 +17,19 @@ const PLAYER_PREVIEW_COLS = {
   discordId: schema.users.discordId,
 } as const;
 
+/**
+ * ROK-2332: members who set `show_activity` to false are left out of the
+ * Steam owner/wishlister counts and avatar previews (same test as
+ * `PRIVACY_FILTER` in `igdb-activity.helpers.ts`). Literal table names keep
+ * the correlated reference unambiguous.
+ */
+const NOT_OPTED_OUT = sql`NOT EXISTS (
+  SELECT 1 FROM user_preferences sa_pref
+  WHERE sa_pref.user_id = "game_interests"."user_id"
+    AND sa_pref.key = 'show_activity'
+    AND sa_pref.value::text = 'false'
+)`;
+
 /** Count users who own a game via Steam (source = 'steam_library'). */
 export async function getSteamOwnerCount(
   db: Db,
@@ -76,6 +89,7 @@ async function countBySource(
       and(
         eq(schema.gameInterests.gameId, gameId),
         eq(schema.gameInterests.source, source),
+        NOT_OPTED_OUT,
       ),
     );
   return result?.count ?? 0;
@@ -91,6 +105,7 @@ async function fetchPlayersBySource(db: Db, gameId: number, source: string) {
       and(
         eq(schema.gameInterests.gameId, gameId),
         eq(schema.gameInterests.source, source),
+        NOT_OPTED_OUT,
       ),
     )
     .orderBy(schema.gameInterests.createdAt)

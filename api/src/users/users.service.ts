@@ -10,11 +10,7 @@ import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import { eq, sql, ilike, and, ne, inArray } from 'drizzle-orm';
-import type {
-  UserRole,
-  ActivityPeriod,
-  GameActivityEntryDto,
-} from '@raid-ledger/contract';
+import type { UserRole, ActivityPeriod } from '@raid-ledger/contract';
 import {
   findAllByGame,
   findAllUsers,
@@ -33,6 +29,7 @@ import {
   setSteamIdReturningPrevious,
 } from './users-steam-link.helpers';
 import { fetchSteamWishlist } from '../steam/steam-wishlist.helpers';
+import * as privacy from './users-activity-privacy.helpers';
 import { invalidateAuthUser } from '../auth/auth-user-cache';
 import {
   bumpTokenVersion,
@@ -321,7 +318,7 @@ export class UsersService {
     userId: number,
     period: ActivityPeriod,
     requesterId?: number,
-  ): Promise<GameActivityEntryDto[]> {
+  ) {
     return fetchGameActivity(this.db, userId, period, requesterId);
   }
 
@@ -333,6 +330,11 @@ export class UsersService {
   /** Fetch a user's Steam wishlist with pagination (ROK-418). */
   async getSteamWishlist(userId: number, page: number, limit: number) {
     return fetchSteamWishlist(this.db, userId, page, limit, schema);
+  }
+
+  /** ROK-2332: true when `viewer` must not see the target's activity data. */
+  isActivityHiddenFrom(id: number, viewer: privacy.ActivityViewer) {
+    return privacy.isActivityHiddenFromViewer(this.db, id, viewer);
   }
 
   /** Delete a user and cascade all related data (ROK-405). */
