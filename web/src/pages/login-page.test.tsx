@@ -241,15 +241,16 @@ describe('LoginPage on the form primitives (ROK-1648)', () => {
         vi.clearAllMocks();
     });
 
-    it('paints each provider button with its brand colour through Button brandColor', () => {
+    it('paints Discord with the brand variant and a server-sent colour through Button brandColor', () => {
         const github = { ...discordProvider, key: 'github', label: 'Continue with GitHub', icon: 'github', color: '#24292F' };
         mockSystemStatus({ isFirstRun: false, authProviders: [discordProvider, github] });
 
         renderWithRouter(<LoginPage />);
 
         const discord = screen.getByRole('button', { name: 'Continue with Discord' });
-        expect(discord).toHaveAttribute('data-brand-fill');
-        expect(discord).toHaveStyle({ backgroundColor: '#5865F2' });
+        expect(discord, 'no server colour → the Discord brand token variant (ROK-2346)')
+            .toHaveClass('bg-brand-discord', 'hover:bg-brand-discord-hover', 'text-white');
+        expect(discord).not.toHaveAttribute('data-brand-fill');
         expect(discord.className).not.toMatch(/ring-offset-slate/);
         const gh = screen.getByRole('button', { name: 'Continue with GitHub' });
         expect(gh).toHaveAttribute('data-brand-fill');

@@ -5,7 +5,7 @@
  *
  * New pattern: Google sign-in button — `Button variant="secondary"` (the
  * neutral surface) with the four-colour `GoogleIcon`; Google's branding rules
- * forbid a coloured fill, so `brandColor` (Discord's `#5865F2`) does not apply.
+ * forbid a coloured fill, so neither `brandColor` nor a brand variant applies.
  */
 import type { JSX } from 'react';
 import type { LoginMethodDto } from '@raid-ledger/contract';
@@ -14,22 +14,24 @@ import { GoogleIcon } from '../../components/icons/GoogleIcon';
 import { Button } from '../../components/ui/button';
 import { isGoogleMethod } from './login-providers';
 
-/** Discord's runtime brand fill when the server sends no `color`. */
-const DISCORD_BRAND = '#5865F2';
-
 function ProviderIcon({ icon }: { icon: string | undefined }): JSX.Element | null {
     if (icon === 'discord') return <DiscordIcon className="w-5 h-5" />;
     if (icon === 'google') return <GoogleIcon className="w-5 h-5" />;
     return null;
 }
 
+/** Paint for one provider: Google neutral, a server-sent colour as `brandColor`, else the Discord variant. */
+function providerPaint(provider: LoginMethodDto): { variant: 'secondary' | 'discord'; brandColor?: string } {
+    if (isGoogleMethod(provider)) return { variant: 'secondary' };
+    return provider.color ? { variant: 'secondary', brandColor: provider.color } : { variant: 'discord' };
+}
+
 /** One provider button: Google neutral + mark, everyone else their brand fill. */
 function ProviderButton({ provider, isRedirecting, onLogin }: {
     provider: LoginMethodDto; isRedirecting: boolean; onLogin: (provider: LoginMethodDto) => void;
 }): JSX.Element {
-    const brand = isGoogleMethod(provider) ? {} : { brandColor: provider.color ?? DISCORD_BRAND };
     return (
-        <Button onClick={() => onLogin(provider)} size="lg" fullWidth variant="secondary" {...brand}
+        <Button onClick={() => onLogin(provider)} size="lg" fullWidth {...providerPaint(provider)}
             loading={isRedirecting} loadingLabel="Redirecting..." data-provider={provider.key}>
             <ProviderIcon icon={provider.icon} />{provider.label}
         </Button>

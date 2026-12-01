@@ -4,7 +4,7 @@ import { SteamForm } from '../../components/admin/SteamForm';
 import { SteamIcon } from '../../components/icons/SteamIcon';
 
 const SteamIconBadge = (
-    <div className="w-10 h-10 rounded-lg bg-[#1B2838] flex items-center justify-center">
+    <div className="w-10 h-10 rounded-lg bg-brand-steam flex items-center justify-center">
         <SteamIcon className="w-6 h-6 text-foreground" />
     </div>
 );

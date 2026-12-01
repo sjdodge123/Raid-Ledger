@@ -43,6 +43,13 @@
     --color-media-well: #05070b;
     /* Readable copy ON the media well ("Loading picture…"): 12.9:1 on --color-media-well. */
     --color-media-well-foreground: #cbd5e1;
+    /* ROK-2346: third-party brand colours — FIXED, declared once here and never remapped by a
+       scheme (a brand is the same in every theme). Label on them is a raw white. */
+    --color-brand-discord: #5865F2;
+    --color-brand-discord-hover: #4752C4;
+    --color-brand-steam: #1B2838;
+    --color-brand-steam-dark: #171a21;
+    --color-brand-steam-hover: #2a475e;
     /* slate-700 */
 
     /* Neutral scale — dual-purpose (text & bg) */
@@ -957,8 +964,7 @@ body {
    Button brandColor is NOT listed: its label is picked by contrast below. */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) :is(
     .bg-blue-600, .bg-indigo-600, .bg-emerald-600, .bg-purple-600,
-    .bg-red-600, .bg-red-500, .bg-amber-600, .bg-violet-600,
-    .bg-\[\#5865F2\]
+    .bg-red-600, .bg-red-500, .bg-amber-600, .bg-violet-600
 ).text-foreground {
     --color-foreground: #ffffff;
 }

@@ -116,7 +116,7 @@
     }
 
     .event-detail-back:hover {
-        color: #a1a1aa;
+        color: var(--color-muted);
         background: none;
     }
 }
@@ -134,7 +134,7 @@
 }
 
 .event-detail-error p {
-    color: #a1a1aa;
+    color: var(--color-muted);
     margin-bottom: 1.5rem;
 }
 
@@ -182,7 +182,7 @@
 .event-detail-roster h2 {
     font-size: 1rem;
     font-weight: 600;
-    color: #a1a1aa;
+    color: var(--color-muted);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin: 0 0 1rem;

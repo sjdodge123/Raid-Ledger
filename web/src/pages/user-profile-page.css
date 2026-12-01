@@ -39,7 +39,7 @@
     justify-content: center;
     font-size: 2rem;
     font-weight: 700;
-    color: #a1a1aa;
+    color: var(--color-muted);
     background: rgba(255, 255, 255, 0.08);
 }
 
@@ -60,7 +60,7 @@
 }
 
 .user-profile-meta {
-    color: #a1a1aa;
+    color: var(--color-muted);
     font-size: 0.875rem;
     margin: 0;
 }
@@ -73,7 +73,7 @@
 .user-profile-section-title {
     font-size: 1rem;
     font-weight: 600;
-    color: #a1a1aa;
+    color: var(--color-muted);
     margin: 0 0 1rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -143,7 +143,7 @@
 .character-card-class,
 .character-card-realm {
     font-size: 0.75rem;
-    color: #a1a1aa;
+    color: var(--color-muted);
 }
 
 .character-card-role {
@@ -190,7 +190,7 @@
 }
 
 .user-profile-error p {
-    color: #a1a1aa;
+    color: var(--color-muted);
     margin-bottom: 1.5rem;
 }
 
