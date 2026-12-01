@@ -50,6 +50,10 @@ import {
 } from './event-plans-service.helpers';
 import { defined } from '../common/defined.helpers';
 import { clearFinishedJob } from '../queue/clear-finished-job.helpers';
+import {
+  pollCloseJobId,
+  removePollCloseJob,
+} from './event-plans-poll-close-job.helpers';
 
 export const EVENT_PLANS_QUEUE = 'event-plans';
 export interface PollClosedJobData {
@@ -285,12 +289,12 @@ export class EventPlansService {
     // ROK-1762: a poll-close that used up its retries is retained
     // (removeOnFail: 50) and would silently swallow this add on a restart or
     // new round, leaving the plan stuck in `polling`. Finished jobs only.
-    await clearFinishedJob(this.queue, `plan-poll-close-${planId}`);
+    await clearFinishedJob(this.queue, pollCloseJobId(planId));
     await this.queue.add(
       'poll-closed',
       { planId } satisfies PollClosedJobData,
       {
-        jobId: `plan-poll-close-${planId}`,
+        jobId: pollCloseJobId(planId),
         delay: delayMs,
         removeOnComplete: true,
         removeOnFail: 50,
@@ -302,8 +306,7 @@ export class EventPlansService {
 
   private async cleanupPoll(plan: PlanRow, planId: string): Promise<void> {
     await this.tryDeletePollMessage(plan);
-    const job = await this.queue.getJob(`plan-poll-close-${planId}`);
-    if (job) await job.remove();
+    await removePollCloseJob(this.queue, planId);
   }
 
   private async tryDeletePollMessage(plan: PlanRow): Promise<void> {

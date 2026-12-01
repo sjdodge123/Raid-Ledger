@@ -180,7 +180,9 @@ function describeDemoPlanReinstall() {
       .where(eq(schema.eventPlans.id, POLLING_PLAN_ID));
     const creator = (await demoPlans(t))[0];
     if (!creator) throw new Error('no demo plan to read the creator from');
-    await installDemoEventPlans(t.db, creator.creatorId, creator.gameId);
+    await installDemoEventPlans(t.db, creator.creatorId, creator.gameId, {
+      removePollCloseJob: () => Promise.resolve(),
+    });
     const polling = (await demoPlans(t)).find((p) => p.id === POLLING_PLAN_ID);
     expect(polling).toMatchObject({
       status: 'polling',

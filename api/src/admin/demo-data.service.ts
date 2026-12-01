@@ -1,4 +1,6 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
@@ -17,7 +19,13 @@ import {
 } from './demo-data-batch.utils';
 import * as orchH from './demo-data-install-orchestrate.helpers';
 import { installCommunityLineups } from './demo-data-install-lineups.helpers';
-import { installPlanningSeeds } from './demo-data-install-plans.helpers';
+import {
+  installPlanningSeeds,
+  type PlanningSeedHooks,
+} from './demo-data-install-plans.helpers';
+import { EVENT_PLANS_QUEUE } from '../events/event-plans.service';
+import { removePollCloseJob } from '../events/event-plans-poll-close-job.helpers';
+import { GameTimeService } from '../users/game-time.service';
 import { TasteProfileService } from '../taste-profile/taste-profile.service';
 import { CommunityInsightsService } from '../community-insights/community-insights.service';
 
@@ -31,6 +39,10 @@ export class DemoDataService {
     private readonly settingsService: SettingsService,
     private readonly tasteProfileService: TasteProfileService,
     private readonly communityInsightsService: CommunityInsightsService,
+    // ROK-2350: the demo plans' poll-close jobs + the seeded admin's
+    // game-time cache are kept in step with the rows install/clear write.
+    @InjectQueue(EVENT_PLANS_QUEUE) private readonly eventPlansQueue: Queue,
+    private readonly gameTimeService: GameTimeService,
   ) {}
 
   async getStatus(): Promise<DemoDataStatusDto> {
@@ -71,7 +83,11 @@ export class DemoDataService {
     this.logger.log('Clearing demo data...');
     try {
       const countsBefore = await clearH.getCounts(this.db);
-      await clearH.performClear(this.db, this.settingsService);
+      await clearH.performClear(
+        this.db,
+        this.settingsService,
+        this.planningHooks(),
+      );
       this.logger.log('Demo data cleared');
       return {
         success: true,
@@ -87,6 +103,16 @@ export class DemoDataService {
         counts: clearH.emptyCounts(),
       };
     }
+  }
+
+  /** Non-DB side effects of the planning seeds (ROK-2350). */
+  private planningHooks(): PlanningSeedHooks {
+    return {
+      removePollCloseJob: (planId) =>
+        removePollCloseJob(this.eventPlansQueue, planId),
+      invalidateGameTime: (userId) =>
+        this.gameTimeService.invalidateUserCache(userId),
+    };
   }
 
   private buildInstallResult(
@@ -149,11 +175,12 @@ export class DemoDataService {
     // any seeded env.
     await installCommunityLineups(this.db, allUsers, allGames);
     // ROK-2350: event plans in each state + the installer's game-time blocks.
-    await installPlanningSeeds(this.db, this.settingsService, {
-      allUsers,
-      allGames,
-      installerId,
-    });
+    await installPlanningSeeds(
+      this.db,
+      this.settingsService,
+      { allUsers, allGames, installerId },
+      this.planningHooks(),
+    );
     await this.settingsService.setDemoMode(true);
     await orchH.runTasteProfileAggregation(
       this.db,

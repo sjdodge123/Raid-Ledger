@@ -20,6 +20,11 @@ import { CLAIM_ADMIN_EMAIL } from '../setup-claim/claim-admin.repository';
 type Db = PostgresJsDatabase<typeof schema>;
 /** The settings surface the seed needs (durable record of seeded users). */
 export type SeedSettings = Pick<SettingsService, 'get' | 'set' | 'delete'>;
+/**
+ * `GameTimeService.invalidateUserCache`: the composite view is cached per
+ * user, so a seeded or cleared grid would otherwise read stale for minutes.
+ */
+export type InvalidateGameTime = (userId: number) => void;
 
 const SEEDED_IDS_KEY = SETTING_KEYS.DEMO_ADMIN_GAMETIME_USER_IDS;
 
@@ -122,6 +127,7 @@ export async function installAdminGameTime(
   db: Db,
   settings: SeedSettings,
   installerId: number | undefined,
+  invalidate: InvalidateGameTime,
 ): Promise<number> {
   const userId = installerId ?? (await findBootstrapAdminId(db));
   if (userId === null) return 0;
@@ -131,7 +137,10 @@ export async function installAdminGameTime(
     .values(adminGameTimeSlots().map((s) => ({ userId, ...s })))
     .onConflictDoNothing()
     .returning({ id: schema.gameTimeTemplates.id });
-  if (inserted.length > 0) await recordSeededAdmin(settings, userId);
+  if (inserted.length > 0) {
+    await recordSeededAdmin(settings, userId);
+    invalidate(userId);
+  }
   return inserted.length;
 }
 
@@ -150,12 +159,14 @@ function isExactlySeeded(rows: { dayOfWeek: number; startHour: number }[]) {
 export async function clearAdminGameTime(
   db: Db,
   settings: SeedSettings,
+  invalidate: InvalidateGameTime,
 ): Promise<void> {
   for (const userId of await readSeededAdminIds(settings)) {
     if (!isExactlySeeded(await slotsForUser(db, userId))) continue;
     await db
       .delete(schema.gameTimeTemplates)
       .where(eq(schema.gameTimeTemplates.userId, userId));
+    invalidate(userId);
   }
   await settings.delete(SEEDED_IDS_KEY);
 }

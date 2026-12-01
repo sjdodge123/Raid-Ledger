@@ -11,7 +11,10 @@ import {
   DEMO_NOTIFICATION_TITLES,
 } from './demo-data.constants';
 import type { SettingsService } from '../settings/settings.service';
-import { clearPlanningSeeds } from './demo-data-install-plans.helpers';
+import {
+  clearPlanningSeeds,
+  type PlanningSeedHooks,
+} from './demo-data-install-plans.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
@@ -108,6 +111,7 @@ async function countRows(
 export async function performClear(
   db: Db,
   settingsService: SettingsService,
+  hooks: PlanningSeedHooks,
 ): Promise<void> {
   const demoUsers = await db
     .select({ id: schema.users.id })
@@ -115,7 +119,7 @@ export async function performClear(
     .where(inArray(schema.users.username, [...DEMO_USERNAMES] as string[]));
   const demoUserIds = demoUsers.map((u) => u.id);
   // ROK-2350: demo plans (by fixed id) + the installer's seeded game time.
-  await clearPlanningSeeds(db, settingsService);
+  await clearPlanningSeeds(db, settingsService, hooks);
   if (demoUserIds.length > 0) {
     await deleteDemoUserData(db, demoUserIds);
   }

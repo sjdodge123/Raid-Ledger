@@ -16,6 +16,19 @@ import {
 } from './demo-data-install-admin-gametime.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
+
+/**
+ * Side effects outside the DB that the planning seeds keep in step with the
+ * rows they write (Codex P2s, ROK-2350).
+ */
+export interface PlanningSeedHooks {
+  /** Drop a plan's pending BullMQ poll-close job (event-plans queue). */
+  removePollCloseJob: (planId: string) => Promise<void>;
+  /** `GameTimeService.invalidateUserCache` — the composite view is cached. */
+  invalidateGameTime: (userId: number) => void;
+}
+
+type JobHooks = Pick<PlanningSeedHooks, 'removePollCloseJob'>;
 type PlanStatus = 'draft' | 'polling' | 'cancelled';
 
 export interface DemoPlanSeed {
@@ -122,16 +135,27 @@ const reseedSet = () => ({
 });
 
 /**
+ * Drop each fixed plan's pending poll-close job. A plan published since the
+ * last install has one; left behind it would fire on the re-seeded (or
+ * deleted) plan and expire it.
+ */
+async function removeDemoPlanJobs(hooks: JobHooks): Promise<void> {
+  for (const id of DEMO_EVENT_PLAN_IDS) await hooks.removePollCloseJob(id);
+}
+
+/**
  * Upsert the demo plans; returns how many rows were written. A re-install
  * over a plan that was published, cancelled or converted since restores the
- * seeded state.
+ * seeded state (and drops the plan's pending poll-close job first).
  */
 export async function installDemoEventPlans(
   db: Db,
   creatorId: number,
   gameId: number | null,
+  hooks: JobHooks,
   now: Date = new Date(),
 ): Promise<number> {
+  await removeDemoPlanJobs(hooks);
   const rows = DEMO_EVENT_PLANS.map((s) =>
     toPlanRow(s, creatorId, gameId, now),
   );
@@ -143,8 +167,12 @@ export async function installDemoEventPlans(
   return inserted.length;
 }
 
-/** Delete the demo plans by their fixed ids (clear path). */
-export async function deleteDemoEventPlans(db: Db): Promise<void> {
+/** Delete the demo plans by their fixed ids, jobs first (clear path). */
+export async function deleteDemoEventPlans(
+  db: Db,
+  hooks: JobHooks,
+): Promise<void> {
+  await removeDemoPlanJobs(hooks);
   await db
     .delete(schema.eventPlans)
     .where(inArray(schema.eventPlans.id, [...DEMO_EVENT_PLAN_IDS]));
@@ -166,20 +194,27 @@ export async function installPlanningSeeds(
   db: Db,
   settings: SeedSettings,
   input: PlanningSeedInput,
+  hooks: PlanningSeedHooks,
 ): Promise<void> {
   const seedAdmin = input.allUsers[0];
   if (seedAdmin) {
     const gameId = input.allGames[0]?.id ?? null;
-    await installDemoEventPlans(db, seedAdmin.id, gameId);
+    await installDemoEventPlans(db, seedAdmin.id, gameId, hooks);
   }
-  await installAdminGameTime(db, settings, input.installerId);
+  await installAdminGameTime(
+    db,
+    settings,
+    input.installerId,
+    hooks.invalidateGameTime,
+  );
 }
 
 /** Clear-path counterpart of installPlanningSeeds. */
 export async function clearPlanningSeeds(
   db: Db,
   settings: SeedSettings,
+  hooks: PlanningSeedHooks,
 ): Promise<void> {
-  await deleteDemoEventPlans(db);
-  await clearAdminGameTime(db, settings);
+  await deleteDemoEventPlans(db, hooks);
+  await clearAdminGameTime(db, settings, hooks.invalidateGameTime);
 }
