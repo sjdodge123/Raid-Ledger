@@ -1,0 +1,1 @@
+ALTER TABLE "valheim_container_scans" ADD COLUMN "payload_hash" text;

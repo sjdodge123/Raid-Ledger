@@ -10,28 +10,34 @@ export interface IgdbQueryResult {
   success: boolean;
 }
 
+function igdbHeaders(clientId: string, token: string) {
+  return {
+    'Client-ID': clientId,
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'text/plain',
+  };
+}
+
 /**
  * Execute an arbitrary APICALYPSE query against IGDB.
  * @param body - APICALYPSE query body
  * @param clientId - Twitch Client ID
  * @param token - OAuth2 access token
+ * @param timeoutMs - Abort after this long (default IGDB_API_TIMEOUT_MS)
  * @returns Query result with health tracking info
  */
 export async function executeIgdbQuery(
   body: string,
   clientId: string,
   token: string,
+  timeoutMs: number = IGDB_CONFIG.IGDB_API_TIMEOUT_MS,
 ): Promise<IgdbQueryResult> {
   try {
     const res = await fetch('https://api.igdb.com/v4/games', {
       method: 'POST',
-      headers: {
-        'Client-ID': clientId,
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'text/plain',
-      },
+      headers: igdbHeaders(clientId, token),
       body,
-      signal: AbortSignal.timeout(IGDB_CONFIG.IGDB_API_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     if (!res.ok) {

@@ -139,7 +139,7 @@ export class IgdbService {
         db: this.db,
         redis: this.redis,
         itadService: this.itadService,
-        queryIgdb: (body) => this.queryIgdb(body),
+        queryIgdb: (body, timeoutMs) => this.queryIgdb(body, timeoutMs),
         isAdultFilterEnabled: () => this.isAdultFilterEnabled(),
         onGameChanged: (gameId) => this.enqueueTasteRecompute(gameId),
       });
@@ -236,11 +236,11 @@ export class IgdbService {
     return lookupGameDetailById(this.db, id, prose);
   }
 
-  async queryIgdb(body: string): Promise<IgdbApiGame[]> {
+  async queryIgdb(body: string, timeoutMs?: number): Promise<IgdbApiGame[]> {
     const token = await this.getAccessToken();
     const { clientId } = await this.resolveCredentials();
     try {
-      const result = await executeIgdbQuery(body, clientId, token);
+      const result = await executeIgdbQuery(body, clientId, token, timeoutMs);
       this._lastApiCallAt = result.callAt;
       this._lastApiCallSuccess = true;
       return result.games;

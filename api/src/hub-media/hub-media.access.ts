@@ -11,8 +11,8 @@ import {
 } from '../guilds/guild-access.service';
 import {
   HUB_NOT_FOUND,
-  findHiddenAt,
-  isHiddenFrom,
+  findHubVisibility,
+  hubRowHiddenFrom,
 } from '../guilds/hub-hidden.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
@@ -38,10 +38,9 @@ export async function assertCanViewHubMedia(
   actor: GuildActor,
   guildId: number,
 ): Promise<HubMediaRights> {
-  if ((await findHiddenAt(db, guildId)) === undefined) {
-    throw new NotFoundException(HUB_NOT_FOUND);
-  }
-  if (await isHiddenFrom(db, actor, guildId)) {
+  // ROK-2383 #46: one guild read answers both "exists" and "hidden from".
+  const hub = await findHubVisibility(db, guildId);
+  if (hub === undefined || hubRowHiddenFrom(actor, hub)) {
     throw new NotFoundException(HUB_NOT_FOUND);
   }
   if (!(await access.canView(actor, guildId))) {
