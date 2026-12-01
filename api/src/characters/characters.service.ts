@@ -25,6 +25,7 @@ import {
 } from './characters-mapping.helpers';
 import * as importH from './characters-import.helpers';
 import * as crudH from './characters-crud.helpers';
+import { syncAllCharacters } from './characters-auto-sync.helpers';
 import * as createH from './characters-create.helpers';
 import * as identityH from './characters-identity.helpers';
 import { checkUpdateClaim } from './characters-update-claim.helpers';
@@ -311,7 +312,7 @@ export class CharactersService {
     synced: number;
     failed: number;
   }> {
-    return crudH.syncAllCharacters(
+    return syncAllCharacters(
       this.db,
       (v) => this.findCharacterSyncAdapter(v),
       this.logger,
