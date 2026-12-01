@@ -90,7 +90,7 @@ const core = {
     // ROK-2208 — the hub Forum ↔ Discord forum channel sync.
     { id: 'hub-forum.discord-sync', kind: 'ingest-source', label: 'Syncs the hub Forum with a Discord forum channel' },
     // ROK-2390 — `@event` in an event thread (web or Discord) pings the roster.
-    { id: 'event.roster-ping', kind: 'ingest-source', label: 'Pings everyone signed up when someone types @event in an event thread' },
+    { id: 'event.roster-ping', kind: 'ingest-source', label: 'Pings everyone signed up when @event is typed or mentioned in an event thread' },
     { id: 'HubForumDiscordSync_retrySweep', kind: 'scheduled-job', label: 'Retries hub Forum posts that did not reach Discord every 5 minutes' },
     { id: 'HubForumDiscordSync_eventLockSweep', kind: 'scheduled-job', label: 'Closes event, poll and lineup posts in the Discord forum 1 hour after they end' },
     { id: 'SteamAppStatsProcessor_scheduledRefresh', kind: 'scheduled-job', label: 'Refreshes Steam achievements for game hubs every night' },

@@ -12,6 +12,10 @@
  *    to THAT message with the `⏳` cooldown text.
  * Negative cases (code span, webhook copy) stay in the unit specs: a
  * "nothing happened" smoke assertion would need a sleep.
+ * ROK-2393 variant: the first ping mentions the empty `event` role instead
+ * and the cooldown ping is the plain text, so both forms share one cooldown.
+ * It SKIPS (no assertions) when the guild has no empty `event` role — the
+ * app bot lacks Manage Roles there. The ROK-2390 test stays text-only.
  * `finally` deletes the post and event, re-links B to its seed id and the
  * companion bot to the DM recipient.
  */
@@ -113,7 +117,29 @@ async function restoreLink(ctx: TestContext, u: CastUser | null): Promise<void> 
   });
 }
 
-async function rosterPingNonHub(ctx: TestContext): Promise<void> {
+/**
+ * ROK-2393 — the empty, mentionable `event` role the app bot provisions on
+ * connect (it needs Manage Roles in the test guild). A mention of it counts
+ * as `@event`; the role has no members, so it pings nobody. Same choice as
+ * the app: the OLDEST role named `event`, and never one that has members.
+ * Null when there is none.
+ */
+async function eventRoleId(): Promise<string | null> {
+  const roles = [...(await getGuild().roles.fetch()).values()].filter((r) => r.name === "event");
+  roles.sort((a, b) => a.id.length - b.id.length || (a.id < b.id ? -1 : 1));
+  const role = roles[0];
+  return role !== undefined && role.members.size === 0 ? role.id : null;
+}
+
+type PingForm = { kind: "text" } | { kind: "role"; roleId: string };
+
+/** One `@event` message in the given form (the role form mentions only the role). */
+function sendPing(post: ThreadChannel, form: PingForm, text: string): Promise<Message> {
+  if (form.kind === "text") return post.send(`@event ${text}`);
+  return post.send({ content: `<@&${form.roleId}> ${text}`, allowedMentions: { roles: [form.roleId] } });
+}
+
+async function rosterPingNonHub(ctx: TestContext, form: PingForm): Promise<void> {
   const made: Made = {};
   const me = ctx.testBotDiscordId;
   let postId: string | null = null;
@@ -132,11 +158,12 @@ async function rosterPingNonHub(ctx: TestContext): Promise<void> {
     const post = await postCreatedOnAnnounce(forum, event.title);
     postId = post.id;
     for (const userId of [member.userId, officer.userId, gm.userId]) await signupAs(ctx.api, event.id, userId);
-    await post.send("Heads up @event, start moved");
+    await sendPing(post, form, "heads up, start moved");
     await expectRosterMention(post, me, b);
     await expectBell(ctx, officer.userId, event.id);
     await expectBell(ctx, gm.userId, event.id);
-    const second = await post.send("@event one more time");
+    // ROK-2393: the cooldown is shared — the second ping is always plain text.
+    const second = await sendPing(post, { kind: "text" }, "one more time");
     await expectCooldownReply(post, me, second.id);
   } finally {
     await deletePost(postId);
@@ -146,11 +173,29 @@ async function rosterPingNonHub(ctx: TestContext): Promise<void> {
   }
 }
 
+async function rosterPingRoleForm(ctx: TestContext): Promise<void> {
+  const roleId = await eventRoleId();
+  if (roleId === null) {
+    console.warn(
+      '  event-role smoke SKIPPED: no empty "event" role in the test guild ' +
+        "(app bot lacks Manage Roles?) — NO ASSERTIONS RAN",
+    );
+    return;
+  }
+  await rosterPingNonHub(ctx, { kind: "role", roleId });
+}
+
 export const eventRosterPingTests: SmokeTest[] = [
   {
     name: "event-planning: @event in a non-hub event post pings the roster, then a cooldown reply (ROK-2390)",
     category: "flow",
     serial: true,
-    run: rosterPingNonHub,
+    run: (ctx) => rosterPingNonHub(ctx, { kind: "text" }),
+  },
+  {
+    name: "event-planning: a mention of the empty @event role pings the roster; the text form then hits the shared cooldown (ROK-2393)",
+    category: "flow",
+    serial: true,
+    run: rosterPingRoleForm,
   },
 ];
