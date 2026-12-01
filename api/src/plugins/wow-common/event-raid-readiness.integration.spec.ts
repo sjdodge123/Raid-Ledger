@@ -427,3 +427,83 @@ describe('GET raid-readiness — access (ROK-1926)', () => {
     );
   });
 });
+
+/** A Molten Core night with no guild (ROK-2387: staff-only names). */
+async function createGuildlessRaid(): Promise<number> {
+  const start = new Date(Date.now() + 24 * HOUR);
+  const [event] = await testApp.db
+    .insert(schema.events)
+    .values({
+      title: 'Raid readiness no guild',
+      creatorId: testApp.seed.adminUser.id,
+      duration: [start, new Date(start.getTime() + 3 * HOUR)],
+      gameId: foreverGameId,
+      guildId: null,
+      contentInstances: [MOLTEN_CORE],
+    })
+    .returning();
+  return defined(event, 'guildless raid').id;
+}
+
+/**
+ * ROK-2387 — the ready check carries `ownerDiscordNames` (characterId → the
+ * owner's linked Discord name) only for staff or a member of the event's
+ * guild hub; a signup-only viewer gets none. The test bot is offline, so the
+ * label is the stored @username; only a real snowflake `discordId` resolves.
+ */
+describe('GET raid-readiness — owner Discord names (ROK-2387)', () => {
+  const LABEL = 'rr_ready_discord';
+  let readyCharId = '';
+
+  beforeAll(async () => {
+    await testApp.db
+      .update(schema.users)
+      .set({ discordId: '340000000000000001', username: LABEL })
+      .where(eq(schema.users.id, users('ready').id));
+    const res = await readiness(raidEvent, adminToken);
+    const parsed = EventRaidReadinessSchema.parse(res.body);
+    const id = parsed.signups.find(
+      (s) => s.userId === users('ready').id,
+    )?.characterId;
+    if (!id) throw new Error('ready signup has no characterId');
+    readyCharId = id;
+  });
+
+  it('a guild member who is not signed up gets the linked owner label keyed by characterId', async () => {
+    const res = await readiness(raidEvent, users('member').token);
+    expect(res.status).toBe(200);
+    const dto = EventRaidReadinessSchema.parse(res.body);
+    expect(dto.ownerDiscordNames).toEqual({ [readyCharId]: LABEL });
+  });
+
+  it('staff get the label', async () => {
+    const dto = EventRaidReadinessSchema.parse(
+      (await readiness(raidEvent, adminToken)).body,
+    );
+    expect(dto.ownerDiscordNames).toEqual({ [readyCharId]: LABEL });
+  });
+
+  it('a signup-only viewer gets 200 with no names', async () => {
+    for (const who of ['under', 'ready'] as const) {
+      const res = await readiness(raidEvent, users(who).token);
+      expect(res.status).toBe(200);
+      expect(res.body).not.toHaveProperty('ownerDiscordNames');
+      expect(JSON.stringify(res.body)).not.toContain(LABEL);
+    }
+  });
+
+  it('an event with no guild: staff get names, a signup-only viewer does not', async () => {
+    const eventId = await createGuildlessRaid();
+    await signUp(eventId, users('ready').id, readyCharId);
+    await signUp(eventId, users('under').id, null);
+    const staff = EventRaidReadinessSchema.parse(
+      (await readiness(eventId, adminToken)).body,
+    );
+    expect(staff.ownerDiscordNames).toEqual({ [readyCharId]: LABEL });
+    const signupOnly = await readiness(eventId, users('under').token);
+    expect(signupOnly.status).toBe(200);
+    expect(signupOnly.body).not.toHaveProperty('ownerDiscordNames');
+    expect(JSON.stringify(signupOnly.body)).not.toContain(LABEL);
+    expect((await readiness(eventId, users('member').token)).status).toBe(403);
+  });
+});
