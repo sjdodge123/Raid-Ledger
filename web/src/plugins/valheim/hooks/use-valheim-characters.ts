@@ -12,6 +12,7 @@ import type {
     ValheimCharacterDetail,
     ValheimCharacterSummary,
 } from '@raid-ledger/contract';
+import { useViewerCacheScope } from '../../../hooks/use-auth';
 import { fetchWithAuth } from '../../../lib/api/fetch-api';
 import {
     fetchValheimCharacter,
@@ -22,13 +23,18 @@ import {
     VALHEIM_CHARACTERS_PAGE_SIZE,
 } from '../lib/valheim-armory-api';
 
-/** One page of a server's characters; idle until a server id is known. */
+/**
+ * One page of a server's characters; idle until a server id is known. The
+ * list carries viewer-dependent owner names (ROK-2387), so list keys end in
+ * the viewer (ROK-1314) — prefix invalidation on `valheimArmoryKeys` still hits.
+ */
 export function useValheimCharacters(
     serverId: number | null,
     page = 1,
 ): UseQueryResult<ValheimCharacterSummary[]> {
+    const viewer = useViewerCacheScope();
     return useQuery({
-        queryKey: valheimArmoryKeys.list(serverId ?? 0, page),
+        queryKey: [...valheimArmoryKeys.list(serverId ?? 0, page), viewer],
         queryFn: () => fetchValheimCharacters(serverId ?? 0, page),
         enabled: serverId !== null && serverId > 0,
         staleTime: 30_000,
@@ -54,9 +60,10 @@ function usePageCount(unclaimed: boolean): [number, () => void] {
  */
 export function useValheimCharacterPages(serverId: number, unclaimed = false) {
     const [pageCount, nextPage] = usePageCount(unclaimed);
+    const viewer = useViewerCacheScope();
     const results = useQueries({
         queries: Array.from({ length: pageCount }, (_, i) => ({
-            queryKey: valheimArmoryKeys.list(serverId, i + 1, unclaimed),
+            queryKey: [...valheimArmoryKeys.list(serverId, i + 1, unclaimed), viewer],
             queryFn: () => fetchValheimCharacters(serverId, i + 1, unclaimed),
             enabled: serverId > 0,
             staleTime: 30_000,
