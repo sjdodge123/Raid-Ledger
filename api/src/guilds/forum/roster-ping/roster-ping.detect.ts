@@ -12,7 +12,8 @@ const FENCED_BLOCK = /```[\s\S]*?```/g;
 const INLINE_CODE = /`[^`\n]*`/g;
 const PING_SOURCE = '(^|[\\s(>*_~])@event(?=$|[\\s,!?:;)*_~]|\\.(?!\\w))';
 const PING = new RegExp(PING_SOURCE, 'i');
-const PING_ALL = new RegExp(PING_SOURCE, 'gi');
+/** A token plus the punctuation right after it ("@event, start moved" → "start moved"). */
+const PING_STRIP = new RegExp(PING_SOURCE + '[,!?:;.]*', 'gi');
 
 /** Default excerpt length (code points) for the bell message. */
 export const PING_EXCERPT_MAX = 120;
@@ -33,7 +34,7 @@ export function hasEventPing(text: string): boolean {
  */
 export function pingExcerpt(text: string, max = PING_EXCERPT_MAX): string {
   const flat = stripCode(text)
-    .replace(PING_ALL, '$1')
+    .replace(PING_STRIP, '$1')
     .replace(/\s+/g, ' ')
     .trim();
   const chars = Array.from(flat);
