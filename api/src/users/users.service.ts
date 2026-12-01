@@ -9,8 +9,13 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
-import { eq, sql, ilike, and, ne, inArray } from 'drizzle-orm';
-import type { UserRole, ActivityPeriod } from '@raid-ledger/contract';
+import { eq, inArray } from 'drizzle-orm';
+import type {
+  UserRole,
+  ActivityPeriod,
+  GameActivityEntryDto,
+} from '@raid-ledger/contract';
+import type { ShowActivityViewer } from './show-activity-sql.helpers';
 import {
   findAllByGame,
   findAllUsers,
@@ -20,7 +25,7 @@ import {
   findAdminUser,
   countAllUsers,
 } from './users-query.helpers';
-import { escapeLikePattern } from '../common/search.util';
+import { isDisplayNameAvailable } from './users-display-name.helpers';
 import { linkDiscordFields } from './users-link-discord.helpers';
 import { deleteUserTransaction } from './users-delete.helpers';
 import { fetchSteamLibrary } from './users-steam-query.helpers';
@@ -238,9 +243,10 @@ export class UsersService {
     playtimeMin?: number,
     playHistory?: string,
     role?: string,
+    viewer?: ShowActivityViewer,
   ) {
     if (!gameId) return findAllUsers(this.db, page, limit, search, role);
-    const filters = [sources, playtimeMin, playHistory, role] as const;
+    const filters = [sources, playtimeMin, playHistory, role, viewer] as const;
     return findAllByGame(this.db, page, limit, search, gameId, ...filters);
   }
 
@@ -263,18 +269,7 @@ export class UsersService {
     displayName: string,
     excludeUserId?: number,
   ): Promise<boolean> {
-    const pattern = escapeLikePattern(displayName);
-    const conditions = excludeUserId
-      ? and(
-          ilike(schema.users.displayName, pattern),
-          ne(schema.users.id, excludeUserId),
-        )
-      : ilike(schema.users.displayName, pattern);
-    const [result] = await this.db
-      .select({ count: sql<number>`count(*)` })
-      .from(schema.users)
-      .where(conditions);
-    return Number(defined(result, 'display name count row').count) === 0;
+    return isDisplayNameAvailable(this.db, displayName, excludeUserId);
   }
 
   /** Set a user's display name (ROK-219). */
@@ -318,7 +313,7 @@ export class UsersService {
     userId: number,
     period: ActivityPeriod,
     requesterId?: number,
-  ) {
+  ): Promise<GameActivityEntryDto[]> {
     return fetchGameActivity(this.db, userId, period, requesterId);
   }
 

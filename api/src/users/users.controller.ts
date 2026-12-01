@@ -11,6 +11,7 @@ import {
   ParseIntPipe,
   NotFoundException,
   BadRequestException,
+  UnauthorizedException,
   UseGuards,
   Request,
 } from '@nestjs/common';
@@ -38,6 +39,11 @@ import { AuthGuard } from '@nestjs/passport';
 import { OptionalJwtGuard } from '../auth/optional-jwt.guard';
 import type { AuthenticatedRequest } from '../auth/types';
 import { redactHeartedPlaytime } from './users-activity-privacy.helpers';
+import type { ShowActivityViewer } from './show-activity-sql.helpers';
+import {
+  usesSteamActivityFilter,
+  type GameInterestFilters,
+} from './users-steam-filter-privacy.helpers';
 import {
   isMemberViewer,
   projectEventForViewer,
@@ -58,6 +64,22 @@ import {
 type RequestWithMaybeUser = {
   user?: { id: number; role?: string; deactivatedAt?: Date | null } | null;
 };
+/**
+ * ROK-2332: a game filter that reads Steam data needs a signed-in member
+ * (401 otherwise); the returned viewer drives the show_activity filter.
+ */
+function steamFilterViewer(
+  req: RequestWithMaybeUser,
+  gameId: number | undefined,
+  filters: GameInterestFilters,
+): ShowActivityViewer | undefined {
+  if (gameId === undefined || !usesSteamActivityFilter(filters)) {
+    return undefined;
+  }
+  const user = req.user;
+  if (!user || !isMemberViewer(user)) throw new UnauthorizedException();
+  return { id: user.id, role: user.role };
+}
 type PublicUserEventSignupsDto = Omit<UserEventSignupsResponseDto, 'data'> & {
   data: Array<EventResponseDto | PublicEventResponseDto>;
 };
@@ -106,15 +128,22 @@ export class UsersController {
     @Query('playHistory') playHistoryStr?: string,
   ): Promise<PlayersListResponseDto | PublicPlayersListResponseDto> {
     const { page, limit } = parsePagination(pageStr, limitStr);
+    const gameId = gameIdStr ? parseInt(gameIdStr, 10) || undefined : undefined;
+    const filters: GameInterestFilters = {
+      sources: resolveSources(source, sourcesStr),
+      playtimeMin: parsePlaytimeMin(playtimeMinStr),
+      playHistory: parsePlayHistory(playHistoryStr),
+    };
     const result = await this.usersService.findAll(
       page,
       limit,
       search || undefined,
-      gameIdStr ? parseInt(gameIdStr, 10) || undefined : undefined,
-      resolveSources(source, sourcesStr),
-      parsePlaytimeMin(playtimeMinStr),
-      parsePlayHistory(playHistoryStr),
+      gameId,
+      filters.sources,
+      filters.playtimeMin,
+      filters.playHistory,
       role || undefined,
+      steamFilterViewer(req, gameId, filters),
     );
     const meta = buildPaginatedMeta(result.total, page, limit);
     return projectPlayersList(
