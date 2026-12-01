@@ -72,7 +72,7 @@ export class SteamStatsReadService {
     if (appId === null || !target || target.gameId === null) {
       return { available: false };
     }
-    return this.build(actor.id, guildId, appId, target.gameId);
+    return this.build(actor, guildId, appId, target.gameId);
   }
 
   private async assertMemberOrStaff(
@@ -91,16 +91,18 @@ export class SteamStatsReadService {
   }
 
   private async build(
-    viewerId: number,
+    actor: GuildActor,
     guildId: number,
     appId: number,
     gameId: number,
   ): Promise<Available> {
+    const viewerId = actor.id;
     const memberIds = await this.liveMemberIds(guildId);
     const rows = await this.repo.memberRows(
       [...new Set([...memberIds, viewerId])],
       appId,
       gameId,
+      actor,
     );
     const members = rows.filter((r) => memberIds.has(r.userId));
     const viewer = rows.find((r) => r.userId === viewerId);

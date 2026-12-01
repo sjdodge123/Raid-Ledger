@@ -4799,3 +4799,6 @@ Evidence: `planning-artifacts/story-notes/overnight-2026-11-22/FLAKE-TRIAGE-5.md
 ### 2026-12-01 — rok-2338-light-family-repaint (surfaced during ROK-2338 verify)
 - med — `web/src/pages/event-detail/EventBanner.css:320` — `.event-banner__description` measures 2.26–2.45:1 in `default-light` and `celestial` (below 4.5:1). Not touched by ROK-2338 (no raw-hue class; banner CSS). Suggested: use the secondary text token on the banner's light surface.
 - low — event roster avatar "+N" overflow disc and initials discs measure ≈3.9–4.0:1 in light themes (event detail roster; not the lineup `MemberAvatarGroup` disc ROK-2338 fixed). Suggested: darker token for the disc text or a lighter disc fill.
+### 2026-12-01 — rok-2332-privacy-steam (surfaced during ROK-2332 Codex review)
+
+- **low** `api/src/users/users-query.helpers.ts:68` — `GET /users?gameId=…&playtimeMin=…` (or `playHistory=played_recently|played_ever`) with no `sources` falls back to `HEART_SOURCES`, which excludes `steam_library`, the only source carrying playtime, so the list is always empty. Pre-existing: the same default is on `origin/main` (ROK-821); ROK-2332 left the filter semantics alone and its integration cases pass `sources=steam_library` explicitly. Suggested: when a playtime/play-history filter is set and `sources` is empty, default the source list to `steam_library`.
