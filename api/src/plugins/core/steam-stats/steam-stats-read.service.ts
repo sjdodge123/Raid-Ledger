@@ -14,8 +14,8 @@ import {
 } from '../../../guilds/guild-access.service';
 import {
   HUB_NOT_FOUND,
-  findHiddenAt,
-  isHiddenFrom,
+  findHubVisibility,
+  hubRowHiddenFrom,
 } from '../../../guilds/hub-hidden.helpers';
 import { HubKindRegistry } from '../../../guilds/hub-kind.registry';
 import {
@@ -79,10 +79,11 @@ export class SteamStatsReadService {
     actor: GuildActor,
     guildId: number,
   ): Promise<void> {
-    const missing = (await findHiddenAt(this.db, guildId)) === undefined;
+    // ROK-2383: one guild read answers both "exists" and "hidden from".
+    const hub = await findHubVisibility(this.db, guildId);
     if (
-      missing ||
-      (await isHiddenFrom(this.db, actor, guildId)) ||
+      hub === undefined ||
+      hubRowHiddenFrom(actor, hub) ||
       !(await this.access.canView(actor, guildId))
     ) {
       throw new NotFoundException(HUB_NOT_FOUND);
