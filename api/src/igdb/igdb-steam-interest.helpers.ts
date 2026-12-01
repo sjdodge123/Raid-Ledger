@@ -5,6 +5,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
+import { showActivityVisibleSql } from '../users/show-activity-sql.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
@@ -19,16 +20,11 @@ const PLAYER_PREVIEW_COLS = {
 
 /**
  * ROK-2332: members who set `show_activity` to false are left out of the
- * Steam owner/wishlister counts and avatar previews (same test as
- * `PRIVACY_FILTER` in `igdb-activity.helpers.ts`). Literal table names keep
- * the correlated reference unambiguous.
+ * Steam owner/wishlister counts and avatar previews, for every viewer
+ * (admins and the member themself included, same as the game page's
+ * activity rollups in `igdb-activity.helpers.ts`).
  */
-const NOT_OPTED_OUT = sql`NOT EXISTS (
-  SELECT 1 FROM user_preferences sa_pref
-  WHERE sa_pref.user_id = "game_interests"."user_id"
-    AND sa_pref.key = 'show_activity'
-    AND sa_pref.value::text = 'false'
-)`;
+const NOT_OPTED_OUT = showActivityVisibleSql('"game_interests"."user_id"');
 
 /** Count users who own a game via Steam (source = 'steam_library'). */
 export async function getSteamOwnerCount(
