@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OwnerDiscordNamesByCharacterSchema } from './owner-discord-name.schema.js';
 import { CharacterRoleSchema } from './characters.schema.js';
 
 /**
@@ -127,5 +128,7 @@ export const GuildRaidsSchema = z.object({
     rows: z.array(GuildAttendanceRowSchema),
   }),
   nextRaid: GuildEventCardSchema.nullable(),
+  /** ROK-2387: characterId → owner Discord name (bench + attendance). */
+  ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
 });
 export type GuildRaidsDto = z.infer<typeof GuildRaidsSchema>;

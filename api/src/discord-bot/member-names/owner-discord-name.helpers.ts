@@ -65,3 +65,31 @@ export async function loadLinkedDiscordUsers(
       : [],
   );
 }
+
+/** `characters.id` → owning `users.id` for the ids given (one query). */
+export async function loadCharacterOwners(
+  db: PostgresJsDatabase<typeof schema>,
+  characterIds: readonly string[],
+): Promise<Map<string, number>> {
+  const ids = [...new Set(characterIds)];
+  if (ids.length === 0) return new Map();
+  const c = schema.characters;
+  const rows = await db
+    .select({ id: c.id, userId: c.userId })
+    .from(c)
+    .where(inArray(c.id, ids));
+  return new Map(rows.map((r) => [r.id, r.userId]));
+}
+
+/** `key` → label for each pair whose owner resolved; empty → `{}`. */
+export function namesByKey(
+  pairs: Iterable<readonly [string, number]>,
+  names: ReadonlyMap<number, string>,
+): { ownerDiscordNames?: Record<string, string> } {
+  const out: Record<string, string> = {};
+  for (const [key, userId] of pairs) {
+    const name = names.get(userId);
+    if (name) out[key] = name;
+  }
+  return Object.keys(out).length > 0 ? { ownerDiscordNames: out } : {};
+}

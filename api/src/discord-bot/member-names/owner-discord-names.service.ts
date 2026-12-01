@@ -4,9 +4,16 @@ import { DrizzleAsyncProvider } from '../../drizzle/drizzle.module';
 import * as schema from '../../drizzle/schema';
 import { DiscordBotClientService } from '../discord-bot-client.service';
 import {
+  loadCharacterOwners,
   loadLinkedDiscordUsers,
+  namesByKey,
   pickOwnerDiscordName,
 } from './owner-discord-name.helpers';
+
+/** The optional `{ ownerDiscordNames }` spread a hub payload carries. */
+export type OwnerDiscordNamesSection = {
+  ownerDiscordNames?: Record<string, string>;
+};
 
 /**
  * ROK-2387 — the linked Discord name shown after a character name on hubs
@@ -35,5 +42,29 @@ export class OwnerDiscordNamesService {
       if (name) out.set(u.id, name);
     }
     return out;
+  }
+
+  /**
+   * `{ ownerDiscordNames }` keyed by `characters.id` for the given WoW/RL
+   * character ids (nulls skipped): one characters read + one users read.
+   * `{}` when none resolves, so the key is omitted from the payload.
+   */
+  async byCharacterIds(
+    characterIds: readonly (string | null)[],
+  ): Promise<OwnerDiscordNamesSection> {
+    const owners = await loadCharacterOwners(
+      this.db,
+      characterIds.flatMap((id) => (id ? [id] : [])),
+    );
+    if (owners.size === 0) return {};
+    return namesByKey(owners, await this.resolve([...owners.values()]));
+  }
+
+  /** `{ ownerDiscordNames }` for explicit `key → userId` pairs. */
+  async byKey(
+    pairs: ReadonlyMap<string, number>,
+  ): Promise<OwnerDiscordNamesSection> {
+    if (pairs.size === 0) return {};
+    return namesByKey(pairs, await this.resolve([...pairs.values()]));
   }
 }

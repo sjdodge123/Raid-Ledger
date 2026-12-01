@@ -4,10 +4,12 @@
  */
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
 import { DrizzleAsyncProvider } from '../../../../drizzle/drizzle.module';
 import { SettingsService } from '../../../../settings/settings.service';
 import type { DungeonQuestDto } from '../../dungeon-quests.types';
 import { loadEventQuestSet } from '../../event-forever-progress.query';
+import { GuildAccessService } from '../../../../guilds/guild-access.service';
 import { WowFactsService } from '../../facts/wow-facts.service';
 import { loadForeverQuestSources } from '../../forever-quest-source.query';
 import { InstanceCatalogueService } from '../../instance-catalogue/instance-catalogue.service';
@@ -76,6 +78,11 @@ async function makeService(): Promise<DungeonPlanService> {
       { provide: DrizzleAsyncProvider, useValue: {} },
       { provide: SettingsService, useValue: {} },
       { provide: WowFactsService, useValue: { resolveFacts } },
+      { provide: GuildAccessService, useValue: { canView: jest.fn() } },
+      {
+        provide: OwnerDiscordNamesService,
+        useValue: { byCharacterIds: jest.fn().mockResolvedValue({}) },
+      },
     ],
   }).compile();
   return mod.get(DungeonPlanService);

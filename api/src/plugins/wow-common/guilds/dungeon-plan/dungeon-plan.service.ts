@@ -13,6 +13,11 @@ import type {
 import * as schema from '../../../../drizzle/schema';
 import { DrizzleAsyncProvider } from '../../../../drizzle/drizzle.module';
 import { SettingsService } from '../../../../settings/settings.service';
+import {
+  GuildAccessService,
+  type GuildActor,
+} from '../../../../guilds/guild-access.service';
+import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
 import type { QuestOverlayDeps } from '../../dungeon-quests.overlay';
 import { loadEventQuestSet } from '../../event-forever-progress.query';
 import {
@@ -68,6 +73,8 @@ export class DungeonPlanService {
     private readonly settings: SettingsService,
     private readonly catalogue: InstanceCatalogueService,
     private readonly facts: WowFactsService,
+    private readonly access: GuildAccessService,
+    private readonly ownerNames: OwnerDiscordNamesService,
   ) {}
 
   /** The DB plus the quest-import switch the known-quest overlay reads. */
@@ -79,6 +86,7 @@ export class DungeonPlanService {
   async plan(
     guildId: number,
     query: DungeonPlanQuery,
+    actor?: GuildActor,
   ): Promise<DungeonPlanDto> {
     // Hub check and roster read together; a 404 hub rejects before any
     // roster data is used or returned.
@@ -94,15 +102,27 @@ export class DungeonPlanService {
     ]);
     const { side, sideSource } = resolvePlanSide(hub.faction, data.signups);
     const { readiness, hidden } = planReadiness(questSet, side, data);
+    const characters = toCharacters(data.signups, data.levels, instance);
     return {
       instance: toInstanceDto(instance),
       side,
       sideSource,
       hiddenOtherFaction: hidden,
-      characters: toCharacters(data.signups, data.levels, instance),
+      characters,
       droppedCharacterIds: dropped,
       readiness,
+      ...(await this.namesFor(guildId, characters, actor)),
     };
+  }
+
+  /** ROK-2387 — owners' Discord names, for a member/staff viewer only. */
+  private async namesFor(
+    guildId: number,
+    characters: readonly { characterId: string }[],
+    actor: GuildActor | undefined,
+  ) {
+    if (!actor || !(await this.access.canView(actor, guildId))) return {};
+    return this.ownerNames.byCharacterIds(characters.map((c) => c.characterId));
   }
 
   /** L3: a WoW: Forever `wow_guild` hub, else 404. */
