@@ -679,7 +679,8 @@ describe('roster-insights on a 2000-member roster', () => {
     );
     // Pinned so a query path that bypasses the counter cannot pass silently;
     // adding a fact source legitimately moves it — update the number then.
-    expect(atSmall.queries).toBe(8);
+    // ROK-2387: +1 for the batched owner Discord-name read (member audience).
+    expect(atSmall.queries).toBe(9);
     expect({ sqlStatementsFor2000Rows: atBig.queries }).toEqual({
       sqlStatementsFor2000Rows: atSmall.queries,
     });
