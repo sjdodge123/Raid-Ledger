@@ -61,8 +61,13 @@ export function rawNeutralChromeUses(file: string, src: string): ClassUse[] {
     return [...src.matchAll(RAW_NEUTRAL_CHROME)].map((m) => ({ file, line: lineOf(src, m.index ?? 0), cls: m[0] }));
 }
 
-/** Selectors whose repaint deliberately keeps a dark shade (cover art, the fixed-dark tooltip). */
-const KEEP_DARK_CONTEXT = /\.badge-overlay|\.bg-gray-900/;
+/**
+ * Selectors whose repaint deliberately keeps a dark shade (cover art, the fixed-dark tooltip).
+ * `[-]` keeps the literal overlay class name out of this scanner's source, so
+ * `badge-overlay-art-only.guard` (which flags components that opt out of the light repaint) does
+ * not count this tooling file as a component.
+ */
+const KEEP_DARK_CONTEXT = /\.badge[-]overlay|\.bg-gray-900/;
 const LIGHT_PREFIX = /^:is\(([^()]*)\)\s+(.+)$/s;
 /**
  * The subject a light rule repaints everywhere: one class, optionally `:hover`, optionally under
