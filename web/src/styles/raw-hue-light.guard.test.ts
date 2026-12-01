@@ -46,6 +46,12 @@ const TINT_500: Record<string, string> = {
     blue: '#3b82f6',
     teal: '#14b8a6',
     gray: '#6b7280',
+    // ROK-2338: hues first repainted by the coverage guard's sweep.
+    orange: '#f97316',
+    rose: '#f43f5e',
+    sky: '#0ea5e9',
+    violet: '#8b5cf6',
+    fuchsia: '#d946ef',
 };
 
 /**
