@@ -16,6 +16,7 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import type {
   EventDiscussion,
+  EventDiscussionReplyCreated,
   HubForumReply,
   HubForumThread,
 } from '@raid-ledger/contract';
@@ -62,7 +63,7 @@ export class EventDiscussionController {
     @Request() req: AuthenticatedRequest,
     @Id() id: number,
     @Body() body: unknown,
-  ): Promise<HubForumReply> {
+  ): Promise<EventDiscussionReplyCreated> {
     return this.discussion.createReply(req.user, id, body);
   }
 

@@ -61,6 +61,8 @@ const RULING_TABLE: ReadonlyArray<[NotificationType, EmbedState]> = [
   ['gg_ready', 'announcing'],
   // ROK-1866 D5: an action ask — reconnect your calendar.
   ['calendar_needs_reconnect', 'needs_you'],
+  // ROK-2390: someone called the roster's attention to the discussion.
+  ['event_roster_ping', 'needs_you'],
   ['user_deactivated_discord', 'done'],
   ['user_reactivated_discord', 'done'],
   ['post_event_followup', 'done'],

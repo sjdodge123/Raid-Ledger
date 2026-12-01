@@ -366,3 +366,17 @@ describe("ROK-2226 EventDiscussionService.deleteReply — the reply's own thread
     expect(forum.forEventScope).not.toHaveBeenCalled();
   });
 });
+
+describe('ROK-2390 — createReply leaves the roster ping to the forum service', () => {
+  it('returns the scoped forum reply (incl. rosterPing) unchanged — one ping path', async () => {
+    const posted = {
+      id: 40,
+      body: 'go @event',
+      rosterPing: { status: 'sent', pinged: 3 },
+    };
+    scoped.createReply.mockResolvedValue(posted);
+    const out = await build().createReply(viewer, 5, { body: 'go @event' });
+    expect(scoped.createReply).toHaveBeenCalledTimes(1);
+    expect(out).toBe(posted);
+  });
+});

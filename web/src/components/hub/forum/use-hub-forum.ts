@@ -9,13 +9,14 @@ import {
     type InfiniteData, type UseInfiniteQueryResult, type UseMutationResult, type UseQueryResult,
 } from '@tanstack/react-query';
 import type {
-    CreateHubForumThreadInput, HubForumLatest, HubForumReply, HubForumThread, HubForumThreadList, UpdateHubForumThreadInput,
+    CreateHubForumThreadInput, EventDiscussionReplyCreated, HubForumLatest, HubForumReply, HubForumThread, HubForumThreadList, UpdateHubForumThreadInput,
 } from '@raid-ledger/contract';
 import { useViewerCacheScope } from '../../../hooks/use-auth';
 import { invalidateAllEventDiscussions } from '../../../hooks/event-discussion-key';
 import { invalidateAllSubjectDiscussions } from '../../../hooks/subject-discussion-key';
 import { httpStatusOf } from '../../../lib/api/api-error';
 import { toast } from '../../../lib/toast';
+import { toastForRosterPing } from '../../../pages/event-detail/roster-ping-toast';
 import {
     createForumReply, createForumThread, deleteForumReply, deleteForumThread, fetchForumLatest, fetchForumThread,
     fetchForumThreads, setForumThreadPin, updateForumReply, updateForumThread,
@@ -111,8 +112,13 @@ export interface ReplyVars { threadId: number; body: string }
 export interface ReplyEditVars extends ReplyVars { replyId: number }
 export interface ReplyDeleteVars { threadId: number; replyId: number }
 
-export function useCreateForumReply(guildId: number): UseMutationResult<HubForumReply, Error, ReplyVars> {
-    return useForumMutation(guildId, ({ threadId, body }: ReplyVars) => createForumReply(guildId, threadId, body));
+/** An event thread's `@event` reply toasts the roster-ping outcome, as the event discussion panel does (ROK-2390). */
+export function useCreateForumReply(guildId: number): UseMutationResult<EventDiscussionReplyCreated, Error, ReplyVars> {
+    return useForumMutation(guildId, async ({ threadId, body }: ReplyVars) => {
+        const reply = await createForumReply(guildId, threadId, body);
+        toastForRosterPing(reply.rosterPing);
+        return reply;
+    });
 }
 
 export function useUpdateForumReply(guildId: number): UseMutationResult<HubForumReply, Error, ReplyEditVars> {
