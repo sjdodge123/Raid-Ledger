@@ -1,5 +1,5 @@
 {
-  "id": "6a5fe731-2c1c-4bd4-ba11-03e00920ae01",
+  "id": "f33c0056-6e24-47e7-a15e-d0bceadb6cbb",
   "prevId": "e91ac67c-82d4-4371-a209-f13fbea1e71e",
   "version": "7",
   "dialect": "postgresql",
@@ -2146,6 +2146,124 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_auth_identities": {
+      "name": "user_auth_identities",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject": {
+          "name": "subject",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(320)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "user_auth_identities_provider_subject_uq": {
+          "name": "user_auth_identities_provider_subject_uq",
+          "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "subject",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "user_auth_identities_user_id_provider_uq": {
+          "name": "user_auth_identities_user_id_provider_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "user_auth_identities_user_id_users_id_fk": {
+          "name": "user_auth_identities_user_id_users_id_fk",
+          "tableFrom": "user_auth_identities",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "user_auth_identities_provider_chk": {
+          "name": "user_auth_identities_provider_chk",
+          "value": "\"user_auth_identities\".\"provider\" IN ('google')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.availability": {
@@ -10413,18 +10531,11 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
-        },
-        "group_key": {
-          "name": "group_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
         }
       },
       "indexes": {
-        "uq_lfg_intents_user_game_group_active": {
-          "name": "uq_lfg_intents_user_game_group_active",
+        "uq_lfg_intents_user_game_active": {
+          "name": "uq_lfg_intents_user_game_active",
           "columns": [
             {
               "expression": "user_id",
@@ -10437,12 +10548,6 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "group_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
             }
           ],
           "isUnique": true,
@@ -10451,17 +10556,11 @@
           "method": "btree",
           "with": {}
         },
-        "idx_lfg_intents_game_group_active": {
-          "name": "idx_lfg_intents_game_group_active",
+        "idx_lfg_intents_game_active": {
+          "name": "idx_lfg_intents_game_active",
           "columns": [
             {
               "expression": "game_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "group_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -10578,10 +10677,6 @@
         "lfg_intents_ttl_minutes_check": {
           "name": "lfg_intents_ttl_minutes_check",
           "value": "\"lfg_intents\".\"ttl_minutes\" IS NULL OR \"lfg_intents\".\"ttl_minutes\" IN (30, 60)"
-        },
-        "lfg_intents_group_key_check": {
-          "name": "lfg_intents_group_key_check",
-          "value": "\"lfg_intents\".\"group_key\" = '' OR \"lfg_intents\".\"group_key\" ~ '^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9:_-]{1,64}$'"
         }
       },
       "isRLSEnabled": false
@@ -10626,13 +10721,6 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
-        },
-        "group_key": {
-          "name": "group_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
         }
       },
       "indexes": {
@@ -10657,17 +10745,11 @@
           "method": "btree",
           "with": {}
         },
-        "idx_lfg_invites_game_group_sent_at": {
-          "name": "idx_lfg_invites_game_group_sent_at",
+        "idx_lfg_invites_game_sent_at": {
+          "name": "idx_lfg_invites_game_sent_at",
           "columns": [
             {
               "expression": "game_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "group_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -10684,8 +10766,8 @@
           "method": "btree",
           "with": {}
         },
-        "idx_lfg_invites_recipient_game_group_sent_at": {
-          "name": "idx_lfg_invites_recipient_game_group_sent_at",
+        "idx_lfg_invites_recipient_game_sent_at": {
+          "name": "idx_lfg_invites_recipient_game_sent_at",
           "columns": [
             {
               "expression": "recipient_user_id",
@@ -10695,12 +10777,6 @@
             },
             {
               "expression": "game_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "group_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -10846,13 +10922,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'text'"
-        },
-        "group_key": {
-          "name": "group_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
         }
       },
       "indexes": {
@@ -10861,12 +10930,6 @@
           "columns": [
             {
               "expression": "game_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "group_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -12224,6 +12287,40 @@
           "method": "btree",
           "with": {}
         },
+        "idx_guilds_realmed_slug": {
+          "name": "idx_guilds_realmed_slug",
+          "columns": [
+            {
+              "expression": "game_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "region",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "realm_slug",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "guild_slug",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"guilds\".\"realm_slug\" IS NOT NULL AND \"guilds\".\"kind\" = 'wow_guild'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "idx_guilds_pelican_server": {
           "name": "idx_guilds_pelican_server",
           "columns": [
@@ -12520,7 +12617,7 @@
         },
         "guilds_blizzard_roster_status_check": {
           "name": "guilds_blizzard_roster_status_check",
-          "value": "\"guilds\".\"blizzard_roster_status\" IS NULL OR \"guilds\".\"blizzard_roster_status\" IN ('ok', 'not_found', 'error', 'skipped_empty')"
+          "value": "\"guilds\".\"blizzard_roster_status\" IS NULL OR \"guilds\".\"blizzard_roster_status\" IN ('ok', 'not_found', 'error', 'skipped_empty', 'unavailable')"
         },
         "guilds_blizzard_summary_status_check": {
           "name": "guilds_blizzard_summary_status_check",
@@ -12558,6 +12655,12 @@
         "blizzard_character_id": {
           "name": "blizzard_character_id",
           "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "realm_slug": {
+          "name": "realm_slug",
+          "type": "varchar(100)",
           "primaryKey": false,
           "notNull": false
         },
@@ -12725,6 +12828,34 @@
           ],
           "isUnique": false,
           "where": "\"guild_members\".\"blizzard_character_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_guild_members_guild_realm_name": {
+          "name": "idx_guild_members_guild_realm_name",
+          "columns": [
+            {
+              "expression": "guild_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "realm_slug",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"character_name\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"guild_members\".\"realm_slug\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -24135,124 +24266,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.user_auth_identities": {
-      "name": "user_auth_identities",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subject": {
-          "name": "subject",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "varchar(320)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "last_used_at": {
-          "name": "last_used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "user_auth_identities_provider_subject_uq": {
-          "name": "user_auth_identities_provider_subject_uq",
-          "columns": [
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "subject",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "user_auth_identities_user_id_provider_uq": {
-          "name": "user_auth_identities_user_id_provider_uq",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "user_auth_identities_user_id_users_id_fk": {
-          "name": "user_auth_identities_user_id_users_id_fk",
-          "tableFrom": "user_auth_identities",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "user_auth_identities_provider_chk": {
-          "name": "user_auth_identities_provider_chk",
-          "value": "\"user_auth_identities\".\"provider\" IN ('google')"
-        }
-      },
       "isRLSEnabled": false
     }
   },
