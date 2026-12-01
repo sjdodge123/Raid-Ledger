@@ -16,7 +16,10 @@ import {
   type TasteProfileResult,
   type TasteVectorRow,
 } from './queries/taste-profile-queries';
-import { hasOptedOutOfActivity } from './taste-profile-privacy.helpers';
+import {
+  isActivityHiddenFromViewer,
+  type ActivityViewer,
+} from '../users/users-activity-privacy.helpers';
 
 @Injectable()
 export class TasteProfileService {
@@ -77,9 +80,12 @@ export class TasteProfileService {
     return isUserDeactivated(this.db, userId);
   }
 
-  /** ROK-2377 #35: true when the user set `show_activity` to false. */
-  hasOptedOutOfActivity(userId: number): Promise<boolean> {
-    return hasOptedOutOfActivity(this.db, userId);
+  /** ROK-2377 #35 / ROK-2332: true when `viewer` must not see the activity data. */
+  isActivityHiddenFrom(
+    targetUserId: number,
+    viewer: ActivityViewer,
+  ): Promise<boolean> {
+    return isActivityHiddenFromViewer(this.db, targetUserId, viewer);
   }
 
   findSimilarPlayers(

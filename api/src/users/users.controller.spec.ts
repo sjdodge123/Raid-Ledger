@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { UsersController } from './users.controller';
 import { UsersMeController } from './users-me.controller';
 import { UsersService } from './users.service';
@@ -178,6 +178,7 @@ describe('UsersController', () => {
         undefined,
         undefined,
         undefined,
+        undefined,
       );
     });
 
@@ -204,6 +205,7 @@ describe('UsersController', () => {
         undefined,
         undefined,
         'admin',
+        undefined,
       );
     });
 
@@ -231,6 +233,7 @@ describe('UsersController', () => {
         120,
         undefined,
         undefined,
+        { id: 9, role: 'member' },
       );
     });
 
@@ -259,6 +262,7 @@ describe('UsersController', () => {
         undefined,
         'played_recently',
         undefined,
+        { id: 9, role: 'member' },
       );
     });
 
@@ -283,7 +287,42 @@ describe('UsersController', () => {
         undefined,
         undefined,
         undefined,
+        undefined,
       );
+    });
+
+    it('passes the viewer for a Steam sources filter (ROK-2332)', async () => {
+      const spy = jest
+        .spyOn(usersService, 'findAll')
+        .mockResolvedValue(mockFindAllResult);
+      await controller.listPlayers(
+        MEMBER_REQ,
+        '1',
+        '20',
+        undefined,
+        '42',
+        undefined,
+        'steam_library',
+      );
+      expect(spy.mock.calls[0]?.[8]).toEqual({ id: 9, role: 'member' });
+    });
+
+    it('rejects an anonymous Steam-filtered list with 401 (ROK-2332)', async () => {
+      const spy = jest.spyOn(usersService, 'findAll');
+      await expect(
+        controller.listPlayers(
+          ANON_REQ,
+          '1',
+          '20',
+          undefined,
+          '42',
+          undefined,
+          undefined,
+          undefined,
+          '60',
+        ),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(spy).not.toHaveBeenCalled();
     });
 
     it('should return paginated response shape', async () => {

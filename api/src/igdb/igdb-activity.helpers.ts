@@ -1,9 +1,18 @@
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
+import { showActivityVisibleSql } from '../users/show-activity-sql.helpers';
 
-/** Privacy filter condition for show_activity preference. */
-const PRIVACY_FILTER = sql`(${schema.userPreferences.value} IS NULL OR ${schema.userPreferences.value}::text != 'false')`;
+/**
+ * Privacy filters for the show_activity preference (ROK-2332 shared
+ * clause). They apply to every viewer, admins included.
+ */
+const ROLLUP_PRIVACY_FILTER = showActivityVisibleSql(
+  '"game_activity_rollups"."user_id"',
+);
+const SESSION_PRIVACY_FILTER = showActivityVisibleSql(
+  '"game_activity_sessions"."user_id"',
+);
 
 /** Select columns for top players query. */
 const TOP_PLAYER_COLUMNS = {
@@ -32,14 +41,7 @@ export async function queryTopPlayers(
       schema.users,
       eq(schema.gameActivityRollups.userId, schema.users.id),
     )
-    .leftJoin(
-      schema.userPreferences,
-      and(
-        eq(schema.userPreferences.userId, schema.gameActivityRollups.userId),
-        eq(schema.userPreferences.key, 'show_activity'),
-      ),
-    )
-    .where(and(...baseConditions, PRIVACY_FILTER))
+    .where(and(...baseConditions, ROLLUP_PRIVACY_FILTER))
     .groupBy(
       schema.gameActivityRollups.userId,
       schema.users.username,
@@ -66,14 +68,7 @@ export async function queryTotalSeconds(
       totalSeconds: sql<number>`coalesce(sum(${schema.gameActivityRollups.totalSeconds})::int, 0)`,
     })
     .from(schema.gameActivityRollups)
-    .leftJoin(
-      schema.userPreferences,
-      and(
-        eq(schema.userPreferences.userId, schema.gameActivityRollups.userId),
-        eq(schema.userPreferences.key, 'show_activity'),
-      ),
-    )
-    .where(and(...baseConditions, PRIVACY_FILTER));
+    .where(and(...baseConditions, ROLLUP_PRIVACY_FILTER));
   return totalResult?.totalSeconds ?? 0;
 }
 
@@ -104,18 +99,11 @@ export async function queryNowPlaying(
       schema.users,
       eq(schema.gameActivitySessions.userId, schema.users.id),
     )
-    .leftJoin(
-      schema.userPreferences,
-      and(
-        eq(schema.userPreferences.userId, schema.gameActivitySessions.userId),
-        eq(schema.userPreferences.key, 'show_activity'),
-      ),
-    )
     .where(
       and(
         eq(schema.gameActivitySessions.gameId, gameId),
         isNull(schema.gameActivitySessions.endedAt),
-        PRIVACY_FILTER,
+        SESSION_PRIVACY_FILTER,
       ),
     );
 

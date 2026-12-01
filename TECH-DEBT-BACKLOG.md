@@ -4795,3 +4795,6 @@ Evidence: `planning-artifacts/story-notes/overnight-2026-11-22/FLAKE-TRIAGE-5.md
 ### 2026-12-01 — rok-2379-dependabot-cooldown (surfaced during ROK-2379 actionlint pass)
 
 - **[nit]** `.github/workflows/mirror-ci-images.yml:56` — actionlint/shellcheck `SC2129:style:1:1: Consider using { cmd1; cmd2; } >> file instead of individual redirects`. Pre-existing: the file is untouched by ROK-2379 and `actionlint` reports it on `origin/main` 56fa1d787. Suggested: group the `>> "$GITHUB_OUTPUT"` writes in one `{ ...; } >> "$GITHUB_OUTPUT"` block.
+### 2026-12-01 — rok-2332-privacy-steam (surfaced during ROK-2332 Codex review)
+
+- **low** `api/src/users/users-query.helpers.ts:68` — `GET /users?gameId=…&playtimeMin=…` (or `playHistory=played_recently|played_ever`) with no `sources` falls back to `HEART_SOURCES`, which excludes `steam_library`, the only source carrying playtime, so the list is always empty. Pre-existing: the same default is on `origin/main` (ROK-821); ROK-2332 left the filter semantics alone and its integration cases pass `sources=steam_library` explicitly. Suggested: when a playtime/play-history filter is set and `sources` is empty, default the source list to `steam_library`.
