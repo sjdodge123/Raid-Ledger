@@ -109,9 +109,11 @@ Only the hues listed at `:732-760` get the tint treatment — `red`, `amber`, `e
 label would go near-black on light (`--color-foreground` is `#0f172a` there). `:840-848`
 forces `--color-foreground: #ffffff` for `.text-foreground` on `.bg-blue-600`,
 `.bg-indigo-600`, `.bg-emerald-600`, `.bg-purple-600`, `.bg-red-600`, `.bg-red-500`,
-`.bg-amber-600`, `.bg-violet-600` and Discord's `#5865F2`. Use `text-foreground` on a
+`.bg-amber-600` and `.bg-violet-600`. Use `text-foreground` on a
 solid accent button — not `text-white`, which opts out of that rule's bookkeeping.
-**`Button brandColor` is not in that list** (ruling 2026-10-04, ROK-1472): it emits
+**Brand fills are not in that list.** The Discord / Steam `Button` variants and every
+`bg-brand-*` surface carry a raw `text-white` (fixed brand tokens, ROK-2346 — see "Fixed brand
+tokens" below). **`Button brandColor` is not in that list either** (ruling 2026-10-04, ROK-1472): it emits
 `data-brand-label="light|dark"` from `brandLabelFor` (`web/src/lib/brand-label.ts`) and `:892-896`
 paints white or `#0f172a` — whichever has the higher contrast on the runtime fill — on every scheme.
 **Exception — a token fill takes `text-white`:** `bg-success` (and any other token fill) is
@@ -307,3 +309,19 @@ Frequency in `web/src/components`, with the page-level scale beside it (design-s
 
 `web/src/styles/media-well.guard.test.ts` fails if either is redeclared or the pair drops below AA.
 
+## Fixed brand tokens (one value in every scheme, ROK-2346)
+
+Third-party brand colours. Declared once in `@theme` (`web/src/index.css`); no scheme block
+remaps them — a brand is the same in every theme. The label on a brand fill is a raw `text-white`.
+
+| Token | Utility | Every scheme | Role |
+|---|---|---|---|
+| `--color-brand-discord` | `bg-brand-discord`, `text-brand-discord`, `/10` `/20` `/30` tints | `#5865F2` | Discord blurple: the `Button variant="discord"` fill, the Discord logo tile, the Discord join banner, a Discord icon on a surface. White on it is 4.47:1. |
+| `--color-brand-discord-hover` | `hover:bg-brand-discord-hover` | `#4752C4` | Discord button hover. |
+| `--color-brand-steam` | `bg-brand-steam` | `#1B2838` | Steam navy: the Steam logo tile (admin Steam panel, profile Steam row). |
+| `--color-brand-steam-dark` | `bg-brand-steam-dark` | `#171a21` | The `Button variant="steam"` fill. |
+| `--color-brand-steam-hover` | `hover:bg-brand-steam-hover` | `#2a475e` | Steam button hover. |
+
+`web/src/styles/brand-tokens.guard.test.ts` fails if a token is redeclared or a raw brand hex
+appears in shipped source (it also fails on the retired `#a1a1aa` muted grey and on a hex in the
+attendance donut's outcome series — ROK-2346 C8).
