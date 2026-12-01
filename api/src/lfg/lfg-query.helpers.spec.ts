@@ -22,6 +22,7 @@ import {
 } from '@raid-ledger/contract';
 import {
   assertGameExists,
+  assertVisibleGame,
   deriveLfgState,
   deriveViability,
   listActiveGroups,
@@ -273,6 +274,36 @@ describe('assertGameExists — id-only 404 guard (ROK-2383 #48)', () => {
     mockDb.limit.mockResolvedValue([]);
     await expect(
       assertGameExists(mockDb as unknown as LfgDb, 999),
+    ).rejects.toThrow(new NotFoundException('Game not found'));
+  });
+});
+
+describe('assertVisibleGame — id-only visible-game 404 guard (ROK-2383)', () => {
+  it('selects only the id column and resolves for a visible game', async () => {
+    const mockDb = createDrizzleMock();
+    mockDb.limit.mockResolvedValue([{ id: 7 }]);
+    await expect(
+      assertVisibleGame(mockDb as unknown as LfgDb, 7),
+    ).resolves.toBeUndefined();
+    expect(mockDb.select.mock.calls[0]?.[0]).toEqual({ id: expect.anything() });
+  });
+
+  it('filters on the id AND the hidden/banned visibility rule', async () => {
+    const mockDb = createDrizzleMock();
+    mockDb.limit.mockResolvedValue([{ id: 7 }]);
+    await assertVisibleGame(mockDb as unknown as LfgDb, 7);
+    const where = mockDb.where.mock.calls[0]?.[0] as SQL;
+    const { sql: text } = new PgDialect().sqlToQuery(where);
+    expect(text).toContain('"games"."id" = $1');
+    expect(text).toContain('"games"."hidden" = $2');
+    expect(text).toContain('"games"."banned" = $3');
+  });
+
+  it('404s a missing, hidden or banned game (no row) with the requireGame message', async () => {
+    const mockDb = createDrizzleMock();
+    mockDb.limit.mockResolvedValue([]);
+    await expect(
+      assertVisibleGame(mockDb as unknown as LfgDb, 999),
     ).rejects.toThrow(new NotFoundException('Game not found'));
   });
 });

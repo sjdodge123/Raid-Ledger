@@ -347,6 +347,22 @@ export function ownLiveIntents(db: LfgDb, viewerId: number, now: Date) {
     );
 }
 
+/** {@link listHeartedWithoutIntent}'s filter: visible manual hearts with no live intent of the viewer's. */
+function heartedWithoutIntentFilter(
+  db: LfgDb,
+  viewerId: number,
+  now: Date,
+): SQL | undefined {
+  return and(
+    eq(schema.gameInterests.userId, viewerId),
+    eq(schema.gameInterests.source, 'manual'),
+    // Same leak, other read: a hearted game the admin later hid must not
+    // come back as a cold-start suggestion.
+    VISIBILITY_FILTER(),
+    notInArray(schema.gameInterests.gameId, ownLiveIntents(db, viewerId, now)),
+  );
+}
+
 /**
  * `GET /lfg/hearted` — the caller's manual hearts with no active intent of
  * their own. Strictly read-only: LFG never writes to `game_interests`.
@@ -370,19 +386,7 @@ export async function listHeartedWithoutIntent(
     })
     .from(schema.gameInterests)
     .innerJoin(schema.games, eq(schema.games.id, schema.gameInterests.gameId))
-    .where(
-      and(
-        eq(schema.gameInterests.userId, viewerId),
-        eq(schema.gameInterests.source, 'manual'),
-        // Same leak, other read: a hearted game the admin later hid must not
-        // come back as a cold-start suggestion.
-        VISIBILITY_FILTER(),
-        notInArray(
-          schema.gameInterests.gameId,
-          ownLiveIntents(db, viewerId, now),
-        ),
-      ),
-    )
+    .where(heartedWithoutIntentFilter(db, viewerId, now))
     .orderBy(desc(schema.gameInterests.createdAt))
     .limit(LFG_LIST_LIMIT);
   return rows.map(toHeartedGame);
@@ -410,14 +414,34 @@ export function requireGame(
  * @param db - Drizzle handle.
  * @param gameId - Route parameter.
  */
-export async function assertGameExists(
+export function assertGameExists(db: LfgDb, gameId: number): Promise<void> {
+  return assertGameIdOr404(db, eq(schema.games.id, gameId));
+}
+
+/**
+ * {@link requireVisibleGame} for a write that only needs the 404 (ROK-2383):
+ * the same `VISIBILITY_FILTER()` and `NotFoundException` — a missing, hidden
+ * or banned game is refused identically — but selects `id` alone.
+ *
+ * @param db - Drizzle handle.
+ * @param gameId - Route parameter.
+ */
+export function assertVisibleGame(db: LfgDb, gameId: number): Promise<void> {
+  return assertGameIdOr404(
+    db,
+    and(eq(schema.games.id, gameId), VISIBILITY_FILTER()),
+  );
+}
+
+/** 404 unless a game matches `where`; reads the id column only. */
+async function assertGameIdOr404(
   db: LfgDb,
-  gameId: number,
+  where: SQL | undefined,
 ): Promise<void> {
   const [game] = await db
     .select({ id: schema.games.id })
     .from(schema.games)
-    .where(eq(schema.games.id, gameId))
+    .where(where)
     .limit(1);
   if (!game) throw new NotFoundException('Game not found');
 }

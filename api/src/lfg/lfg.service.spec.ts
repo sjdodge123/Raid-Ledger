@@ -164,7 +164,7 @@ function arrangeConflict(mockDb: MockDb, activeCount: number): void {
 
 /** Game found, caller is a participant, target resolves to the route's game. */
 function arrangeConvert(mockDb: MockDb, converted: number): void {
-  mockDb.limit.mockResolvedValueOnce([game]); // requireVisibleGame
+  mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
   mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // resolveConvertRole (live intent)
   mockDb.limit.mockResolvedValueOnce([{ gameId: GAME_ID }]); // target's game
   mockDb.returning.mockResolvedValueOnce(
@@ -639,7 +639,7 @@ describe('LfgService lifecycle events', () => {
     // intent) gets the idempotent answer WITHOUT converting the live rows of a
     // later group they are not part of.
     it('answers a retry-only caller with zero and never runs convertGroup', async () => {
-      mockDb.limit.mockResolvedValueOnce([game]); // requireVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
       mockDb.limit.mockResolvedValueOnce([]); // resolveConvertRole: no live intent
       mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // ...but a converted row
       mockDb.limit.mockResolvedValueOnce([{ gameId: GAME_ID }]); // target's game
@@ -652,8 +652,27 @@ describe('LfgService lifecycle events', () => {
       expect(emittedNames()).toEqual([]);
     });
 
+    // ROK-2383: the write guard reads the game's id only — the row is unused.
+    it('guards on an id-only visible-game read before anything else', async () => {
+      arrangeConvert(mockDb, 1);
+      await service.convert(3, GAME_ID, { eventId: EVENT_ID });
+      expect(mockDb.select.mock.calls[0]?.[0]).toEqual({
+        id: expect.anything(),
+      });
+    });
+
+    it('404s a missing, hidden or banned game and touches nothing', async () => {
+      mockDb.limit.mockResolvedValueOnce([]); // assertVisibleGame: no visible row
+      await expect(
+        service.convert(3, GAME_ID, { eventId: EVENT_ID }),
+      ).rejects.toThrow(new NotFoundException('Game not found'));
+      expect(mockDb.select).toHaveBeenCalledTimes(1);
+      expect(mockDb.update).not.toHaveBeenCalled();
+      expect(emittedNames()).toEqual([]);
+    });
+
     it('403s a caller with neither a live nor a converted row in the group', async () => {
-      mockDb.limit.mockResolvedValueOnce([game]); // requireVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
       mockDb.limit.mockResolvedValueOnce([]); // no live intent
       mockDb.limit.mockResolvedValueOnce([]); // no converted row either
 

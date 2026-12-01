@@ -35,6 +35,7 @@ import {
   type LfgLfmReachedPayload,
 } from './lfg.constants';
 import {
+  assertVisibleGame,
   getGroupSummary,
   listActiveGroups,
   listHeartedWithoutIntent,
@@ -286,7 +287,8 @@ export class LfgService {
     gameId: number,
     dto: ConvertLfgIntentsDto,
   ): Promise<{ converted: number }> {
-    await requireVisibleGame(this.db, gameId);
+    // ROK-2383: the row is not used — an id-only read with the same 404.
+    await assertVisibleGame(this.db, gameId);
     const target = toConversionTarget(dto);
     const role = await resolveConvertRole(this.db, userId, gameId, target);
     if (role === null) {
