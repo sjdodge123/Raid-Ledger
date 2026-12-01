@@ -7,6 +7,10 @@ import * as schema from '../../../drizzle/schema';
 import type { SteamAppSchemaStatus } from '../../../drizzle/schema/steam-app-stats';
 import type { StoredAchievement } from './steam-stats.mask';
 import type { StoredMemberStats } from './steam-stats-read.helpers';
+import {
+  showActivityVisibleToSql,
+  type ShowActivityViewer,
+} from '../../../users/show-activity-sql.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
@@ -115,11 +119,16 @@ export class SteamStatsReadRepository {
     return row;
   }
 
-  /** Users (not deactivated) with their app stats + hub-game playtime (D2). */
+  /**
+   * Users (not deactivated) with their app stats + hub-game playtime (D2).
+   * ROK-2332: a member who turned `show_activity` off has no playtime here
+   * unless `viewer` is that member or an admin.
+   */
   async memberRows(
     userIds: readonly number[],
     appId: number,
     gameId: number,
+    viewer: ShowActivityViewer,
   ): Promise<MemberRow[]> {
     if (userIds.length === 0) return [];
     const rows = await this.db
@@ -132,6 +141,7 @@ export class SteamStatsReadRepository {
           eq(gi.userId, u.id),
           eq(gi.gameId, gameId),
           eq(gi.source, 'steam_library'),
+          showActivityVisibleToSql('"game_interests"."user_id"', viewer),
         ),
       )
       .where(and(inArray(u.id, [...userIds]), isNull(u.deactivatedAt)));
