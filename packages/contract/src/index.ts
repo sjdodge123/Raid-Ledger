@@ -340,6 +340,8 @@ export * from './guild-content.schema.js';
 export * from './hub-posts.schema.js';
 export * from './hub-forum.schema.js';
 export * from './hub-forum-discord.schema.js';
+// @event roster ping outcome on an event discussion reply (ROK-2390).
+export * from './event-roster-ping.schema.js';
 export * from './event-discussion.schema.js';
 export * from './subject-discussion.schema.js';
 export * from './event-planning-forum.schema.js';

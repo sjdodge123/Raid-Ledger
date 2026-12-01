@@ -3,7 +3,7 @@
  * Extracted from users.service.ts for file size compliance (ROK-711).
  */
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { eq, sql, asc, and, gte, gt, inArray } from 'drizzle-orm';
+import { eq, sql, asc, and, gte, gt, inArray, type SQL } from 'drizzle-orm';
 import * as schema from '../drizzle/schema';
 import type {
   ActivityPeriod,
@@ -23,6 +23,8 @@ import {
 import { activeUsersFilter } from './users-active.helpers';
 import { USER_LIST_COLUMNS, type UserListResult } from './users-list-columns';
 import { defined } from '../common/defined.helpers';
+import type { ShowActivityViewer } from './show-activity-sql.helpers';
+import { steamFilterPrivacyCondition } from './users-steam-filter-privacy.helpers';
 
 /** Build search conditions from a search string. */
 function buildSearchCondition(search?: string) {
@@ -35,7 +37,25 @@ function buildSearchCondition(search?: string) {
 /** SQL expression for distinct user count in game interest queries (::int for consistent typing with igdb-interest.helpers). */
 const DISTINCT_USER_COUNT = sql<number>`count(distinct ${schema.gameInterests.userId})::int`;
 
-/** Build WHERE conditions for game interest queries (ROK-821: multi-source, playtime, playHistory, role). */
+/** Steam playtime / play-history conditions (ROK-821). */
+function playConditions(playtimeMin?: number, playHistory?: string): SQL[] {
+  const out: SQL[] = [];
+  if (playtimeMin && playtimeMin > 0) {
+    out.push(gte(schema.gameInterests.playtimeForever, playtimeMin));
+  }
+  if (playHistory === 'played_recently') {
+    out.push(gt(schema.gameInterests.playtime2weeks, 0));
+  } else if (playHistory === 'played_ever') {
+    out.push(gt(schema.gameInterests.playtimeForever, 0));
+  }
+  return out;
+}
+
+/**
+ * Build WHERE conditions for game interest queries (ROK-821: multi-source,
+ * playtime, playHistory, role). ROK-2332: Steam-derived filters drop
+ * members whose show_activity is off, unless `viewer` is an admin or them.
+ */
 function buildGameInterestConditions(
   gameId: number,
   search: string | undefined,
@@ -43,30 +63,19 @@ function buildGameInterestConditions(
   playtimeMin?: number,
   playHistory?: string,
   role?: string,
+  viewer?: ShowActivityViewer,
 ) {
-  const conditions = [
+  const sourceList = sources && sources.length > 0 ? sources : HEART_SOURCES;
+  const filters = { sources, playtimeMin, playHistory };
+  return and(
     eq(schema.gameInterests.gameId, gameId),
     activeUsersFilter(),
-  ];
-  if (sources && sources.length > 0) {
-    conditions.push(inArray(schema.gameInterests.source, sources));
-  } else {
-    conditions.push(inArray(schema.gameInterests.source, HEART_SOURCES));
-  }
-  if (playtimeMin && playtimeMin > 0) {
-    conditions.push(gte(schema.gameInterests.playtimeForever, playtimeMin));
-  }
-  if (playHistory === 'played_recently') {
-    conditions.push(gt(schema.gameInterests.playtime2weeks, 0));
-  } else if (playHistory === 'played_ever') {
-    conditions.push(gt(schema.gameInterests.playtimeForever, 0));
-  }
-  if (role) {
-    conditions.push(eq(schema.users.role, role as UserRole));
-  }
-  const searchCondition = buildSearchCondition(search);
-  if (searchCondition) conditions.push(searchCondition);
-  return and(...conditions);
+    inArray(schema.gameInterests.source, sourceList),
+    ...playConditions(playtimeMin, playHistory),
+    role ? eq(schema.users.role, role as UserRole) : undefined,
+    buildSearchCondition(search),
+    steamFilterPrivacyCondition(filters, viewer),
+  );
 }
 
 /** Find all users filtered by gameId (users interested in the game, ROK-821). */
@@ -80,6 +89,7 @@ export async function findAllByGame(
   playtimeMin?: number,
   playHistory?: string,
   role?: string,
+  viewer?: ShowActivityViewer,
 ): Promise<UserListResult> {
   const offset = (page - 1) * limit;
   const where = buildGameInterestConditions(
@@ -89,6 +99,7 @@ export async function findAllByGame(
     playtimeMin,
     playHistory,
     role,
+    viewer,
   );
   const join = eq(schema.gameInterests.userId, schema.users.id);
   return queryGameInterestResults(db, where, join, offset, limit);

@@ -64,7 +64,7 @@ async function setCommunityPlayingCache(
   }
 }
 
-// Privacy behavior mirrors PRIVACY_FILTER in igdb-activity.helpers.ts —
+// Privacy behavior mirrors showActivityVisibleSql (users/show-activity-sql.helpers.ts) —
 // duplicated because this CTE uses raw sql`` (ROK-565 architect guidance #2).
 const COMMUNITY_PLAYING_QUERY = sql`
   WITH discord_activity AS (
