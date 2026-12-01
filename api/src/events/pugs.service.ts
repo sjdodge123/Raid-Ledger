@@ -50,7 +50,12 @@ export class PugsService {
     isAdmin: boolean,
     dto: CreatePugSlotDto,
   ): Promise<PugSlotResponseDto> {
-    await verifyEventExists(this.db, eventId);
+    // ROK-2391: a NAMED slot makes the bot DM that Discord user, so only the
+    // event creator and admins/operators may add one. An anonymous slot keeps
+    // the prior open-to-members rule (share links are ROK-1621's route).
+    await (dto.discordUsername
+      ? verifyEventPermission(this.db, eventId, userId, isAdmin)
+      : verifyEventExists(this.db, eventId));
     const inviteCode = await generateUniqueInviteCode(this.db);
     try {
       const inserted = await this.insertPugSlot(

@@ -16,7 +16,10 @@ import {
   type LiveEventThread,
 } from './event-discussion.queries';
 
-/** Writes stay open until the scheduled end + 1 h (ROK-2272: 1 h (was 24 h)). */
+/**
+ * Writes stay open until the scheduled end + 1 h (ROK-2272: 1 h (was 24 h)),
+ * or the cancel + 1 h when the cancel came first (ROK-2272 R2, ROK-2392).
+ */
 export const WRITE_GRACE_MS = 1 * 3_600_000;
 const TITLE_MAX = 120;
 
@@ -49,12 +52,27 @@ export function writeClosesAtFor(end: Date): Date {
   return new Date(end.getTime() + WRITE_GRACE_MS);
 }
 
+/**
+ * ROK-2272 R2 / ROK-2392: when an event's writes close — `min(cancelled_at,
+ * end) + grace`, shared by the hub thread and the non-hub planning post. A
+ * cancel only ever brings the close forward, so cancelling after the thread
+ * closed never reopens it (polls / lineups use `least()` for the same rule).
+ */
+export function eventWriteClosesAt(ev: {
+  end: Date;
+  cancelledAt: Date | null;
+}): Date {
+  const { end, cancelledAt } = ev;
+  const from = cancelledAt !== null && cancelledAt < end ? cancelledAt : end;
+  return writeClosesAtFor(from);
+}
+
 /** The fields the event dictates on its thread. */
 function derived(event: EventSyncRow) {
   return {
     title: eventThreadTitle(event.title),
     body: eventThreadRootBody(event.title, event.id),
-    writeClosesAt: writeClosesAtFor(event.end),
+    writeClosesAt: eventWriteClosesAt(event),
   };
 }
 
