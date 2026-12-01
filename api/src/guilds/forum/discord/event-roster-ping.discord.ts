@@ -6,6 +6,7 @@
 import type { RosterPingOutcome } from '@raid-ledger/contract';
 import type { Message } from 'discord.js';
 import { cooldownReply, NOBODY_TEXT } from '../roster-ping/roster-ping.copy';
+import { hasEventPing } from '../roster-ping/roster-ping.detect';
 
 /** The parts of a message the candidate check reads. */
 export interface RosterPingCandidate {
@@ -24,7 +25,7 @@ export function isRosterPingCandidate(
 ): boolean {
   if (m.webhookId !== null) return false;
   if (botUserId !== null && m.authorId === botUserId) return false;
-  return m.content.toLowerCase().includes('@event');
+  return hasEventPing(m.content);
 }
 
 /** What the Discord author is told; null = say nothing. */

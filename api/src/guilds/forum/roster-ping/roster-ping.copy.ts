@@ -1,6 +1,7 @@
 /**
  * ROK-2390 §5 — every user-facing string of the roster ping (pure).
  */
+import { escapeMarkdown } from 'discord.js';
 import { ROSTER_PING_COOLDOWN_SECONDS } from './roster-ping.cooldown';
 
 /** Discord reply when nobody but the author is signed up. */
@@ -8,7 +9,7 @@ export const NOBODY_TEXT = 'Nobody else is signed up yet.';
 
 /** The opening words of the Discord roster mention. */
 export function pingPrefix(author: string): string {
-  return `📣 **${author}** pinged the roster:`;
+  return `📣 **${escapeMarkdown(author)}** pinged the roster:`;
 }
 
 /** Discord reply to an `@event` inside the cooldown window. */

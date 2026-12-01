@@ -1,6 +1,7 @@
 /**
  * ROK-2390 — roster ping reads: the event, whether the author may ping
- * (a `signed_up` / `tentative` signup, ruling OQ-1: organisers included),
+ * (a `signed_up` / `tentative` signup — ruling OQ-1: signed-up only,
+ * organisers not exempt),
  * and the roster to ping.
  */
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';

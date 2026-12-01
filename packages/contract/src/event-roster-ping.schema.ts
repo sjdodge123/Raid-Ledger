@@ -7,7 +7,7 @@ import { HubForumReplySchema } from './hub-forum.schema.js';
 
 /**
  * What an `@event` in an event discussion reply did. `sent` = the roster was
- * pinged (`pinged` = in-app recipients); `cooldown` = the event was pinged in
+ * pinged (`pinged` = distinct people reached, bell or Discord mention); `cooldown` = the event was pinged in
  * the last 10 minutes; `nobody` = nobody else is signed up; `not_signed_up` =
  * the author holds no `signed_up` / `tentative` signup.
  */

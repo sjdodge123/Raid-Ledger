@@ -10,6 +10,8 @@ import {
 describe('roster ping copy (ROK-2390 §5)', () => {
   it('prefixes the Discord mention with the author', () => {
     expect(pingPrefix('Alice')).toBe('📣 **Alice** pinged the roster:');
+    // NIT-4: a name with markdown cannot break the bold.
+    expect(pingPrefix('a_b*')).toBe('📣 **a\\_b\\*** pinged the roster:');
   });
 
   it.each([

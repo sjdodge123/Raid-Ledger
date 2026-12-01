@@ -148,7 +148,7 @@ function PanelReplyFoot({
                     failureCopy={eventReplyFailureCopy}
                 />
                 {/* ROK-2390 */}
-                <p data-testid="event-roster-ping-hint" className="text-xs text-muted">
+                <p data-testid="event-roster-ping-hint" className="mt-1 text-xs text-muted">
                     {ROSTER_PING_HINT}
                 </p>
             </>
