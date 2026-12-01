@@ -259,6 +259,19 @@ describe('LoginPage on the form primitives (ROK-1648)', () => {
         expect(gh).toHaveAttribute('data-brand-label', 'light');
     });
 
+    it('paints Discord with the brand variant even when the API sends its hex colour (the real shape)', () => {
+        // api/src/plugins/discord/discord-auth.service.ts getLoginMethod() returns color: '#5865F2'.
+        const apiDiscord = { ...discordProvider, color: '#5865F2' };
+        mockSystemStatus({ isFirstRun: false, authProviders: [apiDiscord] });
+
+        renderWithRouter(<LoginPage />);
+
+        const discord = screen.getByRole('button', { name: 'Continue with Discord' });
+        expect(discord, 'a Discord provider is the brand token variant whatever colour the API sends')
+            .toHaveClass('bg-brand-discord', 'hover:bg-brand-discord-hover', 'text-white');
+        expect(discord, 'the API hex must not reach Button brandColor').not.toHaveAttribute('data-brand-fill');
+    });
+
     it('marks the provider button busy + aria-disabled while redirecting', () => {
         mockSystemStatus({ isFirstRun: false, authProviders: [discordProvider] });
 

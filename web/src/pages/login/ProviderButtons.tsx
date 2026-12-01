@@ -20,10 +20,15 @@ function ProviderIcon({ icon }: { icon: string | undefined }): JSX.Element | nul
     return null;
 }
 
-/** Paint for one provider: Google neutral, a server-sent colour as `brandColor`, else the Discord variant. */
+/**
+ * Paint for one provider, keyed off its identity: Google neutral, Discord the
+ * brand-token variant (whatever `color` the API sends — it sends its hex), any
+ * other provider's server-sent colour as `brandColor`.
+ */
 function providerPaint(provider: LoginMethodDto): { variant: 'secondary' | 'discord'; brandColor?: string } {
     if (isGoogleMethod(provider)) return { variant: 'secondary' };
-    return provider.color ? { variant: 'secondary', brandColor: provider.color } : { variant: 'discord' };
+    if (provider.key === 'discord' || provider.icon === 'discord') return { variant: 'discord' };
+    return provider.color ? { variant: 'secondary', brandColor: provider.color } : { variant: 'secondary' };
 }
 
 /** One provider button: Google neutral + mark, everyone else their brand fill. */
