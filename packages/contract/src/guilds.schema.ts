@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OwnerDiscordNameSchema } from "./owner-discord-name.schema.js";
 import { CharacterRoleSchema } from "./characters.schema.js";
 import { GameServerStateSchema } from "./game-servers.schema.js";
 import {
@@ -164,6 +165,8 @@ export const GuildMemberServerSchema = z
     source: z.enum(["presence", "manual"]),
     /** First sighting or Join (`hub_server_members.first_seen_at`); optional so older fixtures parse. */
     firstSeenAt: isoDate.nullable().optional(),
+    /** ROK-2387 — the member's linked Discord name; members/staff only. */
+    ownerDiscordName: OwnerDiscordNameSchema.optional(),
   })
   .strict();
 export type GuildMemberServer = z.infer<typeof GuildMemberServerSchema>;
@@ -187,9 +190,9 @@ export type GuildMemberPresence = z.infer<typeof GuildMemberPresenceSchema>;
  * GUID proof) and not picked from the roster.
  */
 export const GuildMemberLinkViaSchema = z.enum([
-  'roster_pick',
-  'import',
-  'armory',
+  "roster_pick",
+  "import",
+  "armory",
 ]);
 export type GuildMemberLinkVia = z.infer<typeof GuildMemberLinkViaSchema>;
 
@@ -286,6 +289,8 @@ export const GuildServerArrivalSchema = z
     name: z.string(),
     characterName: z.string().nullable(),
     firstSeenAt: isoDate,
+    /** ROK-2387 — the member's linked Discord name; members/staff only. */
+    ownerDiscordName: OwnerDiscordNameSchema.optional(),
   })
   .strict();
 export type GuildServerArrival = z.infer<typeof GuildServerArrivalSchema>;

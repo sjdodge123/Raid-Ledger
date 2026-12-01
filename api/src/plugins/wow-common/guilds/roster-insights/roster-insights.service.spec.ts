@@ -1,3 +1,4 @@
+import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
 /**
  * ROK-2178 (R1) — a cache miss issues its reads with as few sequential round
  * trips as the data dependencies allow, without breaking snapshot ordering:
@@ -107,6 +108,10 @@ async function makeService(): Promise<RosterInsightsService> {
       { provide: WowFactsService, useValue: { resolveFacts } },
       { provide: GuildAccessService, useValue: {} },
       { provide: RosterInsightsCache, useValue: { registerRecompute } },
+      {
+        provide: OwnerDiscordNamesService,
+        useValue: { resolve: () => Promise.resolve(new Map<number, string>()) },
+      },
       {
         provide: HubKindRegistry,
         useValue: { forGuild, resolve: resolveKind },

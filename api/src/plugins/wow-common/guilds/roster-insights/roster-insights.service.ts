@@ -45,6 +45,11 @@ import {
   type InsightRawRow,
 } from './roster-insights.refs';
 import type { InsightRow, InsightsAudience } from './roster-insights.types';
+import {
+  insightOwnerIds,
+  ownerNamesByCharacter,
+} from './roster-insights.owner-names';
+import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
 
 /**
  * ROK-1913 (H5) — `GET plugins/wow/guilds/:id/roster-insights`. One roster
@@ -66,6 +71,7 @@ export class RosterInsightsService implements OnModuleInit {
     private readonly access: GuildAccessService,
     private readonly cache: RosterInsightsCache,
     private readonly hubKinds: HubKindRegistry,
+    private readonly ownerNames: OwnerDiscordNamesService,
   ) {}
 
   /** ROK-2178 (R2): let the cache re-warm the keys an import drops. */
@@ -117,6 +123,9 @@ export class RosterInsightsService implements OnModuleInit {
       levels: computeLevels(rows),
       roles: computeRoles(rows),
       ...(raid ? await this.memberSection(hub, rows, all, raid) : {}),
+      // ROK-2387: Discord labels are members/staff only (the cache keys
+      // by audience, so a visitor entry never holds them).
+      ...(audience === 'member' ? await this.ownerNamesSection(all) : {}),
       freshness: computeFreshness(rows),
     };
   }
@@ -162,6 +171,12 @@ export class RosterInsightsService implements OnModuleInit {
       ...raidKeys,
       ...attunementKeys,
     };
+  }
+
+  /** ROK-2387 — `{ ownerDiscordNames }` over the full roster (one query). */
+  private async ownerNamesSection(all: readonly InsightRow[]) {
+    const names = await this.ownerNames.resolve(insightOwnerIds(all));
+    return ownerNamesByCharacter(all, names);
   }
 
   /** ROK-1927 — `{ attunements }` for a Forever guild hub, else nothing. */
