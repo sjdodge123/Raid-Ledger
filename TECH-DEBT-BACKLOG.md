@@ -4791,3 +4791,6 @@ Evidence: `planning-artifacts/story-notes/overnight-2026-11-22/FLAKE-TRIAGE-5.md
 ### 2026-12-01 — overnight relay 5 (flake reproduce-first, surfaced during ROK-2383)
 
 - **low (flake, not reproduced)** `api/src/lineups/lineups-matches.integration.spec.ts` (entries at the 2026-08-29 bullet and its recurrence datapoint) — 0 failures in 50 isolated runs on the fleet (task 6aa9b8c00bc2, main 9a611a2a, redis sidecar, 20/20 each run). Both recorded failures were mid-batch on the laptop and passed alone, so a cross-spec interaction is likelier than this file. Suggested: next time it fails, capture the batch order and rerun that batch with `spec-loop.sh`; no fix until it reproduces.
+
+### 2026-12-01 — rok-2387-hub-char-labels (surfaced during ROK-2387 verify)
+- low — `web/src/plugins/wow/hub/wow-members.tsx:~54-56` — on the phone (375 px) WoW Members card, a long rank label ("Guild Master") in the meta row (`guild-member-card-meta`) overlaps "Lv 60 Warrior"; reproduced on cards with and without an owner Discord name, so it predates ROK-2387. Suggested: let the meta row wrap (`flex-wrap`) or drop `shrink-0` on the facts span.
