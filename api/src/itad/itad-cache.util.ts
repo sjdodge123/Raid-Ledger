@@ -59,8 +59,9 @@ export async function setCachedLookup(
   redis: Redis,
   appId: number,
   data: unknown,
+  ttl: number = ITAD_LOOKUP_CACHE_TTL,
 ): Promise<void> {
-  await setCached(redis, getLookupCacheKey(appId), data, ITAD_LOOKUP_CACHE_TTL);
+  await setCached(redis, getLookupCacheKey(appId), data, ttl);
 }
 
 // ─── Search cache ────────────────────────────────────────────

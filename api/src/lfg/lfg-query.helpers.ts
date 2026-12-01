@@ -404,6 +404,25 @@ export function requireGame(
 }
 
 /**
+ * {@link requireGame} for reads that only need the 404 (ROK-2383 #48): the
+ * same `NotFoundException`, but selects `id` alone instead of the whole row.
+ *
+ * @param db - Drizzle handle.
+ * @param gameId - Route parameter.
+ */
+export async function assertGameExists(
+  db: LfgDb,
+  gameId: number,
+): Promise<void> {
+  const [game] = await db
+    .select({ id: schema.games.id })
+    .from(schema.games)
+    .where(eq(schema.games.id, gameId))
+    .limit(1);
+  if (!game) throw new NotFoundException('Game not found');
+}
+
+/**
  * {@link requireGame} for the WRITE paths (post, invite, convert): an
  * admin-hidden or banned game 404s exactly like a missing one, so a write can
  * never raise a hand on, invite to, or convert a moderated game — and the

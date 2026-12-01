@@ -19,7 +19,7 @@ import type {
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
 import { SettingsService } from '../settings/settings.service';
-import { requireGame } from './lfg-query.helpers';
+import { assertGameExists } from './lfg-query.helpers';
 import { buildOverlapResponse } from './lfg-overlap-grid.helpers';
 import { listGameHistory } from './lfg-history.helpers';
 import { listSuggestions } from './lfg-suggestions.helpers';
@@ -42,7 +42,7 @@ export class LfgReadsService {
    * @param gameId - Game whose group to project.
    */
   async getOverlap(gameId: number): Promise<LfgOverlapResponseDto> {
-    await requireGame(this.db, gameId);
+    await assertGameExists(this.db, gameId);
     const defaultTimeZone = (await this.settings.getDefaultTimezone()) ?? 'UTC';
     return buildOverlapResponse(this.db, gameId, defaultTimeZone);
   }
@@ -53,7 +53,7 @@ export class LfgReadsService {
    * @param gameId - Game whose history to read.
    */
   async getHistory(gameId: number): Promise<LfgHistoryResponseDto> {
-    await requireGame(this.db, gameId);
+    await assertGameExists(this.db, gameId);
     return { gameId, entries: await listGameHistory(this.db, gameId) };
   }
 
@@ -67,7 +67,7 @@ export class LfgReadsService {
     userId: number,
     gameId: number,
   ): Promise<LfgSuggestionsResponseDto> {
-    await requireGame(this.db, gameId);
+    await assertGameExists(this.db, gameId);
     return {
       gameId,
       suggestions: await listSuggestions(this.db, gameId, userId),

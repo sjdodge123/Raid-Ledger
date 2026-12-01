@@ -17,6 +17,7 @@ import {
 } from './game-time-absence.helpers';
 import { stampGameTimeConfirmedAt } from './game-time-confirmation.helpers';
 import { assertAbsenceWritable } from './game-time-absence-limit.helpers';
+import { upsertGameTimeOverrides } from './game-time-overrides.helpers';
 import { defined } from '../common/defined.helpers';
 import { setBoundedCache, type CacheEntry } from './game-time-cache.helpers';
 import {
@@ -198,28 +199,9 @@ export class GameTimeService {
     if (overrides.length === 0) return;
     this.invalidateUserCache(userId);
     const now = new Date();
-    await this.db.transaction(async (tx) => {
-      for (const o of overrides) {
-        await tx
-          .insert(schema.gameTimeOverrides)
-          .values({
-            userId,
-            date: o.date,
-            hour: o.hour,
-            status: o.status,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: [
-              schema.gameTimeOverrides.userId,
-              schema.gameTimeOverrides.date,
-              schema.gameTimeOverrides.hour,
-            ],
-            set: { status: o.status, updatedAt: now },
-          });
-      }
-    });
+    await this.db.transaction((tx) =>
+      upsertGameTimeOverrides(tx, userId, overrides, now),
+    );
   }
 
   /** Create an absence range. */
