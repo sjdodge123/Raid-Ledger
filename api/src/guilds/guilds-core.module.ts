@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit } from '@nestjs/common';
+import { Module, forwardRef, type OnModuleInit } from '@nestjs/common';
 import { ActivityLogModule } from '../activity-log/activity-log.module';
 import { ChannelMirrorModule } from '../discord-bot/channel-mirror/channel-mirror.module';
 import { SettingsModule } from '../settings/settings.module';
@@ -41,6 +41,7 @@ import { LineupDiscussionController } from './forum/subject-discussion/lineup-di
 import { LineupDiscussionService } from './forum/subject-discussion/lineup-discussion.service';
 import { EventDiscussionController } from './forum/event-discussion/event-discussion.controller';
 import { EventDiscussionService } from './forum/event-discussion/event-discussion.service';
+import { RosterPingModule } from './forum/roster-ping/roster-ping.module';
 import { HubSessionNoteController } from './session-note/hub-session-note.controller';
 import { HubSessionNoteService } from './session-note/hub-session-note.service';
 import { CommunityHubKindAdapter } from './community/community-hub-kind.adapter';
@@ -67,6 +68,8 @@ import {
     SettingsModule,
     HubWelcomeModule,
     HubClaimRegistryModule,
+    // ROK-2390: the event-discussion reply path pings the roster on `@event`.
+    forwardRef(() => RosterPingModule),
   ],
   // Order matters (ROK-1831): the literal `guilds/onboarding` and
   // `guilds/mine` / `guilds/taggable` must register before `guilds/:id`.

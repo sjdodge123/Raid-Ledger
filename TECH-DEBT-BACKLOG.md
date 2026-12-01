@@ -3441,7 +3441,7 @@ same day (#1278, #1279, #1280).
 
 ### 2026-10-20 — feat/rok-1853-containers (surfaced during the ROK-1853 Opus review)
 
-- **[med]** `api/src/plugins/valheim/armory/valheim-armory-containers.import.ts:111` — every 10-minute "always sent" containers scan deletes and re-inserts the world's containers and up to 50 000 stacks, burning serial ids and leaving autovacuum work on the NAS. Correct, but wasteful at scale. Suggested: store a payload hash on `valheim_container_scans` and skip the rewrite when it is unchanged; consider `bigserial` for `valheim_container_stacks.id`.
+- ~~**[med]** `api/src/plugins/valheim/armory/valheim-armory-containers.import.ts:111` — every 10-minute "always sent" containers scan deletes and re-inserts the world's containers and up to 50 000 stacks, burning serial ids and leaving autovacuum work on the NAS. Correct, but wasteful at scale. Suggested: store a payload hash on `valheim_container_scans` and skip the rewrite when it is unchanged; consider `bigserial` for `valheim_container_stacks.id`.~~ **FIXED 2026-12-01** — ROK-2335 #2405
 - **[nit]** `web/src/plugins/valheim/materials/` — `ChestList` renders every chest unpaged, and the list waits for `/materials` before fetching `/containers`. Fine at ~100 chests; revisit with real worlds (ROK-1853 review NIT).
 
 ### 2026-10-20 — feat/rok-1853-containers (surfaced during Codex r2 fix lane)
@@ -4794,3 +4794,6 @@ Evidence: `planning-artifacts/story-notes/overnight-2026-11-22/FLAKE-TRIAGE-5.md
 
 ### 2026-12-01 — rok-2391-pug-retention (surfaced during ROK-2391 review)
 - low — `api/src/notifications/notification-retention.helpers.ts:31-34` — the 90-day read-notification purge (`read_at < now() - 90 days`) cannot use the `(user_id, read_at)` index, so each 1000-row batch is a sequential scan of `notifications`. Fine at today's size. Suggested: a partial index `ON notifications (read_at) WHERE read_at IS NOT NULL` in its own migration if the table grows.
+### 2026-12-01 — rok-2332-privacy-steam (surfaced during ROK-2332 Codex review)
+
+- **low** `api/src/users/users-query.helpers.ts:68` — `GET /users?gameId=…&playtimeMin=…` (or `playHistory=played_recently|played_ever`) with no `sources` falls back to `HEART_SOURCES`, which excludes `steam_library`, the only source carrying playtime, so the list is always empty. Pre-existing: the same default is on `origin/main` (ROK-821); ROK-2332 left the filter semantics alone and its integration cases pass `sources=steam_library` explicitly. Suggested: when a playtime/play-history filter is set and `sources` is empty, default the source list to `steam_library`.

@@ -9,12 +9,13 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
-import { eq, sql, ilike, and, ne, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type {
   UserRole,
   ActivityPeriod,
   GameActivityEntryDto,
 } from '@raid-ledger/contract';
+import type { ShowActivityViewer } from './show-activity-sql.helpers';
 import {
   findAllByGame,
   findAllUsers,
@@ -24,7 +25,7 @@ import {
   findAdminUser,
   countAllUsers,
 } from './users-query.helpers';
-import { escapeLikePattern } from '../common/search.util';
+import { isDisplayNameAvailable } from './users-display-name.helpers';
 import { linkDiscordFields } from './users-link-discord.helpers';
 import { deleteUserTransaction } from './users-delete.helpers';
 import { fetchSteamLibrary } from './users-steam-query.helpers';
@@ -33,6 +34,7 @@ import {
   setSteamIdReturningPrevious,
 } from './users-steam-link.helpers';
 import { fetchSteamWishlist } from '../steam/steam-wishlist.helpers';
+import * as privacy from './users-activity-privacy.helpers';
 import { invalidateAuthUser } from '../auth/auth-user-cache';
 import {
   bumpTokenVersion,
@@ -241,9 +243,10 @@ export class UsersService {
     playtimeMin?: number,
     playHistory?: string,
     role?: string,
+    viewer?: ShowActivityViewer,
   ) {
     if (!gameId) return findAllUsers(this.db, page, limit, search, role);
-    const filters = [sources, playtimeMin, playHistory, role] as const;
+    const filters = [sources, playtimeMin, playHistory, role, viewer] as const;
     return findAllByGame(this.db, page, limit, search, gameId, ...filters);
   }
 
@@ -266,18 +269,7 @@ export class UsersService {
     displayName: string,
     excludeUserId?: number,
   ): Promise<boolean> {
-    const pattern = escapeLikePattern(displayName);
-    const conditions = excludeUserId
-      ? and(
-          ilike(schema.users.displayName, pattern),
-          ne(schema.users.id, excludeUserId),
-        )
-      : ilike(schema.users.displayName, pattern);
-    const [result] = await this.db
-      .select({ count: sql<number>`count(*)` })
-      .from(schema.users)
-      .where(conditions);
-    return Number(defined(result, 'display name count row').count) === 0;
+    return isDisplayNameAvailable(this.db, displayName, excludeUserId);
   }
 
   /** Set a user's display name (ROK-219). */
@@ -333,6 +325,11 @@ export class UsersService {
   /** Fetch a user's Steam wishlist with pagination (ROK-418). */
   async getSteamWishlist(userId: number, page: number, limit: number) {
     return fetchSteamWishlist(this.db, userId, page, limit, schema);
+  }
+
+  /** ROK-2332: true when `viewer` must not see the target's activity data. */
+  isActivityHiddenFrom(id: number, viewer: privacy.ActivityViewer) {
+    return privacy.isActivityHiddenFromViewer(this.db, id, viewer);
   }
 
   /** Delete a user and cascade all related data (ROK-405). */

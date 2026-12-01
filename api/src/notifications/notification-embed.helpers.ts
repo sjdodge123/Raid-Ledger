@@ -81,6 +81,8 @@ export const NOTIFICATION_EMBED_STATES: Record<NotificationType, EmbedState> = {
   // ROK-2187: "your GG <year> is ready" announces, asks nothing.
   gg_ready: 'announcing',
   calendar_needs_reconnect: 'needs_you',
+  // ROK-2390: someone called the roster's attention to the discussion.
+  event_roster_ping: 'needs_you',
   user_deactivated_discord: 'done',
   user_reactivated_discord: 'done',
   post_event_followup: 'done',
@@ -153,6 +155,7 @@ const TYPE_EMOJI: Record<string, string> = {
   valheim_claim_suggestion: '🛡️',
   gg_ready: '🎮',
   calendar_needs_reconnect: '📅',
+  event_roster_ping: '📣',
   role_gap_alert: '\u26A0\uFE0F',
 };
 
@@ -193,6 +196,7 @@ const TYPE_LABEL: Record<string, string> = {
   valheim_claim_suggestion: 'Raid Ledger · Valheim',
   gg_ready: 'GG',
   calendar_needs_reconnect: 'Calendar',
+  event_roster_ping: 'Event',
   role_gap_alert: 'Role Gap Alert',
 };
 

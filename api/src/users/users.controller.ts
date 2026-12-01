@@ -11,6 +11,7 @@ import {
   ParseIntPipe,
   NotFoundException,
   BadRequestException,
+  UnauthorizedException,
   UseGuards,
   Request,
 } from '@nestjs/common';
@@ -34,7 +35,15 @@ import type {
   SteamWishlistResponseDto,
 } from '@raid-ledger/contract';
 import { ActivityPeriodSchema } from '@raid-ledger/contract';
+import { AuthGuard } from '@nestjs/passport';
 import { OptionalJwtGuard } from '../auth/optional-jwt.guard';
+import type { AuthenticatedRequest } from '../auth/types';
+import { redactHeartedPlaytime } from './users-activity-privacy.helpers';
+import type { ShowActivityViewer } from './show-activity-sql.helpers';
+import {
+  usesSteamActivityFilter,
+  type GameInterestFilters,
+} from './users-steam-filter-privacy.helpers';
 import {
   isMemberViewer,
   projectEventForViewer,
@@ -55,6 +64,22 @@ import {
 type RequestWithMaybeUser = {
   user?: { id: number; role?: string; deactivatedAt?: Date | null } | null;
 };
+/**
+ * ROK-2332: a game filter that reads Steam data needs a signed-in member
+ * (401 otherwise); the returned viewer drives the show_activity filter.
+ */
+function steamFilterViewer(
+  req: RequestWithMaybeUser,
+  gameId: number | undefined,
+  filters: GameInterestFilters,
+): ShowActivityViewer | undefined {
+  if (gameId === undefined || !usesSteamActivityFilter(filters)) {
+    return undefined;
+  }
+  const user = req.user;
+  if (!user || !isMemberViewer(user)) throw new UnauthorizedException();
+  return { id: user.id, role: user.role };
+}
 type PublicUserEventSignupsDto = Omit<UserEventSignupsResponseDto, 'data'> & {
   data: Array<EventResponseDto | PublicEventResponseDto>;
 };
@@ -103,15 +128,22 @@ export class UsersController {
     @Query('playHistory') playHistoryStr?: string,
   ): Promise<PlayersListResponseDto | PublicPlayersListResponseDto> {
     const { page, limit } = parsePagination(pageStr, limitStr);
+    const gameId = gameIdStr ? parseInt(gameIdStr, 10) || undefined : undefined;
+    const filters: GameInterestFilters = {
+      sources: resolveSources(source, sourcesStr),
+      playtimeMin: parsePlaytimeMin(playtimeMinStr),
+      playHistory: parsePlayHistory(playHistoryStr),
+    };
     const result = await this.usersService.findAll(
       page,
       limit,
       search || undefined,
-      gameIdStr ? parseInt(gameIdStr, 10) || undefined : undefined,
-      resolveSources(source, sourcesStr),
-      parsePlaytimeMin(playtimeMinStr),
-      parsePlayHistory(playHistoryStr),
+      gameId,
+      filters.sources,
+      filters.playtimeMin,
+      filters.playHistory,
       role || undefined,
+      steamFilterViewer(req, gameId, filters),
     );
     const meta = buildPaginatedMeta(result.total, page, limit);
     return projectPlayersList(
@@ -170,35 +202,48 @@ export class UsersController {
     return { data: result.data };
   }
 
-  /** Get games a user has hearted (ROK-282, ROK-754: paginated + steam filtered). */
+  /**
+   * Get games a user has hearted (ROK-282, ROK-754: paginated + steam
+   * filtered). ROK-2332: sign-in only; Steam playtime is nulled when the
+   * target opted out of `show_activity` (owner and admins still see it).
+   */
   @Get(':id/hearted-games')
-  @UseGuards(OptionalJwtGuard)
+  @UseGuards(AuthGuard('jwt'))
   async getHeartedGames(
     @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
     @Query('page') pageStr?: string,
     @Query('limit') limitStr?: string,
-    @Request() req?: RequestWithMaybeUser,
   ): Promise<UserHeartedGamesResponseDto> {
     await this.assertUserVisible(id, req);
     const { page, limit } = parsePagination(pageStr, limitStr);
-    const result = await this.usersService.getHeartedGames(id, page, limit);
+    const [result, hidden] = await Promise.all([
+      this.usersService.getHeartedGames(id, page, limit),
+      this.usersService.isActivityHiddenFrom(id, req.user),
+    ]);
     return {
-      data: result.data,
+      data: hidden ? redactHeartedPlaytime(result.data) : result.data,
       meta: buildPaginatedMeta(result.total, page, limit),
     };
   }
 
-  /** Get a user's Steam library (ROK-754). */
+  /**
+   * Get a user's Steam library (ROK-754). ROK-2332: sign-in only; empty when
+   * the target opted out of `show_activity` (owner and admins still see it).
+   */
   @Get(':id/steam-library')
-  @UseGuards(OptionalJwtGuard)
+  @UseGuards(AuthGuard('jwt'))
   async getSteamLibrary(
     @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
     @Query('page') pageStr?: string,
     @Query('limit') limitStr?: string,
-    @Request() req?: RequestWithMaybeUser,
   ): Promise<SteamLibraryResponseDto> {
     await this.assertUserVisible(id, req);
     const { page, limit } = parsePagination(pageStr, limitStr);
+    if (await this.usersService.isActivityHiddenFrom(id, req.user)) {
+      return { data: [], meta: buildPaginatedMeta(0, page, limit) };
+    }
     const result = await this.usersService.getSteamLibrary(id, page, limit);
     return {
       data: result.data,
@@ -206,17 +251,23 @@ export class UsersController {
     };
   }
 
-  /** Get a user's Steam wishlist (ROK-418). */
+  /**
+   * Get a user's Steam wishlist (ROK-418). ROK-2332: sign-in only; empty when
+   * the target opted out of `show_activity` (owner and admins still see it).
+   */
   @Get(':id/steam-wishlist')
-  @UseGuards(OptionalJwtGuard)
+  @UseGuards(AuthGuard('jwt'))
   async getSteamWishlist(
     @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
     @Query('page') pageStr?: string,
     @Query('limit') limitStr?: string,
-    @Request() req?: RequestWithMaybeUser,
   ): Promise<SteamWishlistResponseDto> {
     await this.assertUserVisible(id, req);
     const { page, limit } = parsePagination(pageStr, limitStr);
+    if (await this.usersService.isActivityHiddenFrom(id, req.user)) {
+      return { data: [], meta: buildPaginatedMeta(0, page, limit) };
+    }
     const result = await this.usersService.getSteamWishlist(id, page, limit);
     return {
       data: result.data,

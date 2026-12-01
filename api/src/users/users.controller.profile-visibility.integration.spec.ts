@@ -57,6 +57,8 @@ interface EndpointDef {
   name: string;
   /** Path builder — receives the target user id. */
   build(targetId: number): string;
+  /** ROK-2332: sign-in only, so an anonymous request is 401 before the 404. */
+  signInOnly?: boolean;
 }
 
 const PROTECTED_ENDPOINTS: ReadonlyArray<EndpointDef> = [
@@ -71,14 +73,17 @@ const PROTECTED_ENDPOINTS: ReadonlyArray<EndpointDef> = [
   {
     name: 'GET /users/:id/hearted-games',
     build: (id) => `/users/${id}/hearted-games`,
+    signInOnly: true,
   },
   {
     name: 'GET /users/:id/steam-library',
     build: (id) => `/users/${id}/steam-library`,
+    signInOnly: true,
   },
   {
     name: 'GET /users/:id/steam-wishlist',
     build: (id) => `/users/${id}/steam-wishlist`,
+    signInOnly: true,
   },
   {
     name: 'GET /users/:id/activity',
@@ -106,8 +111,8 @@ async function markDeactivated(userId: number): Promise<void> {
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 describe('UsersController profile visibility — ROK-1260', () => {
-  describe.each(PROTECTED_ENDPOINTS)('$name', ({ build }) => {
-    it('returns 404 for an UNAUTHENTICATED viewer when target is deactivated', async () => {
+  describe.each(PROTECTED_ENDPOINTS)('$name', ({ build, signInOnly }) => {
+    it('returns 404 (401 when sign-in only) for an UNAUTHENTICATED viewer when target is deactivated', async () => {
       const { userId } = await createMemberAndLogin(
         testApp,
         'deactvis',
@@ -116,7 +121,7 @@ describe('UsersController profile visibility — ROK-1260', () => {
       await markDeactivated(userId);
 
       const res = await testApp.request.get(build(userId));
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(signInOnly ? 401 : 404);
     });
 
     it('returns 404 for a NON-ADMIN viewer when target is deactivated', async () => {
@@ -169,7 +174,7 @@ describe('UsersController profile visibility — ROK-1260', () => {
 
       // Unauth — still 200 for active user.
       const anonRes = await testApp.request.get(build(targetId));
-      expect(anonRes.status).toBe(200);
+      expect(anonRes.status).toBe(signInOnly ? 401 : 200);
 
       // Non-admin — still 200.
       const { token: viewerToken } = await createMemberAndLogin(
