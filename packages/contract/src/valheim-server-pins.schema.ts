@@ -6,7 +6,7 @@
  * `types` narrows it. D13: no SteamID in or out.
  */
 import { z } from 'zod';
-import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
+import { OwnerDiscordNamesByCharacterSchema } from './owner-discord-name.schema.js';
 import { ValheimInt64StringSchema } from './valheim-link-common.schema.js';
 import { ValheimReadIsoSchema } from './valheim-armory.schema.js';
 import {

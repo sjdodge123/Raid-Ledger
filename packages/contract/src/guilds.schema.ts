@@ -190,9 +190,9 @@ export type GuildMemberPresence = z.infer<typeof GuildMemberPresenceSchema>;
  * GUID proof) and not picked from the roster.
  */
 export const GuildMemberLinkViaSchema = z.enum([
-  "roster_pick",
-  "import",
-  "armory",
+  'roster_pick',
+  'import',
+  'armory',
 ]);
 export type GuildMemberLinkVia = z.infer<typeof GuildMemberLinkViaSchema>;
 

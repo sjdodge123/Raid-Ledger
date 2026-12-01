@@ -7,7 +7,7 @@
  * never returned to members" holds. Bars still group by SteamID server-side.
  */
 import { z } from 'zod';
-import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
+import { OwnerDiscordNamesByCharacterSchema } from './owner-discord-name.schema.js';
 import {
     ValheimPinTypeSchema,
     ValheimWorldCoordSchema,
