@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getTasteProfile } from "../lib/api-client";
 import type { TasteProfileResponseDto } from "@raid-ledger/contract";
-import { useAuth } from "./use-auth";
+import { useIsSignedIn } from "./use-user-profile";
 
 /**
  * ROK-949: Fetch a user's taste profile (radar + intensity + co-play
@@ -11,7 +11,7 @@ import { useAuth } from "./use-auth";
  * intensity metrics and empties the co-play partners (ROK-2377 #35).
  */
 export function useTasteProfile(userId: number | undefined) {
-    const signedIn = !!useAuth().user;
+    const signedIn = useIsSignedIn();
     return useQuery<TasteProfileResponseDto>({
         queryKey: ["userTasteProfile", userId],
         queryFn: async () => {

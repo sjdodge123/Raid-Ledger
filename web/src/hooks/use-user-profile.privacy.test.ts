@@ -65,21 +65,22 @@ beforeEach(() => {
 describe('signed out — no request (the api would answer 401)', () => {
     it.each(previewHooks)('%s stays idle', async (_name, useHook, apiFn) => {
         const { result } = renderHook(() => useHook(7), { wrapper });
-        await new Promise((r) => setTimeout(r, 30));
+        await waitFor(() => expect(result.current.fetchStatus).toBe('idle'));
         expect(result.current.isFetching, 'no fetch while signed out').toBe(false);
         expect(result.current.isError, 'no error state while signed out').toBe(false);
         expect(apiFn).not.toHaveBeenCalled();
     });
 
     it.each(modalHooks)('%s stays idle even when the modal is open', async (_name, useHook, apiFn) => {
-        renderHook(() => useHook(7, true), { wrapper });
-        await new Promise((r) => setTimeout(r, 30));
+        const { result } = renderHook(() => useHook(7, true), { wrapper });
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        expect(result.current.items, 'no data while signed out').toEqual([]);
         expect(apiFn).not.toHaveBeenCalled();
     });
 
     it('useTasteProfile stays idle', async () => {
         const { result } = renderHook(() => useTasteProfile(7), { wrapper });
-        await new Promise((r) => setTimeout(r, 30));
+        await waitFor(() => expect(result.current.fetchStatus).toBe('idle'));
         expect(result.current.isError).toBe(false);
         expect(api.getTasteProfile).not.toHaveBeenCalled();
     });
