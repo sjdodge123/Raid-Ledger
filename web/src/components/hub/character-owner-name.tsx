@@ -8,8 +8,9 @@
  * `name` is usually a `CharacterLink` or the widget's own plain-text name; the
  * owner part sits outside it so a link never swallows the Discord name.
  */
-import type { JSX, ReactNode } from 'react';
-import { ownerLabel } from './character-owner-name.helpers';
+import type { ComponentProps, JSX, ReactNode } from 'react';
+import { CharacterLink } from './character-link';
+import { ownerLabel, useOwnerFor } from './character-owner-name.helpers';
 
 interface CharacterOwnerNameProps {
     /** The character name node (a `CharacterLink`, a `Link` or plain text). */
@@ -32,4 +33,14 @@ export function CharacterOwnerName({ name, ownerDiscordName, className = '' }: C
             </span>
         </span>
     );
+}
+
+/**
+ * A `CharacterLink` followed by its owner's Discord name, looked up in the
+ * nearest `OwnerNamesContext` by `characterId` (a null id or no published map
+ * renders the link alone). For rows whose widget publishes the response's map.
+ */
+export function OwnedCharacterLink(props: ComponentProps<typeof CharacterLink>): JSX.Element {
+    const ownerOf = useOwnerFor();
+    return <CharacterOwnerName name={<CharacterLink {...props} />} ownerDiscordName={ownerOf(props.characterId)} />;
 }

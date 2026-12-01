@@ -17,6 +17,7 @@ import { MATRIX_MQ } from './dungeon-quests.helpers';
 import { ATTUNEMENTS_UNVERIFIED_COPY } from './attunements.helpers';
 import { attunementRows, attunementTabs, type AttunementTab } from './attunement-detail.helpers';
 import { AttunementRows } from './attunement-rows';
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import { useRosterInsights } from './use-roster-insights';
 
 export const DETAIL_TITLE = 'Attunements';
@@ -72,7 +73,7 @@ function DetailBody({ guildId }: { guildId: number }): JSX.Element | null {
     if (isPending) return <Loading />;
     if (isError) return <p role="alert" className="text-sm text-muted">Couldn't load attunements.</p>;
     if (data.attunements === undefined) return null;
-    return <Loaded section={data.attunements} />;
+    return <OwnerNamesContext.Provider value={data.ownerDiscordNames}><Loaded section={data.attunements} /></OwnerNamesContext.Provider>;
 }
 
 /** The detail overlay for one hub; `onClose` is the store's `close`. */
