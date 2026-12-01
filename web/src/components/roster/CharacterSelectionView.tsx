@@ -2,6 +2,7 @@ import type { RosterAssignmentResponse, CharacterDto, RosterRole } from '@raid-l
 import { Modal } from '../ui/modal';
 import { PlayerCard } from '../events/player-card';
 import { SelectableCharacterCard } from './SelectableCharacterCard';
+import { Button } from '../ui/button';
 
 interface CharacterSelectionViewProps {
     isOpen: boolean;
@@ -66,9 +67,9 @@ function NoCharactersState({ onSkip }: { onSkip: () => void }) {
             <p className="text-sm text-muted text-center py-3">
                 This player has no characters for this game.
             </p>
-            <button onClick={onSkip} className="btn btn-primary btn-sm w-full">
+            <Button size="sm" fullWidth onClick={onSkip}>
                 Assign Without Character
-            </button>
+            </Button>
         </div>
     );
 }
@@ -119,8 +120,8 @@ function CharacterPicker({
             <AltCharactersList altCharacters={altCharacters} selectedCharacterId={selectedCharacterId}
                 slotRole={slotRole} onSelectCharacter={onSelectCharacter} />
             <div className="flex gap-2 pt-2">
-                <button onClick={onSkip} className="btn btn-secondary btn-sm flex-1">Skip</button>
-                <button onClick={onConfirm} disabled={!selectedCharacterId} className="btn btn-primary btn-sm flex-1">Confirm &amp; Assign</button>
+                <Button variant="secondary" size="sm" onClick={onSkip} className="flex-1">Skip</Button>
+                <Button size="sm" onClick={onConfirm} disabled={!selectedCharacterId} className="flex-1">Confirm &amp; Assign</Button>
             </div>
         </>
     );

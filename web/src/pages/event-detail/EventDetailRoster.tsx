@@ -12,6 +12,7 @@ import { copyWithToast } from '../../lib/clipboard';
 import type { EventResponseDto, SignupCharacterDto } from '@raid-ledger/contract';
 import type { ViewerEventRosterDto } from '../../lib/api/viewer-event-schemas';
 import { alphabetical, isRosterShownSignup } from './event-detail-helpers';
+import { Button } from '../../components/ui/button';
 
 interface SignupItem {
     id: number;
@@ -225,8 +226,8 @@ function RosterEmptyState() {
     return (
         <div className="event-detail-roster__empty">
             <p>No players signed up yet — share the event!</p>
-            <button onClick={() => void copyWithToast(window.location.href, { success: 'Event link copied to clipboard!', error: 'Failed to copy link' })}
-                className="btn btn-secondary btn-sm mt-2">Copy Event Link</button>
+            <Button variant="secondary" size="sm" onClick={() => void copyWithToast(window.location.href, { success: 'Event link copied to clipboard!', error: 'Failed to copy link' })}
+                className="mt-2">Copy Event Link</Button>
         </div>
     );
 }

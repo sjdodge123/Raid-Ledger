@@ -152,7 +152,7 @@ it('shows Auto-Fill button when canEdit is true', () => {
             renderWithRouter(
                 <RosterBuilder pool={mmoPool} assignments={[]} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
-            expect(screen.getByText('Auto-Fill')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Auto-Fill' })).toBeInTheDocument();
         });
 
 it('hides Auto-Fill button when canEdit is false', () => {
@@ -166,7 +166,7 @@ it('disables Auto-Fill when pool is empty', () => {
             renderWithRouter(
                 <RosterBuilder pool={[]} assignments={[]} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
-            expect(screen.getByText('Auto-Fill')).toBeDisabled();
+            expect(screen.getByRole('button', { name: 'Auto-Fill' })).toBeDisabled();
         });
 
     }
@@ -185,7 +185,7 @@ it('disables Auto-Fill when all slots are filled', () => {
             renderWithRouter(
                 <RosterBuilder pool={mmoPool} assignments={fullAssignments} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
-            expect(screen.getByText('Auto-Fill')).toBeDisabled();
+            expect(screen.getByRole('button', { name: 'Auto-Fill' })).toBeDisabled();
         });
 
     }
@@ -196,7 +196,7 @@ it('shows confirmation modal with correct counts on Auto-Fill click', () => {
                 <RosterBuilder pool={mmoPool} assignments={[]} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
 
-            fireEvent.click(screen.getByText('Auto-Fill'));
+            fireEvent.click(screen.getByRole('button', { name: 'Auto-Fill' }));
 
             expect(screen.getByText('Auto-Fill Roster')).toBeInTheDocument();
             expect(screen.getByText('Continue')).toBeInTheDocument();
@@ -209,7 +209,7 @@ it('shows info toast when no matching players', () => {
                 <RosterBuilder pool={[makePlayer(1, null, 'NoRole')]} assignments={[]} slots={tinySlots} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
 
-            expect(screen.getByText('Auto-Fill')).toBeDisabled();
+            expect(screen.getByRole('button', { name: 'Auto-Fill' })).toBeDisabled();
         });
 
     }
@@ -220,7 +220,7 @@ it('calls onRosterChange with filled assignments on confirm', () => {
                 <RosterBuilder pool={mmoPool} assignments={[]} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
 
-            fireEvent.click(screen.getByText('Auto-Fill'));
+            fireEvent.click(screen.getByRole('button', { name: 'Auto-Fill' }));
             fireEvent.click(screen.getByText('Continue'));
 
             expect(mockOnRosterChange).toHaveBeenCalledTimes(1);
@@ -238,7 +238,7 @@ it('does not move already-assigned players', () => {
                 <RosterBuilder pool={mmoPool} assignments={[existingAssignment]} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
 
-            fireEvent.click(screen.getByText('Auto-Fill'));
+            fireEvent.click(screen.getByRole('button', { name: 'Auto-Fill' }));
             fireEvent.click(screen.getByText('Continue'));
 
             const [, newAssignments] = at(mockOnRosterChange.mock.calls, 0);
@@ -267,7 +267,7 @@ it('shows Clear All button when canEdit is true', () => {
             renderWithRouter(
                 <RosterBuilder pool={[]} assignments={assigned} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
-            expect(screen.getByText('Clear All')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Clear All' })).toBeInTheDocument();
         });
 
 it('hides Clear All button when canEdit is false', () => {
@@ -281,7 +281,7 @@ it('disables Clear All when no assignments', () => {
             renderWithRouter(
                 <RosterBuilder pool={[]} assignments={[]} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
-            expect(screen.getByText('Clear All')).toBeDisabled();
+            expect(screen.getByRole('button', { name: 'Clear All' })).toBeDisabled();
         });
 
     }
@@ -292,7 +292,7 @@ it('shows confirmation text on first click, clears on second click', () => {
                 <RosterBuilder pool={[]} assignments={assigned} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
 
-            const clearBtn = screen.getByText('Clear All');
+            const clearBtn = screen.getByRole('button', { name: 'Clear All' });
             fireEvent.click(clearBtn);
 
             expect(screen.getByText('Click again to clear')).toBeInTheDocument();
@@ -313,14 +313,14 @@ it('auto-resets confirmation after 3s', () => {
                 <RosterBuilder pool={[]} assignments={assigned} onRosterChange={mockOnRosterChange} canEdit={true} />
             );
 
-            fireEvent.click(screen.getByText('Clear All'));
+            fireEvent.click(screen.getByRole('button', { name: 'Clear All' }));
             expect(screen.getByText('Click again to clear')).toBeInTheDocument();
 
             act(() => {
                 vi.advanceTimersByTime(3000);
             });
 
-            expect(screen.getByText('Clear All')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Clear All' })).toBeInTheDocument();
             vi.useRealTimers();
         });
 

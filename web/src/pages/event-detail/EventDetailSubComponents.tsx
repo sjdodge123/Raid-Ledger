@@ -49,7 +49,7 @@ export function EventDetailError({ message, onBack }: { message: string; onBack:
             <div className="event-detail-error">
                 <h2>Event not found</h2>
                 <p>{message}</p>
-                <button onClick={onBack} className="btn btn-secondary">Back to Calendar</button>
+                <Button variant="secondary" onClick={onBack}>Back to Calendar</Button>
             </div>
         </div>
     );
@@ -67,8 +67,8 @@ export function EventDetailSoftError({ onRetry, onBack }: { onRetry: () => void;
                 <h2>Something went wrong loading this event</h2>
                 <p>We've reported this to the team. Try refreshing — if it keeps happening, head back to the calendar and let us know.</p>
                 <div className="flex gap-2 mt-2">
-                    <button onClick={onRetry} className="btn btn-primary">Refresh</button>
-                    <button onClick={onBack} className="btn btn-secondary">Back to Calendar</button>
+                    <Button onClick={onRetry}>Refresh</Button>
+                    <Button variant="secondary" onClick={onBack}>Back to Calendar</Button>
                 </div>
             </div>
         </div>
@@ -158,13 +158,13 @@ export function EventDetailTopbar({ fromCalendar, navState, hasHistory, isAuthen
                 {fromCalendar ? '\u2190 Back to Calendar' : '\u2190 Back'}
             </button>
             {isAuthenticated && !canManageRoster && !isCancelled && !isEnded && (
-                <button onClick={onInvite} className="btn btn-primary btn-sm">Invite</button>
+                <Button size="sm" onClick={onInvite}>Invite</Button>
             )}
             {canManageRoster && !isCancelled && !isEnded && (
                 <TopbarManagerButtons onInvite={onInvite} onReschedule={onReschedule} onEdit={handleEdit} onCancel={handleCancel} onDelete={handleDelete} />
             )}
             {canManageRoster && !isEnded && isCancelled && (
-                <button onClick={handleDelete} className="btn btn-danger btn-sm">Delete Event</button>
+                <Button variant="destructive-soft" size="sm" onClick={handleDelete}>Delete Event</Button>
             )}
         </div>
     );
@@ -178,9 +178,9 @@ export function MoreActionsMenu({ onReschedule, onCancel, onDelete }: {
     const act = (handler: () => void) => { setOpen(false); handler(); };
     return (
         <div className="relative">
-            <button onClick={() => setOpen(!open)} className="btn btn-secondary btn-sm flex items-center justify-center" aria-label="More actions">
+            <Button variant="secondary" size="sm" iconOnly onClick={() => setOpen(!open)} aria-label="More actions">
                 <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" /></svg>
-            </button>
+            </Button>
             {open && (
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
@@ -202,15 +202,15 @@ function TopbarManagerButtons({ onInvite, onReschedule, onEdit, onCancel, onDele
     return (
         <>
             <div className="hidden sm:flex gap-2">
-                <button onClick={onInvite} className="btn btn-primary btn-sm">Invite</button>
-                <button onClick={onReschedule} className="btn btn-secondary btn-sm">Reschedule</button>
-                <button onClick={onEdit} className="btn btn-secondary btn-sm">Edit Event</button>
-                <button onClick={onDelete} className="btn btn-danger btn-sm">Delete Event</button>
-                <button onClick={onCancel} className="btn btn-danger btn-sm">Cancel Event</button>
+                <Button size="sm" onClick={onInvite}>Invite</Button>
+                <Button variant="secondary" size="sm" onClick={onReschedule}>Reschedule</Button>
+                <Button variant="secondary" size="sm" onClick={onEdit}>Edit Event</Button>
+                <Button variant="destructive-soft" size="sm" onClick={onDelete}>Delete Event</Button>
+                <Button variant="destructive-soft" size="sm" onClick={onCancel}>Cancel Event</Button>
             </div>
             <div className="flex sm:hidden gap-2">
-                <button onClick={onInvite} className="btn btn-primary btn-sm">Invite</button>
-                <button onClick={onEdit} className="btn btn-secondary btn-sm">Edit</button>
+                <Button size="sm" onClick={onInvite}>Invite</Button>
+                <Button variant="secondary" size="sm" onClick={onEdit}>Edit</Button>
                 <MoreActionsMenu onReschedule={onReschedule} onCancel={onCancel} onDelete={onDelete} />
             </div>
         </>

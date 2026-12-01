@@ -6,6 +6,8 @@ import { DISCORD_ICON, CHECK_ICON } from './invite-constants';
 export { CharacterStep } from './invite-character-step';
 export type { CharacterStepProps } from './invite-character-step';
 import { COVER_INTRINSIC, coverSrcSetProps } from '../../lib/igdb-image';
+import { Button } from '../../components/ui/button';
+import { buttonClass } from '../../components/ui/button-classes';
 
 interface EventHeaderProps {
     event: InviteCodeResolveResponseDto['event'];
@@ -59,14 +61,14 @@ export function AuthStep({ stepLabels, totalSteps, eventHeader, event, onLogin, 
                 <div className="rounded-xl border border-edge bg-surface p-6 shadow-lg">
                     {eventHeader}
                     <div className="mt-6 space-y-3">
-                        <button onClick={onLogin} className="btn btn-primary w-full flex items-center justify-center gap-2">
+                        <Button fullWidth onClick={onLogin}>
                             {DISCORD_ICON}
                             Sign in with Discord to Join
-                        </button>
+                        </Button>
                         {event && (
-                            <button onClick={onViewEvent} className="btn btn-secondary w-full">
+                            <Button variant="secondary" fullWidth onClick={onViewEvent}>
                                 View Event Details
-                            </button>
+                            </Button>
                         )}
                     </div>
                 </div>
@@ -133,7 +135,7 @@ export function SuccessStep({
 
 function DiscordJoinButton({ discordInviteUrl, discordJoinLabel, onDiscordJoinClick }: { discordInviteUrl: string; discordJoinLabel: string; onDiscordJoinClick: () => void }) {
     return (
-        <a href={discordInviteUrl} target="_blank" rel="noopener noreferrer" onClick={onDiscordJoinClick} className="btn btn-primary w-full flex items-center justify-center gap-2">
+        <a href={discordInviteUrl} target="_blank" rel="noopener noreferrer" onClick={onDiscordJoinClick} className={buttonClass({ fullWidth: true })}>
             {DISCORD_ICON} {discordJoinLabel}
         </a>
     );

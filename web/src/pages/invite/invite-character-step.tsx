@@ -4,6 +4,7 @@ import { formatRole } from '../../lib/role-colors';
 import { PluginSlot } from '../../plugins/plugin-slot';
 import { usePluginSlotFilled } from '../../plugins/use-plugin-slot-filled';
 import { StepIndicator, CharacterCard } from './invite-components';
+import { Button } from '../../components/ui/button';
 
 export interface CharacterStepProps {
     stepLabels: string[];
@@ -32,9 +33,9 @@ function SimpleJoinCard({ eventHeader, isClaiming, onClaim }: { eventHeader: JSX
             {eventHeader}
             <div className="mt-4">
                 <p className="text-sm text-muted mb-4 text-center">Ready to join this event?</p>
-                <button onClick={onClaim} disabled={isClaiming} className="btn btn-primary w-full">
+                <Button fullWidth onClick={onClaim} disabled={isClaiming}>
                     {isClaiming ? 'Joining...' : 'Join Event'}
-                </button>
+                </Button>
             </div>
         </div>
     );
@@ -137,9 +138,9 @@ function CharacterSelector({
             <p className="text-sm text-muted mb-3 text-center">Select a character for this event</p>
             <CharacterList characters={characters} selectedCharacterId={selectedCharacterId} onSelectCharacter={onSelectCharacter} />
             {selectedCharacterId && <RolePicker selectedRole={selectedRole} onSelectRole={onSelectRole} label="Confirm your role" />}
-            <button onClick={() => onClaim(selectedRole ?? characterRole ?? undefined)} disabled={isClaiming || !selectedCharacterId || !selectedRole} className="btn btn-primary w-full mb-2">
+            <Button fullWidth onClick={() => onClaim(selectedRole ?? characterRole ?? undefined)} disabled={isClaiming || !selectedCharacterId || !selectedRole} className="mb-2">
                 {isClaiming ? 'Joining...' : 'Join Event'}
-            </button>
+            </Button>
             {onShowImportForm && <button type="button" onClick={onShowImportForm} className="w-full text-xs text-muted hover:text-foreground transition-colors">Import another character</button>}
         </div>
     );
@@ -158,13 +159,9 @@ function ManualRoleSelector({
     return (
         <div className="mt-4">
             <RolePicker selectedRole={selectedRole} onSelectRole={onSelectRole} label="Select your role for this event" />
-            <button
-                onClick={() => onClaim()}
-                disabled={isClaiming || (requiresRole && !selectedRole)}
-                className="btn btn-primary w-full"
-            >
+            <Button fullWidth onClick={() => onClaim()} disabled={isClaiming || (requiresRole && !selectedRole)}>
                 {isClaiming ? 'Joining...' : 'Join Event'}
-            </button>
+            </Button>
         </div>
     );
 }

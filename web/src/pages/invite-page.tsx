@@ -11,6 +11,7 @@ import { API_BASE_URL } from '../lib/config';
 import { formatRole } from '../lib/role-colors';
 import { STEP_LABELS } from './invite/invite-labels';
 import { EventHeader, AuthStep, SuccessStep, CharacterStep } from './invite/invite-steps';
+import { Button } from '../components/ui/button';
 
 type InviteGameInfo = NonNullable<NonNullable<InviteCodeResolveResponseDto['event']>['game']>;
 
@@ -171,7 +172,7 @@ function InviteInvalid({ error, onNavigate }: { error: string | null; onNavigate
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
             <h1 className="text-xl font-semibold text-foreground">Invalid Invite</h1>
             <p className="text-muted">{error ?? 'This invite link is invalid or has expired.'}</p>
-            <button onClick={onNavigate} className="btn btn-secondary">Go to Calendar</button>
+            <Button variant="secondary" onClick={onNavigate}>Go to Calendar</Button>
         </div>
     );
 }

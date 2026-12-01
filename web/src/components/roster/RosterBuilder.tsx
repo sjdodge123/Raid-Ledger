@@ -10,6 +10,7 @@ import { RoleIcon } from '../shared/RoleIcon';
 import { useAriaLive } from '../../hooks/use-aria-live';
 import { useRosterActions } from './use-roster-actions';
 import { splitUnplaced } from './roster-unplaced';
+import { Button } from '../ui/button';
 
 interface RosterBuilderProps {
     pool: RosterAssignmentResponse[];
@@ -88,12 +89,12 @@ function AdminButtons({ pool, allSlotsFilled, assignmentCount, actions }: {
 }) {
     return (
         <div className="flex items-center gap-2">
-            <button type="button" className="btn btn-secondary btn-sm flex-1 md:flex-none" disabled={pool.length === 0 || allSlotsFilled || actions.isBulkUpdating} onClick={actions.handleAutoFillClick}>
-                {actions.isBulkUpdating ? <><svg className="inline-block mr-1 h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" /></svg>Updating...</> : 'Auto-Fill'}
-            </button>
-            <button type="button" className={`btn btn-danger btn-sm flex-1 md:flex-none ${actions.clearPending ? 'animate-pulse' : ''}`} disabled={assignmentCount === 0 || actions.isBulkUpdating} onClick={actions.handleClearAllClick}>
+            <Button variant="secondary" size="sm" className="flex-1 md:flex-none" disabled={pool.length === 0 || allSlotsFilled || actions.isBulkUpdating} onClick={actions.handleAutoFillClick}>
+                {actions.isBulkUpdating ? <><svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" /></svg>Updating...</> : 'Auto-Fill'}
+            </Button>
+            <Button variant="destructive-soft" size="sm" className={`flex-1 md:flex-none ${actions.clearPending ? 'animate-pulse' : ''}`} disabled={assignmentCount === 0 || actions.isBulkUpdating} onClick={actions.handleClearAllClick}>
                 {actions.clearPending ? 'Click again to clear' : 'Clear All'}
-            </button>
+            </Button>
         </div>
     );
 }
@@ -189,8 +190,8 @@ function AutoFillModal({ preview, onClose, onConfirm }: { preview: import('./ros
                     <ul className="space-y-1 text-sm">{preview.summary.map(({ role, count }) => <li key={role} className="flex items-center gap-2"><span className="font-medium text-foreground">{count}</span><span className="text-secondary">{'\u2192'} {role}</span></li>)}</ul>
                     {preview.newPool.length > 0 && <p className="text-xs text-dim">{preview.newPool.length} player{preview.newPool.length !== 1 ? 's' : ''} will remain unassigned</p>}
                     <div className="flex justify-end gap-2 pt-2">
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Cancel</button>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={onConfirm}>Continue</button>
+                        <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
+                        <Button size="sm" onClick={onConfirm}>Continue</Button>
                     </div>
                 </div>
             )}
