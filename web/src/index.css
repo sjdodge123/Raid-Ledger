@@ -854,6 +854,19 @@ body {
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-green-500\/15 { background-color: rgba(220, 252, 231, 0.6); }     /* green-100 */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-teal-500\/15 { background-color: rgba(204, 251, 241, 0.6); }      /* teal-100 */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-purple-500\/15 { background-color: rgba(243, 232, 255, 0.6); }    /* purple-100 */
+/* ROK-2338: tints shipped under a repainted raw text hue (role chips, talent pills, PUG badges,
+   blue/purple plugin and role chips). Their raw shade under the light repaint read 2.2–4.3:1 on celestial. */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-amber-600\/30 { background-color: rgba(254, 243, 199, 0.6); }  /* amber-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-amber-950\/40 { background-color: rgba(254, 243, 199, 0.6); }  /* amber-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-blue-500\/15 { background-color: rgba(219, 234, 254, 0.6); }  /* blue-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-blue-500\/20 { background-color: rgba(219, 234, 254, 0.7); }  /* blue-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-blue-600\/30 { background-color: rgba(219, 234, 254, 0.6); }  /* blue-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-green-600\/30 { background-color: rgba(220, 252, 231, 0.6); }  /* green-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-indigo-600\/30 { background-color: rgba(224, 231, 255, 0.6); }  /* indigo-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-purple-500\/20 { background-color: rgba(243, 232, 255, 0.7); }  /* purple-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-purple-600\/30 { background-color: rgba(243, 232, 255, 0.6); }  /* purple-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-purple-950\/40 { background-color: rgba(243, 232, 255, 0.6); }  /* purple-100 */
+:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .bg-red-600\/30 { background-color: rgba(254, 226, 226, 0.6); }  /* red-100 */
 
 /* Hover backgrounds */
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .hover\:bg-red-950\/50:hover { background-color: rgba(254, 226, 226, 0.7); }

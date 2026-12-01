@@ -94,3 +94,20 @@ export function lightTextRules(css: string, schemes: string[]): LightTextRule[] 
         return [{ cls, hue, ...toColor(raw) }];
     });
 }
+
+/** `:is(<schemes>) .bg-{hue}-{shade}\/{NN} { background-color: … }` — a light tint repaint. */
+const BG_RULE = /:is\(([^()]*)\)\s+\.bg-([a-z]+-\d{2,3}\\\/\d{1,3})\s*\{\s*background-color:\s*(#[0-9a-fA-F]{6}|rgba\([^)]*\))\s*;?\s*\}/g;
+
+/**
+ * Every plain `bg-{hue}-{shade}/{NN}` tint repaint scoped to exactly the light scheme set,
+ * keyed by the class as written in markup (`bg-purple-600/30`). `hover:` rules are skipped.
+ */
+export function lightBgRules(css: string, schemes: string[]): Map<string, { color: string; alpha: number }> {
+    const rules = new Map<string, { color: string; alpha: number }>();
+    for (const [, group, cls, raw] of css.matchAll(BG_RULE)) {
+        if (group === undefined || cls === undefined || raw === undefined) continue;
+        const names = parseSchemeGroup(group);
+        if (names && sameSet(names, schemes)) rules.set(`bg-${cls.replace('\\', '')}`, toColor(raw));
+    }
+    return rules;
+}

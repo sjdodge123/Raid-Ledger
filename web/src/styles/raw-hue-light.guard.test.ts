@@ -3,7 +3,7 @@ import { defined } from '../test/defined';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { AA_SMALL_TEXT, composite, contrastRatio, stripComments } from './wcag-contrast';
-import { lightSchemes, lightTextRules, parseSchemeGroup } from './light-scheme-css';
+import { lightBgRules, lightSchemes, lightTextRules, parseSchemeGroup } from './light-scheme-css';
 import { stripComments as stripCodeComments } from '../test/form-primitives-count';
 
 /**
@@ -108,11 +108,16 @@ const CASES = RULES.filter((r) => TINT_500[r.hue] !== undefined).flatMap((r) =>
 const SRC = resolve(__dirname, '..');
 const ALPHA_TEXT = /(?<![\w-])((?:[a-z-]+:)*)text-([a-z]+)-(\d{2,3})\/(\d{1,3})(?![\w-])/g;
 
-function alphaTextUses(): { where: string; cls: string }[] {
-    const files = (readdirSync(SRC, { recursive: true }) as string[])
+/** Shipped `.ts` / `.tsx` under `web/src`, minus tests and the DEMO_MODE-only `dev/` tree. */
+function shippedFiles(): string[] {
+    return (readdirSync(SRC, { recursive: true }) as string[])
         .map((f) => f.split(sep).join('/'))
-        .filter((f) => /\.tsx?$/.test(f) && !/\.(test|spec)\.tsx?$/.test(f) && !f.startsWith('dev/'));
-    return files.sort().flatMap((f) => {
+        .filter((f) => /\.tsx?$/.test(f) && !/\.(test|spec)\.tsx?$/.test(f) && !f.startsWith('dev/'))
+        .sort();
+}
+
+function alphaTextUses(): { where: string; cls: string }[] {
+    return shippedFiles().flatMap((f) => {
         const src = readFileSync(join(SRC, f), 'utf-8');
         return [...stripCodeComments(src).matchAll(ALPHA_TEXT)].map(([, variants, hue, shade, alpha]) => {
             const cls = `${variants}text-${hue}-${shade}/${alpha}`;
@@ -166,6 +171,84 @@ describe('raw Tailwind accent hues on light (ROK-1586)', () => {
             ratio,
             `light ${cls} (painted ${painted}) is ${ratio}:1 on ${where} (${bg}) — needs ${AA_SMALL_TEXT}:1`,
         ).toBeGreaterThanOrEqual(AA_SMALL_TEXT);
+    });
+});
+
+/**
+ * Repainted text on the tint it actually ships on (ROK-2338, Codex P2). The `-500/10` case above
+ * is synthetic; shipped chips pair a repainted hue with their own tint — `bg-purple-600/30
+ * text-purple-300` (role-colors.ts), `bg-purple-950/40 … text-purple-300` (talent pills), which
+ * read ~3.5:1 and ~2.2:1 on celestial under the raw tint. A pair is a plain repainted
+ * `text-{hue}-{shade}` and a plain `bg-{hue}-{shade}/{NN}` in one string literal, or in one
+ * single-line object literal (`{ bg: 'bg-blue-500/15', text: 'text-blue-300' }`). The tint is
+ * its light repaint when index.css has one, else its raw Tailwind shade, over each light
+ * scheme's surface and panel.
+ */
+const BG_REPAINTS = lightBgRules(css, SCHEMES.map((s) => s.name));
+
+/** Raw Tailwind shades of paired tints with NO light repaint; the `-500`s come from TINT_500. */
+const RAW_TINT: Record<string, string> = { 'emerald-600': '#059669', 'amber-300': '#fcd34d' };
+
+const PAIR_UNIT = /'[^'\n]*'|"[^"\n]*"|`[^`]*`|\{[^{}\n]*\}/g;
+const PAIR_TOKEN = /(?<![\w:/-])(text|bg)-([a-z]+)-(\d{2,3})(?:\/(\d{1,3}))?(?![\w/-])/g;
+
+interface TintPair { text: string; bg: string; where: string }
+
+function tintPairs(): TintPair[] {
+    const pairs = new Map<string, TintPair>();
+    for (const f of shippedFiles()) {
+        const raw = readFileSync(join(SRC, f), 'utf-8');
+        for (const [unit] of stripCodeComments(raw).matchAll(PAIR_UNIT)) {
+            const tokens = [...unit.matchAll(PAIR_TOKEN)];
+            const texts = tokens.filter(([t, kind, , , a]) => kind === 'text' && a === undefined && repaints.has(t)).map(([t]) => t);
+            const bgs = tokens.filter(([, kind, , , a]) => kind === 'bg' && a !== undefined).map(([b]) => b);
+            for (const text of texts) {
+                for (const bg of bgs) {
+                    const where = `${f}:${raw.split('\n').findIndex((l) => l.includes(bg)) + 1}`;
+                    if (!pairs.has(`${text} ${bg}`)) pairs.set(`${text} ${bg}`, { text, bg, where });
+                }
+            }
+        }
+    }
+    return [...pairs.values()];
+}
+
+/** The opaque colour `bg` paints over `base` on light, or `undefined` when its shade is unknown. */
+function tintOver(bg: string, base: string): string | undefined {
+    const rule = BG_REPAINTS.get(bg);
+    if (rule) return composite(rule.color, base, rule.alpha);
+    const [, hue, shade, alpha] = /^bg-([a-z]+)-(\d+)\/(\d+)$/.exec(bg) ?? [];
+    if (hue === undefined || shade === undefined || alpha === undefined) return undefined;
+    const rawHex = RAW_TINT[`${hue}-${shade}`] ?? (shade === '500' ? TINT_500[hue] : undefined);
+    return rawHex === undefined ? undefined : composite(rawHex, base, Number(alpha) / 100);
+}
+
+const PAIRS = tintPairs();
+const PAIR_CASES = PAIRS.flatMap(({ text, bg, where }) =>
+    SCHEMES.flatMap(({ name, surface, panel }) =>
+        ([['--color-surface', surface], ['--color-panel', panel]] as const).flatMap(([baseName, base]) => {
+            const tint = tintOver(bg, base);
+            return tint === undefined ? [] : [[`${text} on ${bg}`, `${name} · ${baseName} (${where})`, defined(repaints.get(text), text), tint] as const];
+        }),
+    ),
+);
+
+describe('repainted raw text on the tint shipped beside it (ROK-2338)', () => {
+    it('the scanner finds the role-chip, talent-pill and plan-status pairs and their tint repaints', () => {
+        expect(PAIRS.map((p) => `${p.text} ${p.bg}`)).toEqual(
+            expect.arrayContaining(['text-purple-300 bg-purple-600/30', 'text-purple-300 bg-purple-950/40', 'text-blue-300 bg-blue-500/15']),
+        );
+        expect(BG_REPAINTS.get('bg-purple-600/30'), 'no light `.bg-purple-600\\/30` tint repaint was parsed out of index.css').toBeDefined();
+    });
+
+    it('every paired tint has a light repaint or a known raw shade', () => {
+        const unknown = PAIRS.filter((p) => tintOver(p.bg, '#ffffff') === undefined).map((p) => `${p.where} ${p.text} ${p.bg}`);
+        expect(unknown, 'repaint these tints for light in index.css (`<hue>-100` at 0.6–0.7), or add their raw hex to RAW_TINT').toEqual([]);
+    });
+
+    it.each(PAIR_CASES)('light %s clears AA on %s', (pair, where, painted, bg) => {
+        const ratio = contrastRatio(painted, bg);
+        expect(ratio, `light ${pair} is ${ratio}:1 on ${where} (tint ${bg}) — needs ${AA_SMALL_TEXT}:1`).toBeGreaterThanOrEqual(AA_SMALL_TEXT);
     });
 });
 
