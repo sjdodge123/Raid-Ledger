@@ -4,6 +4,7 @@
  * `createIntent` request the command sends.
  */
 import { and, eq, ilike, type SQL } from 'drizzle-orm';
+import type { ChatInputCommandInteraction } from 'discord.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { escapeLikePattern } from '../../common/search.util';
 import * as schema from '../../drizzle/schema';
@@ -17,6 +18,9 @@ import type { LfgReplyContext } from './lfg.command.helpers';
 import type { resolveLfgCommandUrgency } from './lfg-command-urgency.helpers';
 import {
   buildDungeonChoices,
+  LFG_PICK_GAME_FIRST_CHOICE,
+  LFG_PICK_GAME_FIRST_REPLY,
+  LFG_PICK_GAME_FIRST_VALUE,
   resolveDungeonGroup,
   type LfgDungeonChoice,
   type LfgDungeonGroup,
@@ -102,7 +106,8 @@ export function resolveGameDungeon(
 
 /**
  * ROK-2352 — `dungeon` autocomplete: the entered game's catalogue filtered by
- * the text; nothing when the game is unknown or folds.
+ * the text; nothing when the game folds. ROK-2374: a blank or unresolved
+ * `game` answers the one "Pick a game first" hint instead of an empty list.
  *
  * @param db - Drizzle handle.
  * @param registry - Plugin registry.
@@ -116,8 +121,9 @@ export async function catalogueChoices(
   typed: string,
 ): Promise<LfgDungeonChoice[]> {
   const game = gameTyped ? await findVisibleLfgGame(db, gameTyped) : null;
-  const adapter = game ? resolveLfgGrouping(registry, game.slug) : null;
-  if (game === null || adapter === null) return [];
+  if (game === null) return [LFG_PICK_GAME_FIRST_CHOICE];
+  const adapter = resolveLfgGrouping(registry, game.slug);
+  if (adapter === null) return [];
   const groups = await adapter.listGroups({
     gameId: game.id,
     gameSlug: game.slug,
@@ -143,4 +149,21 @@ export function joinRequest(
     ...(ctx.timezone !== undefined ? { timezone: ctx.timezone } : {}),
     ...(group.groupKey ? { groupKey: group.groupKey } : {}),
   };
+}
+
+/**
+ * ROK-2374 — refuse the "Pick a game first" hint if it is submitted: one
+ * ephemeral reply (the reply is already deferred ephemeral), nothing posted.
+ *
+ * @param interaction - The deferred `/lfg` interaction.
+ * @param dungeon - The submitted `dungeon` option value.
+ * @returns True when refused — the caller stops.
+ */
+export async function refusePickGameFirst(
+  interaction: Pick<ChatInputCommandInteraction, 'editReply'>,
+  dungeon: string | null,
+): Promise<boolean> {
+  if (dungeon !== LFG_PICK_GAME_FIRST_VALUE) return false;
+  await interaction.editReply(LFG_PICK_GAME_FIRST_REPLY);
+  return true;
 }
