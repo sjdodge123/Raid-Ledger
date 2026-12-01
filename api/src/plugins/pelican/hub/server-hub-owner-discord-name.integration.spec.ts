@@ -88,6 +88,10 @@ describe('ROK-2387 server hub — owner Discord name', () => {
       .post(`/plugins/pelican/hubs/${guildId}/join`)
       .set(auth(token))
       .expect(201);
+    // Recent arrivals list only members the server has seen (first-seen).
+    await testApp.db
+      .update(schema.hubServerMembers)
+      .set({ firstSeenAt: new Date() });
     const res = await testApp.request
       .get(`/guilds/${guildId}`)
       .set(auth(token))
