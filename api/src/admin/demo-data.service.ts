@@ -17,6 +17,7 @@ import {
 } from './demo-data-batch.utils';
 import * as orchH from './demo-data-install-orchestrate.helpers';
 import { installCommunityLineups } from './demo-data-install-lineups.helpers';
+import { installPlanningSeeds } from './demo-data-install-plans.helpers';
 import { TasteProfileService } from '../taste-profile/taste-profile.service';
 import { CommunityInsightsService } from '../community-insights/community-insights.service';
 
@@ -134,6 +135,8 @@ export class DemoDataService {
     // lineup surfaces (Participants button, voting, decided) are testable in
     // any seeded env. Needs the seeded users + games above.
     await installCommunityLineups(this.db, allUsers, allGames);
+    // ROK-2350: event plans in each state + the real admin's game-time blocks.
+    await installPlanningSeeds(this.db, allUsers, allGames);
     await this.settingsService.setDemoMode(true);
     await orchH.runTasteProfileAggregation(
       this.db,

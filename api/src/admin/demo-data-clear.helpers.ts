@@ -11,6 +11,7 @@ import {
   DEMO_NOTIFICATION_TITLES,
 } from './demo-data.constants';
 import type { SettingsService } from '../settings/settings.service';
+import { clearPlanningSeeds } from './demo-data-install-plans.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
@@ -113,6 +114,8 @@ export async function performClear(
     .from(schema.users)
     .where(inArray(schema.users.username, [...DEMO_USERNAMES] as string[]));
   const demoUserIds = demoUsers.map((u) => u.id);
+  // ROK-2350: demo plans (by fixed id) + the admin's seeded game time.
+  await clearPlanningSeeds(db);
   if (demoUserIds.length > 0) {
     await deleteDemoUserData(db, demoUserIds);
   }
