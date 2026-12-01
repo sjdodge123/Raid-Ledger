@@ -291,10 +291,9 @@ export class LfgService {
     // Zero rows means this is a retry of an already-converted group (E5): the
     // target message is terminal, so re-announcing it would re-render a card
     // nobody changed.
-    if (converted > 0) {
-      // ROK-2352: a keyed convert re-renders only its own group's post.
+    // ROK-2352: a keyed convert re-renders only its own group's post.
+    if (converted > 0)
       this.emitGroupChanged(convertedPayload(gameId, target, scope));
-    }
     return { converted };
   }
 
