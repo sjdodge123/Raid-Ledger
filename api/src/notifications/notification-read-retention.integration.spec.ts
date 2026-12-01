@@ -59,11 +59,20 @@ describe('ROK-2391 read-notification retention (integration)', () => {
         row('old-read', daysAgo(past), daysAgo(past + 10)),
         row('old-unread', null, daysAgo(400)),
         row('recent-read', daysAgo(30), daysAgo(200)),
+        row(
+          'boundary-read',
+          daysAgo(READ_NOTIFICATION_RETENTION_DAYS - 1),
+          daysAgo(200),
+        ),
       ]);
 
     await runCleanupCron();
 
-    expect(await remainingTitles()).toEqual(['old-unread', 'recent-read']);
+    expect(await remainingTitles()).toEqual([
+      'boundary-read',
+      'old-unread',
+      'recent-read',
+    ]);
   });
 
   it('purges more than one batch of old read rows in a single run', async () => {

@@ -319,7 +319,9 @@ export class NotificationService {
   /** ROK-2391: purge READ notifications older than the retention window. */
   async purgeOldRead(): Promise<number> {
     const purged = await purgeOldReadNotifications(this.db);
-    this.logger.log(`Purged ${purged} old read notifications`);
+    if (purged > 0) {
+      this.logger.log(`Purged ${purged} old read notifications`);
+    }
     return purged;
   }
 
