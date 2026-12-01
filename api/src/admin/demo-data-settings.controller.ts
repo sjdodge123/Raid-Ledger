@@ -14,6 +14,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Request,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type {
@@ -21,6 +22,7 @@ import type {
   DemoDataResultDto,
 } from '@raid-ledger/contract';
 import { AdminGuard } from '../auth/admin.guard';
+import type { AuthenticatedRequest } from '../auth/types';
 import { NasOnlyGuard } from '../common/flavour/nas-only.guard';
 import { DemoDataService } from './demo-data.service';
 
@@ -35,11 +37,16 @@ export class DemoDataSettingsController {
     return this.demoDataService.getStatus();
   }
 
-  /** POST /admin/settings/demo/install — seed the demo data set. */
+  /**
+   * POST /admin/settings/demo/install — seed the demo data set. The calling
+   * admin is the only real user given seeded game time (ROK-2350).
+   */
   @Post('install')
   @HttpCode(HttpStatus.OK)
-  async installDemoData(): Promise<DemoDataResultDto> {
-    return this.demoDataService.installDemoData();
+  async installDemoData(
+    @Request() req: AuthenticatedRequest,
+  ): Promise<DemoDataResultDto> {
+    return this.demoDataService.installDemoData(req.user.id);
   }
 
   /** POST /admin/settings/demo/clear — remove the demo data set. */
