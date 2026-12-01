@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
 
 /**
  * ROK-2212 (epic ROK-2207 phase 2) — `GET /plugins/wow/guilds/:id/suggested-groups`:
@@ -94,6 +95,8 @@ export const SuggestedGroupsSchema = z
     groups: z.array(SuggestedGroupSchema).max(400),
     pool: SuggestedGroupsPoolSchema,
     generatedAt: z.iso.datetime({ offset: true }),
+    /** ROK-2387: characterId → owner Discord name; members/staff only. */
+    ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
   })
   .strict();
 export type SuggestedGroupsDto = z.infer<typeof SuggestedGroupsSchema>;

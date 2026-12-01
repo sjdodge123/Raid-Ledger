@@ -15,6 +15,8 @@ import { ValheimServerPinsRepository } from './valheim-server-pins.repository';
 import { toServerPinsResponse } from './valheim-server-pins.mappers';
 import { ValheimReportedDeathsRepository } from './valheim-reported-deaths.repository';
 
+import { ValheimOwnerNamesService } from './valheim-owner-names.service';
+
 @Injectable()
 export class ValheimServerPinsService {
   constructor(
@@ -22,6 +24,7 @@ export class ValheimServerPinsService {
     private readonly access: GuildAccessService,
     private readonly repo: ValheimServerPinsRepository,
     private readonly reported: ValheimReportedDeathsRepository,
+    private readonly ownerNames: ValheimOwnerNamesService,
   ) {}
 
   /** `GET …/servers/:serverId/pins?worldUid=&players=&types=`. */
@@ -36,6 +39,9 @@ export class ValheimServerPinsService {
       this.repo.mapsOnWorld(serverId, worldUid, players),
       this.reported.forWorld(serverId, worldUid, players),
     ]);
-    return toServerPinsResponse(worldUid, rows, types, reported);
+    const dto = toServerPinsResponse(worldUid, rows, types, reported);
+    // ROK-2387: past the D6 member/staff check, so the labels may ship.
+    const ids = dto.pins.map((p) => p.characterId);
+    return { ...dto, ...(await this.ownerNames.byProfileIds(ids)) };
   }
 }

@@ -101,7 +101,7 @@ export function usePinFilter({ characterId, serverId, meta }: PinFilterArgs): Pi
     const server = useValheimServerPins({ serverId: serverId ?? 0, worldUid: meta.worldUid, players, types }, layerOn);
     const portals = usePortalLayer(filter, serverId, meta.worldUid);
     const chests = useChestLayer(filter, serverId, meta.worldUid);
-    const pins = [...filterPins(meta.pins, filter, layerOn ? server.data?.pins : []), ...portals.pins];
+    const pins = [...filterPins(meta.pins, filter, layerOn ? server.data?.pins : [], server.data?.ownerDiscordNames), ...portals.pins];
     const summary: PinFilterSummary = {
         activeCount: panel.activeCount, count: pins.length + chests.pins.length, status: layerStatus(server, layerOn),
         truncated: layerOn && server.data?.truncated === true,

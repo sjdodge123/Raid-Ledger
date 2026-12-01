@@ -199,6 +199,10 @@ export * from './games-lookup-by-name.schema.js';
 
 // LFG Intents (ROK-1451)
 export * from './lfg.schema.js';
+// ROK-2352 — LFG group keys, the group list and the WoW instance-LFG detail.
+export * from './lfg-groups.schema.js';
+export * from './lfg-group-list.schema.js';
+export * from './wow-lfg.schema.js';
 
 // Channel-binding copy shared by the /bind reply and the admin form (ROK-1462)
 export * from './binding-copy.js';
@@ -297,6 +301,9 @@ export * from './bg3-hub.schema.js';
 export * from './bg3-labels.js';
 // Minecraft plugin identity + edition helper (ROK-2234).
 export * from './minecraft-hub.constants.js';
+
+// ROK-2387 — linked Discord name beside hub character names.
+export * from './owner-discord-name.schema.js';
 
 // Guild page /guilds/:id — read shapes + editor delegation (ROK-1785).
 export * from './guilds.schema.js';

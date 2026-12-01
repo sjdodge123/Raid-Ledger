@@ -11,6 +11,8 @@
 import type { JSX } from 'react';
 import type { WowRecentDingsDto } from '@raid-ledger/contract';
 import { CharacterLink } from '../../../components/hub/character-link';
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { ownerFor } from '../../../components/hub/character-owner-name.helpers';
 import { syncedAgo } from '../../../lib/synced-ago';
 import type { HubWidgetCtx } from '../../hub-game-widgets';
 import { useRecentDings } from './use-recent-dings';
@@ -32,16 +34,16 @@ export default function RecentDingsWidget({ page }: Pick<HubWidgetCtx, 'page'>):
     }
     return (
         <ul className="divide-y divide-edge" aria-label="Recent dings">
-            {data.dings.map((d, i) => <DingRow key={`${d.name}:${d.toLevel}:${d.at}:${i}`} ding={d} />)}
+            {data.dings.map((d, i) => <DingRow key={`${d.name}:${d.toLevel}:${d.at}:${i}`} ding={d} owner={ownerFor(data.ownerDiscordNames, d.characterId)} />)}
         </ul>
     );
 }
 
-function DingRow({ ding }: { ding: Ding }): JSX.Element {
+function DingRow({ ding, owner }: { ding: Ding; owner: string | undefined }): JSX.Element {
     return (
         <li data-testid="recent-ding" className="flex min-h-11 items-center justify-between gap-2 text-sm">
             <span className="flex min-w-0 items-center gap-2">
-                <CharacterLink name={ding.name} characterId={ding.characterId} className="inline-block min-w-0 max-w-full truncate py-3 align-middle font-medium leading-5 text-foreground" />
+                <CharacterOwnerName name={<CharacterLink name={ding.name} characterId={ding.characterId} className="inline-block min-w-0 max-w-full truncate py-3 align-middle font-medium leading-5 text-foreground" />} ownerDiscordName={owner} />
                 <span className="shrink-0 text-muted">hit {ding.toLevel}</span>
             </span>
             <time data-testid="recent-ding-time" dateTime={ding.at}

@@ -6,6 +6,7 @@
  * attendance math over current linked members, and the viewer's status.
  */
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { signTestAccessToken } from '../../../common/testing/sign-test-access-token';
 import { getTestApp, type TestApp } from '../../../common/testing/test-app';
 import { loginAsAdmin } from '../../../common/testing/integration-helpers';
@@ -351,5 +352,45 @@ describe('GET /plugins/wow/guilds/:id/raids — payload: schedule, composition, 
       expect.objectContaining({ userId: users.member.id, attended: 1, of: 1 }),
       expect.objectContaining({ userId: users.alt.id, attended: 0, of: 1 }),
     ]);
+  });
+});
+
+/**
+ * ROK-2387 — `ownerDiscordNames` keyed by characterId for the bench and
+ * attendance rows. The endpoint is members/staff only, so it always resolves;
+ * the offline test bot makes the label the stored @username, and only a real
+ * snowflake `discordId` counts as a linked Discord account.
+ */
+describe('GET /plugins/wow/guilds/:id/raids — ROK-2387 owner Discord names', () => {
+  beforeAll(async () => {
+    for (const [who, discordId] of [
+      ['member', '412387000000000011'],
+      ['alt', '412387000000000012'],
+    ] as const) {
+      await testApp.db
+        .update(schema.users)
+        .set({ discordId })
+        .where(eq(schema.users.id, users[who].id));
+    }
+  });
+
+  it('a member and staff get the benched + attendance owners keyed by characterId', async () => {
+    const expected = {
+      [users.member.charId]: 'member',
+      [users.alt.charId]: 'alt',
+    };
+    const res = await getRaids(guildId, users.member.token);
+    expect(res.status).toBe(200);
+    expect(res.body.ownerDiscordNames).toEqual(expected);
+    const admin = await loginAsAdmin(testApp.request, testApp.seed);
+    const staff = await getRaids(guildId, admin);
+    expect(staff.status).toBe(200);
+    expect(staff.body.ownerDiscordNames).toEqual(expected);
+  });
+
+  it('a non-member is refused and never sees a label', async () => {
+    const res = await getRaids(guildId, users.outsider.token);
+    expect(res.status).toBe(403);
+    expect(res.body).not.toHaveProperty('ownerDiscordNames');
   });
 });

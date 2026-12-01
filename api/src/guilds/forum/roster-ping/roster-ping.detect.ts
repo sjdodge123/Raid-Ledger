@@ -4,8 +4,9 @@
  * Code is stripped first so a fenced block or an inline span never pings.
  * A token needs a boundary on both sides: `foo@event.com`, `@events`,
  * `@eventual` and an escaped `\@event` do not match; `(@event)`,
- * `**@event**`, `@event!` and a sentence-final `@event.` do. A Discord role
- * literally named "event" arrives as `<@&id>` and is not a roster ping.
+ * `**@event**`, `@event!` and a sentence-final `@event.` do. A raw role
+ * mention `<@&id>` never matches here; the Discord listener rewrites a
+ * mention of the provisioned empty `event` role to `@event` first (ROK-2393).
  */
 
 /**

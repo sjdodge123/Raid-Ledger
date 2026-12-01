@@ -6,10 +6,11 @@
  * guild hidden, and the viewer's own row flagged.
  */
 import * as bcrypt from 'bcrypt';
+import { eq } from 'drizzle-orm';
 import { GuildContributionsDtoSchema } from '@raid-ledger/contract';
 import { getTestApp, type TestApp } from '../../../common/testing/test-app';
 import { loginAsAdmin } from '../../../common/testing/integration-helpers';
-import { nonEmpty } from '../../../common/testing/narrow';
+import { defined, nonEmpty } from '../../../common/testing/narrow';
 import * as schema from '../../../drizzle/schema';
 import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 
@@ -241,5 +242,39 @@ describe('GET contributions — content (T22, round 2)', () => {
         lastSeenAt: SNAP.toISOString(),
       },
     ]);
+  });
+});
+
+/**
+ * ROK-2387 — `ownerDiscordNames` keyed by characterId for every character the
+ * card names (template author, masters, givers, users). Members/staff only
+ * (the endpoint 403s anyone else). Offline test bot → the stored @username;
+ * only a real snowflake `discordId` is a linked Discord account.
+ */
+describe('GET contributions — ROK-2387 owner Discord names', () => {
+  beforeAll(async () => {
+    await testApp.db
+      .update(schema.users)
+      .set({ discordId: '412387000000000021' })
+      .where(eq(schema.users.id, memberUserId));
+  });
+
+  it('a member and staff get the linked owner label for each named character', async () => {
+    const expected = {
+      [defined(charIds.Contribmain, 'Contribmain')]: 'contrib-member',
+      [defined(charIds.Contribalt, 'Contribalt')]: 'contrib-member',
+    };
+    for (const who of ['member', 'admin'] as const) {
+      const res = await get(who);
+      expect(res.status).toBe(200);
+      const dto = GuildContributionsDtoSchema.parse(res.body);
+      expect(dto.ownerDiscordNames).toEqual(expected);
+    }
+  });
+
+  it('a visitor is refused and never sees a label', async () => {
+    const res = await get('outsider');
+    expect(res.status).toBe(403);
+    expect(res.text).not.toContain('contrib-member');
   });
 });

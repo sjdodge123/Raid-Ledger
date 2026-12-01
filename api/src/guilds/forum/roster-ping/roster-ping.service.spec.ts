@@ -190,3 +190,24 @@ describe('EventRosterPingService.request — sent (ROK-2390)', () => {
     expect(emit).not.toHaveBeenCalled();
   });
 });
+
+describe('ROK-2393 — one cooldown for the role and text forms', () => {
+  it('a role-form ping puts the text form on cooldown (same event key)', async () => {
+    const set = jest
+      .fn()
+      .mockResolvedValueOnce('OK')
+      .mockResolvedValueOnce(null);
+    const { svc, createManyIsolated } = await build(set);
+    // What the Discord edge's roleMentionAsToken makes of `<@&900> start moved`.
+    const roleForm = ' @event  start moved';
+    await expect(svc.request(req(roleForm), NOW)).resolves.toMatchObject({
+      status: 'sent',
+    });
+    await expect(svc.request(req('@event again'), NOW)).resolves.toMatchObject({
+      status: 'cooldown',
+    });
+    expect(set).toHaveBeenCalledTimes(2);
+    expect(set.mock.calls[1]?.[0]).toBe(set.mock.calls[0]?.[0]);
+    expect(createManyIsolated).toHaveBeenCalledTimes(1);
+  });
+});

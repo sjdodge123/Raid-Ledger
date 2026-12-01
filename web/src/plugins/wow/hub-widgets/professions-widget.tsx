@@ -6,10 +6,11 @@
  * registration (`professions.register.ts`) gates it to members.
  */
 import { useState, type JSX } from 'react';
-import { CharacterLink } from '../../../components/hub/character-link';
+import { OwnedCharacterLink } from '../../../components/hub/character-owner-name';
 import { Button } from '../../../components/ui/button';
 import type { HubWidgetCtx } from '../../hub-game-widgets';
 import { professionMemberKey } from '../lib/profession-member-key';
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import { useRosterInsights } from './use-roster-insights';
 import { ProfessionsEmpty } from './professions-empty';
 import { FreshnessFooter } from './freshness-footer';
@@ -30,7 +31,9 @@ export default function ProfessionsWidget({ page }: Pick<HubWidgetCtx, 'page'>):
     return (
         <div className="flex flex-col gap-3">
             <ul className="divide-y divide-edge" aria-label="Guild professions">
-                {professions.map((p) => <ProfessionRow key={p.name} profession={p} />)}
+                <OwnerNamesContext.Provider value={data.ownerDiscordNames}>
+                    {professions.map((p) => <ProfessionRow key={p.name} profession={p} />)}
+                </OwnerNamesContext.Provider>
             </ul>
             <p data-testid="professions-footer" className="text-xs text-muted">
                 {characterCount(charactersWithProfessions(professions))} with professions
@@ -71,7 +74,7 @@ function MemberList({ name, members }: { name: string; members: readonly Profess
         <ul aria-label={`${name} members`} className="mt-1 flex flex-col gap-1 pl-3">
             {sortMembers(members).map((m) => (
                 <li key={professionMemberKey(m) ?? m.name} className="flex items-center justify-between gap-2 text-sm">
-                    <CharacterLink name={m.name} characterId={m.characterId} className="min-w-0 truncate text-foreground" />
+                    <OwnedCharacterLink name={m.name} characterId={m.characterId} className="min-w-0 truncate text-foreground" />
                     <span className="flex shrink-0 items-center gap-2">
                         <span className="tabular-nums text-foreground">{formatSkill(m.skill, m.maxSkill) ?? '—'}</span>
                         <span className="text-xs text-muted">{sourceLabel(m.source)}</span>

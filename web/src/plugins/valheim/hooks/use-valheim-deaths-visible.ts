@@ -5,6 +5,7 @@
  * (app-entry budget). Same key as `useValheimDeaths`, so the card reuses the probe's data.
  */
 import { useQuery } from '@tanstack/react-query';
+import { useViewerCacheScope } from '../../../hooks/use-auth';
 import type { HubWidgetCtx } from '../../hub-game-widgets';
 
 /** Query key for one server's death counts (`valheimArmoryKeys.all` + 'deaths'). */
@@ -14,8 +15,10 @@ export const valheimDeathsKey = (serverId: number) =>
 /** The Overview card's `useVisible` probe: a server hub with at least one recorded death. */
 export function useDeathsWidgetVisible(ctx: HubWidgetCtx): boolean {
     const serverId = ctx.page.server?.pelicanServerId ?? 0;
+    const viewer = useViewerCacheScope();
     const { data } = useQuery({
-        queryKey: valheimDeathsKey(serverId),
+        // Viewer last (ROK-1314): the response's owner names vary by viewer (ROK-2387).
+        queryKey: [...valheimDeathsKey(serverId), viewer],
         queryFn: async () => (await import('./use-valheim-deaths')).fetchValheimDeaths(serverId),
         enabled: serverId > 0,
         retry: false,

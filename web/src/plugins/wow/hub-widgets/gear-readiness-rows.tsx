@@ -7,7 +7,7 @@
  */
 import { useId, useState, type JSX, type ReactNode } from 'react';
 import type { WowRosterGearDto } from '@raid-ledger/contract';
-import { CharacterLink } from '../../../components/hub/character-link';
+import { OwnedCharacterLink } from '../../../components/hub/character-owner-name';
 import { Button } from '../../../components/ui/button';
 import { FOCUS_RING } from '../../../components/ui/form-classes';
 import { GEAR_ROWS, gearAxis, gearBucketLabel, slotList } from './gear-readiness.helpers';
@@ -87,7 +87,7 @@ export function BelowFloorSection({ ilvl }: { ilvl: Ilvl }): JSX.Element | null 
             <ul aria-label="Mains below the item-level floor" className="divide-y divide-edge pl-3">
                 {shown.map((m) => (
                     <li key={m.characterId} data-testid="gear-below-row" className={ROW_CLASS}>
-                        <CharacterLink name={m.name} characterId={m.characterId} className={NAME_CLASS} />
+                        <OwnedCharacterLink name={m.name} characterId={m.characterId} className={NAME_CLASS} />
                         <span className="shrink-0 text-xs tabular-nums text-muted">{m.ilvl}</span>
                     </li>
                 ))}
@@ -108,7 +108,7 @@ export function MissingEnchantsSection({ enchants }: { enchants: Enchants }): JS
             <ul aria-label="Mains missing enchants" className="divide-y divide-edge pl-3">
                 {enchants.missing.map((m) => (
                     <li key={m.characterId} data-testid="gear-missing-row" className={ROW_CLASS}>
-                        <CharacterLink name={m.name} characterId={m.characterId} className={NAME_CLASS} />
+                        <OwnedCharacterLink name={m.name} characterId={m.characterId} className={NAME_CLASS} />
                         <span className="min-w-0 truncate text-right text-xs text-muted">{slotList(m.slots)}</span>
                     </li>
                 ))}

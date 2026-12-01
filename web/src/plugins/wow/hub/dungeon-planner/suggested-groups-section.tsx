@@ -9,6 +9,7 @@
 import { useState, type JSX } from 'react';
 import type { GuildPage, SuggestedGroupDto } from '@raid-ledger/contract';
 import { QuietEmpty } from '../../../../components/hub/card-bits';
+import { OwnerNamesContext } from '../../../../components/hub/character-owner-name.helpers';
 import { Select } from '../../../../components/ui/select';
 import { useForeverEventViewerAllowed } from '../../hub-widgets/dungeon-quests.register';
 import { SuggestedGroupCard } from '../suggested-groups/suggested-group-card';
@@ -76,10 +77,10 @@ export function SuggestedGroupsSection({ page, onOpenInPlanner }: SectionProps):
             <SectionState isError={query.isError} loaded={query.data !== undefined} empty={shown.length === 0} />
             {shown.length > 0 && (
                 <div className="flex flex-col gap-3" aria-busy={query.isFetching}>
-                    {shown.map((g) => (
+                    <OwnerNamesContext.Provider value={query.data?.ownerDiscordNames}>{shown.map((g) => (
                         <SuggestedGroupCard key={groupKey(g)} layout="wide" group={g} page={page} canAct={canAct} ordinal={ordinals.get(groupKey(g))}
                             onPoll={poll.onPoll} onOpenInPlanner={onOpenInPlanner} />
-                    ))}
+                    ))}</OwnerNamesContext.Provider>
                 </div>
             )}
             {poll.group && <SuggestedGroupPollModal group={poll.group} page={page} onClose={poll.close} />}

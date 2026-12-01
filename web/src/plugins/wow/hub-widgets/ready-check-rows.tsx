@@ -5,6 +5,8 @@
  * `StatusChip` (tokens only, every chip titled); an n/a check is a dim "—"
  * in the table and is left out of the phone row.
  */
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../components/hub/character-owner-name.helpers';
 import { useId, useState, type JSX } from 'react';
 import { Link } from 'react-router-dom';
 import { StatusChip } from '../../../components/ui/status-chip';
@@ -23,12 +25,18 @@ const QUESTS_NA_TITLE = 'Quest data for Forever dungeons arrives after launch';
 const PHONE_LABELS = [['level', 'Lvl'], ['quests', 'Quests'], ['saved', 'Saved'], ['ilvl', 'iLvl']] as const;
 const TH = 'px-2 py-1 text-left text-xs font-medium text-muted';
 
-function Name({ signup }: { signup: ReadySignup }): JSX.Element {
+function NameText({ signup }: { signup: ReadySignup }): JSX.Element {
     if (!signup.characterId) return <span className="font-medium text-foreground">{signup.name}</span>;
     return (
         <Link to={`/characters/${signup.characterId}`}
             className="inline-flex min-h-11 items-center font-medium text-foreground hover:underline">{signup.name}</Link>
     );
+}
+
+/** ROK-2387 — the signup's character, then its owner's Discord name (members only; the API omits it otherwise). */
+function Name({ signup }: { signup: ReadySignup }): JSX.Element {
+    const ownerOf = useOwnerFor();
+    return <CharacterOwnerName name={<NameText signup={signup} />} ownerDiscordName={ownerOf(signup.characterId)} />;
 }
 
 function Chip({ cell, prefix }: { cell: CheckCell; prefix?: string }): JSX.Element {

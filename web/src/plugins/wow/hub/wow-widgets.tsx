@@ -4,6 +4,7 @@
  * 10/20/30/40/70, so these two keep the prototype's bento order exactly. The
  * page-editors card (80) left in S4 — editors live in the settings sheet now.
  */
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import type { JSX } from 'react';
 import type { HubCtx } from '../../hub-module';
 import { FOCUS_RING } from '../../../components/ui/form-classes';
@@ -52,5 +53,5 @@ export function WowMembersSummary(ctx: HubCtx): JSX.Element {
 }
 
 export function WowRoleCompositionWidget({ raids }: HubCtx): JSX.Element | null {
-    return raids.data ? <GuildRoleComposition composition={raids.data.composition} /> : null;
+    return raids.data ? <OwnerNamesContext.Provider value={raids.data.ownerDiscordNames}><GuildRoleComposition composition={raids.data.composition} /></OwnerNamesContext.Provider> : null;
 }

@@ -77,6 +77,7 @@ import { ForumChatCopyListener } from './forum-chat-copy.listener';
 import { ForumChatCopyProcessor } from './forum-chat-copy.processor';
 import { RosterPingModule } from '../roster-ping/roster-ping.module';
 import { EventRosterPingDiscordListener } from './event-roster-ping.listener';
+import { EventRosterRoleService } from './event-roster-role.service';
 
 /**
  * ROK-2208 — hub Forum ↔ Discord forum sync (Core). L2 ships the binding;
@@ -164,6 +165,7 @@ import { EventRosterPingDiscordListener } from './event-roster-ping.listener';
     ForumChatCopyListener,
     ForumChatCopyProcessor,
     EventRosterPingDiscordListener,
+    EventRosterRoleService,
   ],
   exports: [
     HubForumDiscordGateway,

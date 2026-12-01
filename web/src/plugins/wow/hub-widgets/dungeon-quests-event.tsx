@@ -3,6 +3,7 @@
  * to the event page, then its readiness matrix (or compact list), the
  * pre-launch "no quest data yet" note, or a quiet "not available" line.
  */
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import type { JSX } from 'react';
 import { Link } from 'react-router-dom';
 import type { EventQuestReadinessDto, GuildEventCardDto } from '@raid-ledger/contract';
@@ -41,7 +42,11 @@ function ReadinessBody({ data, title, wide }: { data: EventQuestReadinessDto; ti
     if (data.quests.length === 0) return <NoQuestData />;
     if (data.signups.length === 0) return <Quiet>No signups yet.</Quiet>;
     const Body = wide ? QuestMatrix : QuestCompactList;
-    return <Body quests={data.quests} signups={data.signups} label={`${title} quest readiness`} />;
+    return (
+        <OwnerNamesContext.Provider value={data.ownerDiscordNames}>
+            <Body quests={data.quests} signups={data.signups} label={`${title} quest readiness`} />
+        </OwnerNamesContext.Provider>
+    );
 }
 
 /** One event: header + readiness; a 403/404/failed read is a quiet line, never a crash. */

@@ -378,3 +378,69 @@ describe('suggested-groups — no outbound network (I9)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('suggested-groups — owner Discord names (ROK-2387)', () => {
+  /** characterId → the owner's username (the offline-bot label). */
+  const expected = new Map<string, string>();
+  /** userId → the seeded `smoke-guild-…` discordId, restored in afterAll. */
+  const original = new Map<number, string | null>();
+
+  beforeAll(async () => {
+    // Seeded owners carry `smoke-guild-…` ids; give each a real snowflake so
+    // the resolver labels it (the test bot is offline → stored @username).
+    const owners = Object.values(sg.characters);
+    for (const [i, c] of owners.entries()) {
+      expected.set(c.characterId, c.username);
+      if (!original.has(c.userId)) {
+        const [row] = await testApp.db
+          .select({ discordId: schema.users.discordId })
+          .from(schema.users)
+          .where(eq(schema.users.id, c.userId));
+        original.set(c.userId, defined(row, `owner ${c.userId}`).discordId);
+      }
+      await testApp.db
+        .update(schema.users)
+        .set({ discordId: `5123870000000002${String(i).padStart(2, '0')}` })
+        .where(eq(schema.users.id, c.userId));
+    }
+  });
+
+  // `--randomize` (CI) shuffles describe blocks: the seed upserts owners on
+  // their `smoke-guild-…` discordId, so a later re-seed (L14 idempotency)
+  // would mint NEW users if these snowflakes were left behind.
+  afterAll(async () => {
+    for (const [userId, discordId] of original)
+      await testApp.db
+        .update(schema.users)
+        .set({ discordId })
+        .where(eq(schema.users.id, userId));
+  });
+
+  it('a member gets every grouped claimed character labelled with its owner', async () => {
+    const body = await read(seeded.guildId, memberToken);
+    const claimed = members(body.groups).flatMap((m) =>
+      m.characterId ? [m.characterId] : [],
+    );
+    const seededIds = claimed.filter((id) => expected.has(id));
+    expect(seededIds.length).toBeGreaterThan(0);
+    const want = Object.fromEntries(
+      seededIds.map((id) => [id, defined(expected.get(id), `owner of ${id}`)]),
+    );
+    expect(body.ownerDiscordNames).toMatchObject(want);
+    // Labels only ever key a character that is actually in a group.
+    for (const id of Object.keys(body.ownerDiscordNames ?? {}))
+      expect(claimed).toContain(id);
+  });
+
+  it('a signed-in visitor gets the groups but never the labels', async () => {
+    const res = await sgGet(
+      seeded.guildId,
+      visitorToken,
+      `scope=all&instanceId=${sg.instanceId}`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('ownerDiscordNames');
+    const text = JSON.stringify(res.body);
+    for (const name of expected.values()) expect(text).not.toContain(name);
+  });
+});

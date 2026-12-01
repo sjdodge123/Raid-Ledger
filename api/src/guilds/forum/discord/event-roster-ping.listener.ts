@@ -34,6 +34,8 @@ import {
   liveRosterPost,
   resolveRosterThread,
 } from './event-roster-ping.thread.queries';
+import { roleMentionAsToken } from './event-roster-role';
+import { EventRosterRoleService } from './event-roster-role.service';
 import { HubForumDiscordOutboundGateway } from './hub-forum-discord-outbound.discord';
 import { mentionMessages } from './hub-forum-discord-signup-pings';
 import { resolvePingThread } from './hub-forum-discord-signup-pings.target';
@@ -56,6 +58,7 @@ export class EventRosterPingDiscordListener {
     @Inject(DrizzleAsyncProvider) private readonly db: ForumDiscordDb,
     private readonly pings: EventRosterPingService,
     private readonly outbound: HubForumDiscordOutboundGateway,
+    private readonly role: EventRosterRoleService,
   ) {}
 
   @OnEvent(DISCORD_BOT_EVENTS.CONNECTED)
@@ -77,10 +80,11 @@ export class EventRosterPingDiscordListener {
   /** A guild thread message → maybe a roster ping (hub or non-hub post). */
   async handleMessage(m: Message): Promise<void> {
     if (!m.guildId || !m.channel.isThread()) return;
+    const content = await this.contentOf(m);
     const candidate = {
       webhookId: m.webhookId,
       authorId: m.author.id,
-      content: m.content,
+      content,
     };
     if (!isRosterPingCandidate(candidate, this.botUserId())) return;
     const thread = await resolveRosterThread(this.db, m.channelId);
@@ -88,7 +92,7 @@ export class EventRosterPingDiscordListener {
     const author = await this.authorOf(m);
     const outcome = await this.pings.request({
       eventId: thread.eventId,
-      body: m.content,
+      body: content,
       author,
     });
     const text = rosterReplyText(outcome);
@@ -111,6 +115,17 @@ export class EventRosterPingDiscordListener {
       const why = err instanceof Error ? err.message : String(err);
       this.logger.error(`Roster ping event ${sent.eventId}: ${why}`);
     }
+  }
+
+  /**
+   * ROK-2393 — a mention of the empty `event` role counts as `@event`: it is
+   * rewritten to the plain token, so detection, gate, recipients and the
+   * shared cooldown are exactly the text form's.
+   */
+  private async contentOf(m: Message): Promise<string> {
+    const roleId = await this.role.roleId();
+    if (roleId === null || !m.mentions.roles.has(roleId)) return m.content;
+    return roleMentionAsToken(m.content, roleId);
   }
 
   /** The author: their linked RL name preferred, else the Discord name. */

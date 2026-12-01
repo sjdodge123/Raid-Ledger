@@ -2,6 +2,7 @@ import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import type { GuildContributionsDto } from '@raid-ledger/contract';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
+import { OwnerDiscordNamesService } from '../../../discord-bot/member-names/owner-discord-names.service';
 import type * as schema from '../../../drizzle/schema';
 import {
   GuildAccessService,
@@ -38,6 +39,7 @@ export class GuildContributionsService {
     @Inject(DrizzleAsyncProvider)
     private readonly db: PostgresJsDatabase<typeof schema>,
     private readonly access: GuildAccessService,
+    private readonly ownerNames: OwnerDiscordNamesService,
   ) {}
 
   async get(
@@ -56,11 +58,30 @@ export class GuildContributionsService {
       findRoster(this.db, guildId),
     ]);
     const roster = buildRoster(rosterRows);
-    return {
+    const dto: GuildContributionsDto = {
       template: computeTemplate(template, roster),
       masters: computeMasters(template, roster),
       givers: computeGivers(giverRows, roster, dayIndex(nowMs), actor.id),
       users: computeUsers(peerRows, roster, nowMs),
     };
+    // ROK-2387: past the members/staff 403, so the labels may ship.
+    return {
+      ...dto,
+      ...(await this.ownerNames.byCharacterIds(contributionCharacterIds(dto))),
+    };
   }
+}
+
+/** Every character id the card renders a name for. */
+function contributionCharacterIds(
+  dto: GuildContributionsDto,
+): (string | null)[] {
+  const g = dto.givers;
+  const givers = [...g.last30Days, ...g.allTime, g.youLast30Days, g.youAllTime];
+  return [
+    dto.template?.authorCharacterId ?? null,
+    ...dto.masters.map((m) => m.characterId),
+    ...givers.map((r) => r?.characterId ?? null),
+    ...dto.users.map((u) => u.characterId),
+  ];
 }
