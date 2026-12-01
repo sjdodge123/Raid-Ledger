@@ -15,6 +15,7 @@ import {
 import {
     HubForumReplySchema,
     HubForumThreadSchema,
+    eventDiscussionReplyCreatedSchema,
     type HubForumReply,
     type HubForumThread,
 } from '@raid-ledger/contract';
@@ -27,6 +28,7 @@ import type {
     ReplyVars,
 } from '../../components/hub/forum/use-hub-forum';
 import { eventDiscussionKey } from './use-event-discussion';
+import { toastForRosterPing } from './roster-ping-toast';
 
 const base = (eventId: number): string => `/events/${eventId}/discussion`;
 
@@ -74,17 +76,25 @@ function useEventMutation<T, V>(
     return useMutation({ mutationFn, onSuccess });
 }
 
-/** POST a reply (the thread id rides in the URL's event, so `threadId` is unused). */
+/** POST a reply (the thread id rides in the URL's event, so `threadId` is unused). ROK-2390: an `@event` reply also toasts the roster-ping outcome. */
 export function useCreateEventReply(
     eventId: number,
 ): UseMutationResult<HubForumReply, Error, ReplyVars> {
-    return useEventMutation(eventId, ({ body }: ReplyVars) =>
-        fetchApi(
-            `${base(eventId)}/replies`,
-            { method: 'POST', body: JSON.stringify({ body }) },
-            HubForumReplySchema,
-        ),
-    );
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ body }: ReplyVars) =>
+            fetchApi(
+                `${base(eventId)}/replies`,
+                { method: 'POST', body: JSON.stringify({ body }) },
+                eventDiscussionReplyCreatedSchema,
+            ),
+        onSuccess: (reply) => {
+            toastForRosterPing(reply.rosterPing);
+            return queryClient.invalidateQueries({
+                queryKey: eventDiscussionKey(eventId),
+            });
+        },
+    });
 }
 
 /** PATCH the viewer's own reply. */

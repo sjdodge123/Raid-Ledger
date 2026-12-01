@@ -26,6 +26,7 @@ export interface Notification {
 export type NotificationType =
     | 'slot_vacated'
     | 'event_reminder'
+    | 'event_roster_ping' /** ROK-2390 */
     | 'new_event'
     | 'subscribed_game'
     | 'achievement_unlocked'
