@@ -1,5 +1,5 @@
 /**
- * Every hub ↔ Discord forum smoke test (ROK-2208, ROK-2260, ROK-2271, ROK-2272, ROK-2292, ROK-2297), in
+ * Every hub ↔ Discord forum smoke test (ROK-2208, ROK-2260, ROK-2271, ROK-2272, ROK-2292, ROK-2297, ROK-2390), in
  * run order — one import for `run.ts`, which sits at the max-lines limit.
  * The runner's teardown calls `releaseSharedHubForum` (the run's shared forum).
  */
@@ -14,12 +14,14 @@ import { forumStarterCardTests } from "./forum-starter-card.test.js";
 import { hubPollForumTests } from "./hub-poll-forum.test.js";
 import { hubForumChatCopyTests } from "./hub-forum-chat-copy.test.js";
 import { eventPlanningNonHubPollTests } from "./event-planning-nonhub-poll.test.js";
+import { eventRosterPingTests } from "./event-roster-ping.test.js";
 
 export const hubForumDiscordTests: SmokeTest[] = [
   ...hubForumDiscordBindingTests,
   ...hubForumDiscordOutboundTests,
   ...hubForumDiscordSignupLineTests,
   ...eventPlanningNonHubEventTests,
+  ...eventRosterPingTests,
   ...forumStarterCardTests,
   ...hubPollForumTests,
   ...hubForumChatCopyTests,
