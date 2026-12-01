@@ -26,6 +26,10 @@ export const EVENT_ROLE_REASON =
 export interface EventRoleRef {
   id: string;
   mentionable: boolean;
+  /** Members holding it (from the member cache). */
+  memberCount: number;
+  /** False when the role sits above the bot's highest role. */
+  editable: boolean;
 }
 
 /** The guild operations the provisioning needs (adapter for tests). */
@@ -37,34 +41,62 @@ export interface EventRoleGuild {
 }
 
 export type EventRoleResolution =
-  | { status: 'found'; id: string; mentionable: boolean }
-  | { status: 'created'; id: string }
+  | { status: 'found'; id: string; mentionable: boolean; editable: boolean }
+  | { status: 'created'; id: string; editable: boolean }
+  | { status: 'occupied' }
   | { status: 'no_permission' };
+
+function found(role: EventRoleRef): EventRoleResolution {
+  const { id, mentionable, editable } = role;
+  return { status: 'found', id, mentionable, editable };
+}
 
 /**
  * Stored id → exact name `event` → create it (mentionable, not hoisted, no
  * permissions) when the bot has Manage Roles; otherwise `no_permission`.
+ * A role found only by name that already has members is never adopted
+ * (`occupied`): its mention would ping them, and keeping it empty would
+ * strip a role the guild uses for something else.
  */
 export async function resolveEventRole(
   guild: EventRoleGuild,
   storedId: string | null,
 ): Promise<EventRoleResolution> {
   const stored = storedId === null ? null : guild.roleById(storedId);
-  const existing = stored ?? guild.roleByName(EVENT_ROLE_NAME);
-  if (existing !== null) {
-    return {
-      status: 'found',
-      id: existing.id,
-      mentionable: existing.mentionable,
-    };
+  if (stored !== null) return found(stored);
+  const byName = guild.roleByName(EVENT_ROLE_NAME);
+  if (byName !== null) {
+    return byName.memberCount > 0 ? { status: 'occupied' } : found(byName);
   }
   if (!guild.canManageRoles()) return { status: 'no_permission' };
   const created = await guild.createRole();
-  return { status: 'created', id: created.id };
+  return { status: 'created', id: created.id, editable: created.editable };
+}
+
+/** Snowflake order without BigInt: shorter is older, then lexicographic. */
+function olderId(a: string, b: string): boolean {
+  return a.length !== b.length ? a.length < b.length : a < b;
+}
+
+/** The oldest (lowest-snowflake) role with exactly this name, if any. */
+export function oldestRoleNamed<T extends { id: string; name: string }>(
+  roles: Iterable<T>,
+  name: string,
+): T | undefined {
+  let oldest: T | undefined;
+  for (const r of roles) {
+    if (r.name === name && (!oldest || olderId(r.id, oldest.id))) oldest = r;
+  }
+  return oldest;
+}
+
+function refOf(role: Role): EventRoleRef {
+  const { id, mentionable, editable } = role;
+  return { id, mentionable, editable, memberCount: role.members.size };
 }
 
 function roleRef(role: Role | undefined): EventRoleRef | null {
-  return role ? { id: role.id, mentionable: role.mentionable } : null;
+  return role ? refOf(role) : null;
 }
 
 /** The discord.js guild behind `EventRoleGuild`. */
@@ -72,7 +104,7 @@ export function eventRoleGuild(guild: Guild): EventRoleGuild {
   return {
     roleById: (id) => roleRef(guild.roles.cache.get(id)),
     roleByName: (name) =>
-      roleRef(guild.roles.cache.find((r) => r.name === name)),
+      roleRef(oldestRoleNamed(guild.roles.cache.values(), name)),
     canManageRoles: () =>
       guild.members.me?.permissions.has(PermissionFlagsBits.ManageRoles) ??
       false,
@@ -84,7 +116,7 @@ export function eventRoleGuild(guild: Guild): EventRoleGuild {
         permissions: [],
         reason: EVENT_ROLE_REASON,
       });
-      return { id: role.id, mentionable: role.mentionable };
+      return refOf(role);
     },
   };
 }

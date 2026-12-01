@@ -4,9 +4,10 @@
  * `event.roster-ping` behaviour: it registers nothing of its own, it only
  * tells the roster-ping listener which role mention counts as `@event`.
  *
- * Without Manage Roles it logs one warning per process and returns null —
- * the plain-text `@event` keeps working. One resolution per connection
- * (memoised promise), so a failure never turns into a retry storm.
+ * Without Manage Roles (or when a role named `event` already has members)
+ * it logs one warning per process and returns null — the plain-text
+ * `@event` keeps working. One resolution per connection (memoised promise),
+ * so a failure never turns into a retry storm; the next connect retries.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -23,9 +24,16 @@ import {
   eventRoleGuild,
   resolveEventRole,
   stripEventRole,
+  type EventRoleResolution,
 } from './event-roster-role';
 
 const ROLE_KEY = SETTING_KEYS.DISCORD_EVENT_ROLE_ID;
+
+/** The resolved role: its id, and whether the bot may strip it. */
+interface ResolvedRole {
+  id: string;
+  editable: boolean;
+}
 
 @Injectable()
 export class EventRosterRoleService {
@@ -34,8 +42,10 @@ export class EventRosterRoleService {
     this.logger,
     'event role',
   );
-  private pending: Promise<string | null> | null = null;
+  private pending: Promise<ResolvedRole | null> | null = null;
+  private inFlight = false;
   private warned = false;
+  private warnedEditable = false;
 
   constructor(
     private readonly clientService: DiscordBotClientService,
@@ -44,7 +54,7 @@ export class EventRosterRoleService {
 
   @OnEvent(DISCORD_BOT_EVENTS.CONNECTED)
   handleBotConnected(): void {
-    this.pending = null;
+    this.forget();
     this.binding.attachToClient(this.clientService.getClient(), [
       gatewayBinding(
         Events.GuildMemberUpdate,
@@ -59,23 +69,20 @@ export class EventRosterRoleService {
   @OnEvent(DISCORD_BOT_EVENTS.DISCONNECTED)
   handleBotDisconnected(): void {
     this.binding.detach();
-    this.pending = null;
+    this.forget();
   }
 
   /** The `event` role's id, or null when it is missing and can't be made. */
-  roleId(): Promise<string | null> {
-    this.pending ??= this.resolve().catch((err: unknown) => {
-      this.warnOnce(`could not provision it (${errText(err)})`);
-      return null;
-    });
-    return this.pending;
+  async roleId(): Promise<string | null> {
+    return (await this.resolved())?.id ?? null;
   }
 
   /** Strip the role from a member who gained it, so it never pings anyone. */
   async keepEmpty(member: GuildMember): Promise<void> {
     try {
-      const id = await this.roleId();
-      if (id !== null && (await stripEventRole(member, id))) {
+      const role = await this.resolved();
+      if (role === null || !role.editable) return;
+      if (await stripEventRole(member, role.id)) {
         this.logger.log(`Removed the @event role from member ${member.id}`);
       }
     } catch (err) {
@@ -83,7 +90,30 @@ export class EventRosterRoleService {
     }
   }
 
-  private async resolve(): Promise<string | null> {
+  /**
+   * Drop a SETTLED resolution so the next use resolves again. One still in
+   * flight is kept: a second resolve could create a second role.
+   */
+  private forget(): void {
+    if (!this.inFlight) this.pending = null;
+  }
+
+  /** One resolution per connection (memoised), never rejecting. */
+  private resolved(): Promise<ResolvedRole | null> {
+    if (this.pending) return this.pending;
+    this.inFlight = true;
+    this.pending = this.resolve()
+      .catch((err: unknown) => {
+        this.warnOnce(`could not provision it (${errText(err)})`);
+        return null;
+      })
+      .finally(() => {
+        this.inFlight = false;
+      });
+    return this.pending;
+  }
+
+  private async resolve(): Promise<ResolvedRole | null> {
     const guild = this.clientService.getGuild();
     if (!guild) return null;
     const stored = await this.settings.get(ROLE_KEY);
@@ -92,12 +122,30 @@ export class EventRosterRoleService {
       this.warnOnce('the bot needs Manage Roles to create it');
       return null;
     }
+    if (found.status === 'occupied') {
+      this.warnOnce(
+        'a role named "event" already has members, so mentioning it would ' +
+          'ping them — rename or remove that role',
+      );
+      return null;
+    }
+    this.noteResolved(found);
+    if (found.id !== stored) await this.settings.set(ROLE_KEY, found.id);
+    return { id: found.id, editable: found.editable };
+  }
+
+  private noteResolved(found: EventRoleResolution): void {
     if (found.status === 'found' && !found.mentionable) {
       this.logger.warn('The @event role is not mentionable — no autocomplete');
     }
     if (found.status === 'created') this.logger.log('Created the @event role');
-    if (found.id !== stored) await this.settings.set(ROLE_KEY, found.id);
-    return found.id;
+    if ('editable' in found && !found.editable && !this.warnedEditable) {
+      this.warnedEditable = true;
+      this.logger.warn(
+        "The @event role sits above the bot's highest role, so the bot " +
+          'cannot keep it empty — move the bot role above it.',
+      );
+    }
   }
 
   private warnOnce(why: string): void {
@@ -105,7 +153,7 @@ export class EventRosterRoleService {
     this.warned = true;
     this.logger.warn(
       `No @event role: ${why}. Plain-text @event still pings the roster; ` +
-        'or create a mentionable role named "event" yourself.',
+        'or create an empty, mentionable role named "event" yourself.',
     );
   }
 }

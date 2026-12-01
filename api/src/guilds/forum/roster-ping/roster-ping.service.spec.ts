@@ -3,7 +3,6 @@ import { Test } from '@nestjs/testing';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import { NotificationService } from '../../../notifications/notification.service';
 import { REDIS_CLIENT } from '../../../redis/redis.module';
-import { roleMentionAsToken } from '../discord/event-roster-role';
 import * as queries from './roster-ping.queries';
 import { ROSTER_PING_SENT } from './roster-ping.events';
 import type { RosterPingAuthor, RosterPingRow } from './roster-ping.recipients';
@@ -199,7 +198,8 @@ describe('ROK-2393 — one cooldown for the role and text forms', () => {
       .mockResolvedValueOnce('OK')
       .mockResolvedValueOnce(null);
     const { svc, createManyIsolated } = await build(set);
-    const roleForm = roleMentionAsToken('<@&900> start moved', '900');
+    // What the Discord edge's roleMentionAsToken makes of `<@&900> start moved`.
+    const roleForm = ' @event  start moved';
     await expect(svc.request(req(roleForm), NOW)).resolves.toMatchObject({
       status: 'sent',
     });

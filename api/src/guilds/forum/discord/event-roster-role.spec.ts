@@ -12,6 +12,7 @@ import { hasEventPing } from '../roster-ping/roster-ping.detect';
 import {
   EVENT_ROLE_NAME,
   EVENT_ROLE_REASON,
+  oldestRoleNamed,
   resolveEventRole,
   roleMentionAsToken,
   stripEventRole,
@@ -26,10 +27,15 @@ interface FakeRole extends EventRoleRef {
   name: string;
 }
 
+const NEW_ROLE: EventRoleRef = {
+  id: 'new-1',
+  mentionable: true,
+  memberCount: 0,
+  editable: true,
+};
+
 function fakeGuild(roles: FakeRole[], canManage = true) {
-  const create = jest
-    .fn()
-    .mockResolvedValue({ id: 'new-1', mentionable: true });
+  const create = jest.fn().mockResolvedValue(NEW_ROLE);
   const guild: EventRoleGuild = {
     roleById: (id) => roles.find((r) => r.id === id) ?? null,
     roleByName: (name) => roles.find((r) => r.name === name) ?? null,
@@ -39,7 +45,13 @@ function fakeGuild(roles: FakeRole[], canManage = true) {
   return { guild, create };
 }
 
-const EVENT_ROLE: FakeRole = { id: 'r-9', name: 'event', mentionable: true };
+const EVENT_ROLE: FakeRole = {
+  id: 'r-9',
+  name: 'event',
+  mentionable: true,
+  memberCount: 0,
+  editable: true,
+};
 
 describe('resolveEventRole (ROK-2393)', () => {
   it('finds the role by the stored id, even when renamed', async () => {
@@ -49,6 +61,7 @@ describe('resolveEventRole (ROK-2393)', () => {
       status: 'found',
       id: 'r-9',
       mentionable: true,
+      editable: true,
     });
     expect(create).not.toHaveBeenCalled();
   });
@@ -69,6 +82,7 @@ describe('resolveEventRole (ROK-2393)', () => {
     await expect(resolveEventRole(guild, null)).resolves.toEqual({
       status: 'created',
       id: 'new-1',
+      editable: true,
     });
     expect(create).toHaveBeenCalledTimes(1);
   });
@@ -78,6 +92,7 @@ describe('resolveEventRole (ROK-2393)', () => {
     await expect(resolveEventRole(guild, null)).resolves.toEqual({
       status: 'created',
       id: 'new-1',
+      editable: true,
     });
     expect(create).toHaveBeenCalledTimes(1);
   });
@@ -88,6 +103,37 @@ describe('resolveEventRole (ROK-2393)', () => {
       status: 'no_permission',
     });
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveEventRole: a role that already has members (ROK-2393)', () => {
+  it('never adopts a role found by name that already has members', async () => {
+    const { guild, create } = fakeGuild([{ ...EVENT_ROLE, memberCount: 3 }]);
+    await expect(resolveEventRole(guild, null)).resolves.toEqual({
+      status: 'occupied',
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('keeps the role it stored itself even when someone holds it', async () => {
+    const { guild } = fakeGuild([{ ...EVENT_ROLE, memberCount: 1 }]);
+    await expect(resolveEventRole(guild, 'r-9')).resolves.toMatchObject({
+      status: 'found',
+      id: 'r-9',
+    });
+  });
+});
+
+describe('oldestRoleNamed (ROK-2393)', () => {
+  it('picks the lowest snowflake among same-named roles, by number', () => {
+    const roles = [
+      { id: '1000', name: 'event' },
+      { id: '200', name: 'event' },
+      { id: '100', name: 'Event' },
+      { id: '300', name: 'event' },
+    ];
+    expect(oldestRoleNamed(roles, 'event')?.id).toBe('200');
+    expect(oldestRoleNamed(roles, 'missing')).toBeUndefined();
   });
 });
 
@@ -125,14 +171,20 @@ describe('stripEventRole (ROK-2393)', () => {
 
 const settings = { get: jest.fn(), set: jest.fn() };
 
+/** A discord.js role over a `FakeRole`. */
+function djsRole(r: FakeRole) {
+  return { ...r, members: { size: r.memberCount } };
+}
+
 /** A discord.js-shaped guild over plain arrays. */
 function djsGuild(roles: FakeRole[], canManage: boolean) {
   const create = jest
     .fn()
-    .mockResolvedValue({ id: 'new-1', mentionable: true });
+    .mockResolvedValue(djsRole({ ...NEW_ROLE, name: 'event' }));
+  const all = roles.map(djsRole);
   const cache = {
-    get: (id: string) => roles.find((r) => r.id === id),
-    find: (fn: (r: FakeRole) => boolean) => roles.find(fn),
+    get: (id: string) => all.find((r) => r.id === id),
+    values: () => all.values(),
   };
   const me = { permissions: { has: () => canManage } };
   const guild = { roles: { cache, create }, members: { me } };
@@ -141,6 +193,7 @@ function djsGuild(roles: FakeRole[], canManage: boolean) {
 
 function build(guild: Guild | null): EventRosterRoleService {
   const client = { getGuild: () => guild, getClient: () => null };
+  jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
   return new EventRosterRoleService(
     client as unknown as DiscordBotClientService,
     settings as unknown as SettingsService,
@@ -203,12 +256,90 @@ describe('EventRosterRoleService (ROK-2393)', () => {
   });
 });
 
+describe('EventRosterRoleService: members, duplicates, reconnects (ROK-2393)', () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    jest.resetAllMocks();
+    settings.get.mockResolvedValue(null);
+    settings.set.mockResolvedValue(undefined);
+    warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  });
+
+  it('a role named "event" with members: null, one warning, never stored', async () => {
+    const { guild, create } = djsGuild(
+      [{ ...EVENT_ROLE, memberCount: 2 }],
+      true,
+    );
+    await expect(build(guild).roleId()).resolves.toBeNull();
+    expect(create).not.toHaveBeenCalled();
+    expect(settings.set).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/already has members/);
+  });
+
+  it('adopts the OLDEST role when several are named "event"', async () => {
+    const newer = { ...EVENT_ROLE, id: '900000000000000002' };
+    const older = { ...EVENT_ROLE, id: '900000000000000001' };
+    const { guild } = djsGuild([newer, older], true);
+    await expect(build(guild).roleId()).resolves.toBe(older.id);
+  });
+
+  it('a reconnect while the first resolve is still creating does not create twice', async () => {
+    const { guild, create } = djsGuild([], true);
+    let finish: (r: unknown) => void = () => {};
+    create.mockImplementation(() => new Promise((res) => (finish = res)));
+    const svc = build(guild);
+    const first = svc.roleId();
+    svc.handleBotConnected();
+    await new Promise((r) => setImmediate(r));
+    finish(djsRole({ ...NEW_ROLE, name: 'event' }));
+    await expect(first).resolves.toBe('new-1');
+    await expect(svc.roleId()).resolves.toBe('new-1');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('a reconnect after a settled resolve resolves again', async () => {
+    const { guild } = djsGuild([], false);
+    const svc = build(guild);
+    await svc.roleId();
+    svc.handleBotConnected();
+    await svc.roleId();
+    expect(settings.get).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('EventRosterRoleService.keepEmpty (ROK-2393)', () => {
-  it('keepEmpty strips the role from a member who gained it', async () => {
-    const { guild } = djsGuild([EVENT_ROLE], true);
+  function holder() {
     const remove = jest.fn().mockResolvedValue(undefined);
     const m = { id: 'u1', roles: { cache: new Set(['r-9']), remove } };
-    await build(guild).keepEmpty(m as unknown as GuildMember);
+    return { m: m as unknown as GuildMember, remove };
+  }
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    settings.get.mockResolvedValue(null);
+    settings.set.mockResolvedValue(undefined);
+  });
+
+  it('keepEmpty strips the role from a member who gained it', async () => {
+    const { guild } = djsGuild([EVENT_ROLE], true);
+    const { m, remove } = holder();
+    await build(guild).keepEmpty(m);
     expect(remove).toHaveBeenCalledWith('r-9', EVENT_ROLE_REASON);
+  });
+
+  it('a role above the bot: one warning, no strip attempts on any update', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+    const { guild } = djsGuild([{ ...EVENT_ROLE, editable: false }], true);
+    const svc = build(guild);
+    const { m, remove } = holder();
+    await svc.keepEmpty(m);
+    await svc.keepEmpty(m);
+    expect(remove).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/cannot keep it empty/);
+    await expect(svc.roleId()).resolves.toBe('r-9');
   });
 });
