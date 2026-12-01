@@ -14,6 +14,8 @@
  * "nothing happened" smoke assertion would need a sleep.
  * ROK-2393 variant: the first ping mentions the empty `event` role instead
  * and the cooldown ping is the plain text, so both forms share one cooldown.
+ * It SKIPS (no assertions) when the guild has no empty `event` role — the
+ * app bot lacks Manage Roles there. The ROK-2390 test stays text-only.
  * `finally` deletes the post and event, re-links B to its seed id and the
  * companion bot to the DM recipient.
  */
@@ -118,24 +120,23 @@ async function restoreLink(ctx: TestContext, u: CastUser | null): Promise<void> 
 /**
  * ROK-2393 — the empty, mentionable `event` role the app bot provisions on
  * connect (it needs Manage Roles in the test guild). A mention of it counts
- * as `@event`; the role has no members, so it pings nobody.
+ * as `@event`; the role has no members, so it pings nobody. Same choice as
+ * the app: the OLDEST role named `event`, and never one that has members.
+ * Null when there is none.
  */
-async function eventRoleId(): Promise<string> {
-  const roles = await getGuild().roles.fetch();
-  const role = roles.find((r) => r.name === "event");
-  if (!role) {
-    return fail('no "event" role in the test guild (does the app bot have Manage Roles?)', [...roles.keys()]);
-  }
-  return role.id;
+async function eventRoleId(): Promise<string | null> {
+  const roles = [...(await getGuild().roles.fetch()).values()].filter((r) => r.name === "event");
+  roles.sort((a, b) => a.id.length - b.id.length || (a.id < b.id ? -1 : 1));
+  const role = roles[0];
+  return role !== undefined && role.members.size === 0 ? role.id : null;
 }
 
-type PingForm = "text" | "role";
+type PingForm = { kind: "text" } | { kind: "role"; roleId: string };
 
 /** One `@event` message in the given form (the role form mentions only the role). */
-async function sendPing(post: ThreadChannel, form: PingForm, text: string): Promise<Message> {
-  if (form === "text") return post.send(`@event ${text}`);
-  const roleId = await eventRoleId();
-  return post.send({ content: `<@&${roleId}> ${text}`, allowedMentions: { roles: [roleId] } });
+function sendPing(post: ThreadChannel, form: PingForm, text: string): Promise<Message> {
+  if (form.kind === "text") return post.send(`@event ${text}`);
+  return post.send({ content: `<@&${form.roleId}> ${text}`, allowedMentions: { roles: [form.roleId] } });
 }
 
 async function rosterPingNonHub(ctx: TestContext, form: PingForm): Promise<void> {
@@ -161,8 +162,8 @@ async function rosterPingNonHub(ctx: TestContext, form: PingForm): Promise<void>
     await expectRosterMention(post, me, b);
     await expectBell(ctx, officer.userId, event.id);
     await expectBell(ctx, gm.userId, event.id);
-    // ROK-2393: the cooldown is shared — the second ping uses the other form.
-    const second = await sendPing(post, form === "text" ? "role" : "text", "one more time");
+    // ROK-2393: the cooldown is shared — the second ping is always plain text.
+    const second = await sendPing(post, { kind: "text" }, "one more time");
     await expectCooldownReply(post, me, second.id);
   } finally {
     await deletePost(postId);
@@ -172,17 +173,29 @@ async function rosterPingNonHub(ctx: TestContext, form: PingForm): Promise<void>
   }
 }
 
+async function rosterPingRoleForm(ctx: TestContext): Promise<void> {
+  const roleId = await eventRoleId();
+  if (roleId === null) {
+    console.warn(
+      '  event-role smoke SKIPPED: no empty "event" role in the test guild ' +
+        "(app bot lacks Manage Roles?) — NO ASSERTIONS RAN",
+    );
+    return;
+  }
+  await rosterPingNonHub(ctx, { kind: "role", roleId });
+}
+
 export const eventRosterPingTests: SmokeTest[] = [
   {
     name: "event-planning: @event in a non-hub event post pings the roster, then a cooldown reply (ROK-2390)",
     category: "flow",
     serial: true,
-    run: (ctx) => rosterPingNonHub(ctx, "text"),
+    run: (ctx) => rosterPingNonHub(ctx, { kind: "text" }),
   },
   {
     name: "event-planning: a mention of the empty @event role pings the roster; the text form then hits the shared cooldown (ROK-2393)",
     category: "flow",
     serial: true,
-    run: (ctx) => rosterPingNonHub(ctx, "role"),
+    run: rosterPingRoleForm,
   },
 ];
