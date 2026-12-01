@@ -166,6 +166,9 @@ jobs:
               - 'nginx/**'
               - 'api/src/ai/providers/ollama-docker*'
               - 'api/src/ai/providers/ollama-setup*'
+              # ROK-2382: as for smoke (ROK-1904), an edit to this workflow
+              # must run the container jobs it may have changed.
+              - '.github/workflows/ci.yml'
             tools:
               - 'tools/mcp-rl-fleet/**'
               - 'tools/mcp-env/**'
@@ -241,7 +244,7 @@ jobs:
             api/dist
             web/dist
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
           include-hidden-files: true
           overwrite: true
 
