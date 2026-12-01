@@ -39,7 +39,8 @@ export class DemoDataService {
     return { demoMode, ...counts };
   }
 
-  async installDemoData(): Promise<DemoDataResultDto> {
+  /** @param installerId the admin running the install (gets the game-time seed). */
+  async installDemoData(installerId?: number): Promise<DemoDataResultDto> {
     const existing = await clearH.getCounts(this.db);
     if (existing.users > 0) {
       return {
@@ -51,7 +52,7 @@ export class DemoDataService {
     }
     this.logger.log('Installing demo data (~100 users)...');
     try {
-      const counts = await this.performInstall();
+      const counts = await this.performInstall(installerId);
       this.logger.log('Demo data installed');
       this.logger.debug(`Demo data counts: ${JSON.stringify(counts)}`);
       return this.buildInstallResult(true, counts);
@@ -101,7 +102,9 @@ export class DemoDataService {
     return { success, message, counts };
   }
 
-  private async performInstall(): Promise<DemoDataCountsDto> {
+  private async performInstall(
+    installerId: number | undefined,
+  ): Promise<DemoDataCountsDto> {
     const rng = createRng();
     const now = new Date();
     const batchInsert = makeBatchInsert(this.db);
@@ -131,12 +134,26 @@ export class DemoDataService {
       allGames,
       gen,
     );
+    await this.installTail(allUsers, allGames, installerId);
+    return { users: allUsers.length, ...core, ...secondary };
+  }
+
+  /** Seeds that need the users + games above, then demo mode + taste profiles. */
+  private async installTail(
+    allUsers: (typeof schema.users.$inferSelect)[],
+    allGames: (typeof schema.games.$inferSelect)[],
+    installerId: number | undefined,
+  ): Promise<void> {
     // ROK-1346: seed community lineups across phases + visibilities so the
     // lineup surfaces (Participants button, voting, decided) are testable in
-    // any seeded env. Needs the seeded users + games above.
+    // any seeded env.
     await installCommunityLineups(this.db, allUsers, allGames);
-    // ROK-2350: event plans in each state + the real admin's game-time blocks.
-    await installPlanningSeeds(this.db, allUsers, allGames);
+    // ROK-2350: event plans in each state + the installer's game-time blocks.
+    await installPlanningSeeds(this.db, this.settingsService, {
+      allUsers,
+      allGames,
+      installerId,
+    });
     await this.settingsService.setDemoMode(true);
     await orchH.runTasteProfileAggregation(
       this.db,
@@ -144,7 +161,5 @@ export class DemoDataService {
       this.communityInsightsService,
       this.logger,
     );
-
-    return { users: allUsers.length, ...core, ...secondary };
   }
 }

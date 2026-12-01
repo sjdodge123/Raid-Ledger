@@ -6,12 +6,13 @@
  * Plans are created by SeedAdmin (a demo user), so the demo clear path
  * removes them with the rest of the demo users' data.
  */
-import { inArray } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import {
   clearAdminGameTime,
   installAdminGameTime,
+  type SeedSettings,
 } from './demo-data-install-admin-gametime.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
@@ -54,6 +55,11 @@ export const DEMO_EVENT_PLAN_IDS: readonly string[] = DEMO_EVENT_PLANS.map(
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const POLL_DURATION_HOURS = 48;
+/**
+ * The seeded poll stays open this long, so the Polling plan does not go
+ * stale (expire) a couple of days after an env is seeded.
+ */
+const SEEDED_POLL_OPEN_DAYS = 30;
 
 /** Three candidate times at 20:00 UTC, 3/4/5 days from `now`. */
 function buildPollOptions(now: Date): { date: string; label: string }[] {
@@ -64,12 +70,18 @@ function buildPollOptions(now: Date): { date: string; label: string }[] {
   });
 }
 
-/** Poll timestamps: only a polling plan has a running poll window. */
+/**
+ * Poll timestamps: a draft has none; the others started an hour ago and run
+ * SEEDED_POLL_OPEN_DAYS from `now`. No Discord poll message is seeded
+ * (pollChannelId/pollMessageId stay null) — the results view reads that as
+ * "no votes yet".
+ */
 function pollWindow(status: PlanStatus, now: Date) {
   if (status === 'draft') return { pollStartedAt: null, pollEndsAt: null };
-  const started = new Date(now.getTime() - HOUR_MS);
-  const ends = new Date(started.getTime() + POLL_DURATION_HOURS * HOUR_MS);
-  return { pollStartedAt: started, pollEndsAt: ends };
+  return {
+    pollStartedAt: new Date(now.getTime() - HOUR_MS),
+    pollEndsAt: new Date(now.getTime() + SEEDED_POLL_OPEN_DAYS * DAY_MS),
+  };
 }
 
 function toPlanRow(
@@ -88,11 +100,32 @@ function toPlanRow(
     pollOptions: buildPollOptions(now),
     pollDurationHours: POLL_DURATION_HOURS,
     status: seed.status,
+    pollChannelId: null,
+    pollMessageId: null,
+    winningOption: null,
     ...pollWindow(seed.status, now),
   };
 }
 
-/** Insert the demo plans; returns how many rows were created. */
+/** SET for a re-install: reset each seeded column to `excluded.*`. */
+const reseedSet = () => ({
+  title: sql.raw('excluded.title'),
+  description: sql.raw('excluded.description'),
+  pollOptions: sql.raw('excluded.poll_options'),
+  status: sql.raw('excluded.status'),
+  pollChannelId: sql.raw('excluded.poll_channel_id'),
+  pollMessageId: sql.raw('excluded.poll_message_id'),
+  winningOption: sql.raw('excluded.winning_option'),
+  pollStartedAt: sql.raw('excluded.poll_started_at'),
+  pollEndsAt: sql.raw('excluded.poll_ends_at'),
+  updatedAt: sql`now()`,
+});
+
+/**
+ * Upsert the demo plans; returns how many rows were written. A re-install
+ * over a plan that was published, cancelled or converted since restores the
+ * seeded state.
+ */
 export async function installDemoEventPlans(
   db: Db,
   creatorId: number,
@@ -105,7 +138,7 @@ export async function installDemoEventPlans(
   const inserted = await db
     .insert(schema.eventPlans)
     .values(rows)
-    .onConflictDoNothing()
+    .onConflictDoUpdate({ target: schema.eventPlans.id, set: reseedSet() })
     .returning({ id: schema.eventPlans.id });
   return inserted.length;
 }
@@ -117,24 +150,36 @@ export async function deleteDemoEventPlans(db: Db): Promise<void> {
     .where(inArray(schema.eventPlans.id, [...DEMO_EVENT_PLAN_IDS]));
 }
 
+export interface PlanningSeedInput {
+  /** Demo users; `allUsers[0]` is SeedAdmin (see installUsers). */
+  allUsers: readonly { id: number }[];
+  allGames: readonly { id: number }[];
+  /** The admin running the install; undefined → bootstrap admin@local. */
+  installerId: number | undefined;
+}
+
 /**
- * Plans + the real admin's game-time blocks, run once the demo users and
- * games exist. `allUsers[0]` is SeedAdmin (see installUsers).
+ * Plans + the installing admin's game-time blocks, run once the demo users
+ * and games exist.
  */
 export async function installPlanningSeeds(
   db: Db,
-  allUsers: readonly { id: number }[],
-  allGames: readonly { id: number }[],
+  settings: SeedSettings,
+  input: PlanningSeedInput,
 ): Promise<void> {
-  const seedAdmin = allUsers[0];
+  const seedAdmin = input.allUsers[0];
   if (seedAdmin) {
-    await installDemoEventPlans(db, seedAdmin.id, allGames[0]?.id ?? null);
+    const gameId = input.allGames[0]?.id ?? null;
+    await installDemoEventPlans(db, seedAdmin.id, gameId);
   }
-  await installAdminGameTime(db);
+  await installAdminGameTime(db, settings, input.installerId);
 }
 
 /** Clear-path counterpart of installPlanningSeeds. */
-export async function clearPlanningSeeds(db: Db): Promise<void> {
+export async function clearPlanningSeeds(
+  db: Db,
+  settings: SeedSettings,
+): Promise<void> {
   await deleteDemoEventPlans(db);
-  await clearAdminGameTime(db);
+  await clearAdminGameTime(db, settings);
 }

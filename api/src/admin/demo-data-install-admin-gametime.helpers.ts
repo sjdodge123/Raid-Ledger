@@ -1,19 +1,27 @@
 /**
- * Demo game-time blocks for the env's real admin(s) (ROK-2350).
+ * Demo game-time blocks for the admin who installs the demo data (ROK-2350).
  *
  * The signed-in admin is not a demo user, so the demo game-time seed never
  * gave them a grid and the game-time block inspector could not be reached
- * live. This seeds a fixed set of blocks for every non-demo admin who has
- * no game time yet, and the clear path removes them only while the admin's
- * grid still holds nothing but seeded blocks (an admin who has since added
- * their own game time keeps everything).
+ * live. Install seeds a fixed set of blocks for the installing admin only
+ * (falling back to the bootstrap admin@local account when no request user
+ * is known), and only when their grid is empty. The seeded user ids are
+ * recorded in `app_settings`; clear touches ONLY those users, and only while
+ * their grid still equals the seeded set exactly — any other grid, including
+ * a subset or superset of the seeded slots, is the admin's own and is kept.
  */
-import { and, eq, notInArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
-import { DEMO_USERNAMES } from './demo-data.constants';
+import { SETTING_KEYS } from '../drizzle/schema/app-settings';
+import type { SettingsService } from '../settings/settings.service';
+import { CLAIM_ADMIN_EMAIL } from '../setup-claim/claim-admin.repository';
 
 type Db = PostgresJsDatabase<typeof schema>;
+/** The settings surface the seed needs (durable record of seeded users). */
+export type SeedSettings = Pick<SettingsService, 'get' | 'set' | 'delete'>;
+
+const SEEDED_IDS_KEY = SETTING_KEYS.DEMO_ADMIN_GAMETIME_USER_IDS;
 
 export interface AdminGameTimeBlock {
   /** 0 = Monday … 6 = Sunday (game_time_templates convention). */
@@ -49,18 +57,28 @@ export function adminGameTimeSlots(): {
 const slotKey = (s: { dayOfWeek: number; startHour: number }) =>
   `${s.dayOfWeek}:${s.startHour}`;
 
-/** Ids of admins that are not demo users (the env's real admin accounts). */
-async function findRealAdminIds(db: Db): Promise<number[]> {
+/** Exposed for the spec: keys of the seeded slots. */
+export function adminGameTimeSlotKeys(): string[] {
+  return adminGameTimeSlots().map(slotKey);
+}
+
+/** The bootstrap admin@local admin's id, or null when it does not exist. */
+async function findBootstrapAdminId(db: Db): Promise<number | null> {
   const rows = await db
     .select({ id: schema.users.id })
-    .from(schema.users)
+    .from(schema.localCredentials)
+    .innerJoin(
+      schema.users,
+      eq(schema.users.id, schema.localCredentials.userId),
+    )
     .where(
       and(
+        eq(schema.localCredentials.email, CLAIM_ADMIN_EMAIL),
         eq(schema.users.role, 'admin'),
-        notInArray(schema.users.username, [...DEMO_USERNAMES]),
       ),
-    );
-  return rows.map((r) => r.id);
+    )
+    .limit(1);
+  return rows[0]?.id ?? null;
 }
 
 async function slotsForUser(db: Db, userId: number) {
@@ -73,39 +91,71 @@ async function slotsForUser(db: Db, userId: number) {
     .where(eq(schema.gameTimeTemplates.userId, userId));
 }
 
-/** Seed the blocks for each real admin with an empty grid; returns rows added. */
-export async function installAdminGameTime(db: Db): Promise<number> {
-  const slots = adminGameTimeSlots();
-  let added = 0;
-  for (const userId of await findRealAdminIds(db)) {
-    if ((await slotsForUser(db, userId)).length > 0) continue;
-    const inserted = await db
-      .insert(schema.gameTimeTemplates)
-      .values(slots.map((s) => ({ userId, ...s })))
-      .onConflictDoNothing()
-      .returning({ id: schema.gameTimeTemplates.id });
-    added += inserted.length;
+const isUserId = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v);
+
+/** User ids recorded as holding the seeded grid ([] when none/garbled). */
+export async function readSeededAdminIds(
+  settings: SeedSettings,
+): Promise<number[]> {
+  const raw = await settings.get(SEEDED_IDS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isUserId) : [];
+  } catch {
+    return [];
   }
-  return added;
 }
 
-/** True when every slot the user has is one of the seeded slots. */
-function onlySeeded(rows: { dayOfWeek: number; startHour: number }[]) {
-  const seeded = new Set(adminGameTimeSlots().map(slotKey));
-  return rows.length > 0 && rows.every((r) => seeded.has(slotKey(r)));
+async function recordSeededAdmin(settings: SeedSettings, userId: number) {
+  const ids = new Set(await readSeededAdminIds(settings));
+  ids.add(userId);
+  await settings.set(SEEDED_IDS_KEY, JSON.stringify([...ids]));
 }
 
-/** Remove the seeded blocks from admins whose grid is still seed-only. */
-export async function clearAdminGameTime(db: Db): Promise<void> {
-  for (const userId of await findRealAdminIds(db)) {
-    if (!onlySeeded(await slotsForUser(db, userId))) continue;
+/**
+ * Seed the blocks for the installer (else the bootstrap admin) when their
+ * grid is empty; returns rows added.
+ */
+export async function installAdminGameTime(
+  db: Db,
+  settings: SeedSettings,
+  installerId: number | undefined,
+): Promise<number> {
+  const userId = installerId ?? (await findBootstrapAdminId(db));
+  if (userId === null) return 0;
+  if ((await slotsForUser(db, userId)).length > 0) return 0;
+  const inserted = await db
+    .insert(schema.gameTimeTemplates)
+    .values(adminGameTimeSlots().map((s) => ({ userId, ...s })))
+    .onConflictDoNothing()
+    .returning({ id: schema.gameTimeTemplates.id });
+  if (inserted.length > 0) await recordSeededAdmin(settings, userId);
+  return inserted.length;
+}
+
+/** True when the grid is exactly the seeded set — no more, no fewer. */
+function isExactlySeeded(rows: { dayOfWeek: number; startHour: number }[]) {
+  const seeded = adminGameTimeSlotKeys();
+  const keys = new Set(rows.map(slotKey));
+  return (
+    rows.length === seeded.length &&
+    keys.size === seeded.length &&
+    seeded.every((k) => keys.has(k))
+  );
+}
+
+/** Remove the seeded grid from recorded users whose grid is unchanged. */
+export async function clearAdminGameTime(
+  db: Db,
+  settings: SeedSettings,
+): Promise<void> {
+  for (const userId of await readSeededAdminIds(settings)) {
+    if (!isExactlySeeded(await slotsForUser(db, userId))) continue;
     await db
       .delete(schema.gameTimeTemplates)
       .where(eq(schema.gameTimeTemplates.userId, userId));
   }
-}
-
-/** Exposed for the spec: keys of the seeded slots. */
-export function adminGameTimeSlotKeys(): string[] {
-  return adminGameTimeSlots().map(slotKey);
+  await settings.delete(SEEDED_IDS_KEY);
 }
