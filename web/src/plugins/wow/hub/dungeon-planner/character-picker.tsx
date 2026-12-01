@@ -6,6 +6,8 @@
  */
 import { useState, type JSX } from 'react';
 import { MAX_DUNGEON_PLAN_CHARACTERS } from '@raid-ledger/contract';
+import { CharacterOwnerName } from '../../../../components/hub/character-owner-name';
+import { characterOwnerText, useOwnerFor } from '../../../../components/hub/character-owner-name.helpers';
 import { Button } from '../../../../components/ui/button';
 import { Combobox } from '../../../../components/ui/combobox';
 import { Field } from '../../../../components/ui/field';
@@ -31,10 +33,16 @@ function chipDetail(p: RosterPick, below: boolean, dropped: boolean): string {
     return `${level}${below ? ' ⚠' : ''}${why}`;
 }
 
+/** A claimed pick's character id (its owner-label key); an unclaimed pick has none. */
+function pickCharacterId(p: RosterPick): string | null {
+    return p.token.kind === 'character' ? p.token.characterId : null;
+}
+
 function RosterOption({ p }: { p: RosterPick }): JSX.Element {
+    const ownerOf = useOwnerFor();
     return (
         <span className={`flex w-full items-center justify-between gap-2 ${p.claimed ? 'text-foreground' : 'text-dim'}`}>
-            <span className="truncate">{p.name} <span className="text-xs text-muted">{p.className} {p.level ?? '?'}</span></span>
+            <span className="truncate"><CharacterOwnerName name={p.name} ownerDiscordName={ownerOf(pickCharacterId(p))} /> <span className="text-xs text-muted">{p.className} {p.level ?? '?'}</span></span>
             {!p.claimed && <span className="text-xs text-dim">no quest data</span>}
         </span>
     );
@@ -64,11 +72,12 @@ export function GroupChips({ s, belowRange, dropped }: GroupChipsProps): JSX.Ele
     const [picking, setPicking] = useState(false);
     const max = MAX_DUNGEON_PLAN_CHARACTERS;
     const left = max - s.picks.length;
+    const ownerOf = useOwnerFor();
     return (
         <div className="flex flex-wrap items-center gap-2" data-testid="planner-group">
             <span className="text-xs font-semibold uppercase tracking-wide text-muted">Group ({s.picks.length}/{max})</span>
             {s.picks.map((p) => (
-                <RemovableChip key={p.key} label={p.name} removeLabel={`Remove ${p.name}`} onRemove={() => s.remove(p.key)}
+                <RemovableChip key={p.key} label={characterOwnerText(p.name, ownerOf(pickCharacterId(p)))} removeLabel={`Remove ${p.name}`} onRemove={() => s.remove(p.key)}
                     testId={`planner-chip-${p.key}`} detail={chipDetail(p, belowRange.has(p.key), dropped.has(p.key))} />
             ))}
             {picking && s.canAdd && <RosterPicker s={s} onDone={() => setPicking(false)} />}

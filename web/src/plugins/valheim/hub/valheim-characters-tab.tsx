@@ -6,6 +6,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { ValheimCharacterSummary } from '@raid-ledger/contract';
 import { Button } from '../../../components/ui/button';
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import { useValheimCharacterPages } from '../hooks/use-valheim-characters';
 import { ValheimCharacterRow } from './valheim-character-row';
 import { ValheimClaimBanner } from './valheim-claim-banner';
@@ -48,21 +49,25 @@ function TabHeading({ count }: { count: string | null }) {
 function RowList({
     rows,
     hubPath,
+    ownerDiscordNames,
 }: {
     rows: ValheimCharacterSummary[];
     hubPath: string;
+    ownerDiscordNames: Readonly<Record<string, string>> | undefined;
 }) {
     if (rows.length === 0) return null;
     return (
-        <ul className="flex flex-col gap-2">
-            {rows.map((c) => (
-                <ValheimCharacterRow
-                    key={c.id}
-                    character={c}
-                    hubPath={hubPath}
-                />
-            ))}
-        </ul>
+        <OwnerNamesContext.Provider value={ownerDiscordNames}>
+            <ul className="flex flex-col gap-2">
+                {rows.map((c) => (
+                    <ValheimCharacterRow
+                        key={c.id}
+                        character={c}
+                        hubPath={hubPath}
+                    />
+                ))}
+            </ul>
+        </OwnerNamesContext.Provider>
     );
 }
 
@@ -157,7 +162,7 @@ export function ValheimCharactersTab({
             {showClaimBanner && <ValheimClaimBanner serverId={serverId} />}
             {query.isSuccess && (unclaimedOnly || query.rows.length > 0) && <UnclaimedToggle on={unclaimedOnly} onToggle={toggleUnclaimed} />}
             <TabStates pages={query} unclaimedOnly={unclaimedOnly} />
-            <RowList rows={query.rows} hubPath={charactersTabHubPath(pathname, search)} />
+            <RowList rows={query.rows} hubPath={charactersTabHubPath(pathname, search)} ownerDiscordNames={query.ownerDiscordNames} />
             <LoadMore pages={query} />
         </section>
     );

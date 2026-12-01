@@ -5,15 +5,19 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import type { GuildContributionsDto } from '@raid-ledger/contract';
+import { useViewerCacheScope } from '../../../hooks/use-auth';
 import type { HubWidgetCtx } from '../../hub-game-widgets';
 
 /** Under the hub-page prefix `['plugins', 'wow', 'guilds', id]`, so an addon import's `invalidateAllHubMemberships` refreshes the card (Codex P2). */
 export const guildContributionsKey = (guildId: number) => ['plugins', 'wow', 'guilds', guildId, 'contributions'] as const;
 
-/** `useQuery` options for one hub; idle until a guild id is known. A 403 is not retried. */
-export function guildContributionsQuery(guildId: number) {
+/**
+ * `useQuery` options for one hub; idle until a guild id is known. A 403 is not
+ * retried. The viewer goes last (ROK-1314): owner names vary by viewer (ROK-2387).
+ */
+export function guildContributionsQuery(guildId: number, viewer: number | 'anon') {
     return {
-        queryKey: guildContributionsKey(guildId),
+        queryKey: [...guildContributionsKey(guildId), viewer] as const,
         queryFn: async (): Promise<GuildContributionsDto> =>
             (await import('../api-client')).fetchGuildContributions(guildId),
         enabled: guildId > 0,
@@ -23,7 +27,8 @@ export function guildContributionsQuery(guildId: number) {
 }
 
 export function useGuildContributions(guildId: number) {
-    return useQuery(guildContributionsQuery(guildId));
+    const viewer = useViewerCacheScope();
+    return useQuery(guildContributionsQuery(guildId, viewer));
 }
 
 /** The card's probe: shown once the read loads (empty DTO included); hidden on 403/404 or while loading. */

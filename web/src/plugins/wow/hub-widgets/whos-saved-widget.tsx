@@ -11,11 +11,12 @@
  * says nothing about saves.
  */
 import { useState, type JSX } from 'react';
-import { CharacterLink } from '../../../components/hub/character-link';
+import { OwnedCharacterLink } from '../../../components/hub/character-owner-name';
 import { Button } from '../../../components/ui/button';
 import { useNowTick } from '../../../hooks/use-now-tick';
 import type { HubWidgetCtx } from '../../hub-game-widgets';
 import { formatResetIn } from '../lib/lockout-reset';
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import { useRosterInsights } from './use-roster-insights';
 import {
     isCleared, liveLockouts, lockoutInstants, reportingLine, type LockoutMember, type RosterLockout,
@@ -47,7 +48,8 @@ export default function WhosSavedWidget({ page }: Pick<HubWidgetCtx, 'page'>): J
     return (
         <div className="flex flex-col gap-3">
             <ul className="divide-y divide-edge" aria-label="Saved instances">
-                {lockouts.map((l) => <LockoutRow key={`${l.instanceId}:${l.difficultyId}`} lockout={l} nowMs={nowMs} />)}
+                <OwnerNamesContext.Provider value={data.ownerDiscordNames}>
+                    {lockouts.map((l) => <LockoutRow key={`${l.instanceId}:${l.difficultyId}`} lockout={l} nowMs={nowMs} />)}</OwnerNamesContext.Provider>
             </ul>
             {footer}
         </div>
@@ -88,7 +90,7 @@ function MemberRow({ member, lockout, nowMs }: { member: LockoutMember; lockout:
     const tone = isCleared(member.killed, lockout.total) ? 'text-success' : 'text-foreground';
     return (
         <li className="flex items-center justify-between gap-2 text-sm">
-            <CharacterLink name={member.name} characterId={member.characterId} className="min-w-0 truncate text-foreground" />
+            <OwnedCharacterLink name={member.name} characterId={member.characterId} className="min-w-0 truncate text-foreground" />
             <span className="flex shrink-0 items-center gap-2">
                 {ownReset !== null && <span className="text-xs text-muted">{ownReset}</span>}
                 <span data-testid="whos-saved-kills" className={`font-mono tabular-nums ${tone}`}>

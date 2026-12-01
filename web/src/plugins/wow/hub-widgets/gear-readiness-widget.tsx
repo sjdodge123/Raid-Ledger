@@ -13,6 +13,7 @@ import type { HubWidgetCtx } from '../../hub-game-widgets';
 import { FreshnessFooter } from './freshness-footer';
 import { BelowFloorSection, GearHistogram, GearSectionLabel, MissingEnchantsSection } from './gear-readiness-rows';
 import { gearMeta, isGearEmpty } from './gear-readiness.helpers';
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import { useRosterInsights } from './use-roster-insights';
 import { CompanionInstallLink } from '../../../components/common/companion-install-link';
 
@@ -37,8 +38,10 @@ export default function GearReadinessWidget({ page }: Pick<HubWidgetCtx, 'page'>
     }
     return (
         <div data-testid="gear-readiness" className="flex flex-col">
-            <ItemLevel ilvl={gear.ilvl} />
-            <Enchants enchants={gear.enchants} />
+            <OwnerNamesContext.Provider value={data.ownerDiscordNames}>
+                <ItemLevel ilvl={gear.ilvl} />
+                <Enchants enchants={gear.enchants} />
+            </OwnerNamesContext.Provider>
             {footer}
         </div>
     );

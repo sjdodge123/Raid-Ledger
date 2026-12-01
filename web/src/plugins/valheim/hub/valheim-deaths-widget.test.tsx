@@ -164,3 +164,21 @@ describe('ValheimDeathsShowAll', () => {
         expect(screen.getByRole('link', { name: 'Show all' }).getAttribute('href')).toBe('/?pins=death&players=all#map');
     });
 });
+
+describe('ValheimDeathsWidget — owner Discord names (ROK-2387)', () => {
+    it('shows the owner after a claimed player, keyed by the stringified character id', async () => {
+        server.use(valheimDeathsHandler({ ...valheimDeathsFixture, ownerDiscordNames: { '11': 'roknua' } }));
+        renderWithProviders(<Widget />);
+        await waitFor(() => expect(rows()).toHaveLength(3));
+        const owners = screen.getAllByTestId('character-owner-discord');
+        expect(owners).toHaveLength(1);
+        expect(within(must(rows()[0], 'first row')).getByTestId('character-owner-discord')).toHaveTextContent('(roknua)');
+    });
+
+    it('renders no parenthetical when the response omits the names', async () => {
+        server.use(valheimDeathsHandler());
+        renderWithProviders(<Widget />);
+        await waitFor(() => expect(rows()).toHaveLength(3));
+        expect(screen.queryByTestId('character-owner-discord')).toBeNull();
+    });
+});

@@ -18,6 +18,7 @@ import type { HubWidgetCtx } from '../../hub-game-widgets';
 import { FreshnessFooter } from './freshness-footer';
 import { useRosterVia } from '../hooks/use-guild-blizzard-roster';
 import { AwaySection, OnlineSection } from './last-seen-rows';
+import { OwnerNamesContext } from '../../../components/hub/character-owner-name.helpers';
 import { useRosterInsights } from './use-roster-insights';
 
 /** The Last seen widget body (lazy-loaded). */
@@ -41,8 +42,10 @@ export default function LastSeenWidget({ page }: Pick<HubWidgetCtx, 'page'>): JS
     return (
         <div data-testid="last-seen" className="flex flex-col">
             <Headline lastSeen={lastSeen} />
-            <OnlineSection lastSeen={lastSeen} />
-            <AwaySection away={lastSeen.away} />
+            <OwnerNamesContext.Provider value={data.ownerDiscordNames}>
+                <OnlineSection lastSeen={lastSeen} />
+                <AwaySection away={lastSeen.away} />
+            </OwnerNamesContext.Provider>
             {footer}
         </div>
     );

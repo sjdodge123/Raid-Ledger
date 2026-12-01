@@ -6,6 +6,8 @@
  */
 import type { JSX } from 'react';
 import type { DungeonLevelFit, DungeonPlanDto, EnrichedDungeonQuestDto } from '@raid-ledger/contract';
+import { CharacterOwnerName } from '../../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../../components/hub/character-owner-name.helpers';
 import { StatusChip, type StatusChipTone } from '../../../../components/ui/status-chip';
 import { groupByType, splitByLocation, UNCONFIRMED_GROUP } from '../../slots/quest-prep-groups';
 import { levelFitCopy } from '../../utils/level-fit';
@@ -19,6 +21,7 @@ const SECTION_HEADING = 'text-xs font-semibold uppercase tracking-wide text-mute
 /** One line per picked claimed character: name, class + level, the level-fit chip (OQ9: above is neutral). */
 export function LevelsList({ plan }: { plan: Pick<DungeonPlanDto, 'characters' | 'instance'> }): JSX.Element {
     const { minimumLevel: min, maximumLevel: max } = plan.instance;
+    const ownerOf = useOwnerFor();
     return (
         <section aria-labelledby="planner-levels" className="space-y-1">
             <h3 id="planner-levels" className={SECTION_HEADING}>Levels</h3>
@@ -26,7 +29,7 @@ export function LevelsList({ plan }: { plan: Pick<DungeonPlanDto, 'characters' |
             <ul className="space-y-1">
                 {plan.characters.map((c) => (
                     <li key={c.characterId} className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="min-w-[4.5rem] font-medium text-foreground">{c.name}</span>
+                        <CharacterOwnerName name={<span className="min-w-[4.5rem] font-medium text-foreground">{c.name}</span>} ownerDiscordName={ownerOf(c.characterId)} />
                         <span className="text-secondary">{c.class ?? ''} {c.level ?? '?'}</span>
                         <StatusChip tone={FIT_TONE[c.levelFit]} title={`${c.name}: ${levelFitCopy(c.levelFit, min, max)}`}>
                             {levelFitCopy(c.levelFit, min, max)}

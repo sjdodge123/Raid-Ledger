@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OwnerDiscordNamesByCharacterSchema } from "./owner-discord-name.schema.js";
 import {
   HubFactFreshnessSchema,
   HubFactSourceSchema,
@@ -203,6 +204,11 @@ export const WowRosterInsightsSchema = z
     raidProgress: WowRosterRaidProgressSchema.optional(),
     /** ROK-1927 — attunements; members and staff only, absent for visitors. */
     attunements: WowRosterAttunementsSchema.optional(),
+    /**
+     * ROK-2387 — `characterId` → the owner's linked Discord name, for every
+     * named row above that carries a `characterId`. Members/staff only.
+     */
+    ownerDiscordNames: OwnerDiscordNamesByCharacterSchema.optional(),
     freshness: z
       .object({
         roster: HubFactFreshnessSchema.nullable(),

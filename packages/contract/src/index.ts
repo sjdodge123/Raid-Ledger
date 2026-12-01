@@ -298,6 +298,9 @@ export * from './bg3-labels.js';
 // Minecraft plugin identity + edition helper (ROK-2234).
 export * from './minecraft-hub.constants.js';
 
+// ROK-2387 — linked Discord name beside hub character names.
+export * from './owner-discord-name.schema.js';
+
 // Guild page /guilds/:id — read shapes + editor delegation (ROK-1785).
 export * from './guilds.schema.js';
 export * from './guild-crest.schema.js';

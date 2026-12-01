@@ -9,6 +9,7 @@
  * and always renders first (spec §2.2 rule 5). Generic widgets (`generic:*`,
  * Q5) join here in L7, default off.
  */
+import { OwnerNamesContext } from '../character-owner-name.helpers';
 import type { ReactNode } from 'react';
 import type { CoreWidgetId, HubCtx, HubModule } from '../../../plugins/hub-module';
 import { GuildAttendance } from '../events/guild-attendance';
@@ -68,7 +69,7 @@ function coreSpecs(ctx: HubCtx, onChangeChannel: (() => void) | null): CoreSpec[
         ...cells,
         { id: 'schedule', order: 30, span: 1, title: copy.scheduleTitle, description: 'Repeating sessions.', node: <GuildRaidSchedule schedule={data.schedule} kind={kind} /> },
         { id: 'events', order: 40, span: 2, title: copy.eventsTitle, description: 'Upcoming and recent events.', node: <GuildEvents raids={data} compact jumpTab={EVENTS_TAB} kind={kind} /> },
-        { id: 'attendance', order: 70, span: 1, title: 'Attendance leaderboard', description: 'Who shows up most.', node: <GuildAttendance attendance={data.attendance} limit={OVERVIEW_ATTENDANCE_TOP} kind={kind} /> },
+        { id: 'attendance', order: 70, span: 1, title: 'Attendance leaderboard', description: 'Who shows up most.', node: <OwnerNamesContext.Provider value={data.ownerDiscordNames}><GuildAttendance attendance={data.attendance} limit={OVERVIEW_ATTENDANCE_TOP} kind={kind} /></OwnerNamesContext.Provider> },
     ];
 }
 

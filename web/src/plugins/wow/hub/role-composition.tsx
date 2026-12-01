@@ -1,4 +1,6 @@
 /** ROK-1787 — role composition & bench for the next raid (prototype `proposed/RoleComposition.tsx`). */
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { useOwnerFor } from '../../../components/hub/character-owner-name.helpers';
 import type { JSX } from 'react';
 import { Link } from 'react-router-dom';
 import type { GuildCompositionDto, GuildRoleNeedDto } from '@raid-ledger/contract';
@@ -29,11 +31,12 @@ function RoleRow({ need }: { need: GuildRoleNeedDto }): JSX.Element {
 }
 
 function Bench({ benched }: { benched: GuildCompositionDto['benched'] }): JSX.Element | null {
+    const ownerOf = useOwnerFor();
     if (benched.length === 0) return null;
     return (
         <div className="mt-3 flex flex-wrap items-center gap-1.5" data-testid="guild-bench">
             <span className="text-xs font-medium text-muted">Benched:</span>
-            {benched.map((b) => <Pill key={`${b.characterId ?? 'none'}-${b.name}`}><CharacterLink name={b.name} characterId={b.characterId} className="text-secondary" /></Pill>)}
+            {benched.map((b) => <Pill key={`${b.characterId ?? 'none'}-${b.name}`}><CharacterOwnerName name={<CharacterLink name={b.name} characterId={b.characterId} className="text-secondary" />} ownerDiscordName={ownerOf(b.characterId)} /></Pill>)}
         </div>
     );
 }

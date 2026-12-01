@@ -10,7 +10,7 @@
 import { useState, type JSX } from 'react';
 import type { WowRosterInsightsDto } from '@raid-ledger/contract';
 import type { HubWidgetCtx } from '../../hub-game-widgets';
-import { CharacterLink } from '../../../components/hub/character-link';
+import { OwnedCharacterLink } from '../../../components/hub/character-owner-name';
 import { FOCUS_RING } from '../../../components/ui/form-classes';
 import { Button } from '../../../components/ui/button';
 import { GuildMeter } from '../../../components/hub/events/guild-meter';
@@ -22,7 +22,7 @@ type ClassRow = WowRosterInsightsDto['classes'][number];
 
 function MemberName({ m }: { m: ClassRow['members'][number] }): JSX.Element {
     const level = m.level === null ? null : <span className="ml-1 text-muted">{m.level}</span>;
-    if (m.characterId !== null) return <li><CharacterLink name={m.name} characterId={m.characterId} />{level}</li>;
+    if (m.characterId !== null) return <li><OwnedCharacterLink name={m.name} characterId={m.characterId} />{level}</li>;
     return (
         <li>
             <a href="#members" className={`rounded-sm font-medium text-foreground underline-offset-2 hover:underline ${FOCUS_RING}`}>{m.name}</a>
