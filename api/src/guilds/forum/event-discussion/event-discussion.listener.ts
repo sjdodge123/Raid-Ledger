@@ -79,7 +79,7 @@ export class EventDiscussionListener implements OnApplicationBootstrap {
     );
   }
 
-  /** Ruling 3: a cancelled event stays writable until scheduled end + 1 h (ROK-2272). */
+  /** ROK-2272 R2: a cancelled event's thread closes at the cancel + 1 h (ROK-2392). */
   @OnEvent(APP_EVENT_EVENTS.CANCELLED, { async: true })
   onCancelled(payload: unknown): Promise<void> {
     return this.run('cancelled', payload, (id) =>
