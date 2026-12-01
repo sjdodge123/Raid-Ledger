@@ -8,7 +8,11 @@
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { RosterPingOutcome } from '@raid-ledger/contract';
+import type {
+  EventDiscussionReplyCreated,
+  HubForumReply,
+  RosterPingOutcome,
+} from '@raid-ledger/contract';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import { NotificationService } from '../../../notifications/notification.service';
 import type { CreateNotificationInput } from '../../../notifications/notification.types';
@@ -33,6 +37,11 @@ import {
   listRosterPingRecipients,
   type RosterPingEvent,
 } from './roster-ping.queries';
+import {
+  pingAfterReply,
+  withRosterPing,
+  type PingThreadColumns,
+} from './roster-ping.reply';
 import {
   rosterPingTargets,
   type RosterPingAuthor,
@@ -84,6 +93,21 @@ export class EventRosterPingService {
     await this.notify(input, event, targets.userIds);
     this.emitSent(input, targets.discordIds);
     return { status: 'sent', pinged: targets.count };
+  }
+
+  /**
+   * The one ping after a web reply (event panel + hub Forum tab both land in
+   * `HubForumService.createReply`): the reply plus `rosterPing` when the
+   * attached event thread's body held `@event`. Never throws.
+   */
+  async afterReply(
+    thread: PingThreadColumns,
+    actorId: number,
+    reply: HubForumReply,
+  ): Promise<EventDiscussionReplyCreated> {
+    const posted = { thread, actorId, reply, now: new Date() };
+    const outcome = await pingAfterReply(this, this.logger, posted);
+    return withRosterPing(reply, outcome);
   }
 
   /** Ruling OQ-1: a `signed_up` / `tentative` signup on every surface. */

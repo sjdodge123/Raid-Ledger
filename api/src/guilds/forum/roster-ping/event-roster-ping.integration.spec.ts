@@ -56,6 +56,14 @@ async function bells(eventId: number): Promise<Map<number, unknown>> {
 
 const idsOf = (...who: Actor[]) => who.map((w) => ctx.ids[w]).sort();
 
+/** Deactivates (or reactivates) a fixture user shared across scenes. */
+async function setDeactivated(who: Actor, at: Date | null): Promise<void> {
+  await ctx.posts.testApp.db
+    .update(schema.users)
+    .set({ deactivatedAt: at })
+    .where(eq(schema.users.id, ctx.ids[who]));
+}
+
 describe('ROK-2390 — @event on the web reply route', () => {
   it('pings signed_up (bench incl.) + tentative but the author; declined gets nothing', async () => {
     const s = await newScene(ctx);
@@ -112,5 +120,54 @@ describe('ROK-2390 — @event on the web reply route', () => {
     const { status } = await post(s, 'officerA', '@event from staff');
     expect(status).toBe(403);
     expect((await bells(s.eventId)).size).toBe(0);
+  });
+
+  it('a deactivated signer gets no bell and is not counted (review MINOR-3)', async () => {
+    const s = await newScene(ctx);
+    await setDeactivated('bench', new Date());
+    try {
+      const { reply } = await post(s, 'signed', '@event heads up');
+      expect(reply.rosterPing).toEqual({ status: 'sent', pinged: 3 });
+      const rows = await bells(s.eventId);
+      expect([...rows.keys()].sort()).toEqual(
+        idsOf('declined', 'pug', 'tentative'),
+      );
+    } finally {
+      await setDeactivated('bench', null);
+    }
+  });
+});
+
+describe('ROK-2390 — @event through the hub Forum tab (Codex P2-1)', () => {
+  it('a reply on the event thread pings once and returns the outcome', async () => {
+    const s = await newScene(ctx);
+    const path = `/guilds/${s.guildId}/forum/${s.threadId}/replies`;
+    const res = await as(ctx, 'signed', 'post', path, { body: '@event go' });
+    expect(res.status).toBe(201);
+    const reply = res.body as EventDiscussionReplyCreated;
+    expect(reply.rosterPing).toEqual({ status: 'sent', pinged: 4 });
+    expect((await bells(s.eventId)).size).toBe(4);
+    const again = await post(s, 'tentative', '@event again');
+    expect(again.reply.rosterPing?.status).toBe('cooldown');
+    expect((await bells(s.eventId)).size).toBe(4);
+  });
+
+  it('a plain hub thread reply never carries rosterPing', async () => {
+    const s = await newScene(ctx);
+    const created = await as(
+      ctx,
+      'signed',
+      'post',
+      `/guilds/${s.guildId}/forum`,
+      {
+        title: 'Plain',
+        body: 'not an event thread',
+      },
+    );
+    const threadId = (created.body as { id: number }).id;
+    const path = `/guilds/${s.guildId}/forum/${threadId}/replies`;
+    const res = await as(ctx, 'signed', 'post', path, { body: '@event hi' });
+    expect(res.status).toBe(201);
+    expect(res.body).not.toHaveProperty('rosterPing');
   });
 });

@@ -6,7 +6,7 @@
  * `HubForumService`, whose thread context applies the §6 matrix — so a
  * signed-up non-member reads and writes that thread without the hub guards.
  */
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   EVENT_DISCUSSION_LATEST_MAX,
   type EventDiscussion,
@@ -27,7 +27,6 @@ import { canFor } from '../hub-forum.helpers';
 import { toForumReply, type HubForumThreadRecord } from '../hub-forum.mappers';
 import { findThread, type Db } from '../hub-forum.queries';
 import { HubForumService } from '../hub-forum.service';
-import { EventRosterPingService } from '../roster-ping/roster-ping.service';
 import type { EventThreadActor } from './event-discussion.access';
 import {
   findEventForSync,
@@ -45,7 +44,6 @@ export const REPLY_NOT_FOUND = 'Reply not found';
 
 @Injectable()
 export class EventDiscussionService {
-  private readonly logger = new Logger(EventDiscussionService.name);
   /** Clock seam — specs pin it; never `sleep`. */
   now: () => Date = () => new Date();
 
@@ -54,7 +52,6 @@ export class EventDiscussionService {
     private readonly access: GuildAccessService,
     private readonly forum: HubForumService,
     private readonly hubKinds: HubKindRegistry,
-    private readonly rosterPing: EventRosterPingService,
   ) {}
 
   /** `GET events/:id/discussion` — the event-page card. */
@@ -98,8 +95,9 @@ export class EventDiscussionService {
   }
 
   /**
-   * `POST events/:id/discussion/replies`. ROK-2390: an `@event` in the body
-   * pings the roster; the outcome rides back only when there was a token.
+   * `POST events/:id/discussion/replies`. ROK-2390: the `@event` roster ping
+   * runs inside `HubForumService.createReply` (shared with the hub Forum tab,
+   * so it fires once); its outcome rides back only when there was a token.
    */
   async createReply(
     actor: GuildActor,
@@ -107,31 +105,9 @@ export class EventDiscussionService {
     input: unknown,
   ): Promise<EventDiscussionReplyCreated> {
     const live = await this.requireLive(actor, eventId);
-    const reply = await this.forum
+    return this.forum
       .forEventScope()
       .createReply(actor, live.guildId, live.id, input);
-    const rosterPing = await this.pingAfterReply(actor, eventId, reply);
-    return rosterPing ? { ...reply, rosterPing } : reply;
-  }
-
-  /** The roster ping of a posted reply; never fails the reply itself. */
-  private async pingAfterReply(
-    actor: GuildActor,
-    eventId: number,
-    reply: HubForumReply,
-  ): Promise<EventDiscussionReplyCreated['rosterPing'] | null> {
-    try {
-      const name = reply.author?.displayName ?? 'Someone';
-      const author = { userId: actor.id, discordId: null, name };
-      return await this.rosterPing.request(
-        { eventId, body: reply.body, author },
-        this.now(),
-      );
-    } catch (err) {
-      const why = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Roster ping for event ${eventId} failed: ${why}`);
-      return null;
-    }
   }
 
   /** `PATCH events/:id/discussion/replies/:replyId`. */

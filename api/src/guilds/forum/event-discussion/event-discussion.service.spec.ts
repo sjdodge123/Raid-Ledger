@@ -2,7 +2,6 @@
  * ROK-2226 §6.1 — EventDiscussionService: the card summary (404 / none /
  * ready / header-only) and the event-scoped delegation to HubForumService.
  */
-import type { EventRosterPingService } from '../roster-ping/roster-ping.service';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import {
   HUB_NOT_FOUND,
@@ -151,9 +150,6 @@ function pluginOff(): void {
   });
 }
 
-/** ROK-2390: the roster ping the reply path calls (null = no `@event`). */
-const rosterPing = { request: jest.fn() };
-
 function build(): EventDiscussionService {
   const db = {} as Db;
   const access = {} as GuildAccessService;
@@ -162,14 +158,12 @@ function build(): EventDiscussionService {
     access,
     forum as unknown as HubForumService,
     hubKinds as unknown as HubKindRegistry,
-    rosterPing as unknown as EventRosterPingService,
   );
   svc.now = () => NOW;
   return svc;
 }
 
 beforeEach(() => {
-  rosterPing.request.mockReset().mockResolvedValue(null);
   jest.mocked(findEventForSync).mockResolvedValue(EVENT);
   jest.mocked(findLiveEventThread).mockResolvedValue(LIVE);
   jest.mocked(findReplyHome).mockResolvedValue({
@@ -373,36 +367,16 @@ describe("ROK-2226 EventDiscussionService.deleteReply — the reply's own thread
   });
 });
 
-describe('ROK-2390 — createReply pings the roster on @event', () => {
-  const posted = {
-    id: 40,
-    body: 'go @event',
-    author: { userId: 9, displayName: 'Ana', avatarUrl: null },
-  };
-
-  it('hands the body + author to the ping and returns its outcome', async () => {
-    scoped.createReply.mockResolvedValue(posted);
-    rosterPing.request.mockResolvedValue({ status: 'sent', pinged: 3 });
-    const out = await build().createReply(viewer, 5, { body: 'go @event' });
-    expect(rosterPing.request).toHaveBeenCalledWith(
-      {
-        eventId: 5,
-        body: 'go @event',
-        author: { userId: viewer.id, discordId: null, name: 'Ana' },
-      },
-      NOW,
-    );
-    expect(out).toEqual({
-      ...posted,
+describe('ROK-2390 — createReply leaves the roster ping to the forum service', () => {
+  it('returns the scoped forum reply (incl. rosterPing) unchanged — one ping path', async () => {
+    const posted = {
+      id: 40,
+      body: 'go @event',
       rosterPing: { status: 'sent', pinged: 3 },
-    });
-  });
-
-  it('omits rosterPing when the ping returns null or throws', async () => {
+    };
     scoped.createReply.mockResolvedValue(posted);
-    const svc = build();
-    expect(await svc.createReply(viewer, 5, { body: 'x' })).toEqual(posted);
-    rosterPing.request.mockRejectedValue(new Error('redis down'));
-    expect(await svc.createReply(viewer, 5, { body: 'x' })).toEqual(posted);
+    const out = await build().createReply(viewer, 5, { body: 'go @event' });
+    expect(scoped.createReply).toHaveBeenCalledTimes(1);
+    expect(out).toBe(posted);
   });
 });

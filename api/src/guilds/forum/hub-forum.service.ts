@@ -18,6 +18,7 @@ import {
   type HubForumReply,
   type HubForumThread,
   type HubForumThreadList,
+  type EventDiscussionReplyCreated,
 } from '@raid-ledger/contract';
 import { DrizzleAsyncProvider } from '../../drizzle/drizzle.module';
 import { GuildAccessService, type GuildActor } from '../guild-access.service';
@@ -30,8 +31,8 @@ import {
 } from './hub-forum.access';
 import {
   canFor,
-  decodeForumCursor,
-  encodeForumCursor,
+  encodedForumCursor,
+  forumCursorOf,
   type HubForumCursor,
 } from './hub-forum.helpers';
 import {
@@ -59,6 +60,7 @@ import {
   listThreads,
   type Db,
 } from './hub-forum.queries';
+import { EventRosterPingService } from './roster-ping/roster-ping.service';
 import * as writes from './hub-forum.writes';
 import { emitForumChange, type ForumOp, type ForumRef } from './hub-forum.emit';
 
@@ -66,14 +68,6 @@ import { emitForumChange, type ForumOp, type ForumRef } from './hub-forum.emit';
 export const FORUM_THREAD_CLOSED = 'This thread was removed';
 /** The pinned group is one un-paged list, so pins are capped at write time. */
 export const FORUM_PIN_LIMIT = `A hub can pin at most ${HUB_FORUM_PAGE_MAX} threads. Unpin a thread first.`;
-
-function cursorOf(raw: string | undefined): HubForumCursor | null {
-  return raw === undefined ? null : decodeForumCursor(raw);
-}
-
-function encoded(next: HubForumCursor | null): string | null {
-  return next ? encodeForumCursor(next) : null;
-}
 
 /**
  * ROK-1175 — the hub forum at `guilds/:id/forum`, every hub kind (Core).
@@ -94,6 +88,7 @@ export class HubForumService {
     @Inject(DrizzleAsyncProvider) private readonly db: Db,
     private readonly access: GuildAccessService,
     private readonly events: EventEmitter2,
+    private readonly rosterPing: EventRosterPingService,
   ) {}
 
   /** Pinned (page 1 only) + one page of the activity feed. */
@@ -103,7 +98,7 @@ export class HubForumService {
     query: unknown,
   ): Promise<HubForumThreadList> {
     const { limit, cursor } = parseOrThrow(HubForumListQuerySchema, query);
-    const after = cursorOf(cursor);
+    const after = forumCursorOf(cursor);
     await assertForumMember(this.access, actor, guildId);
     const page = await listThreads(this.db, guildId, limit, after);
     const now = this.now();
@@ -111,7 +106,7 @@ export class HubForumService {
       page.pinned.map((r) => toThreadSummary(r, now)),
       page.records.map((r) => toThreadSummary(r, now)),
     ]);
-    return { pinned, threads, nextCursor: encoded(page.next) };
+    return { pinned, threads, nextCursor: encodedForumCursor(page.next) };
   }
 
   /** The Latest threads widget. */
@@ -134,7 +129,7 @@ export class HubForumService {
     query: unknown,
   ): Promise<HubForumThread> {
     const { replyCursor } = parseOrThrow(HubForumThreadQuerySchema, query);
-    const after = cursorOf(replyCursor);
+    const after = forumCursorOf(replyCursor);
     return this.view(await this.thread(actor, guildId, threadId), after);
   }
 
@@ -218,13 +213,17 @@ export class HubForumService {
     this.emit(pinned ? 'thread.pinned' : 'thread.unpinned', actor, target);
   }
 
-  /** New reply; 409 when removed (Q8) or read-only, 403 when not signed up. */
+  /**
+   * New reply; 409 when removed (Q8) or read-only, 403 when not signed up.
+   * ROK-2390: on an attached event thread an `@event` pings the roster —
+   * the one call for both web routes; the outcome rides back additively.
+   */
   async createReply(
     actor: GuildActor,
     guildId: number,
     threadId: number,
     input: unknown,
-  ): Promise<HubForumReply> {
+  ): Promise<EventDiscussionReplyCreated> {
     const { body } = parseOrThrow(CreateHubForumReplySchema, input);
     const clean = finalBody(body);
     const ctx = await this.thread(actor, guildId, threadId);
@@ -237,7 +236,8 @@ export class HubForumService {
     if (!row) throw new ConflictException(FORUM_THREAD_CLOSED);
     const target = { guildId, threadId, replyId: row.id };
     this.emit('reply.created', actor, target);
-    return this.replyView(ctx, await this.requireReply(target));
+    const reply = this.replyView(ctx, await this.requireReply(target));
+    return this.rosterPing.afterReply(ctx.record.thread, actor.id, reply);
   }
 
   /** Author-only reply edit inside 24 h (Q5), while writable. */
@@ -325,7 +325,7 @@ export class HubForumService {
       live && ev ? await countEventSignups(this.db, ev.id) : undefined;
     return toForumThread(record, can, {
       replies,
-      nextReplyCursor: encoded(page.next),
+      nextReplyCursor: encodedForumCursor(page.next),
       now,
       canReply: live && ctx.canReply && ctx.lock === null,
       ...(signups === undefined ? {} : { signupCount: signups }),
