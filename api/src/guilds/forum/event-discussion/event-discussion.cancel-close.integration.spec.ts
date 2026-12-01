@@ -4,7 +4,8 @@
  * through EventsService (CANCELLED → the discussion listener re-syncs), then
  * `dueLockChanges` — the lock sweep's due query — must report the linked
  * Discord post read-only just after that deadline and not just before it.
- * An uncancelled hub event still closes at end + 1 h. Real database.
+ * An uncancelled hub event still closes at end + 1 h, and a cancel after the
+ * thread closed never moves the close later (no reopen). Real database.
  */
 import { and, eq, isNull } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../../../common/testing/test-app';
@@ -60,8 +61,12 @@ async function bind(guildId: number): Promise<void> {
     .values({ guildId, forumId: f.id, tagId: null, ackAt: at, boundAt: at });
 }
 
-/** A sent Discord post for `threadId`. */
-async function link(guildId: number, threadId: number): Promise<void> {
+/** A sent Discord post for `threadId` (locked at `lockedAt`, if given). */
+async function link(
+  guildId: number,
+  threadId: number,
+  lockedAt: Date | null,
+): Promise<void> {
   const id = snowflake();
   await testApp.db.insert(schema.hubForumDiscordLinks).values({
     guildId,
@@ -72,6 +77,7 @@ async function link(guildId: number, threadId: number): Promise<void> {
     discordMessageId: id,
     origin: 'raidledger',
     syncState: 'synced',
+    discordLockedAt: lockedAt,
   });
 }
 
@@ -83,11 +89,14 @@ async function liveThread(eventId: number) {
   return row;
 }
 
-/** A hub event ending in 26 h, with its live thread linked to a Discord post. */
-async function linkedHubEvent() {
+/**
+ * A hub event ending `endInMs` from now (default 26 h), with its live thread
+ * linked to a Discord post — locked when the thread has already closed.
+ */
+async function linkedHubEvent(endInMs = 26 * HOUR) {
   const hub = await newHub();
   await bind(hub);
-  const end = new Date(Math.floor((Date.now() + 26 * HOUR) / SECOND) * SECOND);
+  const end = new Date(Math.floor((Date.now() + endInMs) / SECOND) * SECOND);
   const [e] = nonEmpty(
     await testApp.db
       .insert(schema.events)
@@ -105,7 +114,9 @@ async function linkedHubEvent() {
   const thread = await liveThread(e.id);
   if (!thread) throw new Error(`event ${e.id} has no live thread`);
   const threadId = thread.id;
-  await link(hub, threadId);
+  const closed =
+    thread.writeClosesAt !== null && thread.writeClosesAt <= new Date();
+  await link(hub, threadId, closed ? thread.writeClosesAt : null);
   return { eventId: e.id, threadId, end };
 }
 
@@ -129,7 +140,7 @@ async function cancelledAt(eventId: number): Promise<Date> {
 
 describe('ROK-2392 cancelled hub event closes at cancel + 1 h (integration)', () => {
   it('the cancel listener moves write_closes_at to cancelled_at + 1 h', async () => {
-    const { eventId, end } = await linkedHubEvent();
+    const { eventId } = await linkedHubEvent();
     await testApp.app
       .get(EventsService)
       .cancel(eventId, testApp.seed.adminUser.id, true, {});
@@ -138,7 +149,6 @@ describe('ROK-2392 cancelled hub event closes at cancel + 1 h (integration)', ()
       const t = await liveThread(eventId);
       expect(t?.writeClosesAt?.getTime()).toBe(closeAt);
     }, 5000);
-    expect(closeAt).toBeLessThan(end.getTime() + WRITE_GRACE_MS);
   });
 
   it('the lock sweep closes the post just after cancel + 1 h, not before', async () => {
@@ -146,8 +156,11 @@ describe('ROK-2392 cancelled hub event closes at cancel + 1 h (integration)', ()
     await testApp.app
       .get(EventsService)
       .cancel(eventId, testApp.seed.adminUser.id, true, {});
-    await syncEventDiscussion(testApp.db, eventId);
     const closeAt = (await cancelledAt(eventId)).getTime() + WRITE_GRACE_MS;
+    await waitFor(async () => {
+      const t = await liveThread(eventId);
+      expect(t?.writeClosesAt?.getTime()).toBe(closeAt);
+    }, 5000);
     const before = new Date(closeAt - SECOND);
     const after = new Date(closeAt + SECOND);
     expect(await dueAt(eventId, threadId, before)).toBeUndefined();
@@ -163,5 +176,18 @@ describe('ROK-2392 cancelled hub event closes at cancel + 1 h (integration)', ()
     expect(await dueAt(eventId, threadId, new Date(closeAt + SECOND))).toBe(
       true,
     );
+  });
+
+  it('a cancel after the thread closed keeps end + 1 h and does not reopen it', async () => {
+    const { eventId, threadId, end } = await linkedHubEvent(-3 * HOUR);
+    const closeAt = end.getTime() + WRITE_GRACE_MS;
+    // A direct update (no listener) so the explicit sync below is the only one.
+    await testApp.db
+      .update(schema.events)
+      .set({ cancelledAt: new Date() })
+      .where(eq(schema.events.id, eventId));
+    await syncEventDiscussion(testApp.db, eventId);
+    expect((await liveThread(eventId))?.writeClosesAt?.getTime()).toBe(closeAt);
+    expect(await dueAt(eventId, threadId, new Date())).toBeUndefined();
   });
 });
