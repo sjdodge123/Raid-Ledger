@@ -4,7 +4,7 @@
  * event's registry post), the author's linked RL account, and the live post
  * a sent ping @mentions into.
  */
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, isNull } from 'drizzle-orm';
 import * as schema from '../../../drizzle/schema';
 import * as forumLinks from './hub-forum-discord-links.queries';
 import type { PingThreadRef } from './hub-forum-discord-signup-pings.queries';
@@ -14,6 +14,7 @@ const links = schema.hubForumDiscordLinks;
 const threads = schema.hubForumThreads;
 const posts = schema.eventPlanningPosts;
 const users = schema.users;
+const bindings = schema.hubForumDiscordBindings;
 
 /** The event a Discord post discusses. */
 export interface RosterThread {
@@ -26,7 +27,12 @@ export interface LinkedAuthor {
   name: string;
 }
 
-/** A hub event thread's live Discord post → its event. */
+/**
+ * A hub event thread's live Discord post → its event, only while the link
+ * belongs to the hub's CURRENT binding (Codex P2-2, same rule as
+ * `isCurrentBindingLink`): a post left over from an unbind / re-bind is
+ * ignored, as the inbound sync ignores it.
+ */
 async function hubEventOf(
   db: ForumDiscordDb,
   discordThreadId: string,
@@ -35,10 +41,12 @@ async function hubEventOf(
     .select({ eventId: threads.eventId })
     .from(links)
     .innerJoin(threads, eq(threads.id, links.threadId))
+    .innerJoin(bindings, eq(bindings.guildId, links.guildId))
     .where(
       and(
         eq(links.discordThreadId, discordThreadId),
         eq(links.kind, 'thread'),
+        gte(links.createdAt, bindings.boundAt),
         isNull(links.discordDeletedAt),
         isNotNull(threads.eventId),
         isNull(threads.eventDetachedAt),
@@ -99,7 +107,8 @@ export async function findLinkedAuthor(
 
 /**
  * The live Discord post of a ping target, never created: null when the
- * event is cancelled or the post is missing, unsent, deleted or locked.
+ * event is cancelled or the post is missing, unsent, deleted, locked or
+ * from a previous binding of the hub (Codex P2-2).
  */
 export async function liveRosterPost(
   db: ForumDiscordDb,
@@ -112,5 +121,7 @@ export async function liveRosterPost(
   }
   const link = await forumLinks.findThreadLink(db, ref.threadId);
   if (!link || link.discordDeletedAt || link.discordLockedAt) return null;
-  return forumLinks.isUnsent(link) ? null : link.discordThreadId;
+  if (forumLinks.isUnsent(link)) return null;
+  const current = await forumLinks.isCurrentBindingLink(db, link);
+  return current ? link.discordThreadId : null;
 }

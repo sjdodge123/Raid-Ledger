@@ -14,6 +14,7 @@ import {
 } from '../../posts/hub-posts.test-fixtures';
 import {
   findLinkedAuthor,
+  liveRosterPost,
   resolveRosterThread,
 } from './event-roster-ping.thread.queries';
 
@@ -35,12 +36,46 @@ type ThreadValues = typeof schema.hubForumThreads.$inferInsert;
 type LinkValues = typeof schema.hubForumDiscordLinks.$inferInsert;
 type PostValues = typeof schema.eventPlanningPosts.$inferInsert;
 
-/** A hub forum thread plus its Discord thread link; returns the Discord id. */
-async function hubThread(
+const HOUR = 3_600_000;
+
+/** A forum row for a binding or a registry post. */
+async function newForum(): Promise<number> {
+  const [forum] = nonEmpty(
+    await db()
+      .insert(schema.hubForumDiscordForums)
+      .values({ discordGuildId: snowflake(), channelId: snowflake() })
+      .returning({ id: schema.hubForumDiscordForums.id }),
+    'forum',
+  );
+  return forum.id;
+}
+
+/** Binds the hub at `boundAt` (null = leave it unbound). */
+async function bind(guildId: number, boundAt: Date | null): Promise<void> {
+  if (boundAt === null) return;
+  const forumId = await newForum();
+  await db()
+    .insert(schema.hubForumDiscordBindings)
+    .values({ guildId, forumId, ackAt: boundAt, boundAt });
+}
+
+interface HubLinked {
+  guildId: number;
+  threadId: number;
+  discordThreadId: string;
+}
+
+/**
+ * A hub forum thread plus its Discord thread link. The hub is bound an hour
+ * before the link unless `boundAt` says otherwise (null = unbound).
+ */
+async function hubLinked(
   thread: Partial<ThreadValues>,
   link: Partial<LinkValues> = {},
-): Promise<string> {
+  boundAt: Date | null = new Date(Date.now() - HOUR),
+): Promise<HubLinked> {
   const guildId = await newHub(ctx);
+  await bind(guildId, boundAt);
   const [row] = nonEmpty(
     await db()
       .insert(schema.hubForumThreads)
@@ -61,25 +96,27 @@ async function hubThread(
       syncState: 'synced',
       ...link,
     });
-  return discordThreadId;
+  return { guildId, threadId: row.id, discordThreadId };
+}
+
+/** {@link hubLinked}, returning only the Discord thread id. */
+async function hubThread(
+  thread: Partial<ThreadValues>,
+  link: Partial<LinkValues> = {},
+): Promise<string> {
+  return (await hubLinked(thread, link)).discordThreadId;
 }
 
 /** A registry post in a fresh forum; returns the Discord thread id. */
 async function registryPost(values: Partial<PostValues>): Promise<string> {
-  const [forum] = nonEmpty(
-    await db()
-      .insert(schema.hubForumDiscordForums)
-      .values({ discordGuildId: snowflake(), channelId: snowflake() })
-      .returning({ id: schema.hubForumDiscordForums.id }),
-    'forum',
-  );
+  const forumId = await newForum();
   const discordThreadId = snowflake();
   await db()
     .insert(schema.eventPlanningPosts)
     .values({
       subjectKind: 'event',
       subjectId: nextSubject(),
-      forumId: forum.id,
+      forumId,
       discordThreadId,
       ...values,
     });
@@ -122,6 +159,38 @@ describe('resolveRosterThread — hub event threads (ROK-2390)', () => {
 
   it('a plain hub thread (no event) → null', async () => {
     await expect(resolve(await hubThread({}))).resolves.toBeNull();
+  });
+
+  it('a post from a previous binding (re-bound later, or unbound) → null', async () => {
+    const rebound = new Date(Date.now() + HOUR);
+    const stale = await hubLinked({ eventId: nextSubject() }, {}, rebound);
+    const unbound = await hubLinked({ eventId: nextSubject() }, {}, null);
+    await expect(resolve(stale.discordThreadId)).resolves.toBeNull();
+    await expect(resolve(unbound.discordThreadId)).resolves.toBeNull();
+  });
+});
+
+describe('liveRosterPost — hub event threads (ROK-2390, Codex P2-2)', () => {
+  const target = (h: HubLinked) =>
+    liveRosterPost(db(), {
+      kind: 'hub',
+      guildId: h.guildId,
+      threadId: h.threadId,
+      endsAt: new Date(Date.now() + HOUR),
+      cancelled: false,
+    });
+
+  it("the current binding's live post → its Discord thread", async () => {
+    const h = await hubLinked({ eventId: nextSubject() });
+    await expect(target(h)).resolves.toBe(h.discordThreadId);
+  });
+
+  it('a post from a previous binding is never a mention target', async () => {
+    const rebound = new Date(Date.now() + HOUR);
+    const stale = await hubLinked({ eventId: nextSubject() }, {}, rebound);
+    const unbound = await hubLinked({ eventId: nextSubject() }, {}, null);
+    await expect(target(stale)).resolves.toBeNull();
+    await expect(target(unbound)).resolves.toBeNull();
   });
 });
 
