@@ -22,21 +22,32 @@ export interface ListOwnerNamesDeps {
   ownerNames: Pick<OwnerDiscordNamesService, 'byKey'>;
 }
 
-/** The servers (of `serverIds`) whose hub has the viewer as a member. */
+/** Whether the viewer is a member of `serverId`'s hub (no hub ⇒ false). */
+async function isServerMember(
+  deps: ListOwnerNamesDeps,
+  actor: GuildActor,
+  serverId: number,
+): Promise<boolean> {
+  const hub = await deps.repo.findServerHub(serverId);
+  return hub ? deps.access.isMember(actor.id, hub.id) : false;
+}
+
+/**
+ * The servers (of `serverIds`) whose hub has the viewer as a member. The set
+ * is bounded by one list page's distinct servers, so the checks run in
+ * parallel rather than one after another.
+ */
 async function memberServerIds(
   deps: ListOwnerNamesDeps,
   actor: GuildActor,
   serverIds: ReadonlySet<number>,
 ): Promise<Set<number>> {
   if (isStaff(actor)) return new Set(serverIds);
-  const out = new Set<number>();
-  for (const serverId of serverIds) {
-    const hub = await deps.repo.findServerHub(serverId);
-    if (hub && (await deps.access.isMember(actor.id, hub.id))) {
-      out.add(serverId);
-    }
-  }
-  return out;
+  const ids = [...serverIds];
+  const member = await Promise.all(
+    ids.map((id) => isServerMember(deps, actor, id)),
+  );
+  return new Set(ids.filter((_, i) => member[i] === true));
 }
 
 /** `{ ownerDiscordNames }` keyed by the row's character id (as a string). */
