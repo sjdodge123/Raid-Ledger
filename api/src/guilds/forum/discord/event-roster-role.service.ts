@@ -24,6 +24,7 @@ import {
   eventRoleGuild,
   resolveEventRole,
   stripEventRole,
+  type EventRoleGuild,
   type EventRoleResolution,
 } from './event-roster-role';
 
@@ -117,7 +118,8 @@ export class EventRosterRoleService {
     const guild = this.clientService.getGuild();
     if (!guild) return null;
     const stored = await this.settings.get(ROLE_KEY);
-    const found = await resolveEventRole(eventRoleGuild(guild), stored);
+    const roles = eventRoleGuild(guild);
+    const found = await resolveEventRole(roles, stored);
     if (found.status === 'no_permission') {
       this.warnOnce('the bot needs Manage Roles to create it');
       return null;
@@ -131,7 +133,30 @@ export class EventRosterRoleService {
     }
     this.noteResolved(found);
     if (found.id !== stored) await this.settings.set(ROLE_KEY, found.id);
+    if (found.status === 'found' && found.editable) {
+      await this.stripHolders(roles, found.id);
+    }
     return { id: found.id, editable: found.editable };
+  }
+
+  /**
+   * The role is bot-owned and must stay empty: strip it from anyone who
+   * gained it while the bot was offline (ROK-2393 Codex P2). Best effort —
+   * a failure warns and keeps the role in use.
+   */
+  private async stripHolders(
+    roles: EventRoleGuild,
+    roleId: string,
+  ): Promise<void> {
+    try {
+      for (const member of await roles.holdersOf(roleId)) {
+        if (await stripEventRole(member, roleId)) {
+          this.logger.log(`Removed the @event role from member ${member.id}`);
+        }
+      }
+    } catch (err) {
+      this.logger.warn(`Could not empty the @event role: ${errText(err)}`);
+    }
   }
 
   private noteResolved(found: EventRoleResolution): void {

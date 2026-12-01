@@ -14,6 +14,7 @@ import {
   type GuildMember,
   type Role,
 } from 'discord.js';
+import { fetchGuildMembers } from '../../../discord-bot/game-roles/game-role-discord.helpers';
 
 /** The role's exact name — what members type after `@`. */
 export const EVENT_ROLE_NAME = 'event';
@@ -26,16 +27,22 @@ export const EVENT_ROLE_REASON =
 export interface EventRoleRef {
   id: string;
   mentionable: boolean;
-  /** Members holding it (from the member cache). */
-  memberCount: number;
   /** False when the role sits above the bot's highest role. */
   editable: boolean;
 }
+
+/** A member holding the role: enough to strip it again. */
+export type EventRoleHolder = Pick<GuildMember, 'id' | 'roles'>;
 
 /** The guild operations the provisioning needs (adapter for tests). */
 export interface EventRoleGuild {
   roleById(id: string): EventRoleRef | null;
   roleByName(name: string): EventRoleRef | null;
+  /**
+   * Every member holding the role, from a full member list — NOT
+   * `Role#members`, which only sees cached members (ROK-2393 Codex P1).
+   */
+  holdersOf(roleId: string): Promise<EventRoleHolder[]>;
   canManageRoles(): boolean;
   createRole(): Promise<EventRoleRef>;
 }
@@ -66,7 +73,8 @@ export async function resolveEventRole(
   if (stored !== null) return found(stored);
   const byName = guild.roleByName(EVENT_ROLE_NAME);
   if (byName !== null) {
-    return byName.memberCount > 0 ? { status: 'occupied' } : found(byName);
+    const holders = await guild.holdersOf(byName.id);
+    return holders.length > 0 ? { status: 'occupied' } : found(byName);
   }
   if (!guild.canManageRoles()) return { status: 'no_permission' };
   const created = await guild.createRole();
@@ -92,16 +100,26 @@ export function oldestRoleNamed<T extends { id: string; name: string }>(
 
 function refOf(role: Role): EventRoleRef {
   const { id, mentionable, editable } = role;
-  return { id, mentionable, editable, memberCount: role.members.size };
+  return { id, mentionable, editable };
 }
 
 function roleRef(role: Role | undefined): EventRoleRef | null {
   return role ? refOf(role) : null;
 }
 
-/** The discord.js guild behind `EventRoleGuild`. */
+/**
+ * The discord.js guild behind `EventRoleGuild`. Build one per resolve: the
+ * member list is fetched at most once (REST pages, not the rate-limited
+ * gateway op-8) and shared by every `holdersOf` call on this adapter.
+ */
 export function eventRoleGuild(guild: Guild): EventRoleGuild {
+  let members: ReturnType<typeof fetchGuildMembers> | null = null;
   return {
+    holdersOf: async (roleId) => {
+      members ??= fetchGuildMembers(guild);
+      const all = await members;
+      return [...all.values()].filter((m) => m.roles.cache.has(roleId));
+    },
     roleById: (id) => roleRef(guild.roles.cache.get(id)),
     roleByName: (name) =>
       roleRef(oldestRoleNamed(guild.roles.cache.values(), name)),

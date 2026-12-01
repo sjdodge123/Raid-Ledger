@@ -17,28 +17,52 @@ import {
   roleMentionAsToken,
   stripEventRole,
   type EventRoleGuild,
+  type EventRoleHolder,
   type EventRoleRef,
 } from './event-roster-role';
 import { EventRosterRoleService } from './event-roster-role.service';
+import { fetchGuildMembers } from '../../../discord-bot/game-roles/game-role-discord.helpers';
+
+jest.mock('../../../discord-bot/game-roles/game-role-discord.helpers', () => ({
+  fetchGuildMembers: jest.fn(),
+}));
+const fetchMembers = jest.mocked(fetchGuildMembers);
 
 const KEY = SETTING_KEYS.DISCORD_EVENT_ROLE_ID;
 
 interface FakeRole extends EventRoleRef {
   name: string;
+  /** Members holding it in the FULL member list (not the cache). */
+  memberCount: number;
 }
 
 const NEW_ROLE: EventRoleRef = {
   id: 'new-1',
   mentionable: true,
-  memberCount: 0,
   editable: true,
 };
+
+/** `n` members holding `roleId`, each with a spy on `roles.remove`. */
+function holders(roleId: string, n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `${roleId}-holder-${i}`,
+    roles: {
+      cache: new Set([roleId]),
+      remove: jest.fn().mockResolvedValue(undefined),
+    },
+  }));
+}
 
 function fakeGuild(roles: FakeRole[], canManage = true) {
   const create = jest.fn().mockResolvedValue(NEW_ROLE);
   const guild: EventRoleGuild = {
     roleById: (id) => roles.find((r) => r.id === id) ?? null,
     roleByName: (name) => roles.find((r) => r.name === name) ?? null,
+    holdersOf: (id) => {
+      const r = roles.find((x) => x.id === id);
+      const list = r ? holders(r.id, r.memberCount) : [];
+      return Promise.resolve(list as unknown as EventRoleHolder[]);
+    },
     canManageRoles: () => canManage,
     createRole: create,
   };
@@ -171,9 +195,12 @@ describe('stripEventRole (ROK-2393)', () => {
 
 const settings = { get: jest.fn(), set: jest.fn() };
 
-/** A discord.js role over a `FakeRole`. */
-function djsRole(r: FakeRole) {
-  return { ...r, members: { size: r.memberCount } };
+/**
+ * A discord.js role over a `FakeRole`. `Role#members` is the member CACHE,
+ * kept empty here: holders exist only in the fetched member list.
+ */
+function djsRole(r: EventRoleRef & { name: string }) {
+  return { ...r, members: { size: 0 } };
 }
 
 /** A discord.js-shaped guild over plain arrays. */
@@ -182,13 +209,19 @@ function djsGuild(roles: FakeRole[], canManage: boolean) {
     .fn()
     .mockResolvedValue(djsRole({ ...NEW_ROLE, name: 'event' }));
   const all = roles.map(djsRole);
+  const members = roles.flatMap((r) => holders(r.id, r.memberCount));
+  fetchMembers.mockResolvedValue(
+    new Map(members.map((m) => [m.id, m])) as unknown as Awaited<
+      ReturnType<typeof fetchGuildMembers>
+    >,
+  );
   const cache = {
     get: (id: string) => all.find((r) => r.id === id),
     values: () => all.values(),
   };
   const me = { permissions: { has: () => canManage } };
   const guild = { roles: { cache, create }, members: { me } };
-  return { guild: guild as unknown as Guild, create };
+  return { guild: guild as unknown as Guild, create, members };
 }
 
 function build(guild: Guild | null): EventRosterRoleService {
@@ -305,6 +338,61 @@ describe('EventRosterRoleService: members, duplicates, reconnects (ROK-2393)', (
     svc.handleBotConnected();
     await svc.roleId();
     expect(settings.get).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('EventRosterRoleService: authoritative holders (ROK-2393)', () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    jest.resetAllMocks();
+    settings.get.mockResolvedValue(null);
+    settings.set.mockResolvedValue(undefined);
+    warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  });
+
+  it('a holder missing from the member cache is still seen: refused, one fetch', async () => {
+    const { guild, create } = djsGuild(
+      [{ ...EVENT_ROLE, memberCount: 1 }],
+      true,
+    );
+    await expect(build(guild).roleId()).resolves.toBeNull();
+    expect(fetchMembers).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+    expect(settings.set).not.toHaveBeenCalled();
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/already has members/);
+  });
+
+  it('a stored role with holders: kept, and stripped from every holder', async () => {
+    settings.get.mockResolvedValue('r-9');
+    const { guild, members } = djsGuild(
+      [{ ...EVENT_ROLE, memberCount: 2 }],
+      true,
+    );
+    await expect(build(guild).roleId()).resolves.toBe('r-9');
+    expect(members).toHaveLength(2);
+    for (const m of members) {
+      expect(m.roles.remove).toHaveBeenCalledWith('r-9', EVENT_ROLE_REASON);
+    }
+  });
+
+  it('a stored role above the bot: no strip attempt, one warning', async () => {
+    settings.get.mockResolvedValue('r-9');
+    const { guild, members } = djsGuild(
+      [{ ...EVENT_ROLE, memberCount: 1, editable: false }],
+      true,
+    );
+    await expect(build(guild).roleId()).resolves.toBe('r-9');
+    expect(members[0]?.roles.remove).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/cannot keep it empty/);
+  });
+
+  it('a failed member list on the stored path warns and keeps the role', async () => {
+    settings.get.mockResolvedValue('r-9');
+    const { guild } = djsGuild([EVENT_ROLE], true);
+    fetchMembers.mockRejectedValue(new Error('rate limited'));
+    await expect(build(guild).roleId()).resolves.toBe('r-9');
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/Could not empty/);
   });
 });
 
