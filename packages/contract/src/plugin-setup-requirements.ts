@@ -47,7 +47,7 @@ export const CORE_SETUP = {
       kind: 'other',
       title: 'Discord @event role',
       instructions:
-        'Bot needs Manage Roles to create the empty @event role — or create a mentionable role named `event` yourself. Leave it with no members: typing @event in an event post then autocompletes and pings everyone signed up, and the role itself pings nobody. Without it, typing @event as plain text still works.',
+        'Bot needs Manage Roles to create the empty @event role — or create a mentionable role named `event` yourself. Leave it with no members: typing @event in an event post then autocompletes and pings everyone signed up, and the role itself pings nobody. After granting Manage Roles, reconnect the bot (the app also retries on its next connect). If a role named `event` already has members, the bot will not use it: rename or remove that role, then reconnect. Keep the bot\'s own role above the `event` role so it can keep it empty. Without it, typing @event as plain text still works.',
       required: false,
     },
   ],
