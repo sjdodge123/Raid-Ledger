@@ -11,17 +11,28 @@ const HUES =
     'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 
 /**
- * `[variant:]text-{hue}-{shade}[/alpha]` as written in markup. Shades 50–600 are dark-first:
- * pale enough to read on a dark panel, too pale (~1.4–3.5:1) on a light one.
+ * One Tailwind variant prefix: `hover:`, `sm:`, `group-hover/card:`, `data-[state=open]:`,
+ * `[&>svg]:`. A variant the pattern did not know would drop off the match and the use would
+ * pass as the plain class.
  */
-const TEXT_CLASS = new RegExp(`(?<![\\w-])((?:[a-z-]+:)*)text-(${HUES})-(\\d{2,3})(?:\\/(\\d{1,3}))?(?![\\w-])`, 'g');
+const VARIANT = '(?:[\\w-]+(?:\\[[^\\]\\s]*\\])?(?:\\/[\\w-]+)?|\\[[^\\]\\s]+\\]):';
+
+/**
+ * `[variant:][!]text-{hue}-{shade}[/alpha][!]` as written in markup. Shades 50–600 are
+ * dark-first: pale enough to read on a dark panel, too pale (~1.4–3.5:1) on a light one. The
+ * important `!` stays part of the class, so `text-red-400!` needs its own repaint.
+ */
+const TEXT_CLASS = new RegExp(
+    `(?<![\\w!-])((?:${VARIANT})*)!?text-(${HUES})-(\\d{2,3})(?:\\/(\\d{1,3}))?!?(?![\\w!-])`,
+    'g',
+);
 
 /** Highest shade that is still dark-first; 700+ already reads on a light surface. */
 export const MAX_DARK_FIRST_SHADE = 600;
 
 /** Raw neutral chrome that has a token instead: dark bars/discs (`bg-zinc-800`) and SVG neutrals. */
 export const RAW_NEUTRAL_CHROME = new RegExp(
-    `(?<![\\w-])(?:[a-z-]+:)*(?:bg-(?:zinc|slate|neutral|stone)-(?:700|800|900|950)|(?:fill|stroke)-(?:slate|gray|zinc|neutral|stone)-\\d{2,3})(?:\\/\\d{1,3})?(?![\\w-])`,
+    `(?<![\\w-])(?:${VARIANT})*(?:bg-(?:zinc|slate|neutral|stone)-(?:700|800|900|950)|(?:fill|stroke)-(?:slate|gray|zinc|neutral|stone)-\\d{2,3})(?:\\/\\d{1,3})?(?![\\w-])`,
     'g',
 );
 
@@ -53,22 +64,54 @@ export function rawNeutralChromeUses(file: string, src: string): ClassUse[] {
 /** Selectors whose repaint deliberately keeps a dark shade (cover art, the fixed-dark tooltip). */
 const KEEP_DARK_CONTEXT = /\.badge-overlay|\.bg-gray-900/;
 const LIGHT_PREFIX = /^:is\(([^()]*)\)\s+(.+)$/s;
-const CLASS_TOKEN = /\.((?:\\.|[\w-])+)/g;
+/**
+ * The subject a light rule repaints everywhere: one class, optionally `:hover`, optionally under
+ * `.group:hover`. A context rule (`.bg-panel .text-amber-300`) repaints only inside that context,
+ * so it does not count as covering the class.
+ */
+const SUBJECT = /^(?:\.group:hover\s+)?\.((?:\\.|[\w-])+)(?::hover)?$/;
+
+/** Split a selector list on its top-level commas (not the ones inside `:is(...)`). */
+function selectorList(selector: string): string[] {
+    const out: string[] = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < selector.length; i++) {
+        const ch = selector[i];
+        if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        else if (ch === ',' && depth === 0) {
+            out.push(selector.slice(start, i));
+            start = i + 1;
+        }
+    }
+    return [...out, selector.slice(start)].map((s) => s.trim());
+}
+
+/** The markup class one selector repaints under exactly the light scheme set, or null. */
+function repaintedSubject(selector: string, lightSchemes: string[]): string | null {
+    const m = LIGHT_PREFIX.exec(selector);
+    const names = m?.[1] === undefined ? null : parseSchemeGroup(m[1]);
+    const rest = m?.[2]?.trim();
+    if (!names || rest === undefined || KEEP_DARK_CONTEXT.test(rest)) return null;
+    if (names.length !== lightSchemes.length || !lightSchemes.every((s) => names.includes(s))) return null;
+    const subject = SUBJECT.exec(rest)?.[1];
+    return subject === undefined ? null : subject.replace(/\\/g, '');
+}
 
 /**
  * Every class (as written in markup: `hover:text-violet-300`, `text-red-400/60`) that a
- * `color:` rule scoped to exactly the light scheme set repaints. Keep-dark rules are skipped.
+ * `color:` rule scoped to exactly the light scheme set repaints. Keep-dark and context rules
+ * are skipped.
  */
 export function lightRepaintedClasses(css: string, lightSchemes: string[]): Set<string> {
     const out = new Set<string>();
     for (const [, rawSelector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         if (rawSelector === undefined || body === undefined || !/(?:^|[\s;{])color:/.test(body)) continue;
-        const m = LIGHT_PREFIX.exec(rawSelector.trim());
-        const names = m?.[1] === undefined ? null : parseSchemeGroup(m[1]);
-        const rest = m?.[2];
-        if (!names || rest === undefined || KEEP_DARK_CONTEXT.test(rest)) continue;
-        if (names.length !== lightSchemes.length || !lightSchemes.every((s) => names.includes(s))) continue;
-        for (const [, token] of rest.matchAll(CLASS_TOKEN)) if (token) out.add(token.replace(/\\/g, ''));
+        for (const selector of selectorList(rawSelector.trim())) {
+            const subject = repaintedSubject(selector, lightSchemes);
+            if (subject !== null) out.add(subject);
+        }
     }
     return out;
 }

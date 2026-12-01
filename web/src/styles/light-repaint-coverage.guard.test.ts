@@ -88,15 +88,26 @@ describe('light repaint coverage: the check fails on a miss', () => {
         `${SCOPE} .bg-gray-900 .text-blue-400 { color: #60a5fa; }`,
         `[data-scheme="light"] .text-cyan-400 { color: #155e75; }`,
         `${SCOPE} .bg-red-500\\/10 { background-color: rgba(254, 226, 226, 0.6); }`,
+        `${SCOPE} .bg-panel .text-amber-300 { color: #92400e; }`,
+        `${SCOPE} .group:hover .group-hover\\:text-red-400 { color: #7f1d1d; }`,
     ].join('\n');
     const repainted = lightRepaintedClasses(fixtureCss, LIGHT);
     const uses = darkFirstTextUses(
         'x.tsx',
-        '<p className="text-red-400 hover:text-red-300 text-blue-400 text-cyan-400 text-violet-300 hover:text-red-400 text-red-800" />',
+        '<p className="text-red-400 hover:text-red-300 text-blue-400 text-cyan-400 text-violet-300 hover:text-red-400 text-red-800 ' +
+            'text-amber-300 group-hover:text-red-400 data-[state=open]:text-red-400 group-hover/card:text-red-400 text-red-400!" />',
     );
 
     it('reports exactly the uses without a light repaint of that exact class', () => {
-        expect(unrepainted(uses, repainted).map((u) => u.cls)).toEqual(['text-blue-400', 'text-cyan-400', 'text-violet-300', 'hover:text-red-400']);
+        expect(unrepainted(uses, repainted).map((u) => u.cls)).toEqual([
+            'text-blue-400', 'text-cyan-400', 'text-violet-300', 'hover:text-red-400', 'text-amber-300',
+            'data-[state=open]:text-red-400', 'group-hover/card:text-red-400', 'text-red-400!',
+        ]);
+    });
+
+    it('credits only the subject class: a context rule covers nothing outside its context', () => {
+        expect(repainted.has('group-hover:text-red-400')).toBe(true);
+        expect(['group', 'bg-panel', 'text-amber-300'].filter((c) => repainted.has(c))).toEqual([]);
     });
 
     it('ignores background repaints and shades that already read on light', () => {

@@ -4791,3 +4791,7 @@ Evidence: `planning-artifacts/story-notes/overnight-2026-11-22/FLAKE-TRIAGE-5.md
 ### 2026-12-01 — overnight relay 5 (flake reproduce-first, surfaced during ROK-2383)
 
 - **low (flake, not reproduced)** `api/src/lineups/lineups-matches.integration.spec.ts` (entries at the 2026-08-29 bullet and its recurrence datapoint) — 0 failures in 50 isolated runs on the fleet (task 6aa9b8c00bc2, main 9a611a2a, redis sidecar, 20/20 each run). Both recorded failures were mid-batch on the laptop and passed alone, so a cross-spec interaction is likelier than this file. Suggested: next time it fails, capture the batch order and rerun that batch with `spec-loop.sh`; no fix until it reproduces.
+
+### 2026-12-01 — rok-2338-light-family-repaint (surfaced during ROK-2338 review)
+
+- **low** `web/src/index.css:938` — keep-dark `.bg-gray-900 .text-gray-500` paints `#6b7280` on the fixed-dark WoW item fallback tooltip (`#111827`, `item-fallback-tooltip.tsx`) at about 3.6:1, under AA 4.5:1 for small text. Pre-existing: the tooltip rendered gray-500 on gray-900 in every scheme before ROK-2338; the branch's keep-dark rule only stops the light repaint from making it worse. Suggested: a lighter gray (gray-400 `#9ca3af`, 6.99:1) for the "Poor" quality line in the tooltip, in both families.

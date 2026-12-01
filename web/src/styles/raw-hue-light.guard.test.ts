@@ -64,6 +64,16 @@ const REQUIRED = [
     'emerald-400', 'emerald-500', 'amber-400', 'red-400', 'yellow-400', 'yellow-500',
     'green-400', 'green-500', 'purple-400', 'indigo-400', 'cyan-300', 'cyan-400',
     'blue-300', 'blue-400', 'teal-400', 'gray-400',
+    // ROK-2338: hues first repainted by the coverage guard's sweep.
+    'gray-300', 'gray-500', 'green-300', 'purple-300', 'violet-300', 'violet-400', 'sky-300',
+    'orange-400', 'rose-400', 'fuchsia-400', 'yellow-300', 'yellow-600',
+];
+
+/** `hover:` / `group-hover:` repaints that MUST exist (ROK-2338): the plain repaint does not reach the hover state. */
+const REQUIRED_VARIANTS = [
+    'hover:text-violet-300', 'hover:text-emerald-200', 'hover:text-emerald-400', 'hover:text-blue-300',
+    'hover:text-blue-400', 'hover:text-indigo-300', 'hover:text-indigo-400',
+    'group-hover:text-emerald-300', 'group-hover:text-emerald-400', 'group-hover:text-indigo-400',
 ];
 
 /** Plain, opacity-variant (`/60`) and `hover:` repaints scoped to the light scheme set. */
@@ -144,6 +154,10 @@ describe('raw Tailwind accent hues on light (ROK-1586)', () => {
             repaints.get(`text-${cls}`),
             `text-${cls} has NO light repaint in index.css — it renders its dark-first shade on a light surface`,
         ).toBeDefined();
+    });
+
+    it.each(REQUIRED_VARIANTS)('%s is repainted for the light schemes', (cls) => {
+        expect(repaints.get(cls), `${cls} has NO light repaint in index.css — the hover state paints its dark-first shade`).toBeDefined();
     });
 
     it.each(CASES)('light %s clears AA on %s', (cls, where, painted, bg) => {
