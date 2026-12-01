@@ -17,17 +17,23 @@ import { stripComments as stripTsComments } from '../test/form-primitives-count'
 const SRC = resolve(__dirname, '..');
 const RETIRED = ['btn', 'btn-sm', 'btn-primary', 'btn-secondary', 'btn-danger', 'btn-warning'];
 
-/** A selector list that targets `.cls` itself (not `.btn-slot`, not a descendant of a scope). */
-function definesBase(css: string, cls: string): boolean {
-    const escaped = `.${cls}`.replace(/[.-]/g, (c) => `\\${c}`);
-    return new RegExp(`(^|[},])\\s*${escaped}(:[a-z-]+)?\\s*[{,]`, 'm').test(css);
+/**
+ * Any selector prelude that mentions `.cls` — bare, scoped (`[data-scheme] .cls`),
+ * compound (`button.cls`, `.cls.btn-sm`) or with a pseudo (`.cls::before`).
+ * Lookalikes (`.btn-slot`, `.today-btn`, `.de-btn-slot`) do not count.
+ */
+function mentionsClass(css: string, cls: string): boolean {
+    const token = new RegExp(`\\.${cls}(?![\\w-])`);
+    return [...css.matchAll(/([^{}]+)\{/g)].some((m) => token.test(m[1] ?? ''));
 }
 
 /** Retired class tokens used inside any string / template literal of a TS(X) source. */
 function retiredTokensIn(src: string): string[] {
     const hits: string[] = [];
-    for (const m of stripTsComments(src).matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
-        const tokens = (m[2] ?? '').split(/[\s{}$]+/);
+    // A backtick literal may span lines; a quoted one may not (JSX-text apostrophes).
+    const LITERAL = /`((?:\\.|[^\\`])*)`|(["'])((?:\\.|(?!\2)[^\\\n])*)\2/g;
+    for (const m of stripTsComments(src).matchAll(LITERAL)) {
+        const tokens = (m[1] ?? m[3] ?? '').split(/[\s{}$]+/);
         hits.push(...tokens.filter((t) => RETIRED.includes(t)));
     }
     return hits;
@@ -43,7 +49,7 @@ describe('legacy .btn classes are retired (ROK-2340)', () => {
 
     it('no stylesheet defines a retired .btn class', () => {
         const offenders = STYLESHEETS.flatMap(([f, css]) =>
-            RETIRED.filter((cls) => definesBase(css, cls)).map((cls) => `${f}: .${cls}`),
+            RETIRED.filter((cls) => mentionsClass(css, cls)).map((cls) => `${f}: .${cls}`),
         );
         expect(offenders, 'a stylesheet re-defines a retired .btn class — use the ui Button primitive').toEqual([]);
     });
@@ -63,11 +69,18 @@ describe('legacy .btn classes are retired (ROK-2340)', () => {
     it('the scanners catch a re-introduction (self-check)', () => {
         expect(STYLESHEETS.map(([f]) => f)).toContain('pages/event-detail-page.css');
         expect(SOURCES).toContain('pages/event-detail/EventDetailSubComponents.tsx');
-        expect(definesBase('.foo{}\n.btn-primary:hover {', 'btn-primary')).toBe(true);
-        expect(definesBase('.btn-slot {', 'btn')).toBe(false);
+        expect(mentionsClass('.foo{}\n.btn-primary:hover {', 'btn-primary')).toBe(true);
+        expect(mentionsClass(':is([data-scheme="light"],.x) .btn-secondary {', 'btn-secondary')).toBe(true);
+        expect(mentionsClass('.foo .btn-primary:hover,\n.bar {', 'btn-primary')).toBe(true);
+        expect(mentionsClass('.x .btn-primary::before{', 'btn-primary')).toBe(true);
+        expect(mentionsClass('button.btn {', 'btn')).toBe(true);
+        expect(mentionsClass('.btn-slot {', 'btn')).toBe(false);
+        expect(mentionsClass('.de-btn-slot, .today-btn, .toolbar-btn {', 'btn')).toBe(false);
+        expect(mentionsClass('.btn-sm {', 'btn')).toBe(false);
         expect(retiredTokensIn('<button className="btn btn-primary w-full">')).toEqual(['btn', 'btn-primary']);
         expect(retiredTokensIn("cls = `btn-danger ${x ? 'a' : ''}`")).toEqual(['btn-danger']);
         expect(retiredTokensIn('<div className="de-btn-slot event-detail-back" data-x="btn-like" />')).toEqual([]);
         expect(retiredTokensIn('// className="btn btn-primary"')).toEqual([]);
+        expect(retiredTokensIn('<b className={`\n  btn btn-primary\n`} />')).toEqual(['btn', 'btn-primary']);
     });
 });

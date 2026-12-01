@@ -90,7 +90,7 @@ function AdminButtons({ pool, allSlotsFilled, assignmentCount, actions }: {
     return (
         <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" className="flex-1 md:flex-none" disabled={pool.length === 0 || allSlotsFilled || actions.isBulkUpdating} onClick={actions.handleAutoFillClick}>
-                {actions.isBulkUpdating ? <><svg className="inline-block mr-1 h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" /></svg>Updating...</> : 'Auto-Fill'}
+                {actions.isBulkUpdating ? <><svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" /></svg>Updating...</> : 'Auto-Fill'}
             </Button>
             <Button variant="destructive-soft" size="sm" className={`flex-1 md:flex-none ${actions.clearPending ? 'animate-pulse' : ''}`} disabled={assignmentCount === 0 || actions.isBulkUpdating} onClick={actions.handleClearAllClick}>
                 {actions.clearPending ? 'Click again to clear' : 'Clear All'}
