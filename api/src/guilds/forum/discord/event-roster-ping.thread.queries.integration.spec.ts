@@ -145,6 +145,7 @@ describe('resolveRosterThread — hub event threads (ROK-2390)', () => {
     const id = await hubThread({
       eventId: nextSubject(),
       deletedAt: new Date(),
+      deletedAs: 'moderator',
     });
     await expect(resolve(id)).resolves.toBeNull();
   });
