@@ -177,10 +177,10 @@ export function RemoveConfirmModal(props: RemoveConfirmModalProps): JSX.Element 
                         Remove <strong className="text-foreground">{props.removeConfirm.username}</strong> from this event? This will delete their signup and roster assignment.
                     </p>
                     <div className="flex justify-end gap-2 pt-2">
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={props.onClose}>Cancel</button>
-                        <button type="button" className="btn btn-danger btn-sm" onClick={props.onConfirm} disabled={props.isPending}>
+                        <Button variant="secondary" size="sm" onClick={props.onClose}>Cancel</Button>
+                        <Button variant="destructive-soft" size="sm" onClick={props.onConfirm} disabled={props.isPending}>
                             {props.isPending ? 'Removing...' : 'Remove'}
-                        </button>
+                        </Button>
                     </div>
                 </div>
             )}
