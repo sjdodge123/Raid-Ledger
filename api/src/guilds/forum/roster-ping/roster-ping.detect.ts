@@ -1,0 +1,42 @@
+/**
+ * ROK-2390 — spotting `@event` in a reply body (pure).
+ *
+ * Code is stripped first so a fenced block or an inline span never pings.
+ * A token needs a boundary on both sides: `foo@event.com`, `@events`,
+ * `@eventual` and an escaped `\@event` do not match; `(@event)`,
+ * `**@event**`, `@event!` and a sentence-final `@event.` do. A Discord role
+ * literally named "event" arrives as `<@&id>` and is not a roster ping.
+ */
+
+const FENCED_BLOCK = /```[\s\S]*?```/g;
+const INLINE_CODE = /`[^`\n]*`/g;
+const PING_SOURCE = '(^|[\\s(>*_~])@event(?=$|[\\s,!?:;)*_~]|\\.(?!\\w))';
+const PING = new RegExp(PING_SOURCE, 'i');
+const PING_ALL = new RegExp(PING_SOURCE, 'gi');
+
+/** Default excerpt length (code points) for the bell message. */
+export const PING_EXCERPT_MAX = 120;
+
+/** The text with fenced blocks and inline code spans replaced by a space. */
+export function stripCode(text: string): string {
+  return text.replace(FENCED_BLOCK, ' ').replace(INLINE_CODE, ' ');
+}
+
+/** True when the text (outside code) holds an `@event` token. */
+export function hasEventPing(text: string): boolean {
+  return PING.test(stripCode(text));
+}
+
+/**
+ * The bell excerpt: code and `@event` tokens removed, whitespace collapsed,
+ * cut at `max` code points (never inside an emoji) with a trailing `…`.
+ */
+export function pingExcerpt(text: string, max = PING_EXCERPT_MAX): string {
+  const flat = stripCode(text)
+    .replace(PING_ALL, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(flat);
+  if (chars.length <= max) return flat;
+  return `${chars.slice(0, max).join('').trimEnd()}…`;
+}
