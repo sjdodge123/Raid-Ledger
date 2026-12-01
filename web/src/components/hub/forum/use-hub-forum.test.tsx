@@ -11,6 +11,8 @@ import { useCreateForumReply, useDeleteForumReply } from './use-hub-forum';
 
 const api = vi.hoisted(() => ({ createForumReply: vi.fn(), deleteForumReply: vi.fn() }));
 vi.mock('./hub-forum-api', () => api);
+const toastMock = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+vi.mock('../../../lib/toast', () => ({ toast: toastMock }));
 
 function setup() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -57,5 +59,28 @@ describe('hub forum reply writes refresh poll / lineup discussion cards (ROK-227
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(stale(['subject-discussion', 'poll', 31, 'u1'])).toBe(true);
         expect(stale(['subject-discussion', 'lineup', 9, 'u1'])).toBe(true);
+    });
+});
+
+describe('hub Forum tab reply shows the @event roster-ping toast (ROK-2390)', () => {
+    beforeEach(() => { vi.clearAllMocks(); });
+
+    it('a sent ping toasts the pinged count', async () => {
+        api.createForumReply.mockResolvedValue({ id: 1, rosterPing: { status: 'sent', pinged: 4 } });
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useCreateForumReply(7), { wrapper });
+        result.current.mutate({ threadId: 3, body: '@event go' });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(toastMock.success).toHaveBeenCalledWith('Pinged 4 players');
+    });
+
+    it('a reply without @event shows no toast', async () => {
+        api.createForumReply.mockResolvedValue({ id: 1 });
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useCreateForumReply(7), { wrapper });
+        result.current.mutate({ threadId: 3, body: 'hi' });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(toastMock.success).not.toHaveBeenCalled();
+        expect(toastMock.info).not.toHaveBeenCalled();
     });
 });

@@ -5,7 +5,7 @@
  */
 import {
     HubForumLatestSchema, HubForumReplySchema, HubForumThreadListSchema, HubForumThreadSchema,
-    type CreateHubForumThreadInput, type HubForumLatest, type HubForumReply, type HubForumThread,
+    eventDiscussionReplyCreatedSchema, type EventDiscussionReplyCreated, type CreateHubForumThreadInput, type HubForumLatest, type HubForumReply, type HubForumThread,
     type HubForumThreadList, type UpdateHubForumThreadInput,
 } from '@raid-ledger/contract';
 import { fetchApi } from '../../../lib/api-client';
@@ -49,9 +49,9 @@ export function setForumThreadPin(guildId: number, threadId: number, pinned: boo
     return fetchApi<void>(`${threadPath(guildId, threadId)}/pin`, { method: pinned ? 'PUT' : 'DELETE' });
 }
 
-/** 409 "This thread was removed" when the root is deleted (Q8). */
-export function createForumReply(guildId: number, threadId: number, body: string): Promise<HubForumReply> {
-    return fetchApi(`${threadPath(guildId, threadId)}/replies`, { method: 'POST', body: JSON.stringify({ body }) }, HubForumReplySchema);
+/** 409 "This thread was removed" when the root is deleted (Q8). `rosterPing` comes back when an event thread's body had `@event` (ROK-2390). */
+export function createForumReply(guildId: number, threadId: number, body: string): Promise<EventDiscussionReplyCreated> {
+    return fetchApi(`${threadPath(guildId, threadId)}/replies`, { method: 'POST', body: JSON.stringify({ body }) }, eventDiscussionReplyCreatedSchema);
 }
 
 export function updateForumReply(guildId: number, threadId: number, replyId: number, body: string): Promise<HubForumReply> {

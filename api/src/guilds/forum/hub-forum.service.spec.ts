@@ -33,6 +33,7 @@ import {
 } from './hub-forum.service';
 import * as writes from './hub-forum.writes';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import type { EventRosterPingService } from './roster-ping/roster-ping.service';
 
 jest.mock('./hub-forum.queries', () => ({
   findThread: jest.fn(),
@@ -112,6 +113,9 @@ function reply(over: Partial<HubForumReplySelect> = {}): HubForumReplySelect {
   };
 }
 
+/** ROK-2390: the roster ping (the event-thread path is in the integration spec). */
+const rosterPing = { afterReply: jest.fn() };
+
 function build(canView = true, canEdit = false): HubForumService {
   const fake: Pick<GuildAccessService, 'canView' | 'canEdit'> = {
     canView: jest.fn().mockResolvedValue(canView),
@@ -122,12 +126,14 @@ function build(canView = true, canEdit = false): HubForumService {
     db as Db,
     fake as GuildAccessService,
     new EventEmitter2(),
+    rosterPing as unknown as EventRosterPingService,
   );
   service.now = () => NOW;
   return service;
 }
 
 beforeEach(() => {
+  rosterPing.afterReply.mockReset().mockImplementation((_t, _a, r) => r);
   jest.mocked(findThread).mockResolvedValue({ thread: thread(), author: null });
   jest.mocked(findReply).mockResolvedValue({ reply: reply(), author: null });
   jest.mocked(listReplies).mockResolvedValue({ records: [], next: null });
@@ -281,11 +287,33 @@ describe('ROK-1175 HubForumService — views', () => {
       canView: jest.fn().mockResolvedValue(true),
       canEdit: jest.fn().mockResolvedValue(true),
     };
-    const s = new HubForumService({} as Db, fake as never, new EventEmitter2());
+    const s = new HubForumService(
+      {} as Db,
+      fake as never,
+      new EventEmitter2(),
+      rosterPing as unknown as EventRosterPingService,
+    );
     await s.list(other, 7, {});
     await s.latest(other, 7);
     await s.setPin(other, 7, 21, true);
     expect(fake.canView).toHaveBeenCalledTimes(3);
     expect(fake.canEdit).not.toHaveBeenCalled();
+  });
+});
+
+describe('ROK-2390 HubForumService.createReply — roster ping', () => {
+  it('hands the thread, author and reply view to the ping once; returns its result', async () => {
+    rosterPing.afterReply.mockImplementation((_t, _a, r: object) => ({
+      ...r,
+      rosterPing: { status: 'nobody' },
+    }));
+    const out = await build().createReply(author, 7, 21, { body: '@event hi' });
+    expect(rosterPing.afterReply).toHaveBeenCalledTimes(1);
+    expect(rosterPing.afterReply).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 21 }),
+      author.id,
+      expect.objectContaining({ body: 'Agreed' }),
+    );
+    expect(out).toMatchObject({ rosterPing: { status: 'nobody' } });
   });
 });

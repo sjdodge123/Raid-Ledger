@@ -76,6 +76,15 @@ describe('rows that offer fewer channels (ROK-2311)', () => {
         expect(within(row).getByTestId('notif-not-offered-discord')).toBeInTheDocument();
     });
 
+    it('the roster-ping row (ROK-2390) is bell-only and says it mutes only the in-app bell', () => {
+        const { container } = renderSection();
+        const row = rowOf(container, 'event_roster_ping');
+        expect(within(row).getByText('Roster pings')).toBeInTheDocument();
+        expect(row).toHaveTextContent(/Mutes only the bell in Raid Ledger/);
+        expect(within(row).getAllByRole('button')).toHaveLength(1);
+        expect(within(row).getByRole('button')).toHaveAccessibleName(/In-App notifications$/);
+    });
+
     it('the DM-only claim-suggestion row hides the bell switch', () => {
         const { container } = renderSection();
         const row = rowOf(container, 'valheim_claim_suggestion');

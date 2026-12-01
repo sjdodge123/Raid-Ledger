@@ -3441,7 +3441,7 @@ same day (#1278, #1279, #1280).
 
 ### 2026-10-20 — feat/rok-1853-containers (surfaced during the ROK-1853 Opus review)
 
-- **[med]** `api/src/plugins/valheim/armory/valheim-armory-containers.import.ts:111` — every 10-minute "always sent" containers scan deletes and re-inserts the world's containers and up to 50 000 stacks, burning serial ids and leaving autovacuum work on the NAS. Correct, but wasteful at scale. Suggested: store a payload hash on `valheim_container_scans` and skip the rewrite when it is unchanged; consider `bigserial` for `valheim_container_stacks.id`.
+- ~~**[med]** `api/src/plugins/valheim/armory/valheim-armory-containers.import.ts:111` — every 10-minute "always sent" containers scan deletes and re-inserts the world's containers and up to 50 000 stacks, burning serial ids and leaving autovacuum work on the NAS. Correct, but wasteful at scale. Suggested: store a payload hash on `valheim_container_scans` and skip the rewrite when it is unchanged; consider `bigserial` for `valheim_container_stacks.id`.~~ **FIXED 2026-12-01** — ROK-2335 #2405
 - **[nit]** `web/src/plugins/valheim/materials/` — `ChestList` renders every chest unpaged, and the list waits for `/materials` before fetching `/containers`. Fine at ~100 chests; revisit with real worlds (ROK-1853 review NIT).
 
 ### 2026-10-20 — feat/rok-1853-containers (surfaced during Codex r2 fix lane)
