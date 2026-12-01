@@ -8,8 +8,13 @@
  * literally named "event" arrives as `<@&id>` and is not a roster ping.
  */
 
-const FENCED_BLOCK = /```[\s\S]*?```/g;
-const INLINE_CODE = /`[^`\n]*`/g;
+/**
+ * A code span or fenced block (CommonMark): an opening backtick run closed
+ * by the next run of EXACTLY the same length, so ``a `@event` b`` and a
+ * ```` fence holding ``` lines are one span, not empty single-tick pairs.
+ * An unmatched run stays literal text.
+ */
+const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
 const PING_SOURCE = '(^|[\\s(>*_~])@event(?=$|[\\s,!?:;)*_~]|\\.(?!\\w))';
 const PING = new RegExp(PING_SOURCE, 'i');
 /** A token plus the punctuation right after it ("@event, start moved" → "start moved"). */
@@ -20,7 +25,7 @@ export const PING_EXCERPT_MAX = 120;
 
 /** The text with fenced blocks and inline code spans replaced by a space. */
 export function stripCode(text: string): string {
-  return text.replace(FENCED_BLOCK, ' ').replace(INLINE_CODE, ' ');
+  return text.replace(CODE_SPAN, ' ');
 }
 
 /** True when the text (outside code) holds an `@event` token. */
