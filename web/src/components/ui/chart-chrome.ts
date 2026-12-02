@@ -70,12 +70,5 @@ export const chartGridProps = {
     strokeDasharray: '3 3',
 } as const;
 
-/** Spread onto `<PolarGrid>` (radar charts). */
-export const chartPolarGridProps = {
-    stroke: 'var(--color-edge)',
-} as const;
-
-/** `tick` for `<PolarAngleAxis>` (radar charts); pass a `fontSize` alongside. */
-export const chartPolarTick = {
-    fill: 'var(--color-muted)',
-} as const;
+/** Radar chrome lives in an import-free module (ROK-2346); re-exported here for chart files. */
+export { chartPolarGridProps, chartPolarTick } from './chart-polar-chrome';

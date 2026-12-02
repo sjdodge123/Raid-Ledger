@@ -155,7 +155,7 @@ function DiscordJoinCta({ discordInviteUrl, discordJoinLabel, discordJoinClicked
     discordInviteUrl: string; discordJoinLabel: string; discordJoinClicked: boolean; onDiscordJoinClick: () => void;
 }): JSX.Element {
     return (
-        <div className="mb-4 p-4 rounded-lg bg-[#5865F2]/10 border border-[#5865F2]/30">
+        <div className="mb-4 p-4 rounded-lg bg-brand-discord/10 border border-brand-discord/30">
             <p className="text-sm text-muted mb-3">One more thing -- join the Discord server for voice comms and team chat:</p>
             {!discordJoinClicked ? <DiscordJoinButton discordInviteUrl={discordInviteUrl} discordJoinLabel={discordJoinLabel} onDiscordJoinClick={onDiscordJoinClick} /> : <DiscordJoinConfirmed />}
         </div>

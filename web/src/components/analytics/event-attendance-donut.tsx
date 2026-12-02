@@ -5,11 +5,12 @@ interface EventAttendanceDonutProps {
     summary: EventAttendanceSummaryDto;
 }
 
+/** Outcome series on the theme's status tokens (ROK-2346), so all fifteen schemes remap them. */
 const COLORS = {
-    attended: '#34D399',
-    noShow: '#F87171',
-    excused: '#FBBF24',
-    unmarked: '#6B7280',
+    attended: 'var(--color-success)',
+    noShow: 'var(--color-danger)',
+    excused: 'var(--color-warning)',
+    unmarked: 'var(--color-dim)',
 };
 
 function buildChartData(summary: EventAttendanceSummaryDto) {
@@ -44,10 +45,10 @@ function DonutChart({ chartData, ratePercent }: { chartData: { name: string; val
 function StatsGrid({ summary }: { summary: EventAttendanceSummaryDto }) {
     return (
         <div className="grid grid-cols-2 gap-3 text-sm">
-            <StatPill label="Attended" value={summary.attended} color="bg-emerald-400" />
-            <StatPill label="No-Show" value={summary.noShow} color="bg-red-400" />
-            <StatPill label="Excused" value={summary.excused} color="bg-amber-400" />
-            <StatPill label="Unmarked" value={summary.unmarked} color="bg-gray-500" />
+            <StatPill label="Attended" value={summary.attended} color="bg-success" />
+            <StatPill label="No-Show" value={summary.noShow} color="bg-danger" />
+            <StatPill label="Excused" value={summary.excused} color="bg-warning" />
+            <StatPill label="Unmarked" value={summary.unmarked} color="bg-dim" />
             <div className="col-span-2 pt-2 border-t border-edge">
                 <span className="text-muted">Total: {summary.total} signups</span>
             </div>
