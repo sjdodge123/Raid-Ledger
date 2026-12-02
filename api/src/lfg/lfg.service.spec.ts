@@ -171,9 +171,28 @@ function arrangeConflict(mockDb: MockDb, activeCount: number): void {
 }
 
 /** Game found, caller is a participant, target resolves to the route's game. */
-function arrangeConvert(mockDb: MockDb, converted: number): void {
+/** ROK-2326: the poll target row — an open match on a live lineup. */
+const OPEN_POLL_ROW = {
+  matchStatus: 'suggested',
+  linkedEventId: null,
+  lineupStatus: 'active',
+  phaseDeadline: null,
+};
+
+function arrangeConvert(
+  mockDb: MockDb,
+  converted: number,
+  target: 'event' | 'poll' = 'event',
+): void {
   mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
-  mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // ROK-2326 target check
+  if (target === 'event') {
+    mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // ROK-2326 target check
+  } else {
+    mockDb.limit.mockResolvedValueOnce([OPEN_POLL_ROW]); // ROK-2326 target check
+    mockDb.limit.mockResolvedValueOnce([
+      { at: new Date(Date.now() + 3_600_000) },
+    ]); // latest slot
+  }
   mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // resolveConvertRole (live intent)
   mockDb.returning.mockResolvedValueOnce(
     Array.from({ length: converted }, (_, i) => ({ id: 100 + i })),
@@ -621,7 +640,7 @@ describe('LfgService lifecycle events', () => {
     });
 
     it('emits GROUP_CHANGED converted carrying the poll provenance key', async () => {
-      arrangeConvert(mockDb, 2);
+      arrangeConvert(mockDb, 2, 'poll');
 
       await service.convert(3, GAME_ID, { pollId: POLL_ID });
 
@@ -683,6 +702,26 @@ describe('LfgService lifecycle events', () => {
         new NotFoundException('Conversion target not found').getResponse(),
       );
       expect(mockDb.limit).toHaveBeenCalledTimes(2);
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
+
+    // ROK-2326 Codex P2-1: the poll lifecycle (pollStatusFromMatch) decides —
+    // a passed deadline or a passed latest time is closed, same 404.
+    it.each([
+      ['deadline passed', { ...OPEN_POLL_ROW, phaseDeadline: new Date(0) }, []],
+      ['every time passed', OPEN_POLL_ROW, [{ at: new Date(0) }]],
+    ])('404s a poll whose %s', async (_k, row, slot) => {
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([row]); // target row
+      mockDb.limit.mockResolvedValueOnce(slot); // latest slot
+      mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // would be a live hand
+
+      const err = await service
+        .convert(3, GAME_ID, { pollId: POLL_ID })
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(NotFoundException);
+      expect(err).toMatchObject({ message: 'Conversion target not found' });
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 

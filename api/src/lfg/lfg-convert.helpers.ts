@@ -17,6 +17,7 @@
 import { NotFoundException } from '@nestjs/common';
 import {
   and,
+  desc,
   eq,
   exists,
   inArray,
@@ -117,13 +118,19 @@ function pollMembershipOf(db: LfgDb, pollId: number, userId: number) {
     .where(and(eq(mm.matchId, pollId), eq(mm.userId, userId)));
 }
 
-/** Every slot's `proposed_time` on the poll (ROK-1607's "all passed" rule). */
-async function pollSlotTimes(db: LfgDb, pollId: number): Promise<Date[]> {
+/**
+ * The poll's LATEST proposed time, as a one-element list (none = no slots).
+ * ROK-1607's "every time has passed" holds exactly when the latest has, so
+ * `pollStatusFromMatch` reads the same answer as from every slot.
+ */
+async function latestSlotTime(db: LfgDb, pollId: number): Promise<Date[]> {
   const slots = schema.communityLineupScheduleSlots;
   const rows = await db
     .select({ at: slots.proposedTime })
     .from(slots)
-    .where(eq(slots.matchId, pollId));
+    .where(eq(slots.matchId, pollId))
+    .orderBy(desc(slots.proposedTime))
+    .limit(1);
   return rows.map((r) => r.at);
 }
 
@@ -175,7 +182,7 @@ async function pollIsConvertible(
 ): Promise<boolean> {
   const row = await ownPollRow(db, pollId, q);
   if (row === undefined) return false;
-  const slotTimes = await pollSlotTimes(db, pollId);
+  const slotTimes = await latestSlotTime(db, pollId);
   return pollStatusFromMatch({ ...row, slotTimes, now: q.now }) === 'open';
 }
 
