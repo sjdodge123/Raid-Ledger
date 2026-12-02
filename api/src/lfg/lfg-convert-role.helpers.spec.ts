@@ -14,6 +14,7 @@ import type { LfgDb } from './lfg-query.helpers';
 import { at } from '../common/testing/narrow';
 import {
   EVENT_MEMBER_SIGNUP_STATUSES,
+  claimClearedHand,
   resolveConvertRole,
 } from './lfg-convert-role.helpers';
 
@@ -37,13 +38,23 @@ function arrange(...rows: { id: number }[][]): void {
   for (const r of rows) mockDb.limit.mockResolvedValueOnce(r);
 }
 
-/** Params of the SQL passed as argument `arg` of a chain method's Nth call. */
-function paramsOf(method: jest.Mock, call: number, arg: number): unknown[] {
+/** The SQL passed as argument `arg` of a chain method's Nth call. */
+function sqlAt(method: jest.Mock, call: number, arg: number): SQL {
   const calls: unknown[][] = method.mock.calls;
   const value: unknown = at(at(calls, call), arg);
   if (!(value instanceof SQL))
     throw new Error(`call ${call} arg ${arg} is not SQL`);
-  return dialect.sqlToQuery(value).params;
+  return value;
+}
+
+/** Rendered SQL text of argument `arg` of a chain method's Nth call. */
+function sqlOf(method: jest.Mock, call: number, arg: number): string {
+  return dialect.sqlToQuery(sqlAt(method, call, arg)).sql;
+}
+
+/** Params of the SQL passed as argument `arg` of a chain method's Nth call. */
+function paramsOf(method: jest.Mock, call: number, arg: number): unknown[] {
+  return dialect.sqlToQuery(sqlAt(method, call, arg)).params;
 }
 
 describe('resolveConvertRole (ROK-2331)', () => {
@@ -64,12 +75,12 @@ describe('resolveConvertRole (ROK-2331)', () => {
     expect(role).toBe('retry');
   });
 
-  it('a cleared hand of a member of the target event is a member', async () => {
+  it('a cleared hand of a member of the target event is an event-member', async () => {
     arrange([], [], [{ id: 3 }]);
     const role = await resolveConvertRole(asDb(mockDb), USER, GAME, {
       eventId: EVENT,
     });
-    expect(role).toBe('member');
+    expect(role).toBe('event-member');
     expect(mockDb.innerJoin).toHaveBeenCalledTimes(1);
   });
 
@@ -106,6 +117,8 @@ describe('resolveConvertRole cleared-hand query (ROK-2331)', () => {
     const params = paramsOf(mockDb.where, 2, 0);
     expect(params.slice(0, 3)).toEqual([USER, GAME, 'cleared']);
     expect(params.at(-1)).toBe('d:1');
+    // f2331 MINOR-1: a `sibling_locked_in` clear never qualifies.
+    expect(sqlOf(mockDb.where, 2, 0)).toContain('"cleared_reason" is null');
   });
 
   it('a poll target never takes the cleared-hand path', async () => {
@@ -116,5 +129,54 @@ describe('resolveConvertRole cleared-hand query (ROK-2331)', () => {
     expect(role).toBeNull();
     expect(mockDb.limit).toHaveBeenCalledTimes(2);
     expect(mockDb.innerJoin).not.toHaveBeenCalled();
+  });
+});
+
+describe('claimClearedHand (ROK-2331 f2331 MAJOR-1)', () => {
+  it('a poll target claims nothing and writes nothing', async () => {
+    const n = await claimClearedHand(
+      asDb(mockDb),
+      USER,
+      GAME,
+      { pollId: 9 },
+      null,
+    );
+    expect(n).toBe(0);
+    expect(mockDb.update).not.toHaveBeenCalled();
+  });
+
+  it("flips the member's qualifying cleared hand to converted into the event", async () => {
+    mockDb.returning.mockResolvedValueOnce([{ id: 5 }]);
+    const n = await claimClearedHand(
+      asDb(mockDb),
+      USER,
+      GAME,
+      { eventId: EVENT },
+      'd:1',
+    );
+    expect(n).toBe(1);
+    expect(mockDb.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'converted',
+        convertedToPollId: null,
+        convertedToEventId: EVENT,
+      }),
+    );
+    // where #0 is the membership subquery (constants only, uncorrelated);
+    // where #1 is the UPDATE's own filter.
+    expect(paramsOf(mockDb.where, 0, 0)).toEqual([
+      USER,
+      EVENT,
+      'signed_up',
+      'tentative',
+    ]);
+    const where = sqlOf(mockDb.where, 1, 0);
+    expect(where).toContain('"cleared_reason" is null');
+    expect(where).toContain('exists');
+    expect(paramsOf(mockDb.where, 1, 0).slice(0, 3)).toEqual([
+      USER,
+      GAME,
+      'cleared',
+    ]);
   });
 });

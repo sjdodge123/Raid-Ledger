@@ -14,6 +14,12 @@ import {
   loginAsAdmin,
 } from '../common/testing/integration-helpers';
 import * as schema from '../drizzle/schema';
+import { EXTENSION_POINTS } from '../plugins/plugin-host/extension-points';
+import type {
+  LfgGroupDescriptor,
+  LfgGroupingAdapter,
+} from '../plugins/plugin-host/lfg-grouping.adapter';
+import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { LfgSignupListener } from './lfg-signup.listener';
 import {
   createGame,
@@ -36,17 +42,29 @@ afterEach(async () => {
   adminToken = await loginAsAdmin(testApp.request, testApp.seed);
 });
 
-async function raiseHand(m: LfgMember, gameId: number): Promise<void> {
+/** Raise a hand; a keyed hand carries the detail §3.3 requires. */
+async function raiseHand(
+  m: LfgMember,
+  gameId: number,
+  groupKey?: string,
+): Promise<void> {
+  const keyed = groupKey ? { groupKey, handDetail: { roles: ['dps'] } } : {};
   const res = await testApp.request
     .post('/lfg')
     .set('Authorization', `Bearer ${m.token}`)
-    .send({ gameId });
+    .send({ gameId, ...keyed });
   expect(res.status).toBe(201);
 }
 
-function convert(m: LfgMember, gameId: number, eventId: number) {
+function convert(
+  m: LfgMember,
+  gameId: number,
+  eventId: number,
+  group?: string,
+) {
   return testApp.request
     .post(`/lfg/${gameId}/convert`)
+    .query(group === undefined ? {} : { group })
     .set('Authorization', `Bearer ${m.token}`)
     .send({ eventId });
 }
@@ -136,5 +154,103 @@ describe('POST /lfg/:gameId/convert by the event creator (ROK-2331)', () => {
 
     expect(res.status).toBe(403);
     expect(await statusOf(b.userId, game.id)).toBe('active');
+  });
+});
+
+describe('repeat convert by the event creator (ROK-2331 f2331 MAJOR-1)', () => {
+  it('a second convert is a retry: a hand raised since stays live', async () => {
+    const [a, b, c, d] = await createMembers(
+      testApp,
+      'repalpha',
+      'repbravo',
+      'repcharlie',
+      'repdelta',
+    );
+    const game = await createGame(testApp, 'Repeat Convert Game');
+    for (const m of [a, b, c]) await raiseHand(m, game.id);
+    const eventId = await createEventAsMember(a, game.id);
+    const first = await convert(a, game.id, eventId);
+    expect([first.status, first.body]).toEqual([201, { converted: 2 }]);
+    const own = await readIntent(testApp, a.userId, game.id);
+    expect([own?.status, own?.converted_to_event_id]).toEqual([
+      'converted',
+      eventId,
+    ]);
+    await raiseHand(d, game.id);
+
+    const again = await convert(a, game.id, eventId);
+
+    expect([again.status, again.body]).toEqual([201, { converted: 0 }]);
+    expect(await statusOf(d.userId, game.id)).toBe('active');
+  });
+});
+
+const OWNER = 'blizzard';
+const SLUG = 'rok2331-creator-convert-keyed';
+const CATALOGUE: LfgGroupDescriptor[] = [1, 2].map((n) => ({
+  key: `dungeon:${n}`,
+  label: `Dungeon ${n}`,
+  kind: 'dungeon',
+  size: 5,
+}));
+
+/** Stub adapter (same shape as `lfg-groups.integration.spec.ts`). */
+const stubAdapter: LfgGroupingAdapter = {
+  behaviourId: 'rok2331-spec-grouping',
+  listGroups: () => Promise.resolve(CATALOGUE),
+  describeGroup: (_ctx, key) =>
+    Promise.resolve(CATALOGUE.find((g) => g.key === key) ?? null),
+  saveHandDetail: () => Promise.resolve(),
+  readMemberDetails: () => Promise.resolve(new Map()),
+  buildLockInPatch: () => Promise.resolve({ carryover: new Map() }),
+  buildCarryover: () => Promise.resolve(new Map()),
+};
+
+async function activeRowsIn(gameId: number, groupKey: string): Promise<number> {
+  const t = schema.lfgIntents;
+  const rows = await testApp.db
+    .select({ id: t.id })
+    .from(t)
+    .where(
+      and(
+        eq(t.gameId, gameId),
+        eq(t.groupKey, groupKey),
+        eq(t.status, 'active'),
+      ),
+    );
+  return rows.length;
+}
+
+describe('creator convert in a keyed group (ROK-2331 f2331 + ROK-2352)', () => {
+  beforeEach(async () => {
+    const registry = testApp.app.get(PluginRegistryService);
+    await registry.ensureInstalled(OWNER);
+    await registry.activate(OWNER);
+    registry.registerAdapter(EXTENSION_POINTS.LFG_GROUPING, SLUG, stubAdapter, {
+      ownerPluginId: OWNER,
+    });
+  });
+
+  it('a cleared hand in dungeon:1 converts dungeon:1 only, and 403s dungeon:2', async () => {
+    const [a, b, c] = await createMembers(
+      testApp,
+      'keyalpha',
+      'keybravo',
+      'keycharlie',
+    );
+    const game = await createGame(testApp, 'Keyed Convert', { slug: SLUG });
+    await raiseHand(a, game.id, 'dungeon:1');
+    await raiseHand(b, game.id, 'dungeon:1');
+    await raiseHand(c, game.id, 'dungeon:2');
+    const eventId = await createEventAsMember(a, game.id);
+
+    const other = await convert(a, game.id, eventId, 'dungeon:2');
+    expect(other.status).toBe(403);
+    expect(await activeRowsIn(game.id, 'dungeon:2')).toBe(1);
+
+    const own = await convert(a, game.id, eventId, 'dungeon:1');
+    expect([own.status, own.body]).toEqual([201, { converted: 1 }]);
+    expect(await activeRowsIn(game.id, 'dungeon:1')).toBe(0);
+    expect(await activeRowsIn(game.id, 'dungeon:2')).toBe(1);
   });
 });

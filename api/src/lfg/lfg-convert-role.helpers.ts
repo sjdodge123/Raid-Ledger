@@ -2,7 +2,17 @@
  * Who may convert an LFG group (moved out of `lfg-write.helpers.ts` for the
  * 300-line cap when ROK-2331 added the event-creator path).
  */
-import { and, eq, gt, inArray, type SQL } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNull,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
+import type { SignupStatus } from '@raid-ledger/contract';
 import * as schema from '../drizzle/schema';
 import type { LfgDb } from './lfg-query.helpers';
 import type { LfgConversionTarget } from './lfg-write.helpers';
@@ -13,23 +23,28 @@ import {
 } from './lfg-group-scope.helpers';
 
 /** What {@link resolveConvertRole} found. */
-export type LfgConvertRole = 'member' | 'retry' | null;
+export type LfgConvertRole = 'member' | 'event-member' | 'retry' | null;
 
 /**
  * `event_signups.status` values that make a user a member of the event
  * (ROK-2331): attending or maybe. `declined` / `roached_out` / `departed`
  * are a withdrawal, not membership.
  */
-export const EVENT_MEMBER_SIGNUP_STATUSES = ['signed_up', 'tentative'];
+export const EVENT_MEMBER_SIGNUP_STATUSES = [
+  'signed_up',
+  'tentative',
+] as const satisfies readonly SignupStatus[];
 
 /**
  * The caller's standing to convert this game's group RIGHT NOW.
  *
  *   - `'member'` — they hold a live active intent on the game, so they may
- *     convert the current live group. ROK-2331: ALSO a still-unexpired
- *     `cleared` intent in the group when the caller is a member of the target
- *     EVENT — the creator of an event is signed up by `POST /events`, whose
- *     `signup.created` listener clears their hand before they can convert.
+ *     convert the current live group.
+ *   - `'event-member'` — ROK-2331: a still-unexpired `cleared` intent in the
+ *     group when the caller is a member of the target EVENT — the creator of
+ *     an event is signed up by `POST /events`, whose `signup.created` listener
+ *     clears their hand before they can convert. The convert then CLAIMS that
+ *     hand ({@link claimClearedHand}), so the next call is a `'retry'`.
  *   - `'retry'`  — their only qualifying row already converted into *this
  *     exact target*: a retry of their own call. It must stay idempotent rather
  *     than 403, but it grants NO authority over whoever is live now — otherwise
@@ -66,7 +81,7 @@ export async function resolveConvertRole(
   );
   if (await hasIntentRow(db, userId, gameId, retried)) return 'retry';
   const cleared = await isClearedEventMember(db, userId, gameId, target, scope);
-  return cleared ? 'member' : null;
+  return cleared ? 'event-member' : null;
 }
 
 /**
@@ -97,11 +112,70 @@ function eventMembership(eventId: number): SQL | undefined {
   return and(
     eq(schema.eventSignups.userId, schema.lfgIntents.userId),
     eq(schema.eventSignups.eventId, eventId),
-    inArray(schema.eventSignups.status, EVENT_MEMBER_SIGNUP_STATUSES),
+    inArray(schema.eventSignups.status, [...EVENT_MEMBER_SIGNUP_STATUSES]),
   );
 }
 
-/** The caller's unexpired `cleared` hand on the game, inside `scope`. */
+/**
+ * ROK-2331 f2331 MAJOR-1 — inside the convert's locked transaction, flip the
+ * event member's qualifying cleared hand to `converted` into this event, so
+ * a repeat convert resolves to `'retry'` instead of sweeping hands raised
+ * since. Membership is re-checked here, under the lock.
+ *
+ * @param db - The convert transaction.
+ * @param userId - The caller who resolved to `'event-member'`.
+ * @param gameId - Game being converted.
+ * @param target - The conversion target (a poll target claims nothing).
+ * @param scope - The group being converted.
+ * @returns Rows claimed; 0 = a concurrent convert already claimed it.
+ */
+export async function claimClearedHand(
+  db: LfgDb,
+  userId: number,
+  gameId: number,
+  target: LfgConversionTarget,
+  scope: LfgGroupScope,
+): Promise<number> {
+  const eventId = target.eventId;
+  if (target.pollId !== undefined || eventId === undefined) return 0;
+  const member = db
+    .select({ id: schema.eventSignups.id })
+    .from(schema.eventSignups)
+    .where(callerSignup(userId, eventId));
+  const rows = await db
+    .update(schema.lfgIntents)
+    .set({
+      status: 'converted',
+      convertedToPollId: null,
+      convertedToEventId: eventId,
+      convertedAt: sql`statement_timestamp()`, // TDB:953
+    })
+    .where(and(clearedHand(userId, gameId, scope), exists(member)))
+    .returning({ id: schema.lfgIntents.id });
+  return rows.length;
+}
+
+/** The caller's member signup on `eventId` — uncorrelated (constants only). */
+function callerSignup(userId: number, eventId: number): SQL | undefined {
+  return and(
+    eq(schema.eventSignups.userId, userId),
+    eq(schema.eventSignups.eventId, eventId),
+    inArray(schema.eventSignups.status, [...EVENT_MEMBER_SIGNUP_STATUSES]),
+  );
+}
+
+/**
+ * The caller's unexpired `cleared` hand on the game, inside `scope`.
+ *
+ * `cleared_reason IS NULL` is exactly what the `signup.created` listener
+ * writes (`clearIntent`); a `sibling_locked_in` clear — the hand consumed by
+ * locking into ANOTHER group — never qualifies (f2331 MINOR-1). A user's own
+ * Withdraw also goes through `clearIntent` and writes the same NULL: telling
+ * the two apart needs a new `cleared_reason` value (a migration, since the
+ * CHECK allows only `sibling_locked_in`), so a withdrawn-but-unexpired hand of
+ * an event member still qualifies, per the "member of the TARGET event"
+ * ruling. The unexpired and membership requirements bound it.
+ */
 function clearedHand(
   userId: number,
   gameId: number,
@@ -112,6 +186,7 @@ function clearedHand(
     eq(schema.lfgIntents.gameId, gameId),
     eq(schema.lfgIntents.status, 'cleared'),
     gt(schema.lfgIntents.expiresAt, new Date()),
+    isNull(schema.lfgIntents.clearedReason),
     groupScopeFilter(scope),
   );
 }

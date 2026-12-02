@@ -41,4 +41,32 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
     expect(lock).toContain('pg_advisory_xact_lock');
     expect(lock).toContain('lfg:42');
   });
+
+  // ROK-2331 f2331 MAJOR-1: an event member converting through their cleared
+  // hand claims it under the lock first, so a repeat call becomes a retry.
+  it('claims the event member hand under the lock, then converts', async () => {
+    db.returning.mockResolvedValueOnce([{ id: 9 }]);
+    const converted = await convertGroupLocked(
+      db as never,
+      42,
+      { eventId: 7 },
+      'raid:409',
+      5,
+    );
+    expect(converted).toBe(2);
+    expect(order).toEqual(['lock', 'update', 'update']);
+  });
+
+  it('converts nobody when the hand was already claimed', async () => {
+    db.returning.mockResolvedValueOnce([]);
+    const converted = await convertGroupLocked(
+      db as never,
+      42,
+      { eventId: 7 },
+      'raid:409',
+      5,
+    );
+    expect(converted).toBe(0);
+    expect(order).toEqual(['lock', 'update']);
+  });
 });

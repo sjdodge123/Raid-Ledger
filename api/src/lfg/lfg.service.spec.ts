@@ -692,5 +692,34 @@ describe('LfgService lifecycle events', () => {
       expect(mockDb.update).not.toHaveBeenCalled();
       expect(emittedNames()).toEqual([]);
     });
+
+    /** ROK-2331 f2331: the caller qualifies only through a cleared hand. */
+    function arrangeEventMember(claimed: number, converted: number): void {
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([]); // no live intent
+      mockDb.limit.mockResolvedValueOnce([]); // no converted row
+      mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // cleared event member
+      mockDb.limit.mockResolvedValueOnce([{ gameId: GAME_ID }]); // target's game
+      const ids = (n: number) =>
+        Array.from({ length: n }, (_, i) => ({ id: i }));
+      mockDb.returning.mockResolvedValueOnce(ids(claimed)); // claimClearedHand
+      mockDb.returning.mockResolvedValueOnce(ids(converted)); // convertGroup
+    }
+
+    it('claims a cleared event member hand, then converts the group', async () => {
+      arrangeEventMember(1, 2);
+      const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
+      expect(result).toEqual({ converted: 2 });
+      expect(mockDb.update).toHaveBeenCalledTimes(2);
+      expect(emittedNames()).toEqual([LFG_EVENTS.GROUP_CHANGED]);
+    });
+
+    it('converts nobody when a concurrent call already claimed the hand', async () => {
+      arrangeEventMember(0, 2);
+      const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
+      expect(result).toEqual({ converted: 0 });
+      expect(mockDb.update).toHaveBeenCalledTimes(1);
+      expect(emittedNames()).toEqual([]);
+    });
   });
 });
