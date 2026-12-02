@@ -251,6 +251,11 @@ RUN chmod 0755 /app/start-api.sh
 COPY docker/allinone/init-db.sh /app/init-db.sh
 RUN chmod 0755 /app/init-db.sh
 
+# Embedded Postgres auth helpers (ROK-2341), sourced by entrypoint.sh,
+# init-db.sh and start-api.sh -- never executed, so 0644.
+COPY docker/allinone/pg-auth.sh /app/pg-auth.sh
+RUN chmod 0644 /app/pg-auth.sh
+
 # Supervisor event listener -- logs process state changes (ROK-1023)
 COPY docker/allinone/supervisor-events.sh /app/supervisor-events.sh
 RUN chmod 0755 /app/supervisor-events.sh
@@ -267,6 +272,9 @@ ENV COMMIT_SHA=${COMMIT_SHA}
 ARG APP_VERSION=""
 ENV APP_VERSION=${APP_VERSION}
 ENV NODE_ENV=production
+# The password here is only a marker (ROK-2341): while DATABASE_URL equals this
+# value, start-api.sh swaps in the random one from /data/.pg_password. Keep it
+# in sync with RL_PG_DEFAULT_URL in docker/allinone/pg-auth.sh.
 ENV DATABASE_URL=postgresql://raid_ledger:raid_ledger@localhost:5432/raid_ledger
 ENV REDIS_URL=/tmp/redis.sock
 ENV DOTENV_CONFIG_QUIET=true
