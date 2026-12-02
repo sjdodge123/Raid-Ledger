@@ -151,6 +151,22 @@ describe('convert target — declined signups and extended events (ROK-2326)', (
 
     expect([res.status, res.body]).toEqual([201, { converted: 1 }]);
   });
+
+  it('404s an ended ad-hoc session whose extension has not elapsed, same body', async () => {
+    const { a, game } = await setup();
+    const eventId = await insertOwnedEvent(testApp, a.userId, game.id, {
+      startOffsetMs: -3 * HOUR_MS,
+      durationMs: 2 * HOUR_MS,
+      extendedUntilOffsetMs: HOUR_MS,
+      adHocStatus: 'ended',
+    });
+
+    const res = await convert(a, game.id, { eventId });
+    const missing = await convert(a, game.id, { eventId: MISSING_ID });
+
+    expect([res.status, res.body]).toEqual([404, missing.body]);
+    expect(await statusOf(a.userId, game.id)).toBe('active');
+  });
 });
 
 describe('convert target — polls (ROK-2326)', () => {
@@ -178,7 +194,62 @@ describe('convert target — polls (ROK-2326)', () => {
     ]);
     expect(await statusOf(a.userId, game.id)).toBe('active');
   });
+});
 
+describe('convert target — poll lifecycle (ROK-2326)', () => {
+  it('404s a poll past its deadline, or whose every time has passed, same body', async () => {
+    const { a, game } = await setup();
+    const expired = await createLineupMatch(testApp, a.userId, game.id);
+    await setLineupOf(expired, {
+      phaseDeadline: new Date(Date.now() - HOUR_MS),
+    });
+    const timesPassed = await createLineupMatch(testApp, a.userId, game.id);
+    await testApp.db.insert(schema.communityLineupScheduleSlots).values({
+      matchId: timesPassed,
+      proposedTime: new Date(Date.now() - HOUR_MS),
+      suggestedBy: 'user',
+    });
+
+    const missing = await convert(a, game.id, { pollId: MISSING_ID });
+    const results: Array<[number, unknown]> = [];
+    for (const pollId of [expired, timesPassed]) {
+      const res = await convert(a, game.id, { pollId });
+      results.push([res.status, res.body]);
+    }
+
+    expect(results).toEqual([
+      [404, missing.body],
+      [404, missing.body],
+    ]);
+    expect(await statusOf(a.userId, game.id)).toBe('active');
+  });
+
+  it('converts into an open poll with a future deadline and a future time', async () => {
+    const { a, game } = await setup();
+    const pollId = await createLineupMatch(testApp, a.userId, game.id);
+    await setLineupOf(pollId, {
+      phaseDeadline: new Date(Date.now() + HOUR_MS),
+    });
+    await testApp.db.insert(schema.communityLineupScheduleSlots).values([
+      {
+        matchId: pollId,
+        proposedTime: new Date(Date.now() - HOUR_MS),
+        suggestedBy: 'user',
+      },
+      {
+        matchId: pollId,
+        proposedTime: new Date(Date.now() + HOUR_MS),
+        suggestedBy: 'user',
+      },
+    ]);
+
+    const res = await convert(a, game.id, { pollId });
+
+    expect([res.status, res.body]).toEqual([201, { converted: 1 }]);
+  });
+});
+
+describe('convert target — poll ownership (ROK-2326)', () => {
   it("converts into the caller's own open poll", async () => {
     const { a, game } = await setup();
     const pollId = await createLineupMatch(testApp, a.userId, game.id);
@@ -231,8 +302,11 @@ describe('convert target — the target check runs before the group check (ROK-2
   });
 });
 
-/** Flip the lineup owning `matchId` to `archived`. */
-async function archiveLineupOf(matchId: number): Promise<void> {
+/** Patch the lineup owning `matchId`. */
+async function setLineupOf(
+  matchId: number,
+  patch: Partial<typeof schema.communityLineups.$inferInsert>,
+): Promise<void> {
   const [match] = await testApp.db
     .select({ lineupId: schema.communityLineupMatches.lineupId })
     .from(schema.communityLineupMatches)
@@ -240,6 +314,11 @@ async function archiveLineupOf(matchId: number): Promise<void> {
   if (match === undefined) throw new Error(`match ${matchId} not found`);
   await testApp.db
     .update(schema.communityLineups)
-    .set({ status: 'archived' })
+    .set(patch)
     .where(eq(schema.communityLineups.id, match.lineupId));
+}
+
+/** Flip the lineup owning `matchId` to `archived`. */
+async function archiveLineupOf(matchId: number): Promise<void> {
+  await setLineupOf(matchId, { status: 'archived' });
 }

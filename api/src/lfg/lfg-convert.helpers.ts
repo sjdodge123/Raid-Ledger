@@ -8,8 +8,9 @@
  * id record a false claim for every member of the group.
  *
  * ROK-2326 (operator ruling 2026-12-02): the target must also be live (an
- * event not cancelled and not yet ended — `extended_until` counts; a poll
- * still open) and the caller's own (creator) or joined (event: a member
+ * event not cancelled and not yet ended — `extended_until` counts, an ended
+ * ad-hoc session does not, as in `isEventOver`; a poll `pollStatusFromMatch`
+ * calls open) and the caller's own (creator) or joined (event: a member
  * signup; poll: a match member). Every miss is the SAME 404, so the endpoint no longer says whether an id exists,
  * belongs to another game, or belongs to someone else.
  */
@@ -29,6 +30,7 @@ import * as schema from '../drizzle/schema';
 import type { LfgDb } from './lfg-query.helpers';
 import type { LfgConversionTarget } from './lfg-write.helpers';
 import { EVENT_MEMBER_SIGNUP_STATUSES } from './lfg-convert-role.helpers';
+import { pollStatusFromMatch } from '../lineups/scheduling/scheduling-poll-embed.helpers';
 
 /** The one refusal body for every unusable target (ROK-2326). */
 export const CONVERSION_TARGET_NOT_FOUND = 'Conversion target not found';
@@ -53,6 +55,17 @@ interface TargetQuery {
  */
 export function eventStillRunning(now: Date): SQL {
   return sql`COALESCE(${schema.events.extendedUntil}, upper(${schema.events.duration})) > ${now.toISOString()}::timestamp`;
+}
+
+/**
+ * Not an ended ad-hoc session — `isEventOver` treats `ad_hoc_status = 'ended'`
+ * as over even while `extended_until` is still ahead.
+ */
+function adHocNotEnded(): SQL | undefined {
+  return or(
+    isNull(schema.events.adHocStatus),
+    ne(schema.events.adHocStatus, 'ended'),
+  );
 }
 
 /** The caller's member signup (signed up / tentative) on the event. */
@@ -84,6 +97,7 @@ async function eventIsConvertible(
         eq(schema.events.gameId, gameId),
         isNull(schema.events.cancelledAt),
         eventStillRunning(now),
+        adHocNotEnded(),
         or(
           eq(schema.events.creatorId, userId),
           exists(eventSignupOf(db, eventId, userId)),
@@ -103,16 +117,34 @@ function pollMembershipOf(db: LfgDb, pollId: number, userId: number) {
     .where(and(eq(mm.matchId, pollId), eq(mm.userId, userId)));
 }
 
-/** The poll when it is this game's, open, and the caller's or joined. */
-async function pollIsConvertible(
+/** Every slot's `proposed_time` on the poll (ROK-1607's "all passed" rule). */
+async function pollSlotTimes(db: LfgDb, pollId: number): Promise<Date[]> {
+  const slots = schema.communityLineupScheduleSlots;
+  const rows = await db
+    .select({ at: slots.proposedTime })
+    .from(slots)
+    .where(eq(slots.matchId, pollId));
+  return rows.map((r) => r.at);
+}
+
+/** What `pollStatusFromMatch` needs from the match and its lineup. */
+const POLL_LIFECYCLE_COLUMNS = {
+  matchStatus: schema.communityLineupMatches.status,
+  linkedEventId: schema.communityLineupMatches.linkedEventId,
+  lineupStatus: schema.communityLineups.status,
+  phaseDeadline: schema.communityLineups.phaseDeadline,
+};
+
+/** The poll's lifecycle row when it is this game's and the caller's or joined. */
+async function ownPollRow(
   db: LfgDb,
   pollId: number,
   { userId, gameId }: TargetQuery,
-): Promise<boolean> {
+) {
   const m = schema.communityLineupMatches;
   const lineups = schema.communityLineups;
   const [row] = await db
-    .select({ id: m.id })
+    .select(POLL_LIFECYCLE_COLUMNS)
     .from(m)
     .innerJoin(lineups, eq(lineups.id, m.lineupId))
     .where(
@@ -128,7 +160,23 @@ async function pollIsConvertible(
       ),
     )
     .limit(1);
-  return row !== undefined;
+  return row;
+}
+
+/**
+ * The poll when it is this game's, the caller's or joined, and OPEN by the
+ * one lifecycle rule (`pollStatusFromMatch`): a passed deadline or a poll
+ * whose every time has passed is closed, whatever the match status says.
+ */
+async function pollIsConvertible(
+  db: LfgDb,
+  pollId: number,
+  q: TargetQuery,
+): Promise<boolean> {
+  const row = await ownPollRow(db, pollId, q);
+  if (row === undefined) return false;
+  const slotTimes = await pollSlotTimes(db, pollId);
+  return pollStatusFromMatch({ ...row, slotTimes, now: q.now }) === 'open';
 }
 
 /**

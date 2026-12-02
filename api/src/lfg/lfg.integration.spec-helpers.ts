@@ -218,6 +218,8 @@ export interface OwnedEventOpts {
   cancelled?: boolean;
   /** Stamp `extended_until` this far from now, in ms (default unset). */
   extendedUntilOffsetMs?: number;
+  /** Stamp `ad_hoc_status` (default unset — a scheduled event). */
+  adHocStatus?: string;
 }
 
 /**
@@ -244,6 +246,9 @@ export async function insertOwnedEvent(
         gameId,
         duration: [start, end],
         ...(opts.cancelled ? { cancelledAt: new Date() } : {}),
+        ...(opts.adHocStatus === undefined
+          ? {}
+          : { isAdHoc: true, adHocStatus: opts.adHocStatus }),
         ...(opts.extendedUntilOffsetMs === undefined
           ? {}
           : {
