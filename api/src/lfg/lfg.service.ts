@@ -6,7 +6,6 @@
  * of the lifecycle rules rather than a pile of SQL.
  */
 import {
-  BadRequestException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -47,14 +46,13 @@ import {
 import { readGroupDetail } from './lfg-group-detail.helpers';
 import { SettingsService } from '../settings/settings.service';
 import { getLfgNowIndicatorEmoji } from '../settings/settings-lfg-board.helpers';
-import { resolveTargetGameId } from './lfg-convert.helpers';
+import { requireConvertibleTarget } from './lfg-convert.helpers';
 import { convertGroupLocked } from './lfg-convert-scoped.helpers';
 import {
   findActiveIntent,
   insertIntent,
   reviveIntent,
   toIntentDto,
-  type LfgConversionTarget,
   type LfgIntentRow,
   type LfgUrgencyRequest,
 } from './lfg-write.helpers';
@@ -269,12 +267,11 @@ export class LfgService {
     // ROK-2352 review MAJOR-1: authorise against the GROUP being converted —
     // a hand in another group of the game grants nothing over this one.
     const scope = await this.convertScope(gameId, group);
+    // ROK-2326: the target check runs BEFORE the group check, so the 403
+    // below is only reachable for a target the caller owns or joined — it
+    // cannot reveal whether someone else's event or poll exists.
+    await requireConvertibleTarget(this.db, userId, gameId, target);
     const role = await authorizeConvert(this.db, userId, gameId, target, scope);
-    await this.requireConversionTarget(gameId, target);
-    // A retry-only caller (their row already converted into this target, no
-    // live intent now) gets the idempotent answer and touches nobody: the
-    // live rows belong to a LATER group they are not part of.
-    if (role === 'retry') return { converted: 0 };
     const { converted, claimed } = await convertGroupLocked(
       this.db,
       gameId,
@@ -304,26 +301,6 @@ export class LfgService {
       group,
     );
     return lockIn.scope;
-  }
-
-  /**
-   * The provenance target must exist and belong to the route's game — an
-   * unchecked id was either an FK 500 or a false claim recorded against every
-   * member of the group.
-   */
-  private async requireConversionTarget(
-    gameId: number,
-    target: LfgConversionTarget,
-  ): Promise<void> {
-    const targetGameId = await resolveTargetGameId(this.db, target);
-    if (targetGameId === undefined) {
-      throw new NotFoundException('Conversion target not found');
-    }
-    if (targetGameId !== gameId) {
-      throw new BadRequestException(
-        'Conversion target belongs to a different game',
-      );
-    }
   }
 
   /**

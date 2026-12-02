@@ -173,8 +173,8 @@ function arrangeConflict(mockDb: MockDb, activeCount: number): void {
 /** Game found, caller is a participant, target resolves to the route's game. */
 function arrangeConvert(mockDb: MockDb, converted: number): void {
   mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+  mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // ROK-2326 target check
   mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // resolveConvertRole (live intent)
-  mockDb.limit.mockResolvedValueOnce([{ gameId: GAME_ID }]); // target's game
   mockDb.returning.mockResolvedValueOnce(
     Array.from({ length: converted }, (_, i) => ({ id: 100 + i })),
   );
@@ -645,21 +645,43 @@ describe('LfgService lifecycle events', () => {
       expect(emittedNames()).toEqual([]);
     });
 
-    // A retry-only caller (row already converted into this target, no live
-    // intent) gets the idempotent answer WITHOUT converting the live rows of a
-    // later group they are not part of.
-    it('answers a retry-only caller with zero and never runs convertGroup', async () => {
+    // ROK-2326: a retry-only caller (row already converted into this target,
+    // no live intent) is no longer answered `{ converted: 0 }` — 403, and
+    // nothing converts.
+    it('403s a retry-only caller and never runs convertGroup', async () => {
       mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // target check
       mockDb.limit.mockResolvedValueOnce([]); // resolveConvertRole: no live intent
       mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // ...but a converted row
-      mockDb.limit.mockResolvedValueOnce([{ gameId: GAME_ID }]); // target's game
 
-      const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
-
-      expect(result).toEqual({ converted: 0 });
-      // convertGroup is the only UPDATE on this path.
+      await expect(
+        service.convert(3, GAME_ID, { eventId: EVENT_ID }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
       expect(mockDb.update).not.toHaveBeenCalled();
       expect(emittedNames()).toEqual([]);
+    });
+
+    // ROK-2326: missing / other game / cancelled / ended / not theirs are all
+    // one SQL miss → the SAME 404 for an event and a poll, before the group
+    // check runs (so a 403 can never confirm someone else's target exists).
+    it.each([
+      ['event', { eventId: EVENT_ID }],
+      ['poll', { pollId: POLL_ID }],
+    ])('404s an unusable %s target before the group check', async (_k, dto) => {
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([]); // target check: no usable row
+      mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // would be a live hand
+
+      const err = await service
+        .convert(3, GAME_ID, dto)
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(NotFoundException);
+      expect((err as NotFoundException).getResponse()).toEqual(
+        new NotFoundException('Conversion target not found').getResponse(),
+      );
+      expect(mockDb.limit).toHaveBeenCalledTimes(2);
+      expect(mockDb.update).not.toHaveBeenCalled();
     });
 
     // ROK-2383: the write guard reads the game's id only — the row is unused.
@@ -683,6 +705,7 @@ describe('LfgService lifecycle events', () => {
 
     it('403s a caller with neither a live nor a converted row in the group', async () => {
       mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // target check
       mockDb.limit.mockResolvedValueOnce([]); // no live intent
       mockDb.limit.mockResolvedValueOnce([]); // no converted row either
       mockDb.limit.mockResolvedValueOnce([]); // ROK-2331: no cleared event member
@@ -697,10 +720,10 @@ describe('LfgService lifecycle events', () => {
     /** ROK-2331 f2331: the caller qualifies only through a cleared hand. */
     function arrangeEventMember(claimed: number, converted: number): void {
       mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // target check
       mockDb.limit.mockResolvedValueOnce([]); // no live intent
       mockDb.limit.mockResolvedValueOnce([]); // no converted row
       mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // cleared event member
-      mockDb.limit.mockResolvedValueOnce([{ gameId: GAME_ID }]); // target's game
       mockDb.limit.mockResolvedValueOnce([]); // f2331c: no live hand under the lock
       const ids = (n: number) =>
         Array.from({ length: n }, (_, i) => ({ id: i }));
