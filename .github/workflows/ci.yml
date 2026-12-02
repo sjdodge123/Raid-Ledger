@@ -1510,7 +1510,8 @@ jobs:
   # files, postgres-owned PGDATA, ~50 root-owned avatar PNGs, and a
   # root-owned dump in /data/backups/daily/. Asserts the privilege-drop
   # entrypoint chowns the right paths, that postgresql.log and redis.log
-  # retain their original owners, that nginx workers and node drop to `app`,
+  # become app-owned (ROK-2341: app:app 644 / app:redis 660, so logrotate and
+  # the event listener run as app), that nginx workers and node drop to `app`,
   # and that no `PERMISSION DENIED` lines leak into docker logs.
   container-upgrade-path:
     needs: detect-changes
@@ -1541,8 +1542,8 @@ jobs:
             chmod 600 /data/.jwt_secret
             touch /data/.jwt_secret_migrated
             # Root-owned log files (pre-1036 state — entrypoint must flip
-            # api.log + nginx.log to app and KEEP postgresql.log/redis.log on
-            # their respective UIDs).
+            # api.log + nginx.log to app; since ROK-2341 postgresql.log and
+            # redis.log move from their service UIDs to app as well).
             printf "old api log\n"        > /data/logs/api.log
             printf "old nginx log\n"      > /data/logs/nginx.log
             printf "old postgresql log\n" > /data/logs/postgresql.log
@@ -1612,20 +1613,23 @@ jobs:
           echo "$LINE" | grep -E '^-rw-------[^ ]*[[:space:]]+[0-9]+[[:space:]]+app[[:space:]]+app' >/dev/null || {
             echo "❌ .jwt_secret is not app:app 600"; exit 1; }
 
-      - name: Assert postgresql.log retained postgres:postgres
+      # ROK-2341: logrotate and the supervisor event listener run as app, so
+      # every log is app-owned. The postgres program's tee runs as app;
+      # redis (and its tee) runs as redis and appends through the group.
+      - name: Assert postgresql.log is app:app (was postgres:postgres before ROK-2341)
         run: |
           LINE=$(docker exec rl-upgrade-test ls -l /data/logs/postgresql.log)
           echo "$LINE"
-          echo "$LINE" | grep -E '[[:space:]]postgres[[:space:]]+postgres[[:space:]]' >/dev/null || {
-            echo "❌ postgresql.log is NOT postgres:postgres after recursive chown (regression)"
+          echo "$LINE" | grep -E '^-rw-r--r--[^ ]*[[:space:]]+[0-9]+[[:space:]]+app[[:space:]]+app[[:space:]]' >/dev/null || {
+            echo "❌ postgresql.log is not app:app 644 after the upgrade (ROK-2341)"
             exit 1; }
 
-      - name: Assert redis.log retained redis:redis
+      - name: Assert redis.log is app:redis 660 (was redis:redis before ROK-2341)
         run: |
           LINE=$(docker exec rl-upgrade-test ls -l /data/logs/redis.log)
           echo "$LINE"
-          echo "$LINE" | grep -E '[[:space:]]redis[[:space:]]+redis[[:space:]]' >/dev/null || {
-            echo "❌ redis.log is NOT redis:redis after recursive chown (regression)"
+          echo "$LINE" | grep -E '^-rw-rw----[^ ]*[[:space:]]+[0-9]+[[:space:]]+app[[:space:]]+redis[[:space:]]' >/dev/null || {
+            echo "❌ redis.log is not app:redis 660 after the upgrade (ROK-2341)"
             exit 1; }
 
       - name: Assert api.log is app:app
