@@ -24,6 +24,7 @@ import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.se
 import { LfgSignupListener } from './lfg-signup.listener';
 import { LFG_EVENTS } from './lfg.constants';
 import { listConvertedGroupMembers } from './lfg-provenance.helpers';
+import { convertGroupLocked } from './lfg-convert-scoped.helpers';
 import {
   createGame,
   createMembers,
@@ -258,6 +259,45 @@ describe('creator convert edge cases (ROK-2331 f2331b)', () => {
       [a.userId, b.userId].sort(),
     );
   });
+});
+
+describe('a hand re-raised before the convert lock (ROK-2331 f2331c)', () => {
+  // The creator's signup cleared their hand, then they raised a new one. Run
+  // the locked convert directly with either pre-check verdict: 'event-member'
+  // is the race (re-raised after authorizeConvert, before the lock), 'member'
+  // pins the claim's already-converted guard on the ordinary path. Either way
+  // the live hand converts, the cleared row stays put, the roster lists once.
+  it.each(['event-member', 'member'] as const)(
+    "a '%s' caller holding a cleared and a live hand converts one row",
+    async (role) => {
+      const [a, b] = await createMembers(testApp, 'rraisealpha', 'rraisebravo');
+      const game = await createGame(testApp, 'Reraise Convert Game');
+      await raiseHand(a, game.id);
+      await raiseHand(b, game.id);
+      const eventId = await createEventAsMember(a, game.id);
+      await raiseHand(a, game.id);
+
+      const outcome = await convertGroupLocked(
+        testApp.db,
+        game.id,
+        { eventId },
+        null,
+        { userId: a.userId, role },
+      );
+
+      expect(outcome).toEqual({ converted: 2, claimed: false });
+      expect(await rowsOf(a.userId, game.id)).toEqual([
+        expect.objectContaining({ status: 'cleared', eventId: null }),
+        expect.objectContaining({ status: 'converted', eventId }),
+      ]);
+      const roster = await listConvertedGroupMembers(testApp.db, game.id, {
+        eventId,
+      });
+      expect(roster.map((m) => m.userId).sort()).toEqual(
+        [a.userId, b.userId].sort(),
+      );
+    },
+  );
 });
 
 const OWNER = 'blizzard';
