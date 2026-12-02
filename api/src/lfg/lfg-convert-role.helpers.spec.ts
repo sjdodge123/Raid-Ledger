@@ -165,21 +165,53 @@ describe('claimClearedHand (ROK-2331 f2331 MAJOR-1)', () => {
       }),
     );
     // where #0 is the membership subquery (constants only, uncorrelated);
-    // where #1 is the UPDATE's own filter.
+    // where #1 the caller's already-converted-into-this-event row;
+    // where #2 the one claimable row; where #3 the UPDATE's id filter.
     expect(paramsOf(mockDb.where, 0, 0)).toEqual([
       USER,
       EVENT,
       'signed_up',
       'tentative',
     ]);
-    const where = sqlOf(mockDb.where, 1, 0);
-    expect(where).toContain('"cleared_reason" is null');
-    expect(where).toContain('exists');
-    expect(paramsOf(mockDb.where, 1, 0).slice(0, 3)).toEqual([
+    const pick = sqlOf(mockDb.where, 2, 0);
+    expect(pick).toContain('"cleared_reason" is null');
+    expect(pick).toContain('exists');
+    expect(paramsOf(mockDb.where, 2, 0).slice(0, 3)).toEqual([
       USER,
       GAME,
       'cleared',
     ]);
+  });
+
+  // f2331b P2-2: a withdraw-then-re-raise leaves TWO unexpired cleared rows;
+  // claiming both listed the creator twice on the converted roster.
+  it('claims exactly ONE row: the newest qualifying cleared hand', async () => {
+    mockDb.returning.mockResolvedValueOnce([{ id: 5 }]);
+    await claimClearedHand(asDb(mockDb), USER, GAME, { eventId: EVENT }, null);
+    expect(mockDb.limit).toHaveBeenCalledWith(1);
+    const call: unknown[] = mockDb.orderBy.mock.calls[0] ?? [];
+    const order = call.map((a) => dialect.sqlToQuery(a as SQL).sql);
+    expect(order).toEqual([
+      '"lfg_intents"."created_at" desc',
+      '"lfg_intents"."id" desc',
+    ]);
+    expect(sqlOf(mockDb.where, 3, 0)).toContain('"lfg_intents"."id" in');
+  });
+
+  // f2331b P2-1/P2-2: once the caller has a row converted into this event
+  // (their live hand, or an earlier claim), nothing more is claimed.
+  it('claims nothing while the caller already has a row converted into the event', async () => {
+    mockDb.returning.mockResolvedValueOnce([]);
+    await claimClearedHand(asDb(mockDb), USER, GAME, { eventId: EVENT }, 'd:1');
+    expect(sqlOf(mockDb.where, 1, 0)).toContain('"converted_to_event_id" =');
+    expect(paramsOf(mockDb.where, 1, 0)).toEqual([
+      USER,
+      GAME,
+      'converted',
+      EVENT,
+      'd:1',
+    ]);
+    expect(sqlOf(mockDb.where, 2, 0)).toContain('not exists');
   });
 });
 

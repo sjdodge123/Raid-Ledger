@@ -178,6 +178,7 @@ function arrangeConvert(mockDb: MockDb, converted: number): void {
   mockDb.returning.mockResolvedValueOnce(
     Array.from({ length: converted }, (_, i) => ({ id: 100 + i })),
   );
+  mockDb.returning.mockResolvedValueOnce([]); // claimClearedHand: nothing to claim
 }
 
 describe('LfgService lifecycle events', () => {
@@ -711,6 +712,15 @@ describe('LfgService lifecycle events', () => {
       const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
       expect(result).toEqual({ converted: 2 });
       expect(mockDb.update).toHaveBeenCalledTimes(2);
+      expect(emittedNames()).toEqual([LFG_EVENTS.GROUP_CHANGED]);
+    });
+
+    // f2331b P2-3: the creator was the only hand left, so the claim is the
+    // whole conversion — the forum card must still hear about it.
+    it('emits GROUP_CHANGED for a claim-only conversion', async () => {
+      arrangeEventMember(1, 0);
+      const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
+      expect(result).toEqual({ converted: 0 });
       expect(emittedNames()).toEqual([LFG_EVENTS.GROUP_CHANGED]);
     });
 

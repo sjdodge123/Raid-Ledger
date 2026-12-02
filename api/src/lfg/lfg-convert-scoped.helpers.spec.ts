@@ -34,7 +34,7 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
       'raid:409',
     );
 
-    expect(converted).toBe(2);
+    expect(converted).toEqual({ converted: 2, claimed: false });
     expect(db.transaction).toHaveBeenCalledTimes(1);
     expect(order).toEqual(['lock', 'update']);
     const lock = JSON.stringify(db.execute.mock.calls[0]?.[0]);
@@ -46,27 +46,60 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
   // hand claims it under the lock first, so a repeat call becomes a retry.
   it('claims the event member hand under the lock, then converts', async () => {
     db.returning.mockResolvedValueOnce([{ id: 9 }]);
-    const converted = await convertGroupLocked(
+    const result = await convertGroupLocked(
       db as never,
       42,
       { eventId: 7 },
       'raid:409',
-      5,
+      { userId: 5, role: 'event-member' },
     );
-    expect(converted).toBe(2);
+    expect(result).toEqual({ converted: 2, claimed: true });
     expect(order).toEqual(['lock', 'update', 'update']);
   });
 
   it('converts nobody when the hand was already claimed', async () => {
     db.returning.mockResolvedValueOnce([]);
-    const converted = await convertGroupLocked(
+    const result = await convertGroupLocked(
       db as never,
       42,
       { eventId: 7 },
       'raid:409',
-      5,
+      { userId: 5, role: 'event-member' },
     );
-    expect(converted).toBe(0);
+    expect(result).toEqual({ converted: 0, claimed: false });
     expect(order).toEqual(['lock', 'update']);
+  });
+
+  // f2331b P2-1: the pre-check said 'member' (live hand), but the signup
+  // listener cleared that hand before the lock. The caller's cleared hand is
+  // still claimed, AFTER the group flip and under the same lock.
+  it("a 'member' caller's hand cleared by a race is claimed under the lock", async () => {
+    db.returning
+      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }]) // convertGroup
+      .mockResolvedValueOnce([{ id: 9 }]); // claimClearedHand
+    const result = await convertGroupLocked(
+      db as never,
+      42,
+      { eventId: 7 },
+      'raid:409',
+      { userId: 5, role: 'member' },
+    );
+    expect(result).toEqual({ converted: 2, claimed: true });
+    expect(order).toEqual(['lock', 'update', 'update']);
+  });
+
+  // f2331b P2-3: only the claim changed a row — still a change to announce.
+  it('reports a claim-only conversion as claimed', async () => {
+    db.returning
+      .mockResolvedValueOnce([{ id: 9 }]) // claimClearedHand
+      .mockResolvedValueOnce([]); // convertGroup: no live hands left
+    const result = await convertGroupLocked(
+      db as never,
+      42,
+      { eventId: 7 },
+      null,
+      { userId: 5, role: 'event-member' },
+    );
+    expect(result).toEqual({ converted: 0, claimed: true });
   });
 });

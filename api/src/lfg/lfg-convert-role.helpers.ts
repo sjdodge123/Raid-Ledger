@@ -5,11 +5,13 @@
 import { ForbiddenException } from '@nestjs/common';
 import {
   and,
+  desc,
   eq,
   exists,
   gt,
   inArray,
   isNull,
+  notExists,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -146,12 +148,17 @@ function eventMembership(eventId: number): SQL | undefined {
  * a repeat convert resolves to `'retry'` instead of sweeping hands raised
  * since. Membership is re-checked here, under the lock.
  *
+ * f2331b P2-2: exactly ONE row is claimed — the newest qualifying cleared
+ * hand in scope (a null scope = the fold, still one row) — and none at all
+ * once the caller already has a row converted into this event in scope (their
+ * live hand, or an earlier claim), so the roster lists them once.
+ *
  * @param db - The convert transaction.
- * @param userId - The caller who resolved to `'event-member'`.
+ * @param userId - The caller.
  * @param gameId - Game being converted.
  * @param target - The conversion target (a poll target claims nothing).
  * @param scope - The group being converted.
- * @returns Rows claimed; 0 = a concurrent convert already claimed it.
+ * @returns Rows claimed (0 or 1); 0 = nothing left to claim.
  */
 export async function claimClearedHand(
   db: LfgDb,
@@ -162,10 +169,7 @@ export async function claimClearedHand(
 ): Promise<number> {
   const eventId = target.eventId;
   if (target.pollId !== undefined || eventId === undefined) return 0;
-  const member = db
-    .select({ id: schema.eventSignups.id })
-    .from(schema.eventSignups)
-    .where(callerSignup(userId, eventId));
+  const pick = claimableHand(db, userId, gameId, eventId, scope);
   const rows = await db
     .update(schema.lfgIntents)
     .set({
@@ -174,9 +178,60 @@ export async function claimClearedHand(
       convertedToEventId: eventId,
       convertedAt: sql`statement_timestamp()`, // TDB:953
     })
-    .where(and(clearedHand(userId, gameId, scope), exists(member)))
+    .where(inArray(schema.lfgIntents.id, pick))
     .returning({ id: schema.lfgIntents.id });
   return rows.length;
+}
+
+/**
+ * The one row {@link claimClearedHand} may flip: the caller's newest
+ * qualifying cleared hand, while they are a member of the event and have no
+ * row converted into it yet. Every predicate binds constants, so the nested
+ * `lfg_intents` references resolve to their own subquery.
+ */
+function claimableHand(
+  db: LfgDb,
+  userId: number,
+  gameId: number,
+  eventId: number,
+  scope: LfgGroupScope,
+) {
+  const member = db
+    .select({ id: schema.eventSignups.id })
+    .from(schema.eventSignups)
+    .where(callerSignup(userId, eventId));
+  const already = db
+    .select({ id: schema.lfgIntents.id })
+    .from(schema.lfgIntents)
+    .where(convertedInto(userId, gameId, eventId, scope));
+  return db
+    .select({ id: schema.lfgIntents.id })
+    .from(schema.lfgIntents)
+    .where(
+      and(
+        clearedHand(userId, gameId, scope),
+        exists(member),
+        notExists(already),
+      ),
+    )
+    .orderBy(desc(schema.lfgIntents.createdAt), desc(schema.lfgIntents.id))
+    .limit(1);
+}
+
+/** The caller's row(s) already converted into `eventId`, inside `scope`. */
+function convertedInto(
+  userId: number,
+  gameId: number,
+  eventId: number,
+  scope: LfgGroupScope,
+): SQL | undefined {
+  return and(
+    eq(schema.lfgIntents.userId, userId),
+    eq(schema.lfgIntents.gameId, gameId),
+    eq(schema.lfgIntents.status, 'converted'),
+    eq(schema.lfgIntents.convertedToEventId, eventId),
+    groupScopeFilter(scope),
+  );
 }
 
 /** The caller's member signup on `eventId` — uncorrelated (constants only). */

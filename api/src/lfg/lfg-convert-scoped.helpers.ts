@@ -25,41 +25,63 @@ import {
 import { lfgGroupLockKey } from './lfg.constants';
 import { claimClearedHand } from './lfg-convert-role.helpers';
 
+/** ROK-2331 f2331b: who is converting, as {@link authorizeConvert} found. */
+export interface LfgConvertCaller {
+  userId: number;
+  role: 'member' | 'event-member';
+}
+
+/** What a locked convert changed. */
+export interface LfgConvertOutcome {
+  /** Live hands flipped — the `{ converted }` the endpoint answers. */
+  converted: number;
+  /** The caller's cleared hand was claimed (f2331b P2-3: still a change). */
+  claimed: boolean;
+}
+
+const NOTHING: LfgConvertOutcome = { converted: 0, claimed: false };
+
 /**
  * Convert one group's live hands inside a transaction behind the game's group
  * lock.
+ *
+ * ROK-2331: the caller's cleared hand is claimed under the same lock.
+ *   - `'event-member'` (they qualified only through it): claimed FIRST; if a
+ *     concurrent call already claimed it, nothing converts (a retry).
+ *   - `'member'` (f2331b P2-1): claimed AFTER the flip, whatever the pre-check
+ *     saw, so a hand the signup listener cleared in between is not left
+ *     behind. A hand the flip converted blocks the claim (one row per user).
  *
  * @param db - Drizzle handle; a transaction is opened here.
  * @param gameId - Game whose group converts.
  * @param target - The poll or event the group became.
  * @param scope - The group (null = every live hand of the game, the fold).
- * @param claimant - ROK-2331 f2331: the caller when they qualified only
- *   through a cleared hand (`'event-member'`). Their hand is claimed first,
- *   under the lock; if a concurrent call already claimed it, nothing converts.
- * @returns How many hands converted (0 = an idempotent retry).
+ * @param caller - The converting user (null = claim nothing).
+ * @returns Live hands converted, and whether the caller's hand was claimed
+ *   (`{0, false}` = an idempotent retry that changed nothing).
  */
 export function convertGroupLocked(
   db: LfgDb,
   gameId: number,
   target: LfgConversionTarget,
   scope: LfgGroupScope,
-  claimant: number | null = null,
-): Promise<number> {
+  caller: LfgConvertCaller | null = null,
+): Promise<LfgConvertOutcome> {
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtext(${lfgGroupLockKey(gameId)}))`,
     );
-    if (claimant !== null) {
-      const claimed = await claimClearedHand(
-        tx,
-        claimant,
-        gameId,
-        target,
-        scope,
-      );
-      if (claimed === 0) return 0;
+    const claim = (): Promise<number> =>
+      caller === null
+        ? Promise.resolve(0)
+        : claimClearedHand(tx, caller.userId, gameId, target, scope);
+    if (caller?.role === 'event-member') {
+      if ((await claim()) === 0) return NOTHING;
+      const converted = await convertGroup(tx, gameId, target, scope);
+      return { converted, claimed: true };
     }
-    return convertGroup(tx, gameId, target, scope);
+    const converted = await convertGroup(tx, gameId, target, scope);
+    return { converted, claimed: (await claim()) > 0 };
   });
 }
 
