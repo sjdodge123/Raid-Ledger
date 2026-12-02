@@ -13,7 +13,7 @@ import type {
     TasteProfileDimensionsDto,
 } from "@raid-ledger/contract";
 import { ArchetypePill } from "./ArchetypePill";
-import { chartPolarGridProps, chartPolarTick } from "../ui/chart-chrome";
+import { chartPolarGridProps, chartPolarTick } from "../ui/chart-polar-chrome";
 import {
     axisLabel,
     composeArchetypeLabel,
