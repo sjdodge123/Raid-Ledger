@@ -7,6 +7,7 @@
  * query is asserted so the status / membership rules cannot silently drift.
  * The end-to-end proof is `lfg-creator-convert.integration.spec.ts`.
  */
+import { ForbiddenException } from '@nestjs/common';
 import { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { createDrizzleMock, type MockDb } from '../common/testing/drizzle-mock';
@@ -14,6 +15,7 @@ import type { LfgDb } from './lfg-query.helpers';
 import { at } from '../common/testing/narrow';
 import {
   EVENT_MEMBER_SIGNUP_STATUSES,
+  authorizeConvert,
   claimClearedHand,
   resolveConvertRole,
 } from './lfg-convert-role.helpers';
@@ -178,5 +180,21 @@ describe('claimClearedHand (ROK-2331 f2331 MAJOR-1)', () => {
       GAME,
       'cleared',
     ]);
+  });
+});
+
+describe('authorizeConvert (ROK-2331)', () => {
+  it('403s a bystander', async () => {
+    arrange([], [], []);
+    await expect(
+      authorizeConvert(asDb(mockDb), USER, GAME, { eventId: EVENT }, null),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('passes the resolved role through', async () => {
+    arrange([], [], [{ id: 3 }]);
+    await expect(
+      authorizeConvert(asDb(mockDb), USER, GAME, { eventId: EVENT }, null),
+    ).resolves.toBe('event-member');
   });
 });

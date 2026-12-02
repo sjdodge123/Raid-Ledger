@@ -2,6 +2,7 @@
  * Who may convert an LFG group (moved out of `lfg-write.helpers.ts` for the
  * 300-line cap when ROK-2331 added the event-creator path).
  */
+import { ForbiddenException } from '@nestjs/common';
 import {
   and,
   eq,
@@ -82,6 +83,29 @@ export async function resolveConvertRole(
   if (await hasIntentRow(db, userId, gameId, retried)) return 'retry';
   const cleared = await isClearedEventMember(db, userId, gameId, target, scope);
   return cleared ? 'event-member' : null;
+}
+
+/**
+ * {@link resolveConvertRole}, 403ing a bystander (moved out of
+ * `lfg.service.ts` for its 300-line cap).
+ *
+ * @returns The caller's role — never null.
+ * @throws ForbiddenException when the caller is not in the group.
+ */
+export async function authorizeConvert(
+  db: LfgDb,
+  userId: number,
+  gameId: number,
+  target: LfgConversionTarget,
+  scope: LfgGroupScope,
+): Promise<Exclude<LfgConvertRole, null>> {
+  const role = await resolveConvertRole(db, userId, gameId, target, scope);
+  if (role === null) {
+    throw new ForbiddenException(
+      'Only a member of this LFG group can convert it',
+    );
+  }
+  return role;
 }
 
 /**

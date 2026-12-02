@@ -7,7 +7,6 @@
  */
 import {
   BadRequestException,
-  ForbiddenException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -60,7 +59,7 @@ import {
   type LfgUrgencyRequest,
 } from './lfg-write.helpers';
 import { bumpIntentUrgency, refreshGroupExpiry } from './lfg-urgency.helpers';
-import { resolveConvertRole } from './lfg-convert-role.helpers';
+import { authorizeConvert } from './lfg-convert-role.helpers';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { assertHandCap, resolveLfgGrouping } from './lfg-grouping.helpers';
 import { attachGroupCounts } from './lfg-group-list.helpers';
@@ -270,18 +269,7 @@ export class LfgService {
     // ROK-2352 review MAJOR-1: authorise against the GROUP being converted —
     // a hand in another group of the game grants nothing over this one.
     const scope = await this.convertScope(gameId, group);
-    const role = await resolveConvertRole(
-      this.db,
-      userId,
-      gameId,
-      target,
-      scope,
-    );
-    if (role === null) {
-      throw new ForbiddenException(
-        'Only a member of this LFG group can convert it',
-      );
-    }
+    const role = await authorizeConvert(this.db, userId, gameId, target, scope);
     await this.requireConversionTarget(gameId, target);
     // A retry-only caller (their row already converted into this target, no
     // live intent now) gets the idempotent answer and touches nobody: the
