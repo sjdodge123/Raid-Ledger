@@ -392,10 +392,11 @@ describe('POST /lfg/:gameId/invites — group cap (AC3, D13)', () => {
       first.userId,
       LFG_INVITE_GROUP_WINDOW_HOURS * HOUR_MS + HOUR_MS,
     );
-    // The last inviter still has budget; the backdated row freed the group's.
-    const last = at(inviters, inviters.length - 1);
+    // The host sent the backdated invite, so it freed BOTH the group's budget
+    // (5/6) and the host's own (2/3). The second inviter is still 3/3 and
+    // would hit the inviter cap, so the follow-up must come from the host.
     const next = await linkedMember('freed');
-    await expectSent(last.token, g.gameId, next.userId);
+    await expectSent(g.host.token, g.gameId, next.userId);
   });
 });
 
