@@ -8,6 +8,74 @@ jest.mock('node:fs');
 
 const mockFs = fs as jest.Mocked<typeof fs>;
 
+/**
+ * ROK-2341: capability tokens carried in a URL path, not a query string.
+ * The API runs without a global prefix (nginx strips `/api`), so each API
+ * path appears both with and without it. [label, input, expected].
+ */
+const PATH_TOKEN_CASES: [string, string, string][] = [
+  [
+    'a poll share path in an nginx line',
+    '1.2.3.4 - - "GET /p/poll/tok123 HTTP/1.1" 200',
+    '1.2.3.4 - - "GET /p/poll/[REDACTED] HTTP/1.1" 200',
+  ],
+  [
+    'a poll share path in a pino url field',
+    '{"url":"/p/poll/abc?x=1","ok":1}',
+    '{"url":"/p/poll/[REDACTED]?x=1","ok":1}',
+  ],
+  [
+    'an invite path in a Referer header',
+    'Referer: https://raid.example.net/i/AbC123#top',
+    'Referer: https://raid.example.net/i/[REDACTED]#top',
+  ],
+  [
+    'a hub invite page in a full URL',
+    '"https://raid.example.net:8443/h/hubTok/x"',
+    '"https://raid.example.net:8443/h/[REDACTED]/x"',
+  ],
+  [
+    'a scheduling-poll share API path',
+    'GET /api/scheduling-polls/share/s3cr3t 200',
+    'GET /api/scheduling-polls/share/[REDACTED] 200',
+  ],
+  [
+    'an unprefixed scheduling-poll join path',
+    '{"url":"/scheduling-polls/share/s3cr3t/join"}',
+    '{"url":"/scheduling-polls/share/[REDACTED]/join"}',
+  ],
+  [
+    'a hub invites API path',
+    "req=/api/hubs/invites/hT0k/join",
+    'req=/api/hubs/invites/[REDACTED]/join',
+  ],
+  [
+    'an unprefixed hub invites path',
+    'GET /hubs/invites/hT0k',
+    'GET /hubs/invites/[REDACTED]',
+  ],
+  [
+    'an event invite API path',
+    "('/api/invite/C0de/og')",
+    "('/api/invite/[REDACTED]/og')",
+  ],
+  [
+    'an unprefixed event invite path',
+    'url=/invite/C0de,next',
+    'url=/invite/[REDACTED],next',
+  ],
+  [
+    'a calendar feed path',
+    'GET /api/cal/u/feedTok.ics 200',
+    'GET /api/cal/u/[REDACTED] 200',
+  ],
+  [
+    'an unprefixed calendar feed path at line start',
+    '/cal/u/feedTok.ics\n/i/second',
+    '/cal/u/[REDACTED]\n/i/[REDACTED]',
+  ],
+];
+
 /** Backlog 2938 fixtures: [label, input, expected]. */
 const SCRUB_SHAPE_CASES: [string, string, string][] = [
   [
@@ -85,6 +153,7 @@ const SCRUB_SHAPE_CASES: [string, string, string][] = [
     '{"set-cookie":["a=1; HttpOnly", "b=\\"2\\""],"x":1}',
     '{"set-cookie":["[REDACTED]"],"x":1}',
   ],
+  ...PATH_TOKEN_CASES,
 ];
 
 /** Repeat `unit` until the line is at least 200k chars. */
@@ -123,6 +192,12 @@ const SCRUB_TIMING_CASES: [string, string][] = [
     'secret=',
     'Authorization:',
     'Authorization: Bearer ',
+    '/i/',
+    ' /h/',
+    '"/p/poll/',
+    ' /api/hubs/invites/',
+    ' https://a',
+    ' https://a/i/',
   ].map((prefix): [string, string] => [`${prefix} repeated`, line200k(prefix)]),
 ];
 
@@ -132,6 +207,10 @@ const SCRUB_SHAPE_NEGATIVES: [string, string][] = [
   ['an eyJ fragment without dots', 'token prefix eyJustAWord seen'],
   ['look-alike query keys', 'GET /search?keyboard=us&monkey=1&barcode=9'],
   ['prose mentioning a cookie', 'missing cookie: please sign in again'],
+  ['an /i/ segment mid-path', 'GET /api/x/i/y 200'],
+  ['an /h/ segment mid-path', '{"url":"/api/foo/h/bar"}'],
+  ['an invite word mid-path', 'GET /api/events/invite/x 200'],
+  ['a bare /i/ with no token', 'GET /i/ 404'],
 ];
 
 function describeLogsService() {

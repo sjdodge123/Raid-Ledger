@@ -71,6 +71,17 @@ const SHAPED_SCRUB_RULES: ShapedScrubRule[] = [
     pattern: /\b((?:Set-)?Cookie:)\s*[^\s=;:]+=[^\r\n]*/gi,
     replacement: '$1 [REDACTED]',
   },
+  // ROK-2341: capability tokens carried in a URL PATH (poll share, event and
+  // hub invites, ICS feed) — the same list nginx keeps out of its access log.
+  // The API has no global prefix, so `/api` is optional. The path must start
+  // a URL (line/string start, whitespace, a quote, `(`, `=`, `,`, or an
+  // `http(s)://host`), so `/api/x/i/y` is left alone. The host class excludes
+  // `/`, so a failed match backtracks at most once per character: linear.
+  {
+    pattern:
+      /(^|[\s"'(=,]|https?:\/\/[^\s/"'?#]+)((?:\/api)?\/(?:p\/poll|i|h|invite|hubs\/invites|scheduling-polls\/share|cal\/u)\/)[^\s/?#"'\\),;&\]]+/g,
+    replacement: '$1$2[REDACTED]',
+  },
 ];
 
 /**
