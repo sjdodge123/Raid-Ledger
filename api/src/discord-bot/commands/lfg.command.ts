@@ -56,6 +56,7 @@ import {
 import {
   catalogueChoices,
   findVisibleLfgGame,
+  refusePickGameFirst,
   joinRequest,
   resolveGameDungeon,
   type LfgGamePick,
@@ -218,6 +219,7 @@ export class LfgCommand
     const urgency = interaction.options.getString('urgency');
     const dungeon = interaction.options.getString(LFG_DUNGEON_OPTION);
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    if (await refusePickGameFirst(interaction, dungeon)) return;
     const caller = await this.resolveCaller(interaction.user.id);
     if (!caller) {
       await interaction.editReply(LFG_UNLINKED_REPLY);
