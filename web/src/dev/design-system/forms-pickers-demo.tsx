@@ -17,10 +17,11 @@ import { MemberCombobox, type MemberOption } from '../../components/shared/membe
 import { StateFrame } from './design-system-bits';
 
 /**
- * Runtime provider data, as the Discord plugin registers it
- * (plugins/discord/register.ts) — brandColor takes data like this, never a theme colour.
+ * Runtime provider data, as the server sends it in `provider.color` — brandColor
+ * takes data like this, never a theme or a known brand colour (Discord / Steam
+ * use their variants, ROK-2346).
  */
-const DISCORD_BRAND = '#5865F2';
+const SERVER_PROVIDER_COLOR = '#24292F';
 /** A sample caller-supplied colour for the ColorInput demo — caller data, not a theme value. */
 const DEMO_ACCENT = '#10b981';
 
@@ -68,11 +69,17 @@ function MemberComboboxDemo(): JSX.Element {
 
 function BrandButtonDemo(): JSX.Element {
     return (
-        <StateFrame label="Button — brandColor (runtime fill)" note="Provider / brand data only. The inline fill replaces the variant; the label is white or dark — whichever has the higher contrast on the fill — on every scheme (ROK-1472).">
-            <Button brandColor={DISCORD_BRAND}>Link Discord</Button>
-            <Button brandColor={DISCORD_BRAND} size="sm">Continue with Discord</Button>
-            <Button brandColor={DEMO_ACCENT}>Light accent</Button>
-        </StateFrame>
+        <>
+            <StateFrame label="Button — discord / steam (brand variants)" note="The one Discord and Steam button (ROK-2346): fixed --color-brand-* tokens no scheme remaps, white label on every scheme.">
+                <Button variant="discord">Link Discord</Button>
+                <Button variant="discord" size="sm">Continue with Discord</Button>
+                <Button variant="steam">Link Steam</Button>
+            </StateFrame>
+            <StateFrame label="Button — brandColor (runtime fill)" note="Server-sent provider data only. The inline fill replaces the variant; the label is white or dark — whichever has the higher contrast on the fill — on every scheme (ROK-1472).">
+                <Button brandColor={SERVER_PROVIDER_COLOR}>Continue with GitHub</Button>
+                <Button brandColor={DEMO_ACCENT}>Light accent</Button>
+            </StateFrame>
+        </>
     );
 }
 

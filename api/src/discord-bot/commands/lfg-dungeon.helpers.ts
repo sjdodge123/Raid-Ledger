@@ -26,6 +26,19 @@ export const LFG_DUNGEON_OPTION = 'dungeon';
 export const LFG_ANY_DUNGEON_VALUE = 'any';
 /** The `''` group's label in a WoW game. */
 export const LFG_ANY_DUNGEON_LABEL = 'Any dungeon';
+/**
+ * ROK-2374: the sentinel value of the one `dungeon` choice offered while the
+ * `game` option is blank or unresolved. Never a group key; `/lfg` refuses it.
+ */
+export const LFG_PICK_GAME_FIRST_VALUE = '__pick_game_first__';
+/** ROK-2374: that choice — a hint, not a group. */
+export const LFG_PICK_GAME_FIRST_CHOICE: LfgDungeonChoice = {
+  name: 'Pick a game first',
+  value: LFG_PICK_GAME_FIRST_VALUE,
+};
+/** ROK-2374: the ephemeral reply when the sentinel is submitted. */
+export const LFG_PICK_GAME_FIRST_REPLY =
+  'Pick a game in `game:` first, then choose a dungeon.';
 /** Discord's cap on autocomplete choices and on a choice's label. */
 const MAX_CHOICES = 25;
 const MAX_CHOICE_NAME = 100;

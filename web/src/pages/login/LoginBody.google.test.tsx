@@ -39,10 +39,11 @@ describe('LoginBody placement split (ROK-2371)', () => {
         expect(screen.queryByLabelText(/username/i)).toBeNull();
     });
 
-    it('Google is a neutral button with no brand fill; Discord keeps its fill', () => {
+    it('Google is a neutral button with no brand fill; Discord keeps its brand fill', () => {
         render(<LoginBody {...props()} />);
         expect(button('Sign in with Google')).not.toHaveAttribute('data-brand-fill');
-        expect(button('Continue with Discord')).toHaveAttribute('data-brand-fill');
+        expect(button('Sign in with Google')).not.toHaveClass('bg-brand-discord');
+        expect(button('Continue with Discord'), 'Discord is the brand-token variant (ROK-2346)').toHaveClass('bg-brand-discord', 'text-white');
     });
 
     it('an alternate method only appears inside "Try another way"', () => {

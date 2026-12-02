@@ -8,17 +8,7 @@
  * poisons the whole transaction, savepoints included (memory
  * `reference_postgres_savepoint_does_not_contain_violations`).
  */
-import {
-  and,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  lte,
-  or,
-  sql,
-  type SQL,
-} from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type {
   LfgIntentDto,
   LfgIntentStatus,
@@ -28,7 +18,6 @@ import type {
 import * as schema from '../drizzle/schema';
 import { defined } from '../common/defined.helpers';
 import type { LfgDb } from './lfg-query.helpers';
-import { convertedToTarget } from './lfg-provenance.helpers';
 import { tonightExpiresAt } from './lfg-tonight.helpers';
 import { agedBoardPostGroups } from './lfg-post-age.helpers';
 import {
@@ -341,72 +330,6 @@ export async function convertHolderIntent(
     )
     .returning({ id: schema.lfgIntents.id });
   return rows.length;
-}
-
-/**
- * The caller's standing to convert this game's group RIGHT NOW.
- *
- *   - `'member'` — they hold a live active intent on the game, so they may
- *     convert the current live group.
- *   - `'retry'`  — their only qualifying row already converted into *this
- *     exact target*: a retry of their own call. It must stay idempotent rather
- *     than 403, but it grants NO authority over whoever is live now — otherwise
- *     a former participant could flip a later group into their stale target.
- *   - `null`     — neither; a bystander.
- *
- * A `converted` row pointing at some OTHER poll/event is a past group and
- * grants nothing (Codex P1-b).
- *
- * @param db - Drizzle handle.
- * @param userId - Caller.
- * @param gameId - Game to check.
- * @param target - The conversion target from the request.
- * @param scope - ROK-2352: the group being converted; only a row IN it
- *   counts (null = the whole game: the fold and pre-group callers).
- */
-export async function resolveConvertRole(
-  db: LfgDb,
-  userId: number,
-  gameId: number,
-  target: LfgConversionTarget,
-  scope: LfgGroupScope = null,
-): Promise<LfgConvertRole> {
-  const live = and(
-    eq(schema.lfgIntents.status, 'active'),
-    gt(schema.lfgIntents.expiresAt, new Date()),
-    groupScopeFilter(scope),
-  );
-  if (await hasIntentRow(db, userId, gameId, live)) return 'member';
-  const retried = and(
-    eq(schema.lfgIntents.status, 'converted'),
-    convertedToTarget(target),
-    groupScopeFilter(scope),
-  );
-  return (await hasIntentRow(db, userId, gameId, retried)) ? 'retry' : null;
-}
-
-/** What {@link resolveConvertRole} found. */
-export type LfgConvertRole = 'member' | 'retry' | null;
-
-/** True when the caller has at least one row on the game matching `filter`. */
-async function hasIntentRow(
-  db: LfgDb,
-  userId: number,
-  gameId: number,
-  filter: SQL | undefined,
-): Promise<boolean> {
-  const [row] = await db
-    .select({ id: schema.lfgIntents.id })
-    .from(schema.lfgIntents)
-    .where(
-      and(
-        eq(schema.lfgIntents.userId, userId),
-        eq(schema.lfgIntents.gameId, gameId),
-        filter,
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
 }
 
 /** One game the sweep touched, and who lapsed on it. */
