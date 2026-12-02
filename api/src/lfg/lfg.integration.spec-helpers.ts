@@ -118,6 +118,8 @@ export type LfgIntentRow = {
 // ─── Fixtures ───────────────────────────────────────────────────────────────
 
 let gameSeq = 0;
+/** Per-call counter for {@link createLineupMatch}'s unique `public_slug`. */
+let lineupSeq = 0;
 
 /** Create a game. `cooptimusOnlineMax` drives the viability signal (AC14). */
 export async function createGame(
@@ -176,7 +178,13 @@ export async function createLineupMatch(
       .values({
         title: 'LFG convert target',
         createdBy,
-        publicSlug: `lfg${Date.now().toString(36)}${gameSeq}`.slice(0, 16),
+        // ROK-2326: a per-call counter FIRST, so two lineups made in the same
+        // millisecond (one test, two polls) never share the unique slug.
+        publicSlug:
+          `lfg${(lineupSeq += 1).toString(36)}${Date.now().toString(36)}`.slice(
+            0,
+            16,
+          ),
       })
       .returning(),
     'inserted community lineup row',
