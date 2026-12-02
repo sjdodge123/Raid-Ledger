@@ -414,10 +414,6 @@
     border-color: rgba(203, 213, 225, 0.4);
 }
 
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-detail-roster h2 {
-    color: #64748b;
-}
-
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-detail-roster__group h3 {
     color: #475569;  /* slate-600: was slate-400 at 2.44:1 (ROK-2338) */
 }

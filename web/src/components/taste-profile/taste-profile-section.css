@@ -267,12 +267,6 @@
 
 :is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
     [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
-    .intensity-badge__focus,
-:is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
-    [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
-    .partner-row__meta,
-:is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
-    [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
     .taste-radar__title-prefix {
     color: #64748b;
 }
