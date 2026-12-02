@@ -15,17 +15,35 @@ if [ -n "$DATABASE_URL" ]; then
     # ROK-2341: the password goes to pg_dump through PGPASSWORD, never argv
     # (every uid can read /proc/<pid>/cmdline): pg_dump gets DATABASE_URL with
     # the password stripped. node reads DATABASE_URL from its environment, so
-    # the URL never reaches an argv either. DATABASE_URL is always a URL here
-    # (postgres.js needs one); a parse failure just skips the snapshot.
-    SNAPSHOT_URL=$(node -e 'const u = new URL(process.env.DATABASE_URL); u.password = ""; process.stdout.write(u.href)' 2>/dev/null) || SNAPSHOT_URL=""
-    SNAPSHOT_PGPASSWORD=$(node -e 'process.stdout.write(decodeURIComponent(new URL(process.env.DATABASE_URL).password))' 2>/dev/null) || SNAPSHOT_PGPASSWORD=""
-    if [ -n "$SNAPSHOT_URL" ] && PGPASSWORD="$SNAPSHOT_PGPASSWORD" pg_dump --format=custom --no-owner --no-privileges --file="$SNAPSHOT_FILE" "$SNAPSHOT_URL" 2>/dev/null; then
+    # the URL never reaches an argv either; only this parser's code does.
+    # A single-host URL goes through WHATWG URL (handles percent-encoding); a
+    # multi-host one (user:pass@db1:5432,db2:5432/db), which WHATWG rejects but
+    # libpq accepts, falls back to cutting the userinfo off with a string op.
+    # The password is only ever written to the $(...) capture, never logged.
+    PG_URL_SPLIT='const raw = process.env.DATABASE_URL || "";
+function split() {
+  try { const u = new URL(raw); const pw = decodeURIComponent(u.password); u.password = ""; return { url: u.href, pw }; } catch (e) {}
+  const m = /^([a-z][a-z0-9+.-]*:\/\/)([^@\/?#]*)@(.*)$/i.exec(raw);
+  if (!m) return { url: raw, pw: "" };
+  const i = m[2].indexOf(":");
+  if (i < 0) return { url: raw, pw: "" };
+  return { url: m[1] + m[2].slice(0, i) + "@" + m[3], pw: decodeURIComponent(m[2].slice(i + 1)) };
+}'
+    SNAPSHOT_URL=$(node -e "$PG_URL_SPLIT; process.stdout.write(split().url)" 2>/dev/null) || SNAPSHOT_URL=""
+    SNAPSHOT_PGPASSWORD=$(node -e "$PG_URL_SPLIT; process.stdout.write(split().pw)" 2>/dev/null) || SNAPSHOT_PGPASSWORD=""
+    # A URL without a password keeps whatever PGPASSWORD (or ~/.pgpass) the
+    # operator already provides: PGPASSWORD is only overridden when the URL
+    # carries one, and only inside the subshell that runs pg_dump.
+    if [ -n "$SNAPSHOT_URL" ] && (
+        if [ -n "$SNAPSHOT_PGPASSWORD" ]; then export PGPASSWORD="$SNAPSHOT_PGPASSWORD"; fi
+        pg_dump --format=custom --no-owner --no-privileges --file="$SNAPSHOT_FILE" "$SNAPSHOT_URL" 2>/dev/null
+    ); then
         echo "✅ Pre-migration snapshot saved: $SNAPSHOT_FILE"
     else
         echo "⚠️ Pre-migration snapshot skipped (database may not exist yet)"
         rm -f "$SNAPSHOT_FILE" 2>/dev/null || true
     fi
-    unset SNAPSHOT_URL SNAPSHOT_PGPASSWORD
+    unset SNAPSHOT_URL SNAPSHOT_PGPASSWORD PG_URL_SPLIT
 
     echo "📦 Running database migrations (Sentry-instrumented)..."
 
