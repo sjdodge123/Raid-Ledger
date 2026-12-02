@@ -19,8 +19,9 @@ RL_PG_PASSWORD_FILE="${RL_PG_PASSWORD_FILE:-/data/.pg_password}"
 RL_PG_PASSWORD_OWNER="${RL_PG_PASSWORD_OWNER:-app:app}"
 RL_PG_HBA_OWNER="${RL_PG_HBA_OWNER:-postgres:postgres}"
 RL_SU_EXEC="${RL_SU_EXEC:-/sbin/su-exec}"
-# Must stay identical to Dockerfile.allinone's ENV DATABASE_URL: it is the
-# marker for "the operator did not override DATABASE_URL".
+# Must stay identical to Dockerfile.allinone's ENV DATABASE_URL (the baked
+# default); rl_pg_url_is_embedded_default matches it and operator copies of it.
+# shellcheck disable=SC2034 # documents the baked default; the test asserts it
 RL_PG_DEFAULT_URL='postgresql://raid_ledger:raid_ledger@localhost:5432/raid_ledger'
 
 # rl_pg_password_valid <value>: lowercase hex, 32..128 chars. The file is
@@ -108,31 +109,51 @@ HBA
   echo "🔒 Postgres: pg_hba.conf → peer (socket) + scram-sha-256 (loopback TCP)"
 }
 
-# rl_pg_apply_role_password (root, Postgres running): sets the persisted
-# password on raid_ledger as a SCRAM verifier. The value reaches psql through
-# its environment only; \getenv + :'rl_pw' quote it as a literal. The failing
-# statement is kept out of the server log (log_min_error_statement) and out of
-# pg_stat_statements when that module is loaded.
+# rl_pg_apply_role_password [ALTER|CREATE] (root, Postgres running): sets the
+# persisted password on raid_ledger as a SCRAM verifier (CREATE makes the role
+# with it in the same statement, so a fresh init never leaves a role without
+# one). Idempotent: entrypoint.sh re-applies it on every non-fresh boot. The
+# value reaches psql through its environment only; \getenv + :'rl_pw' quote it
+# as a literal. The statement is kept out of the server log
+# (log_min_error_statement) and out of pg_stat_statements when it is loaded.
 rl_pg_apply_role_password() {
-  local pw
+  local pw verb="${1:-ALTER}"
+  case "$verb" in ALTER | CREATE) ;; *) echo "rl_pg_apply_role_password: bad verb" >&2; return 2 ;; esac
   pw=$(rl_pg_read_password) || return 1
-  RL_PG_NEW_PASSWORD="$pw" "$RL_SU_EXEC" postgres psql -v ON_ERROR_STOP=1 -qX -d postgres <<'SQL'
+  {
+    cat <<'SQL'
 \getenv rl_pw RL_PG_NEW_PASSWORD
 SET log_min_error_statement = panic;
 SET log_statement = 'none';
 SET pg_stat_statements.track_utility = off;
 SET password_encryption = 'scram-sha-256';
-ALTER ROLE raid_ledger WITH LOGIN PASSWORD :'rl_pw';
 SQL
+    printf "%s ROLE raid_ledger WITH LOGIN PASSWORD :'rl_pw';\n" "$verb"
+  } | RL_PG_NEW_PASSWORD="$pw" "$RL_SU_EXEC" postgres psql -v ON_ERROR_STOP=1 -qX -d postgres
 }
 
-# rl_pg_resolve_database_url (app, start-api.sh): when DATABASE_URL is still
-# the baked default, rebuilds it with the persisted password (hex needs no
-# URL encoding) and exports it. An operator-set DATABASE_URL is left alone.
+# rl_pg_url_is_embedded_default <url>: true for a DATABASE_URL that reaches
+# the embedded DB with the pre-ROK-2341 constant password (raid_ledger /
+# raid_ledger, localhost / 127.0.0.1 / [::1], port 5432 or none, database
+# raid_ledger, any query string). Sets RL_PG_URL_SCHEME/HOST/PORT/QUERY.
+rl_pg_url_is_embedded_default() {
+  local re='^(postgres|postgresql)://raid_ledger:raid_ledger@(localhost|127\.0\.0\.1|\[::1\])(:5432)?/raid_ledger(\?.*)?$'
+  [[ "$1" =~ $re ]] || return 1
+  RL_PG_URL_SCHEME="${BASH_REMATCH[1]}"
+  RL_PG_URL_HOST="${BASH_REMATCH[2]}"
+  RL_PG_URL_PORT="${BASH_REMATCH[3]}"
+  RL_PG_URL_QUERY="${BASH_REMATCH[4]}"
+}
+
+# rl_pg_resolve_database_url (app, start-api.sh): when DATABASE_URL is the
+# baked default, or an operator copy of it aimed at the embedded DB with the
+# old constant password, rebuilds it with the persisted password (hex needs
+# no URL encoding; host, port and query kept) and exports it. Any other
+# DATABASE_URL is left alone.
 rl_pg_resolve_database_url() {
   local pw
-  [ "${DATABASE_URL:-}" = "$RL_PG_DEFAULT_URL" ] || return 0
+  rl_pg_url_is_embedded_default "${DATABASE_URL:-}" || return 0
   pw=$(rl_pg_read_password) || return 1
-  export DATABASE_URL="postgresql://raid_ledger:${pw}@localhost:5432/raid_ledger"
+  export DATABASE_URL="${RL_PG_URL_SCHEME}://raid_ledger:${pw}@${RL_PG_URL_HOST}${RL_PG_URL_PORT}/raid_ledger${RL_PG_URL_QUERY}"
   echo "🔑 DATABASE_URL: embedded Postgres password loaded from $RL_PG_PASSWORD_FILE"
 }

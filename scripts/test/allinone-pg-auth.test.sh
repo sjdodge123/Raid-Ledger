@@ -112,6 +112,18 @@ check "apply: scram encryption" 'grep -q "password_encryption = '"'"'scram-sha-2
 check "apply: quoted variable" 'grep -q "ALTER ROLE raid_ledger WITH LOGIN PASSWORD :'"'"'rl_pw'"'"';" "$WORK/stdin"'
 check "apply: statement kept out of the server log" 'grep -q "log_min_error_statement = panic" "$WORK/stdin"'
 check "apply: env var not left exported" '[ -z "${RL_PG_NEW_PASSWORD:-}" ]'
+rl_pg_apply_role_password CREATE >/dev/null; rc=$?
+check "apply CREATE: role created with the password in one statement" '[ "$rc" = 0 ] && grep -q "^CREATE ROLE raid_ledger WITH LOGIN PASSWORD :'"'"'rl_pw'"'"';$" "$WORK/stdin" && ! grep -q "^ALTER" "$WORK/stdin"'
+check "apply CREATE: password not in SQL text" '! grep -q "$PW1" "$WORK/stdin"'
+rm -f "$WORK/stdin"
+rl_pg_apply_role_password "DROP" >/dev/null 2>&1; rc=$?
+check "apply: unknown verb refused before psql runs" '[ "$rc" != 0 ] && [ ! -e "$WORK/stdin" ]'
+
+# --- entrypoint wiring: re-apply on every non-fresh boot (interrupted upgrade) --
+EP="$REPO_ROOT/docker/allinone/entrypoint.sh"
+check "entrypoint: apply gated on non-fresh init only" 'grep -q "^  if \[ \"\$RL_PG_FRESH_INIT\" = 0 \]; then$" "$EP"'
+check "entrypoint: apply not gated on a new file or a trust line" '! grep -q "RL_PG_PASSWORD_GENERATED\" = 1" "$EP"'
+check "init-db: role created with its password" 'grep -q "^  rl_pg_apply_role_password CREATE$" "$REPO_ROOT/docker/allinone/init-db.sh" && ! grep -q "CREATE USER raid_ledger" "$REPO_ROOT/docker/allinone/init-db.sh"'
 
 # --- DATABASE_URL for the api ---------------------------------------------------
 export DATABASE_URL="$RL_PG_DEFAULT_URL"
@@ -121,6 +133,20 @@ check "default url: exported" '[ "$(bash -c "printf %s \"\$DATABASE_URL\"")" = "
 export DATABASE_URL="postgresql://me:custom@db.example:5432/rl"
 rl_pg_resolve_database_url >/dev/null
 check "override url: untouched" '[ "$DATABASE_URL" = "postgresql://me:custom@db.example:5432/rl" ]'
+# Operator copies of the old default (embedded DB, old constant password) are
+# upgraded too; host, port and query string are kept.
+url_case() { # <label> <input> <expected>
+  export DATABASE_URL="$2"; rl_pg_resolve_database_url >/dev/null
+  check "$1" '[ "$DATABASE_URL" = "'"$3"'" ]'
+}
+url_case "old-pw url: 127.0.0.1, no port" "postgresql://raid_ledger:raid_ledger@127.0.0.1/raid_ledger" "postgresql://raid_ledger:${PW1}@127.0.0.1/raid_ledger"
+url_case "old-pw url: [::1] + query kept" "postgresql://raid_ledger:raid_ledger@[::1]:5432/raid_ledger?sslmode=disable&application_name=rl" "postgresql://raid_ledger:${PW1}@[::1]:5432/raid_ledger?sslmode=disable&application_name=rl"
+url_case "old-pw url: postgres:// scheme" "postgres://raid_ledger:raid_ledger@localhost:5432/raid_ledger?connect_timeout=5" "postgres://raid_ledger:${PW1}@localhost:5432/raid_ledger?connect_timeout=5"
+url_case "override: other port untouched" "postgresql://raid_ledger:raid_ledger@localhost:5433/raid_ledger" "postgresql://raid_ledger:raid_ledger@localhost:5433/raid_ledger"
+url_case "override: other host untouched" "postgresql://raid_ledger:raid_ledger@db:5432/raid_ledger" "postgresql://raid_ledger:raid_ledger@db:5432/raid_ledger"
+url_case "override: other password untouched" "postgresql://raid_ledger:other@localhost:5432/raid_ledger" "postgresql://raid_ledger:other@localhost:5432/raid_ledger"
+url_case "override: other database untouched" "postgresql://raid_ledger:raid_ledger@localhost:5432/raid_ledger_test" "postgresql://raid_ledger:raid_ledger@localhost:5432/raid_ledger_test"
+url_case "override: other user untouched" "postgresql://postgres:raid_ledger@localhost:5432/raid_ledger" "postgresql://postgres:raid_ledger@localhost:5432/raid_ledger"
 export DATABASE_URL="$RL_PG_DEFAULT_URL"
 printf 'bad pw' > "$RL_PG_PASSWORD_FILE"
 rl_pg_resolve_database_url >/dev/null 2>&1; rc=$?

@@ -214,20 +214,21 @@ if [ -s "${PGDATA}/PG_VERSION" ]; then
     -c "CREATE EXTENSION IF NOT EXISTS vector;" \
     -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;" \
     -c "GRANT EXECUTE ON FUNCTION pg_stat_statements_reset(oid, oid, bigint) TO raid_ledger;"
-  # ROK-2341 (L3170) upgrade path, idempotent: a volume whose pg_hba.conf
-  # still trusts (initdb'd before ROK-2341), or a password file generated on
-  # this boot, gets the persisted password set on raid_ledger now; the
-  # pg_hba.conf swap waits until Postgres is stopped. A second boot finds no
-  # trust line and an existing file, and changes nothing.
+  # ROK-2341 (L3170), idempotent: every boot that is not a fresh initdb
+  # re-applies /data/.pg_password to raid_ledger (milliseconds). Gating it on
+  # "file new this boot" or "pg_hba still trusts" lost the password for good
+  # when that one boot died before the apply (stop, power loss, a FATAL).
+  # A volume whose pg_hba.conf still trusts (initdb'd before ROK-2341) gets the
+  # pg_hba.conf swap once Postgres is stopped.
   RL_PG_HARDEN_HBA=0
   if rl_pg_hba_needs_hardening; then RL_PG_HARDEN_HBA=1; fi
-  if [ "$RL_PG_FRESH_INIT" = 0 ] && { [ "$RL_PG_HARDEN_HBA" = 1 ] || [ "$RL_PG_PASSWORD_GENERATED" = 1 ]; }; then
+  if [ "$RL_PG_FRESH_INIT" = 0 ]; then
     if ! rl_pg_apply_role_password; then
       echo "❌ FATAL: could not set the raid_ledger password from /data/.pg_password"
       /sbin/su-exec postgres pg_ctl -D "${PGDATA}" -m fast -w stop || true
       exit 1
     fi
-    echo "🔑 Postgres: raid_ledger password set from /data/.pg_password"
+    echo "🔑 Postgres: raid_ledger password applied from /data/.pg_password"
   fi
   /sbin/su-exec postgres pg_ctl -D "${PGDATA}" -m fast -w stop
   if [ "$RL_PG_HARDEN_HBA" = 1 ]; then rl_pg_write_hardened_hba || exit 1; fi

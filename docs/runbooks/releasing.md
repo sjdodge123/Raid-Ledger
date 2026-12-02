@@ -130,6 +130,31 @@ the two agree.
 **Publish images** (`softprops/action-gh-release`) is the only creator of the GitHub release: the
 Quick Deploy body first, then the generated notes.
 
+### Rolling back past ROK-2341 PR B
+
+From ROK-2341 PR B the all-in-one image's embedded Postgres uses `peer` on the socket and
+`scram-sha-256` on loopback TCP, with a random `raid_ledger` password in `/data/.pg_password`. The
+first boot keeps the old trust file as `/data/postgresql/pg_hba.conf.pre-rok2341`. An **older image**
+on that volume starts Postgres but its API cannot connect: it still sends the old constant password.
+After a downgrade, put the trust file back and restart (`cp` onto the existing file keeps its
+`postgres` owner and `0600` mode):
+
+```bash
+docker exec <container> sh -c 'cp /data/postgresql/pg_hba.conf.pre-rok2341 /data/postgresql/pg_hba.conf && su-exec postgres pg_ctl -D /data/postgresql reload' && docker restart <container>
+```
+
+Upgrading again re-hardens on boot: the entrypoint sees the trust lines, swaps `pg_hba.conf` back
+(the `.pre-rok2341` copy is never overwritten) and applies the same `/data/.pg_password`, which every
+non-fresh boot re-applies anyway. Do not delete that file to "reset" it; a new one is generated and
+applied on the next boot, which is harmless but pointless.
+
+A psql shell now goes through peer auth as the `postgres` OS user — `-U raid_ledger` over the socket
+is refused:
+
+```bash
+docker exec -it -u postgres <container> psql -d raid_ledger
+```
+
 ## Tests
 
 `scripts/test/check-feat-since-tag.test.sh` (36 assertions) covers the matching table above against

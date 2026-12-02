@@ -16,8 +16,9 @@ if [ ! -s "${PGDATA}/PG_VERSION" ]; then
   # first) through psql's environment, never argv: see pg-auth.sh.
   # shellcheck source=pg-auth.sh
   . /app/pg-auth.sh
-  /sbin/su-exec postgres psql -q -c "CREATE USER raid_ledger;"
-  rl_pg_apply_role_password
+  # CREATE ROLE … PASSWORD in one statement: no window with a role but no
+  # password. entrypoint.sh re-applies the file on every later boot anyway.
+  rl_pg_apply_role_password CREATE
   /sbin/su-exec postgres psql -q -c "CREATE DATABASE raid_ledger OWNER raid_ledger;"
   /sbin/su-exec postgres psql -q -c "GRANT ALL PRIVILEGES ON DATABASE raid_ledger TO raid_ledger;"
 
