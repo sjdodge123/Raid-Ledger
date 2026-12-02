@@ -7,7 +7,11 @@
  * from the hardcoded default to an auto-generated secret.
  *
  * Usage (standalone):
- *   node dist/scripts/reencrypt-settings.js --old-secret <old> --new-secret <new>
+ *   REENCRYPT_OLD_SECRET=<old> REENCRYPT_NEW_SECRET=<new> \
+ *     node dist/scripts/reencrypt-settings.js
+ *
+ * ROK-2341: the keys come from the environment, never argv (every uid can read
+ * /proc/<pid>/cmdline). The old --old-secret/--new-secret flags are refused.
  *
  * The exported `reencryptAllSettings` function is also used by integration tests.
  *
@@ -35,6 +39,7 @@ import {
   encryptWithKey,
   decryptWithKey,
 } from '../src/settings/encryption.util';
+import { readReencryptSecrets } from '../src/settings/reencrypt-secrets.helpers';
 
 /** Minimal DB interface for re-encryption (accepts any Drizzle schema). */
 type DrizzleDb = PostgresJsDatabase<Record<string, unknown>>;
@@ -234,37 +239,22 @@ function logSummary(success: number, skipped: number): void {
   );
 }
 
-/** Parse --old-secret and --new-secret from CLI args. */
-function parseCliArgs(): { oldSecret: string; newSecret: string } {
-  const args = process.argv.slice(2);
-  const oldIdx = args.indexOf('--old-secret');
-  const newIdx = args.indexOf('--new-secret');
-
-  if (oldIdx === -1 || newIdx === -1) {
+/** Read the keys from the environment (ROK-2341), or exit with usage. */
+function readSecretsOrExit(): { oldSecret: string; newSecret: string } {
+  const result = readReencryptSecrets(process.env, process.argv.slice(2));
+  if (!result.ok) {
+    console.error(`Error: ${result.error}`);
     console.error(
-      'Usage: node reencrypt-settings.js --old-secret <old> --new-secret <new>',
+      'Usage: REENCRYPT_OLD_SECRET=<old> REENCRYPT_NEW_SECRET=<new> node reencrypt-settings.js',
     );
     process.exit(1);
   }
-
-  const oldSecret = args[oldIdx + 1];
-  const newSecret = args[newIdx + 1];
-
-  if (!oldSecret || oldSecret.startsWith('--')) {
-    console.error('Error: --old-secret requires a value');
-    process.exit(1);
-  }
-  if (!newSecret || newSecret.startsWith('--')) {
-    console.error('Error: --new-secret requires a value');
-    process.exit(1);
-  }
-
-  return { oldSecret, newSecret };
+  return { oldSecret: result.oldSecret, newSecret: result.newSecret };
 }
 
 /** Standalone entry point — only runs when executed directly. */
 async function main(): Promise<void> {
-  const { oldSecret, newSecret } = parseCliArgs();
+  const { oldSecret, newSecret } = readSecretsOrExit();
   const databaseUrl = process.env.DATABASE_URL;
 
   if (!databaseUrl) {
