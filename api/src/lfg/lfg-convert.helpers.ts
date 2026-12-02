@@ -8,13 +8,23 @@
  * id record a false claim for every member of the group.
  *
  * ROK-2326 (operator ruling 2026-12-02): the target must also be live (an
- * event not cancelled and not yet ended; a poll still open) and the caller's
- * own (creator) or joined (event: a member signup; poll: a match member). Every
- * miss is the SAME 404, so the endpoint no longer says whether an id exists,
+ * event not cancelled and not yet ended — `extended_until` counts; a poll
+ * still open) and the caller's own (creator) or joined (event: a member
+ * signup; poll: a match member). Every miss is the SAME 404, so the endpoint no longer says whether an id exists,
  * belongs to another game, or belongs to someone else.
  */
 import { NotFoundException } from '@nestjs/common';
-import { and, eq, exists, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import * as schema from '../drizzle/schema';
 import type { LfgDb } from './lfg-query.helpers';
 import type { LfgConversionTarget } from './lfg-write.helpers';
@@ -33,13 +43,21 @@ interface TargetQuery {
   now: Date;
 }
 
-/** The event when it is this game's, live, and the caller's or joined. */
-async function eventIsConvertible(
-  db: LfgDb,
-  eventId: number,
-  { userId, gameId, now }: TargetQuery,
-): Promise<boolean> {
-  const joined = db
+/**
+ * "Not yet ended": the event's end — `extended_until` when an in-progress
+ * event was extended, else the scheduled end — is still after `now`. The
+ * clock binds as an ISO string; postgres-js rejects a raw `Date` here.
+ *
+ * @param now - Injected clock.
+ * @returns The predicate for `events`.
+ */
+export function eventStillRunning(now: Date): SQL {
+  return sql`COALESCE(${schema.events.extendedUntil}, upper(${schema.events.duration})) > ${now.toISOString()}::timestamp`;
+}
+
+/** The caller's member signup (signed up / tentative) on the event. */
+function eventSignupOf(db: LfgDb, eventId: number, userId: number) {
+  return db
     .select({ id: schema.eventSignups.id })
     .from(schema.eventSignups)
     .where(
@@ -49,6 +67,14 @@ async function eventIsConvertible(
         inArray(schema.eventSignups.status, [...EVENT_MEMBER_SIGNUP_STATUSES]),
       ),
     );
+}
+
+/** The event when it is this game's, live, and the caller's or joined. */
+async function eventIsConvertible(
+  db: LfgDb,
+  eventId: number,
+  { userId, gameId, now }: TargetQuery,
+): Promise<boolean> {
   const [row] = await db
     .select({ id: schema.events.id })
     .from(schema.events)
@@ -57,12 +83,24 @@ async function eventIsConvertible(
         eq(schema.events.id, eventId),
         eq(schema.events.gameId, gameId),
         isNull(schema.events.cancelledAt),
-        gt(sql`upper(${schema.events.duration})`, sql`${now}::timestamp`),
-        or(eq(schema.events.creatorId, userId), exists(joined)),
+        eventStillRunning(now),
+        or(
+          eq(schema.events.creatorId, userId),
+          exists(eventSignupOf(db, eventId, userId)),
+        ),
       ),
     )
     .limit(1);
   return row !== undefined;
+}
+
+/** The caller's match-member row on the poll. */
+function pollMembershipOf(db: LfgDb, pollId: number, userId: number) {
+  const mm = schema.communityLineupMatchMembers;
+  return db
+    .select({ id: mm.id })
+    .from(mm)
+    .where(and(eq(mm.matchId, pollId), eq(mm.userId, userId)));
 }
 
 /** The poll when it is this game's, open, and the caller's or joined. */
@@ -72,29 +110,21 @@ async function pollIsConvertible(
   { userId, gameId }: TargetQuery,
 ): Promise<boolean> {
   const m = schema.communityLineupMatches;
-  const joined = db
-    .select({ id: schema.communityLineupMatchMembers.id })
-    .from(schema.communityLineupMatchMembers)
-    .where(
-      and(
-        eq(schema.communityLineupMatchMembers.matchId, pollId),
-        eq(schema.communityLineupMatchMembers.userId, userId),
-      ),
-    );
+  const lineups = schema.communityLineups;
   const [row] = await db
     .select({ id: m.id })
     .from(m)
-    .innerJoin(
-      schema.communityLineups,
-      eq(schema.communityLineups.id, m.lineupId),
-    )
+    .innerJoin(lineups, eq(lineups.id, m.lineupId))
     .where(
       and(
         eq(m.id, pollId),
         eq(m.gameId, gameId),
         inArray(m.status, [...OPEN_POLL_STATUSES]),
-        ne(schema.communityLineups.status, 'archived'),
-        or(eq(schema.communityLineups.createdBy, userId), exists(joined)),
+        ne(lineups.status, 'archived'),
+        or(
+          eq(lineups.createdBy, userId),
+          exists(pollMembershipOf(db, pollId, userId)),
+        ),
       ),
     )
     .limit(1);
