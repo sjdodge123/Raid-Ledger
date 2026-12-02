@@ -216,6 +216,8 @@ export interface OwnedEventOpts {
   durationMs?: number;
   /** Stamp `cancelled_at` (default false). */
   cancelled?: boolean;
+  /** Stamp `extended_until` this far from now, in ms (default unset). */
+  extendedUntilOffsetMs?: number;
 }
 
 /**
@@ -242,12 +244,22 @@ export async function insertOwnedEvent(
         gameId,
         duration: [start, end],
         ...(opts.cancelled ? { cancelledAt: new Date() } : {}),
+        ...(opts.extendedUntilOffsetMs === undefined
+          ? {}
+          : {
+              extendedUntil: new Date(Date.now() + opts.extendedUntilOffsetMs),
+            }),
       })
       .returning(),
     'inserted owned event row',
   );
   return event.id;
 }
+
+/** An `event_signups.status` value. */
+type SignupRowStatus = NonNullable<
+  (typeof schema.eventSignups.$inferInsert)['status']
+>;
 
 /**
  * ROK-2326: sign `userId` up to `eventId` with a direct insert — "joined"
@@ -258,8 +270,11 @@ export async function insertEventSignup(
   testApp: TestApp,
   eventId: number,
   userId: number,
+  status?: SignupRowStatus,
 ): Promise<void> {
-  await testApp.db.insert(schema.eventSignups).values({ eventId, userId });
+  await testApp.db
+    .insert(schema.eventSignups)
+    .values({ eventId, userId, ...(status === undefined ? {} : { status }) });
 }
 
 /** Flip a user to deactivated (ROK-313 exclusion family). */

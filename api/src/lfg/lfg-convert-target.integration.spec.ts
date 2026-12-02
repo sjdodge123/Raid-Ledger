@@ -126,6 +126,33 @@ describe('convert target — one 404 for every unusable event (ROK-2326)', () =>
   });
 });
 
+describe('convert target — declined signups and extended events (ROK-2326)', () => {
+  it("404s a stranger's event the caller declined, with the same body", async () => {
+    const { a, s, game } = await setup();
+    const eventId = await insertOwnedEvent(testApp, s.userId, game.id);
+    await insertEventSignup(testApp, eventId, a.userId, 'declined');
+
+    const res = await convert(a, game.id, { eventId });
+    const missing = await convert(a, game.id, { eventId: MISSING_ID });
+
+    expect([res.status, res.body]).toEqual([404, missing.body]);
+    expect(await statusOf(a.userId, game.id)).toBe('active');
+  });
+
+  it('converts into an extended event whose scheduled end has passed', async () => {
+    const { a, game } = await setup();
+    const eventId = await insertOwnedEvent(testApp, a.userId, game.id, {
+      startOffsetMs: -3 * HOUR_MS,
+      durationMs: 2 * HOUR_MS,
+      extendedUntilOffsetMs: HOUR_MS,
+    });
+
+    const res = await convert(a, game.id, { eventId });
+
+    expect([res.status, res.body]).toEqual([201, { converted: 1 }]);
+  });
+});
+
 describe('convert target — polls (ROK-2326)', () => {
   it('404s a closed poll and a poll whose lineup is archived, same body as a missing one', async () => {
     const { a, game } = await setup();
@@ -155,6 +182,20 @@ describe('convert target — polls (ROK-2326)', () => {
   it("converts into the caller's own open poll", async () => {
     const { a, game } = await setup();
     const pollId = await createLineupMatch(testApp, a.userId, game.id);
+
+    const res = await convert(a, game.id, { pollId });
+
+    expect([res.status, res.body]).toEqual([201, { converted: 1 }]);
+    const row = await readIntent(testApp, a.userId, game.id);
+    expect(row?.converted_to_poll_id).toBe(pollId);
+  });
+
+  it("converts into a stranger's open poll the caller joined (match member)", async () => {
+    const { a, s, game } = await setup();
+    const pollId = await createLineupMatch(testApp, s.userId, game.id);
+    await testApp.db
+      .insert(schema.communityLineupMatchMembers)
+      .values({ matchId: pollId, userId: a.userId, source: 'voted' });
 
     const res = await convert(a, game.id, { pollId });
 
