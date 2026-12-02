@@ -7,7 +7,6 @@
  */
 import {
   BadRequestException,
-  ForbiddenException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -53,7 +52,6 @@ import { convertGroupLocked } from './lfg-convert-scoped.helpers';
 import {
   findActiveIntent,
   insertIntent,
-  resolveConvertRole,
   reviveIntent,
   toIntentDto,
   type LfgConversionTarget,
@@ -61,6 +59,7 @@ import {
   type LfgUrgencyRequest,
 } from './lfg-write.helpers';
 import { bumpIntentUrgency, refreshGroupExpiry } from './lfg-urgency.helpers';
+import { authorizeConvert } from './lfg-convert-role.helpers';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { assertHandCap, resolveLfgGrouping } from './lfg-grouping.helpers';
 import { attachGroupCounts } from './lfg-group-list.helpers';
@@ -270,29 +269,24 @@ export class LfgService {
     // ROK-2352 review MAJOR-1: authorise against the GROUP being converted —
     // a hand in another group of the game grants nothing over this one.
     const scope = await this.convertScope(gameId, group);
-    const role = await resolveConvertRole(
-      this.db,
-      userId,
-      gameId,
-      target,
-      scope,
-    );
-    if (role === null) {
-      throw new ForbiddenException(
-        'Only a member of this LFG group can convert it',
-      );
-    }
+    const role = await authorizeConvert(this.db, userId, gameId, target, scope);
     await this.requireConversionTarget(gameId, target);
     // A retry-only caller (their row already converted into this target, no
     // live intent now) gets the idempotent answer and touches nobody: the
     // live rows belong to a LATER group they are not part of.
     if (role === 'retry') return { converted: 0 };
-    const converted = await convertGroupLocked(this.db, gameId, target, scope);
-    // Zero rows means this is a retry of an already-converted group (E5): the
+    const { converted, claimed } = await convertGroupLocked(
+      this.db,
+      gameId,
+      target,
+      scope,
+      { userId, role },
+    );
+    // Nothing changed means a retry of an already-converted group (E5): the
     // target message is terminal, so re-announcing it would re-render a card
-    // nobody changed.
+    // nobody changed. A claim alone IS a change (f2331b P2-3).
     // ROK-2352: a keyed convert re-renders only its own group's post.
-    if (converted > 0)
+    if (converted > 0 || claimed)
       this.emitGroupChanged(convertedPayload(gameId, target, scope));
     return { converted };
   }
