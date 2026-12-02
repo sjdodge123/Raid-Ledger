@@ -272,6 +272,10 @@ export class LfgService {
     // cannot reveal whether someone else's event or poll exists.
     await requireConvertibleTarget(this.db, userId, gameId, target);
     const role = await authorizeConvert(this.db, userId, gameId, target, scope);
+    // A retry-only caller (their row already converted into this target, no
+    // live intent now) gets the idempotent answer and touches nobody: the
+    // live rows belong to a LATER group they are not part of.
+    if (role === 'retry') return { converted: 0 };
     const { converted, claimed } = await convertGroupLocked(
       this.db,
       gameId,

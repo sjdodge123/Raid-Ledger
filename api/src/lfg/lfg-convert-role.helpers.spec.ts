@@ -223,12 +223,14 @@ describe('authorizeConvert (ROK-2331)', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  // ROK-2326: a converted row alone (no live hand) no longer authorises.
-  it('403s a retry-only caller', async () => {
+  // ROK-2326 Lead decision: a retry-only caller (their row already converted
+  // into this target, no live hand) stays idempotent — the role passes
+  // through so the service answers `{ converted: 0 }`, not a 403.
+  it('passes a retry-only caller through as a retry', async () => {
     arrange([], [{ id: 9 }], []);
     await expect(
       authorizeConvert(asDb(mockDb), USER, GAME, { eventId: EVENT }, null),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).resolves.toBe('retry');
   });
 
   it('passes the resolved role through', async () => {

@@ -109,13 +109,13 @@ export function hasLiveHand(
  * {@link resolveConvertRole}, 403ing a bystander (moved out of
  * `lfg.service.ts` for its 300-line cap).
  *
- * ROK-2326 (operator ruling 2026-12-02): a `'retry'` — the caller's only row
- * already converted into this target, no live hand — is refused too. It used
- * to answer an idempotent `{ converted: 0 }`; now only a caller holding a live
- * hand (or a claimable cleared one) is in the group. The target check has
- * already passed, so the 403 reveals nothing about the target.
+ * A `'retry'` — the caller's only row already converted into this target, no
+ * live hand — passes through so the service can answer the idempotent
+ * `{ converted: 0 }` (the web retries a convert whose response was lost).
+ * ROK-2326: the target check (live, owned or joined) runs first, so a retry
+ * reveals nothing and flips no one.
  *
- * @returns The caller's role — `'member'` or `'event-member'`.
+ * @returns The caller's role — never null.
  * @throws ForbiddenException when the caller is not in the group.
  */
 export async function authorizeConvert(
@@ -124,9 +124,9 @@ export async function authorizeConvert(
   gameId: number,
   target: LfgConversionTarget,
   scope: LfgGroupScope,
-): Promise<'member' | 'event-member'> {
+): Promise<Exclude<LfgConvertRole, null>> {
   const role = await resolveConvertRole(db, userId, gameId, target, scope);
-  if (role === null || role === 'retry') {
+  if (role === null) {
     throw new ForbiddenException(
       'Only a member of this LFG group can convert it',
     );

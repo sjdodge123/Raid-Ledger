@@ -645,18 +645,20 @@ describe('LfgService lifecycle events', () => {
       expect(emittedNames()).toEqual([]);
     });
 
-    // ROK-2326: a retry-only caller (row already converted into this target,
-    // no live intent) is no longer answered `{ converted: 0 }` — 403, and
-    // nothing converts.
-    it('403s a retry-only caller and never runs convertGroup', async () => {
+    // A retry-only caller (row already converted into this target, no live
+    // intent) gets the idempotent answer WITHOUT converting the live rows of a
+    // later group they are not part of. ROK-2326: the target check (owned or
+    // joined, live) runs first, so the retry leaks nothing.
+    it('answers a retry-only caller with zero and never runs convertGroup', async () => {
       mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
       mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // target check
       mockDb.limit.mockResolvedValueOnce([]); // resolveConvertRole: no live intent
       mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // ...but a converted row
 
-      await expect(
-        service.convert(3, GAME_ID, { eventId: EVENT_ID }),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+      const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
+
+      expect(result).toEqual({ converted: 0 });
+      // convertGroup is the only UPDATE on this path.
       expect(mockDb.update).not.toHaveBeenCalled();
       expect(emittedNames()).toEqual([]);
     });
