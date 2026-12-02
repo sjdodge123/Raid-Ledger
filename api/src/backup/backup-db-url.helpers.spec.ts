@@ -30,6 +30,24 @@ describe('splitDbUrlSecret (ROK-2341)', () => {
     );
   });
 
+  it('moves a ?password= query param out of the URL (libpq form)', () => {
+    const split = splitDbUrlSecret(
+      'postgresql://rl@localhost:5432/rl?sslmode=disable&password=q%26w',
+    );
+    expect(split.password).toBe('q&w');
+    expect(split.url).not.toContain('password');
+    expect(split.url).toContain('sslmode=disable');
+  });
+
+  it('prefers the query password over the userinfo one, as libpq does', () => {
+    const split = splitDbUrlSecret(
+      'postgresql://rl:userinfo@localhost:5432/rl?password=query',
+    );
+    expect(split.password).toBe('query');
+    expect(split.url).not.toContain('userinfo');
+    expect(split.url).not.toContain('query');
+  });
+
   it('returns a URL without a password unchanged', () => {
     const url = 'postgresql://user@db:5432/raid?sslmode=disable';
     expect(splitDbUrlSecret(url)).toEqual({ url, password: undefined });

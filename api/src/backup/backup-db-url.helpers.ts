@@ -40,7 +40,7 @@ function decodePassword(raw: string): string {
  * Never throws: a string `new URL()` cannot parse (multi-host
  * `h1:5432,h2:5432`, a key=value conninfo) comes back unchanged with no
  * password, so the backup still runs exactly as before. User, host, port,
- * database and query params are kept.
+ * database and query params are kept (except a `password` query param).
  */
 export function splitDbUrlSecret(dbUrl: string): DbUrlSecretSplit {
   let parsed: URL;
@@ -49,9 +49,15 @@ export function splitDbUrlSecret(dbUrl: string): DbUrlSecretSplit {
   } catch {
     return { url: dbUrl, password: undefined };
   }
-  if (parsed.password === '') return { url: dbUrl, password: undefined };
-  const password = decodePassword(parsed.password);
+  // libpq also accepts `?password=`, and a query param overrides the
+  // userinfo one, so it wins here too and leaves the argv URL as well.
+  const queryPassword = parsed.searchParams.get('password');
+  if (parsed.password === '' && queryPassword === null) {
+    return { url: dbUrl, password: undefined };
+  }
+  const password = queryPassword ?? decodePassword(parsed.password);
   parsed.password = '';
+  if (queryPassword !== null) parsed.searchParams.delete('password');
   return { url: parsed.toString(), password };
 }
 
