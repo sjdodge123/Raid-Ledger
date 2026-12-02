@@ -15,8 +15,6 @@
 import {
   BadRequestException,
   ForbiddenException,
-  HttpException,
-  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -28,7 +26,10 @@ import {
   LFG_ANY_GROUP_KEY,
   type LfgInviteResponseDto,
 } from '@raid-ledger/contract';
-import type { LfgPlayerInvitePayload } from './lfg-invite-payload.types';
+import type {
+  InviteIds,
+  LfgPlayerInvitePayload,
+} from './lfg-invite-payload.types';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
 import { NotificationService } from '../notifications/notification.service';
@@ -38,10 +39,7 @@ import { SettingsService } from '../settings/settings.service';
 import { getClientUrl } from '../settings/settings-bot.helpers';
 import { getLfgNowIndicatorEmoji } from '../settings/settings-lfg-board.helpers';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
-import {
-  resolveGameReadScope,
-  type LfgGroupScope,
-} from './lfg-group-scope.helpers';
+import { resolveGameReadScope } from './lfg-group-scope.helpers';
 import {
   readGroupHorizon,
   type LfgGroupHorizon,
@@ -54,20 +52,19 @@ import {
 } from './lfg-query.helpers';
 import { reasonsForUser } from './lfg-suggestions.helpers';
 import {
-  LFG_INVITE_GROUP_CAP,
-  LFG_INVITE_GROUP_CAP_CODE,
-  LFG_INVITE_GROUP_CAP_MESSAGE,
+  assertGroupCapNotSpent,
+  assertInviterCapNotSpent,
+} from './lfg-invite-caps.helpers';
+import {
   LFG_INVITE_NOTIFICATION_TYPE,
   LFG_INVITE_RECIPIENT_LIMIT,
   LFG_INVITE_SKIP_REASON,
-  groupWindowStart,
   lfgInviteGameLockKey,
   lfgInviteRecipientLockKey,
   noRepeatHorizonStart,
   recipientWindowStart,
 } from './lfg-invite.constants';
 import {
-  countGroupInvitesSince,
   countRecipientInvitesSince,
   declineLiveInvite,
   findLiveInviteFor,
@@ -115,34 +112,6 @@ async function takeInviteLocks(
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext(${lfgInviteGameLockKey(gameId)}))`,
   );
-}
-
-/** The ids one send is about; `scope` is the group (null = the fold). */
-interface InviteIds {
-  inviterUserId: number;
-  recipientUserId: number;
-  gameId: number;
-  scope: LfgGroupScope;
-}
-
-/** AC3: the one HONEST refusal — the group's own budget, as a 429 (D13). */
-async function assertGroupCapNotSpent(
-  tx: LfgDb,
-  ids: InviteIds,
-  now: Date,
-): Promise<void> {
-  const since = groupWindowStart(now);
-  const sent = await countGroupInvitesSince(tx, ids.gameId, since, ids.scope);
-  if (sent >= LFG_INVITE_GROUP_CAP) {
-    throw new HttpException(
-      {
-        statusCode: HttpStatus.TOO_MANY_REQUESTS,
-        message: LFG_INVITE_GROUP_CAP_MESSAGE,
-        code: LFG_INVITE_GROUP_CAP_CODE,
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
-    );
-  }
 }
 
 /** The recipient-scoped checks, cheapest first; the first hit wins. */
@@ -198,7 +167,8 @@ export class LfgInviteService {
    * @param recipientUserId - Who to invite.
    * @param group - ROK-2352 `?group`; folded to the whole game without an adapter.
    * @param now - Injected clock so the windows are testable without timers.
-   * @throws 400 self-invite · 403 not in the group · 404 game · 429 group cap.
+   * @throws 400 self-invite · 403 not in the group · 404 game · 429 group or
+   *   inviter cap (ROK-2326).
    */
   async invite(
     inviterUserId: number,
@@ -223,7 +193,10 @@ export class LfgInviteService {
     return this.db.transaction((tx) => this.sendUnderLocks(tx, ids, body, now));
   }
 
-  /** D4/D5: lock → group cap → recipient checks → insert → create, as ONE unit. */
+  /**
+   * D4/D5: lock → group + inviter caps → recipient checks → insert → create,
+   * as ONE unit.
+   */
   private async sendUnderLocks(
     tx: LfgDb,
     ids: InviteIds,
@@ -233,6 +206,9 @@ export class LfgInviteService {
     const { inviterUserId, recipientUserId, gameId } = ids;
     await takeInviteLocks(tx, recipientUserId, gameId);
     await assertGroupCapNotSpent(tx, ids, now);
+    // Group cap first: it is the shared budget, so when both are spent the
+    // group's message is the one no other member can route around.
+    await assertInviterCapNotSpent(tx, ids, now);
     const refusal = await findRecipientRefusal(tx, ids, now);
     if (refusal) {
       // `log`, not `debug`: the wire body is deliberately opaque (D13), so this

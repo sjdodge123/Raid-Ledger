@@ -33,8 +33,12 @@ import {
 } from './lfg.integration.spec-helpers';
 import {
   LFG_INVITE_GROUP_CAP,
+  LFG_INVITE_GROUP_CAP_CODE,
   LFG_INVITE_GROUP_CAP_MESSAGE,
   LFG_INVITE_GROUP_WINDOW_HOURS,
+  LFG_INVITE_INVITER_CAP_MESSAGE,
+  LFG_INVITE_INVITER_LIMIT,
+  LFG_INVITE_INVITER_WINDOW_HOURS,
   LFG_INVITE_NOTIFICATION_TYPE,
   LFG_INVITE_NO_REPEAT_DAYS,
   LFG_INVITE_RECIPIENT_LIMIT,
@@ -43,7 +47,7 @@ import {
 } from './lfg-invite.constants';
 import { DiscordNotificationService } from '../notifications/discord-notification.service';
 import { stripComments } from '../common/testing/strip-comments';
-import { nonEmpty } from '../common/testing/narrow';
+import { at, nonEmpty } from '../common/testing/narrow';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -99,6 +103,34 @@ async function group(name: string): Promise<{ gameId: number; host: Member }> {
     .send({ gameId: game.id });
   expect(res.status).toBe(201);
   return { gameId: game.id, host };
+}
+
+/** ROK-2326: one more linked member raising a live hand in `gameId`'s group. */
+async function joinGroup(gameId: number): Promise<Member> {
+  const m = await linkedMember('joiner');
+  const res = await testApp.request
+    .post('/lfg')
+    .set('Authorization', `Bearer ${m.token}`)
+    .send({ gameId });
+  expect(res.status).toBe(201);
+  return m;
+}
+
+/**
+ * The inviter that sends the i-th invite of a group-cap test: each sends at
+ * most {@link LFG_INVITE_INVITER_LIMIT}, so the GROUP cap is what refuses.
+ */
+async function inviterFor(
+  inviters: Member[],
+  gameId: number,
+  i: number,
+): Promise<Member> {
+  const slot = Math.floor(i / LFG_INVITE_INVITER_LIMIT);
+  const existing = inviters[slot];
+  if (existing) return existing;
+  const added = await joinGroup(gameId);
+  inviters.push(added);
+  return added;
 }
 
 function invite(token: string, gameId: number, userId: number) {
@@ -326,12 +358,16 @@ describe('POST /lfg/:gameId/invites — recipient window (AC2)', () => {
 describe('POST /lfg/:gameId/invites — group cap (AC3, D13)', () => {
   it('T-A3: the (CAP+1)th invite from one group is a 429; another group still sends', async () => {
     const g = await group('Cap Game');
+    const inviters = [g.host];
     for (let i = 0; i < LFG_INVITE_GROUP_CAP; i += 1) {
       const r = await linkedMember('capped');
-      await expectSent(g.host.token, g.gameId, r.userId);
+      const by = await inviterFor(inviters, g.gameId, i);
+      await expectSent(by.token, g.gameId, r.userId);
     }
+    // A member who has sent nothing yet still meets the GROUP cap.
+    const fresh = await joinGroup(g.gameId);
     const seventh = await linkedMember('seventh');
-    const res = await invite(g.host.token, g.gameId, seventh.userId);
+    const res = await invite(fresh.token, g.gameId, seventh.userId);
     expect(
       `${res.status} ${String((res.body as { message?: string }).message)}`,
     ).toBe(`429 ${LFG_INVITE_GROUP_CAP_MESSAGE}`);
@@ -344,17 +380,62 @@ describe('POST /lfg/:gameId/invites — group cap (AC3, D13)', () => {
 
   it('T-A3b: the cap is a rolling window — backdated group invites free it up', async () => {
     const g = await group('Cap Window Game');
+    const inviters = [g.host];
     const first = await linkedMember('early');
     await expectSent(g.host.token, g.gameId, first.userId);
     for (let i = 1; i < LFG_INVITE_GROUP_CAP; i += 1) {
       const r = await linkedMember('capped');
-      await expectSent(g.host.token, g.gameId, r.userId);
+      const by = await inviterFor(inviters, g.gameId, i);
+      await expectSent(by.token, g.gameId, r.userId);
     }
     await backdateInvites(
       first.userId,
       LFG_INVITE_GROUP_WINDOW_HOURS * HOUR_MS + HOUR_MS,
     );
+    // The host sent the backdated invite, so it freed BOTH the group's budget
+    // (5/6) and the host's own (2/3). The second inviter is still 3/3 and
+    // would hit the inviter cap, so the follow-up must come from the host.
     const next = await linkedMember('freed');
+    await expectSent(g.host.token, g.gameId, next.userId);
+  });
+});
+
+describe('POST /lfg/:gameId/invites — per-inviter cap (ROK-2326)', () => {
+  /** Spend one inviter's whole budget on fresh recipients; returns them. */
+  async function spendInviter(by: Member, gameId: number): Promise<Member[]> {
+    const sent: Member[] = [];
+    for (let i = 0; i < LFG_INVITE_INVITER_LIMIT; i += 1) {
+      const r = await linkedMember('budget');
+      await expectSent(by.token, gameId, r.userId);
+      sent.push(r);
+    }
+    return sent;
+  }
+
+  it('the (LIMIT+1)th invite from one inviter is a 429; another member still invites', async () => {
+    const g = await group('Inviter Cap Game');
+    await spendInviter(g.host, g.gameId);
+    const extra = await linkedMember('extra');
+    const res = await invite(g.host.token, g.gameId, extra.userId);
+    const body = res.body as { message?: string; code?: string };
+    expect(`${res.status} ${String(body.message)} ${String(body.code)}`).toBe(
+      `429 ${LFG_INVITE_INVITER_CAP_MESSAGE} ${LFG_INVITE_GROUP_CAP_CODE}`,
+    );
+    expect(await readInvites(extra.userId)).toHaveLength(0);
+
+    const other = await joinGroup(g.gameId);
+    await expectSent(other.token, g.gameId, extra.userId);
+  });
+
+  it('is a rolling window — backdated inviter invites free the budget', async () => {
+    const g = await group('Inviter Window Game');
+    const sent = await spendInviter(g.host, g.gameId);
+    const oldest = at(sent, 0);
+    await backdateInvites(
+      oldest.userId,
+      LFG_INVITE_INVITER_WINDOW_HOURS * HOUR_MS + HOUR_MS,
+    );
+    const next = await linkedMember('rolled');
     await expectSent(g.host.token, g.gameId, next.userId);
   });
 });

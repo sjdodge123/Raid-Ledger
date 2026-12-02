@@ -61,6 +61,29 @@ export async function countGroupInvitesSince(
   return Number(row?.n ?? 0);
 }
 
+/**
+ * ROK-2326: invites `inviterUserId` sent for `gameId` since `since`, across
+ * every group of the game — the per-inviter budget. Read under the game lock.
+ */
+export async function countInviterInvitesSince(
+  db: LfgDb,
+  inviterUserId: number,
+  gameId: number,
+  since: Date,
+): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(schema.lfgInvites)
+    .where(
+      and(
+        eq(schema.lfgInvites.inviterUserId, inviterUserId),
+        eq(schema.lfgInvites.gameId, gameId),
+        gt(schema.lfgInvites.sentAt, since),
+      ),
+    );
+  return Number(row?.n ?? 0);
+}
+
 /** ROK-2352: `eq(group_key)` for a keyed scope; nothing for the fold (null). */
 function inviteGroupFilter(groupKey: LfgGroupScope) {
   return groupKey === null

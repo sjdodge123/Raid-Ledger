@@ -26,6 +26,7 @@ import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.se
 import {
   createGame,
   createMembers,
+  insertOwnedEvent,
   type LfgMember,
 } from './lfg.integration.spec-helpers';
 
@@ -319,13 +320,7 @@ describe('Any-group Lock-in picks an instance (ROK-2352 lfgChosenGroupKey)', () 
 
 describe('POST /lfg/:gameId/convert ?group (ROK-2352)', () => {
   it('converts only the named group; the other group stays live', async () => {
-    const [a, b, c, d] = await createMembers(
-      testApp,
-      'cv-a',
-      'cv-b',
-      'cv-c',
-      'cv-d',
-    );
+    const [a, b, c] = await createMembers(testApp, 'cv-a', 'cv-b', 'cv-c');
     const game = await createGame(testApp, 'Convert Group Spec', {
       slug: SLUG,
     });
@@ -333,7 +328,9 @@ describe('POST /lfg/:gameId/convert ?group (ROK-2352)', () => {
     await hand(b, game.id, 'dungeon:1', 'week');
     await hand(a, game.id, 'dungeon:2', 'week');
     await hand(c, game.id, 'dungeon:2', 'week');
-    const eventId = await plainEvent(d, game.id);
+    // ROK-2326: the target must be owned or joined by the caller. Inserted
+    // directly: a POST /events signup would clear A's hand first.
+    const eventId = await insertOwnedEvent(testApp, a.userId, game.id);
 
     const res = await testApp.request
       .post(`/lfg/${game.id}/convert?group=${encodeURIComponent('dungeon:1')}`)
@@ -351,20 +348,16 @@ describe('POST /lfg/:gameId/convert ?group (ROK-2352)', () => {
   });
 
   it('403s a member of another group (review MAJOR-1); that group stays live', async () => {
-    const [a, b, c, d] = await createMembers(
-      testApp,
-      'cvx-a',
-      'cvx-b',
-      'cvx-c',
-      'cvx-d',
-    );
+    const [a, b, c] = await createMembers(testApp, 'cvx-a', 'cvx-b', 'cvx-c');
     const game = await createGame(testApp, 'Convert Cross Group', {
       slug: SLUG,
     });
     await hand(a, game.id, 'dungeon:1', 'week');
     await hand(b, game.id, 'dungeon:2', 'week');
     await hand(c, game.id, 'dungeon:2', 'week');
-    const eventId = await plainEvent(d, game.id);
+    // ROK-2326: A owns the target, so the refusal below is the group check's
+    // 403, not the target check's 404. Inserted directly (no signup listener).
+    const eventId = await insertOwnedEvent(testApp, a.userId, game.id);
 
     // A holds a hand in dungeon:1 only — that is no standing over dungeon:2.
     const res = await testApp.request

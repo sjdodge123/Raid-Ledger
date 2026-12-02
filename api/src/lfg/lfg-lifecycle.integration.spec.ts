@@ -13,15 +13,13 @@
  * come from the shared `lfg.integration.spec-helpers.ts`.
  */
 import { getTestApp, type TestApp } from '../common/testing/test-app';
-import {
-  truncateAllTables,
-  loginAsAdmin,
-} from '../common/testing/integration-helpers';
-import { createFutureEvent } from '../events/signups.integration.spec-helpers';
+import { truncateAllTables } from '../common/testing/integration-helpers';
 import {
   DAY_MS,
   createGame,
   createLineupMatch,
+  insertEventSignup,
+  insertOwnedEvent,
   deactivateUser,
   readIntent,
   readIntentsForGame,
@@ -31,16 +29,13 @@ import {
 } from './lfg.integration.spec-helpers';
 
 let testApp: TestApp;
-let adminToken: string;
 
 beforeAll(async () => {
   testApp = await getTestApp();
-  adminToken = await loginAsAdmin(testApp.request, testApp.seed);
 });
 
 afterEach(async () => {
   testApp.seed = await truncateAllTables(testApp.db);
-  adminToken = await loginAsAdmin(testApp.request, testApp.seed);
 });
 
 function postIntent(token: string, gameId: number) {
@@ -151,9 +146,7 @@ describe('conversion eligibility', () => {
     await postIntent(gone.token, game.id);
     await deactivateUser(testApp, gone.userId);
 
-    const eventId = await createFutureEvent(testApp, adminToken, {
-      gameId: game.id,
-    });
+    const eventId = await insertOwnedEvent(testApp, a.userId, game.id);
     expect((await readIntent(testApp, a.userId, game.id))!.converted_at).toBe(
       null,
     );
@@ -186,9 +179,7 @@ describe('conversion authority', () => {
     const [a, b, c] = await members('alpha', 'bravo', 'charlie');
     const game = await createGame(testApp, 'Second Group Game');
     await postIntent(a.token, game.id);
-    const firstEvent = await createFutureEvent(testApp, adminToken, {
-      gameId: game.id,
-    });
+    const firstEvent = await insertOwnedEvent(testApp, a.userId, game.id);
     expect(
       (await convert(a.token, game.id, { eventId: firstEvent })).status,
     ).toBe(201);
@@ -196,9 +187,11 @@ describe('conversion authority', () => {
     // A brand-new group forms for the same game. A is not part of it.
     await postIntent(b.token, game.id);
     await postIntent(c.token, game.id);
-    const secondEvent = await createFutureEvent(testApp, adminToken, {
-      gameId: game.id,
-    });
+    // ROK-2326: A owns the second event too (so the target check passes and
+    // the 403 is the group check); B joined it (a direct signup, which keeps
+    // B's hand live) so B may convert into it.
+    const secondEvent = await insertOwnedEvent(testApp, a.userId, game.id);
+    await insertEventSignup(testApp, secondEvent, b.userId);
 
     expect(
       (await convert(a.token, game.id, { eventId: secondEvent })).status,
@@ -273,47 +266,39 @@ describe('conversion provenance — missing target', () => {
 });
 
 describe('conversion provenance — mismatched game', () => {
-  it('400s an event that belongs to a different game', async () => {
+  // ROK-2326: another game's target is the uniform 404 (was a 400), even the
+  // caller's own — the endpoint no longer says why a target is unusable.
+  it('404s an event that belongs to a different game', async () => {
     const [a] = await members('alpha');
     const game = await createGame(testApp, 'Own Game');
     const other = await createGame(testApp, 'Other Game');
     await postIntent(a.token, game.id);
-    const foreignEvent = await createFutureEvent(testApp, adminToken, {
-      gameId: other.id,
-    });
+    const foreignEvent = await insertOwnedEvent(testApp, a.userId, other.id);
 
     const res = await convert(a.token, game.id, { eventId: foreignEvent });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(404);
     expect((await readIntent(testApp, a.userId, game.id))!.status).toBe(
       'active',
     );
   });
 
-  it('400s a poll that belongs to a different game', async () => {
+  it('404s a poll that belongs to a different game', async () => {
     const [a] = await members('alpha');
     const game = await createGame(testApp, 'Own Poll Game');
     const other = await createGame(testApp, 'Other Poll Game');
     await postIntent(a.token, game.id);
-    const foreignPoll = await createLineupMatch(
-      testApp,
-      testApp.seed.adminUser.id,
-      other.id,
-    );
+    const foreignPoll = await createLineupMatch(testApp, a.userId, other.id);
 
     expect(
       (await convert(a.token, game.id, { pollId: foreignPoll })).status,
-    ).toBe(400);
+    ).toBe(404);
   });
 
   it('accepts a poll for the route game (positive control)', async () => {
     const [a] = await members('alpha');
     const game = await createGame(testApp, 'Matching Poll Game');
     await postIntent(a.token, game.id);
-    const pollId = await createLineupMatch(
-      testApp,
-      testApp.seed.adminUser.id,
-      game.id,
-    );
+    const pollId = await createLineupMatch(testApp, a.userId, game.id);
 
     const res = await convert(a.token, game.id, { pollId });
     expect(res.status).toBe(201);

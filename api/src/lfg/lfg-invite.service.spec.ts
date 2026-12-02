@@ -32,6 +32,8 @@ import {
   LFG_INVITE_GROUP_CAP,
   LFG_INVITE_GROUP_CAP_CODE,
   LFG_INVITE_GROUP_CAP_MESSAGE,
+  LFG_INVITE_INVITER_CAP_MESSAGE,
+  LFG_INVITE_INVITER_LIMIT,
   LFG_INVITE_NOTIFICATION_TYPE,
   LFG_INVITE_RECIPIENT_LIMIT,
   LFG_INVITE_SKIP_REASON,
@@ -113,6 +115,7 @@ function allClear() {
     Promise.resolve(userId === INVITER),
   );
   mocked.countGroupInvitesSince.mockResolvedValue(0);
+  mocked.countInviterInvitesSince.mockResolvedValue(0);
   mocked.recipientIsEligible.mockResolvedValue(true);
   mocked.recipientHasLinkedDiscord.mockResolvedValue(true);
   mocked.recipientOptedOut.mockResolvedValue(false);
@@ -228,6 +231,49 @@ describe('LfgInviteService.invite — refusal shape (D13)', () => {
 
   it('sends when the group is ONE under the cap', async () => {
     mocked.countGroupInvitesSince.mockResolvedValue(LFG_INVITE_GROUP_CAP - 1);
+    await expect(service.invite(INVITER, GAME.id, RECIPIENT)).resolves.toEqual(
+      LFG_INVITE_SENT,
+    );
+  });
+});
+
+describe('LfgInviteService.invite — per-inviter cap (ROK-2326)', () => {
+  it('spends the inviter budget as a 429 with its own message and the cap code', async () => {
+    mocked.countInviterInvitesSince.mockResolvedValue(LFG_INVITE_INVITER_LIMIT);
+    const err = await service
+      .invite(INVITER, GAME.id, RECIPIENT)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpException);
+    expect((err as HttpException).getResponse()).toEqual({
+      statusCode: 429,
+      message: LFG_INVITE_INVITER_CAP_MESSAGE,
+      code: LFG_INVITE_GROUP_CAP_CODE,
+    });
+    expect(mocked.insertInvite).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('counts this inviter on this game, after both invite locks are held', async () => {
+    const now = new Date('2026-12-02T12:00:00Z');
+    let locksHeld = -1;
+    mocked.countInviterInvitesSince.mockImplementation(() => {
+      locksHeld = db.execute.mock.calls.length;
+      return Promise.resolve(0);
+    });
+    await service.invite(INVITER, GAME.id, RECIPIENT, undefined, now);
+    expect(mocked.countInviterInvitesSince).toHaveBeenCalledWith(
+      db,
+      INVITER,
+      GAME.id,
+      new Date('2026-12-01T12:00:00Z'),
+    );
+    expect(locksHeld).toBe(2);
+  });
+
+  it('sends when the inviter is ONE under the limit', async () => {
+    mocked.countInviterInvitesSince.mockResolvedValue(
+      LFG_INVITE_INVITER_LIMIT - 1,
+    );
     await expect(service.invite(INVITER, GAME.id, RECIPIENT)).resolves.toEqual(
       LFG_INVITE_SENT,
     );

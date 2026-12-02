@@ -10,10 +10,7 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { and, asc, eq } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
-import {
-  truncateAllTables,
-  loginAsAdmin,
-} from '../common/testing/integration-helpers';
+import { truncateAllTables } from '../common/testing/integration-helpers';
 import * as schema from '../drizzle/schema';
 import { EXTENSION_POINTS } from '../plugins/plugin-host/extension-points';
 import type {
@@ -28,22 +25,20 @@ import { convertGroupLocked } from './lfg-convert-scoped.helpers';
 import {
   createGame,
   createMembers,
+  insertOwnedEvent,
   readIntent,
   type LfgMember,
 } from './lfg.integration.spec-helpers';
 import { createFutureEvent } from '../events/signups.integration.spec-helpers';
 
 let testApp: TestApp;
-let adminToken: string;
 
 beforeAll(async () => {
   testApp = await getTestApp();
-  adminToken = await loginAsAdmin(testApp.request, testApp.seed);
 });
 
 afterEach(async () => {
   testApp.seed = await truncateAllTables(testApp.db);
-  adminToken = await loginAsAdmin(testApp.request, testApp.seed);
 });
 
 /** Raise a hand; a keyed hand carries the detail §3.3 requires. */
@@ -128,9 +123,9 @@ describe('POST /lfg/:gameId/convert by the event creator (ROK-2331)', () => {
       .set('Authorization', `Bearer ${a.token}`);
     expect(withdraw.status).toBe(204);
     expect(await statusOf(a.userId, game.id)).toBe('cleared');
-    const eventId = await createFutureEvent(testApp, adminToken, {
-      gameId: game.id,
-    });
+    // ROK-2326: A's own event (target check passes) with no signup — so the
+    // 403 is the group check refusing a non-member cleared hand.
+    const eventId = await insertOwnedEvent(testApp, a.userId, game.id);
 
     const res = await convert(a, game.id, eventId);
 
