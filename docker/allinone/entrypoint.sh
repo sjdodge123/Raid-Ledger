@@ -1,9 +1,28 @@
 #!/bin/bash
 set -e
 
+# ROK-2341: /data is app-owned, so app can replace /data/logs (or another
+# app-owned dir) with a symlink. These checks run BEFORE the first mkdir: a
+# dangling symlink makes `mkdir -p` fail with "File exists", and set -e would
+# then abort every boot before any later remediation could run.
+# /data/logs is never legitimately a symlink, so any symlink there is removed.
+if [ -L /data/logs ]; then
+  echo "⚠️  ROK-2341: /data/logs was a symlink — removed"
+  rm -f /data/logs
+fi
+# An operator may point these at another mount on purpose, so only a dangling
+# symlink (the boot-loop case) is removed; chown -Rh below never follows one.
+for d in /data/backups /data/avatars /data/uploads; do
+  if [ -L "$d" ] && [ ! -e "$d" ]; then
+    echo "⚠️  ROK-2341: $d was a dangling symlink — removed"
+    rm -f "$d"
+  fi
+done
+
 # Ensure /data subdirectories exist and have correct ownership
-# (volume mounts may arrive as root-owned empty dirs)
-mkdir -p /data/postgresql /data/redis /data/backups/daily /data/backups/migrations /data/logs /data/ollama/models
+# (volume mounts may arrive as root-owned empty dirs). /data/logs and
+# /data/backups are created further down, after the symlink checks above.
+mkdir -p /data/postgresql /data/redis /data/ollama/models
 chown -R postgres:postgres /data/postgresql
 chown -R redis:redis /data/redis
 
@@ -20,11 +39,22 @@ chown -R redis:redis /data/redis
 
 # not_plain_file <path>: true when <path> exists as anything but a regular file
 # with a single link (a symlink, a hard link, a directory, a fifo...).
+# Fail-safe: only a symlink, a non-regular file or a link count stat actually
+# reports above 1 counts. If stat itself fails the hard-link check is skipped
+# with a warning, so a missing applet cannot FATAL every existing install.
 not_plain_file() {
+  local links
   [ -L "$1" ] && return 0
   [ -e "$1" ] || return 1
   [ -f "$1" ] || return 0
-  [ "$(stat -c %h "$1")" != 1 ]
+  links=$(stat -c %h "$1" 2>/dev/null) || links=""
+  case "$links" in
+    1) return 1 ;;
+    '' | *[!0-9]*)
+      echo "⚠️  ROK-2341: could not read the link count of $1 — hard-link check skipped" >&2
+      return 1 ;;
+    *) return 0 ;;
+  esac
 }
 
 # prepare_log_file <path> <owner:group> <mode>: logs are disposable, so a
@@ -44,11 +74,8 @@ prepare_log_file() {
 # the persisted JWT secret. Runs synchronously before supervisord so the
 # child processes never observe a half-chowned tree.
 # ROK-2341: /data/logs itself must be a real directory — root creates and
-# chowns files in it and the nginx master (root) opens its logs there.
-if [ -L /data/logs ]; then
-  echo "⚠️  ROK-2341: /data/logs was a symlink — removed"
-  rm -f /data/logs
-fi
+# chowns files in it and the nginx master (root) opens its logs there. Its
+# symlink check runs at the very top of this script, before the first mkdir.
 mkdir -p /data/logs /data/backups/daily /data/backups/migrations /data/avatars /data/uploads/branding
 # Nothing legitimately symlinks inside /data/logs.
 find /data/logs -maxdepth 1 -type l -exec rm -f {} \;
@@ -75,6 +102,8 @@ if not_plain_file /data/.jwt_secret; then
   echo "❌ FATAL: /data/.jwt_secret is not a plain file (a symlink or hard link?)."
   echo "   Boot steps run as root and would follow it. Inspect it, move the real"
   echo "   secret back to a plain /data/.jwt_secret, then start the container again."
+  echo "   For a hard link (e.g. a volume copied with cp -al), break it with:"
+  echo "   cp /data/.jwt_secret /tmp/s && rm /data/.jwt_secret && mv /tmp/s /data/.jwt_secret"
   exit 1
 fi
 [ -e /data/.jwt_secret ] || ( set -C; : > /data/.jwt_secret )
