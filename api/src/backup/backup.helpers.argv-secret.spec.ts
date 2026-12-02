@@ -14,11 +14,21 @@ import {
 
 const mockCalls: unknown[][] = [];
 
+type MockExecCallback = (
+  err: Error | null,
+  out: { stdout: string; stderr: string },
+) => void;
+
+/** Narrow execFile's trailing arg to the node-style callback. */
+function mockIsExecCallback(value: unknown): value is MockExecCallback {
+  return typeof value === 'function';
+}
+
 jest.mock('node:child_process', () => ({
   execFile: (...args: unknown[]): void => {
     mockCalls.push(args);
     const cb = args[args.length - 1];
-    if (typeof cb === 'function') cb(null, { stdout: '', stderr: '' });
+    if (mockIsExecCallback(cb)) cb(null, { stdout: '', stderr: '' });
   },
 }));
 
