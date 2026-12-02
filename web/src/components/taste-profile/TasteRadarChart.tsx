@@ -13,6 +13,7 @@ import type {
     TasteProfileDimensionsDto,
 } from "@raid-ledger/contract";
 import { ArchetypePill } from "./ArchetypePill";
+import { chartPolarGridProps, chartPolarTick } from "../ui/chart-polar-chrome";
 import {
     axisLabel,
     composeArchetypeLabel,
@@ -77,8 +78,8 @@ export function RadarBody({
         <ResponsiveContainer width="100%" height="100%">
             <RadarChart data={data} outerRadius="75%">
                 <RadarGradientDefs />
-                <PolarGrid stroke="rgba(255,255,255,0.15)" />
-                <PolarAngleAxis dataKey="axis" tick={{ fill: "#a1a1aa", fontSize: 12 }} />
+                <PolarGrid {...chartPolarGridProps} />
+                <PolarAngleAxis dataKey="axis" tick={{ ...chartPolarTick, fontSize: 12 }} />
                 <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
                 <Radar
                     dataKey="value"

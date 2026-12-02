@@ -241,3 +241,21 @@ describe('Button — bare variant (inline glyph controls)', () => {
         expect(onClick).toHaveBeenCalledTimes(1);
     });
 });
+
+/**
+ * ROK-2346 — Discord / Steam brand buttons are variants on the fixed brand
+ * tokens (`--color-brand-*` in `@theme`, never remapped by a scheme), not a
+ * hand-written `bg-[#5865F2]`. The label is a raw white on every scheme.
+ */
+describe('Button brand variants (ROK-2346)', () => {
+    it.each([
+        ['discord', ['bg-brand-discord', 'hover:bg-brand-discord-hover', 'text-white']],
+        ['steam', ['bg-brand-steam-dark', 'hover:bg-brand-steam-hover', 'text-white']],
+    ] as const)('variant="%s" paints the brand token fill with a white label', (variant, classes) => {
+        render(<Button variant={variant}>Brand</Button>);
+        const btn = screen.getByRole('button', { name: 'Brand' });
+        for (const cls of classes) expect(btn, `variant="${variant}" must carry ${cls}`).toHaveClass(cls);
+        expect(btn, 'a brand variant never takes the theme foreground label').not.toHaveClass('text-foreground');
+        expect(btn, 'a brand variant is a class, not a runtime brandColor fill').not.toHaveAttribute('data-brand-fill');
+    });
+});

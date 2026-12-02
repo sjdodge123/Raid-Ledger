@@ -4,6 +4,7 @@ import { useSystemStatus } from '../../hooks/use-system-status';
 import { useDiscordLinkAction } from '../../hooks/use-discord-link';
 import { buildDiscordAvatarUrl, isDiscordLinked } from '../../lib/avatar';
 import { DiscordLinkNudge } from './discord-link-nudge';
+import { Button } from '../../components/ui/button';
 
 function DiscordLinkedState({ user }: { user: { username: string; discordId?: string | null; avatar?: string | null } }) {
     const discordAvatarUrl = buildDiscordAvatarUrl(user.discordId, user.avatar);
@@ -31,10 +32,10 @@ const DISCORD_SVG_PATH = "M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0
 
 function DiscordLinkButton({ onLink, pending }: { onLink: () => void; pending: boolean }) {
     return (
-        <button onClick={onLink} disabled={pending} className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#5865F2] hover:bg-[#4752C4] text-white font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+        <Button variant="discord" onClick={onLink} disabled={pending}>
             <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d={DISCORD_SVG_PATH} /></svg>
             Link Discord Account
-        </button>
+        </Button>
     );
 }
 

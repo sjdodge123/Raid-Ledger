@@ -479,10 +479,14 @@ describe('DesignSystemPage — ROK-1655 form foundation (Forms)', () => {
         expect(forms.querySelector('input[type="file"]'), 'the FilePicker keeps its hidden native input').not.toBeNull();
         expect(within(forms).queryByRole('textbox', { name: 'Accent' }), 'the ColorInput hex textbox must be present').not.toBeNull();
         expect(within(forms).queryByLabelText('Accent colour picker'), 'the ColorInput well must be present').not.toBeNull();
-        const brand = within(forms).queryByRole('button', { name: 'Link Discord' });
+        const brand = within(forms).queryByRole('button', { name: 'Continue with GitHub' });
         expect(brand, 'a brandColor Button demo must be present').not.toBeNull();
         expect(brand).toHaveAttribute('data-brand-fill');
-        expect(brand, 'white label on Discord blurple').toHaveAttribute('data-brand-label', 'light');
+        const discord = within(forms).queryByRole('button', { name: 'Link Discord' });
+        expect(discord, 'the Discord brand variant demo must be present (ROK-2346)').toHaveClass('bg-brand-discord', 'text-white');
+        expect(within(forms).queryByRole('button', { name: 'Link Steam' }), 'the Steam brand variant demo must be present (ROK-2346)')
+            .toHaveClass('bg-brand-steam-dark', 'text-white');
+        expect(brand, 'white label on the dark server-sent fill').toHaveAttribute('data-brand-label', 'light');
         const accent = within(forms).queryByRole('button', { name: 'Light accent' });
         expect(accent, 'a light-accent brandColor demo must show the dark label (ROK-1472)').toHaveAttribute('data-brand-label', 'dark');
     });

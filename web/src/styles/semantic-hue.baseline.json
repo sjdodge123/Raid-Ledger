@@ -1,5 +1,5 @@
 {
-  "__total": 603,
+  "__total": 600,
   "components/RootRedirect.tsx": 1,
   "components/admin/ChannelBindingRow.tsx": 2,
   "components/admin/DemoDataCard.tsx": 4,
@@ -9,7 +9,6 @@
   "components/admin/onboarding/done-step.tsx": 4,
   "components/admin/onboarding/secure-account-step.tsx": 1,
   "components/analytics/attendance-trends-chart.tsx": 1,
-  "components/analytics/event-attendance-donut.tsx": 3,
   "components/analytics/roster-breakdown-table.tsx": 3,
   "components/auth/AuthGuard.tsx": 1,
   "components/auth/ProtectedRoute.tsx": 1,

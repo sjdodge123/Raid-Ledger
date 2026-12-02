@@ -74,7 +74,7 @@
     gap: 0.5rem 1rem;
     margin-top: 0.5rem;
     font-size: 0.875rem;
-    color: #a1a1aa;
+    color: var(--color-muted);
 }
 
 .event-banner__date,
@@ -90,7 +90,7 @@
 }
 
 .event-banner__creator .user-link {
-    color: #a1a1aa;
+    color: var(--color-muted);
 }
 
 .event-banner__creator .user-link:hover {
@@ -216,7 +216,7 @@
 /* Collapsed: Date */
 .event-banner--collapsed__date {
     font-size: 0.75rem;
-    color: #a1a1aa;
+    color: var(--color-muted);
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -224,7 +224,7 @@
 /* Collapsed: Time */
 .event-banner--collapsed__time {
     font-size: 0.75rem;
-    color: #a1a1aa;
+    color: var(--color-muted);
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -232,7 +232,7 @@
 /* Collapsed: Creator */
 .event-banner--collapsed__creator {
     font-size: 0.75rem;
-    color: #a1a1aa;
+    color: var(--color-muted);
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
@@ -241,7 +241,7 @@
 }
 
 .event-banner--collapsed__creator .user-link {
-    color: #a1a1aa;
+    color: var(--color-muted);
 }
 
 .event-banner--collapsed__creator .user-link:hover {
@@ -299,10 +299,6 @@
     color: #0f172a;
 }
 
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner__meta {
-    color: #64748b;
-}
-
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner__game {
     background: rgba(139, 92, 246, 0.1);
     border-color: rgba(139, 92, 246, 0.25);
@@ -311,10 +307,6 @@
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner__separator {
     color: rgba(0, 0, 0, 0.15);
-}
-
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner__creator .user-link {
-    color: #64748b;
 }
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner__description {
@@ -328,20 +320,4 @@
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner--collapsed__title {
     color: #0f172a;
-}
-
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner--collapsed__date {
-    color: #64748b;
-}
-
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner--collapsed__time {
-    color: #64748b;
-}
-
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner--collapsed__creator {
-    color: #64748b;
-}
-
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .event-banner--collapsed__creator .user-link {
-    color: #64748b;
 }
