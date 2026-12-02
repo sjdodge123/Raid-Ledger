@@ -4,13 +4,21 @@ set -e
 # Initialize PostgreSQL if not already done
 if [ ! -s "${PGDATA}/PG_VERSION" ]; then
   echo "📦 Initializing PostgreSQL database..."
-  /sbin/su-exec postgres initdb -D "${PGDATA}" --auth-local=trust --auth-host=trust > /dev/null 2>&1
+  # ROK-2341 (L3170): peer on the socket (OS user = role), scram-sha-256 on
+  # loopback TCP. Never trust: any process could connect as any role.
+  /sbin/su-exec postgres initdb -D "${PGDATA}" --auth-local=peer --auth-host=scram-sha-256 > /dev/null 2>&1
   
   # Start PostgreSQL temporarily to create database (quiet LOG-level output)
   /sbin/su-exec postgres pg_ctl -D "${PGDATA}" -o "-k /run/postgresql -c log_min_messages=FATAL" -w start 2>/dev/null
 
   # Create user and database
-  /sbin/su-exec postgres psql -q -c "CREATE USER raid_ledger WITH PASSWORD 'raid_ledger';"
+  # The password comes from /data/.pg_password (entrypoint.sh creates it
+  # first) through psql's environment, never argv: see pg-auth.sh.
+  # shellcheck source=pg-auth.sh
+  . /app/pg-auth.sh
+  # CREATE ROLE … PASSWORD in one statement: no window with a role but no
+  # password. entrypoint.sh re-applies the file on every later boot anyway.
+  rl_pg_apply_role_password CREATE
   /sbin/su-exec postgres psql -q -c "CREATE DATABASE raid_ledger OWNER raid_ledger;"
   /sbin/su-exec postgres psql -q -c "GRANT ALL PRIVILEGES ON DATABASE raid_ledger TO raid_ledger;"
 

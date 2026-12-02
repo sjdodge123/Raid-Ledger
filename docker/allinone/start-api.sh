@@ -29,6 +29,13 @@ until pg_isready -h localhost -U raid_ledger -d raid_ledger -q; do
 done
 echo "✅ PostgreSQL is ready"
 
+# ROK-2341 (L3170): the embedded role's password lives in /data/.pg_password.
+# With the baked default DATABASE_URL, swap it in (exported, never on an
+# argv); an operator-set DATABASE_URL is left alone.
+# shellcheck source=pg-auth.sh
+. /app/pg-auth.sh
+rl_pg_resolve_database_url || exit 1
+
 # Wait for Redis to be ready (Unix socket)
 echo "⏳ Waiting for Redis..."
 until redis-cli -s /tmp/redis.sock ping > /dev/null 2>&1; do

@@ -110,6 +110,14 @@ fi
 chown -h app:app /data/.jwt_secret
 chmod 600 /data/.jwt_secret
 
+# ROK-2341 (L3170): the embedded Postgres no longer trusts every local
+# connection. /data/.pg_password holds a random password for raid_ledger
+# (app:app 0600, refused when it is a symlink or hard link, like .jwt_secret);
+# start-api.sh puts it into DATABASE_URL. Helpers: docker/allinone/pg-auth.sh.
+# shellcheck source=pg-auth.sh
+. /app/pg-auth.sh
+rl_pg_ensure_password_file || exit 1
+
 # ROK-1035 .jwt_secret_migrated: this is the re-encryption sentinel —
 # `docker-entrypoint.sh:32` skips the migration block when the file exists,
 # so we MUST NOT pre-create it. Only fix ownership if a previous boot
@@ -170,6 +178,7 @@ UNWRITABLE=""
     || UNWRITABLE="$UNWRITABLE $probe_path"
 done
 [ -x /sbin/su-exec ] && { /sbin/su-exec app sh -c "test -w /data/.jwt_secret" 2>/dev/null || UNWRITABLE="$UNWRITABLE /data/.jwt_secret"; }
+[ -x /sbin/su-exec ] && { /sbin/su-exec app sh -c "test -r /data/.pg_password" 2>/dev/null || UNWRITABLE="$UNWRITABLE /data/.pg_password"; }
 if [ -n "$UNWRITABLE" ]; then
   echo ""
   echo "❌ FATAL: /data is not writable by the app user (uid 1001)."
@@ -185,7 +194,10 @@ if [ -n "$UNWRITABLE" ]; then
 fi
 echo "   /data writable by app → yes"
 
-# Initialize database on first run
+# Initialize database on first run. A fresh initdb is already peer + scram
+# and init-db.sh sets the role password itself (ROK-2341).
+RL_PG_FRESH_INIT=0
+[ -s "${PGDATA}/PG_VERSION" ] || RL_PG_FRESH_INIT=1
 /app/init-db.sh
 
 # ROK-1036: ensure postgres extensions on existing volumes. init-db.sh handles
@@ -202,7 +214,24 @@ if [ -s "${PGDATA}/PG_VERSION" ]; then
     -c "CREATE EXTENSION IF NOT EXISTS vector;" \
     -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;" \
     -c "GRANT EXECUTE ON FUNCTION pg_stat_statements_reset(oid, oid, bigint) TO raid_ledger;"
+  # ROK-2341 (L3170), idempotent: every boot that is not a fresh initdb
+  # re-applies /data/.pg_password to raid_ledger (milliseconds). Gating it on
+  # "file new this boot" or "pg_hba still trusts" lost the password for good
+  # when that one boot died before the apply (stop, power loss, a FATAL).
+  # A volume whose pg_hba.conf still trusts (initdb'd before ROK-2341) gets the
+  # pg_hba.conf swap once Postgres is stopped.
+  RL_PG_HARDEN_HBA=0
+  if rl_pg_hba_needs_hardening; then RL_PG_HARDEN_HBA=1; fi
+  if [ "$RL_PG_FRESH_INIT" = 0 ]; then
+    if ! rl_pg_apply_role_password; then
+      echo "❌ FATAL: could not set the raid_ledger password from /data/.pg_password"
+      /sbin/su-exec postgres pg_ctl -D "${PGDATA}" -m fast -w stop || true
+      exit 1
+    fi
+    echo "🔑 Postgres: raid_ledger password applied from /data/.pg_password"
+  fi
   /sbin/su-exec postgres pg_ctl -D "${PGDATA}" -m fast -w stop
+  if [ "$RL_PG_HARDEN_HBA" = 1 ]; then rl_pg_write_hardened_hba || exit 1; fi
   echo "✅ Extensions and grants ensured"
 fi
 
