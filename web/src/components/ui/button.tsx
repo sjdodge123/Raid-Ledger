@@ -16,8 +16,11 @@
  *   (so the width never collapses) and overlays a small inline spinner. The
  *   full-page `LoadingSpinner` is a route fallback and is the wrong size here.
  * - Icon-only buttons must carry an `aria-label` — the type rejects one without.
- * - `brandColor` is for runtime or brand data ONLY — a provider's own colour,
- *   Discord #5865F2 — never a theme colour (themes use the variants). It
+ * - `discord` / `steam` (ROK-2346) are THE Discord and Steam brand buttons: the
+ *   fixed `--color-brand-*` tokens (never remapped by a scheme) with a white
+ *   label. Never hand-write the brand hex or pass it to `brandColor`.
+ * - `brandColor` is for runtime data ONLY — a provider's own colour sent by the
+ *   server (`provider.color`) — never a theme or a known brand colour (themes use the variants). It
  *   merges an inline `backgroundColor` into the caller's `style` (other keys
  *   survive), replaces the variant's paint with a `text-foreground` label and
  *   `hover:brightness-110` (the inline fill beats any `hover:bg-*`), and emits
@@ -49,7 +52,7 @@ interface ButtonBaseProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
     /** Accessible name while `loading` (e.g. "Saving…"). Defaults to the label. */
     loadingLabel?: string | undefined;
     fullWidth?: boolean | undefined;
-    /** Runtime/brand fill ONLY (a provider colour, Discord #5865F2) — never a theme colour. */
+    /** Runtime fill ONLY (a server-sent provider colour) — never a theme colour; Discord/Steam use their variants. */
     brandColor?: string | undefined;
 }
 

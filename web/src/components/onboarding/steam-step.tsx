@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom';
 import { SteamIcon } from '../icons/SteamIcon';
 import { useSteamLink } from '../../hooks/use-steam-link';
 import { Button } from '../ui/button';
+import { BRAND_CTA_LABEL_CLS } from './brand-label-classes';
 
 /** Header with Steam icon in emerald circle and title. */
 function SteamStepHeader() {
@@ -19,30 +20,20 @@ function SteamStepHeader() {
     );
 }
 
-/**
- * Steam's own brand pair (the fill + hover of origin/main's anchor and the
- * Retry button below). `brandColor` paints the fill; its default hover is
- * `brightness-110`, so the Steam hover colour is restored with important
- * modifiers (they must beat the inline fill). See PR notes, "New pattern".
- */
-const STEAM_FILL = '#171a21';
-const STEAM_HOVER_CLS = 'hover:bg-[#2a475e]! hover:filter-none! cursor-pointer';
-/** The old anchor's label: 16px/600 with a 12px icon gap (48px tall at py-3). */
-const STEAM_LABEL_CLS = 'inline-flex items-center gap-3 text-base font-semibold';
 
 /**
  * Primary "Connect Steam" button. ROK-1630: a real button, not an <a href> —
  * the Steam hop needs a single-use nonce minted on click, so there is no URL
- * to render up front. The shared Button with Steam's brand fill (design-system
+ * to render up front. The shared Button `steam` variant (ROK-2346, design-system
  * §4.11), styled to match the anchor it replaced pixel for pixel (AC16).
  * `disabled` as well as `loading`, so a pending start cannot fire twice from
  * the keyboard either.
  */
 function ConnectSteamButton({ isRedirecting, onClick }: { isRedirecting: boolean; onClick: () => void }) {
     return (
-        <Button onClick={onClick} size="lg" fullWidth brandColor={STEAM_FILL} className={STEAM_HOVER_CLS}
+        <Button onClick={onClick} size="lg" fullWidth variant="steam" className="cursor-pointer"
             loading={isRedirecting} disabled={isRedirecting} loadingLabel="Redirecting to Steam...">
-            <span className={STEAM_LABEL_CLS}><SteamIcon className="w-5 h-5" />Connect Steam</span>
+            <span className={BRAND_CTA_LABEL_CLS}><SteamIcon className="w-5 h-5" />Connect Steam</span>
         </Button>
     );
 }
@@ -64,10 +55,7 @@ function SteamErrorMessage({ message, onRetry }: { message: string | null; onRet
     return (
         <div className="space-y-3 text-center">
             <p className="text-danger text-sm">{message || 'Something went wrong connecting Steam. Please try again.'}</p>
-            <button onClick={onRetry}
-                className="px-4 py-2 min-h-[44px] bg-[#171a21] hover:bg-[#2a475e] text-white font-semibold rounded-lg transition-colors text-sm">
-                Retry
-            </button>
+            <Button variant="steam" onClick={onRetry}>Retry</Button>
         </div>
     );
 }

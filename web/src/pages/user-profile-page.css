@@ -39,12 +39,11 @@
     justify-content: center;
     font-size: 2rem;
     font-weight: 700;
-    color: #a1a1aa;
+    color: var(--color-muted);
     background: rgba(255, 255, 255, 0.08);
 }
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .user-profile-avatar--initials {
-    color: #64748b;
     background: rgba(0, 0, 0, 0.06);
 }
 
@@ -60,7 +59,7 @@
 }
 
 .user-profile-meta {
-    color: #a1a1aa;
+    color: var(--color-muted);
     font-size: 0.875rem;
     margin: 0;
 }
@@ -73,7 +72,7 @@
 .user-profile-section-title {
     font-size: 1rem;
     font-weight: 600;
-    color: #a1a1aa;
+    color: var(--color-muted);
     margin: 0 0 1rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -143,7 +142,7 @@
 .character-card-class,
 .character-card-realm {
     font-size: 0.75rem;
-    color: #a1a1aa;
+    color: var(--color-muted);
 }
 
 .character-card-role {
@@ -190,7 +189,7 @@
 }
 
 .user-profile-error p {
-    color: #a1a1aa;
+    color: var(--color-muted);
     margin-bottom: 1.5rem;
 }
 
@@ -273,14 +272,6 @@
     color: #0f172a;
 }
 
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .user-profile-meta {
-    color: #64748b;
-}
-
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .user-profile-section-title {
-    color: #64748b;
-}
-
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .character-card {
     background: rgba(241, 245, 249, 0.6);
     border-color: rgba(203, 213, 225, 0.3);
@@ -294,11 +285,6 @@
     color: #0f172a;
 }
 
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .character-card-class,
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .character-card-realm {
-    color: #64748b;
-}
-
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .character-card-role {
     background: rgba(0, 0, 0, 0.05);
 }
@@ -309,10 +295,6 @@
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .user-profile-error h2 {
     color: #0f172a;
-}
-
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .user-profile-error p {
-    color: #64748b;
 }
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .skeleton {

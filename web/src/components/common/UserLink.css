@@ -55,7 +55,7 @@
     justify-content: center;
     font-weight: 600;
     font-size: 0.625rem;
-    color: #a1a1aa;
+    color: var(--color-muted);
     background: rgba(255, 255, 255, 0.08);
 }
 
