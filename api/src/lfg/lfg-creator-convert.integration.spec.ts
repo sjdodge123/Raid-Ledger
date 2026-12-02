@@ -7,7 +7,8 @@
  * holder is a member (signed up / tentative) of the TARGET event may convert
  * the live group; a cleared hand with no membership is still a 403.
  */
-import { and, eq } from 'drizzle-orm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { and, asc, eq } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
 import {
   truncateAllTables,
@@ -21,6 +22,8 @@ import type {
 } from '../plugins/plugin-host/lfg-grouping.adapter';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { LfgSignupListener } from './lfg-signup.listener';
+import { LFG_EVENTS } from './lfg.constants';
+import { listConvertedGroupMembers } from './lfg-provenance.helpers';
 import {
   createGame,
   createMembers,
@@ -185,6 +188,78 @@ describe('repeat convert by the event creator (ROK-2331 f2331 MAJOR-1)', () => {
   });
 });
 
+/** Every row of `userId` on the game, oldest first. */
+async function rowsOf(userId: number, gameId: number) {
+  const t = schema.lfgIntents;
+  return testApp.db
+    .select({ id: t.id, status: t.status, eventId: t.convertedToEventId })
+    .from(t)
+    .where(and(eq(t.userId, userId), eq(t.gameId, gameId)))
+    .orderBy(asc(t.id));
+}
+
+/** GROUP_CHANGED `converted` payloads seen by a spy on the app's emitter. */
+function convertedEmits(emit: jest.SpyInstance): unknown[] {
+  return emit.mock.calls
+    .filter(([name]) => name === LFG_EVENTS.GROUP_CHANGED)
+    .map(([, payload]: unknown[]) => payload)
+    .filter((p) => (p as { reason?: unknown }).reason === 'converted');
+}
+
+describe('creator convert edge cases (ROK-2331 f2331b)', () => {
+  // P2-3: the creator was the only hand left, so claiming it IS the whole
+  // conversion — the forum card must hear GROUP_CHANGED; a retry stays silent.
+  it('a claim-only convert announces GROUP_CHANGED; its retry does not', async () => {
+    const [a] = await createMembers(testApp, 'solalpha');
+    const game = await createGame(testApp, 'Solo Convert Game');
+    await raiseHand(a, game.id);
+    const eventId = await createEventAsMember(a, game.id);
+    const emit = jest.spyOn(testApp.app.get(EventEmitter2), 'emit');
+    try {
+      const first = await convert(a, game.id, eventId);
+      expect([first.status, first.body]).toEqual([201, { converted: 0 }]);
+      expect(convertedEmits(emit)).toEqual([
+        expect.objectContaining({ gameId: game.id, eventId }),
+      ]);
+      emit.mockClear();
+      const again = await convert(a, game.id, eventId);
+      expect([again.status, again.body]).toEqual([201, { converted: 0 }]);
+      expect(convertedEmits(emit)).toEqual([]);
+    } finally {
+      emit.mockRestore();
+    }
+  });
+
+  // P2-2: withdraw + re-raise leaves TWO unexpired cleared rows; only the
+  // newest is claimed, so the converted roster lists the creator once.
+  it('a creator with two cleared hands is on the converted roster once', async () => {
+    const [a, b] = await createMembers(testApp, 'twoalpha', 'twobravo');
+    const game = await createGame(testApp, 'Two Cleared Game');
+    await raiseHand(a, game.id);
+    const withdraw = await testApp.request
+      .delete(`/lfg/${game.id}`)
+      .set('Authorization', `Bearer ${a.token}`);
+    expect(withdraw.status).toBe(204);
+    await raiseHand(a, game.id);
+    await raiseHand(b, game.id);
+    const eventId = await createEventAsMember(a, game.id);
+
+    const res = await convert(a, game.id, eventId);
+
+    expect([res.status, res.body]).toEqual([201, { converted: 1 }]);
+    expect(await rowsOf(a.userId, game.id)).toEqual([
+      expect.objectContaining({ status: 'cleared', eventId: null }),
+      expect.objectContaining({ status: 'converted', eventId }),
+    ]);
+    const roster = await listConvertedGroupMembers(testApp.db, game.id, {
+      eventId,
+    });
+    expect(roster.map((m) => m.userId).sort()).toEqual(
+      [a.userId, b.userId].sort(),
+    );
+  });
+});
+
 const OWNER = 'blizzard';
 const SLUG = 'rok2331-creator-convert-keyed';
 const CATALOGUE: LfgGroupDescriptor[] = [1, 2].map((n) => ({
@@ -250,6 +325,13 @@ describe('creator convert in a keyed group (ROK-2331 f2331 + ROK-2352)', () => {
 
     const own = await convert(a, game.id, eventId, 'dungeon:1');
     expect([own.status, own.body]).toEqual([201, { converted: 1 }]);
+    // f2331b NIT-1: the creator's own cleared hand is claimed into the event
+    // (before f2331 it stayed `cleared`, so this line is the red-to-green).
+    const mine = await readIntent(testApp, a.userId, game.id);
+    expect([mine?.status, mine?.converted_to_event_id]).toEqual([
+      'converted',
+      eventId,
+    ]);
     expect(await activeRowsIn(game.id, 'dungeon:1')).toBe(0);
     expect(await activeRowsIn(game.id, 'dungeon:2')).toBe(1);
   });
