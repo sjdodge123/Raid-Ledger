@@ -77,11 +77,15 @@ async function groupOfTwo(gameName: string) {
   return { a, b, game };
 }
 
-/** A scheduled (non-ad-hoc) event starting `startsInHours` from now, 2h long. */
+/**
+ * A scheduled (non-ad-hoc) event starting `startsInHours` from now, 2h long,
+ * owned by `creatorId` (default the seeded admin).
+ */
 async function scheduledEvent(
   gameId: number,
   title: string,
   startsInHours: number,
+  creatorId: number = testApp.seed.adminUser.id,
 ): Promise<typeof schema.events.$inferSelect> {
   const start = new Date(Date.now() + startsInHours * HOUR_MS);
   start.setMilliseconds(0);
@@ -90,7 +94,7 @@ async function scheduledEvent(
       .insert(schema.events)
       .values({
         title,
-        creatorId: testApp.seed.adminUser.id,
+        creatorId,
         gameId,
         isAdHoc: false,
         duration: [start, new Date(start.getTime() + 2 * HOUR_MS)],
@@ -118,7 +122,8 @@ async function linkIntents(gameId: number, eventId: number): Promise<void> {
 /** S-B1 setup: a group converted (via the real endpoint) into a future event. */
 async function convertedGroup(gameName: string) {
   const { a, b, game } = await groupOfTwo(gameName);
-  const event = await scheduledEvent(game.id, 'Raid night', 24);
+  // ROK-2326: a convert target must be the converting member's own.
+  const event = await scheduledEvent(game.id, 'Raid night', 24, a.userId);
   await convertToEvent(a.token, game.id, event.id).expect(201);
   await signUp(event.id, a.userId, b.userId);
   return { a, b, game, event };
