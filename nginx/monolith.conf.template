@@ -45,18 +45,38 @@ map $request_uri $public_noindex {
 # ROK-2341: some paths carry a capability token -- the poll share page
 # (/p/poll/:token), invite links (/i/:code, /h/:token) and the API reads behind
 # them (/api/scheduling-polls/share/:token, /api/hubs/invites/:token,
-# /api/invite/:code). The stock `combined` format writes $request and
+# /api/invite/:code) -- and some query strings do: ?token= (the join flow,
+# /join?token=) and ?invite= (the event invite code on /auth/success and
+# /auth/first-time). The stock `combined` format writes $request and
 # $http_referer verbatim, and every asset a token page loads sends that page's
-# URL as its Referer, so the access log uses `rl_redacted`: `combined` with the
-# token segment of both replaced by [redacted]. /api/cal/u/ keeps access_log off.
-map $request $rl_log_request {
+# URL as its Referer, so the access log uses `rl_redacted`, whose request and
+# Referer have each token replaced by [redacted]. A map rewrites one match, so
+# each variable goes through three chained maps: path token, then ?token=,
+# then ?invite=. /api/cal/u/ keeps access_log off.
+map $request $rl_req_path {
     default $request;
     "~^(\S+ (?:https?://[^/ ]+)?(?:/p/poll/|/i/|/h/|/api/scheduling-polls/share/|/api/hubs/invites/|/api/invite/))[^/?# ]+(.*)$" "$1[redacted]$2";
 }
+map $rl_req_path $rl_req_token {
+    default $rl_req_path;
+    "~^(.*?[?&]token=)[^& ]+(.*)$" "$1[redacted]$2";
+}
+map $rl_req_token $rl_log_request {
+    default $rl_req_token;
+    "~^(.*?[?&]invite=)[^& ]+(.*)$" "$1[redacted]$2";
+}
 
-map $http_referer $rl_log_referer {
+map $http_referer $rl_ref_path {
     default $http_referer;
     "~^(.*?(?:/p/poll/|/i/|/h/|/api/scheduling-polls/share/|/api/hubs/invites/|/api/invite/))[^/?#]+(.*)$" "$1[redacted]$2";
+}
+map $rl_ref_path $rl_ref_token {
+    default $rl_ref_path;
+    "~^(.*?[?&]token=)[^&#]+(.*)$" "$1[redacted]$2";
+}
+map $rl_ref_token $rl_log_referer {
+    default $rl_ref_token;
+    "~^(.*?[?&]invite=)[^&#]+(.*)$" "$1[redacted]$2";
 }
 
 log_format rl_redacted '$remote_addr - $remote_user [$time_local] "$rl_log_request" '
