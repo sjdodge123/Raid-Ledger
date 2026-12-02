@@ -701,6 +701,7 @@ describe('LfgService lifecycle events', () => {
       mockDb.limit.mockResolvedValueOnce([]); // no converted row
       mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // cleared event member
       mockDb.limit.mockResolvedValueOnce([{ gameId: GAME_ID }]); // target's game
+      mockDb.limit.mockResolvedValueOnce([]); // f2331c: no live hand under the lock
       const ids = (n: number) =>
         Array.from({ length: n }, (_, i) => ({ id: i }));
       mockDb.returning.mockResolvedValueOnce(ids(claimed)); // claimClearedHand

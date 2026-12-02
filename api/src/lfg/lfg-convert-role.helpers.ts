@@ -71,12 +71,7 @@ export async function resolveConvertRole(
   target: LfgConversionTarget,
   scope: LfgGroupScope = null,
 ): Promise<LfgConvertRole> {
-  const live = and(
-    eq(schema.lfgIntents.status, 'active'),
-    gt(schema.lfgIntents.expiresAt, new Date()),
-    groupScopeFilter(scope),
-  );
-  if (await hasIntentRow(db, userId, gameId, live)) return 'member';
+  if (await hasLiveHand(db, userId, gameId, scope)) return 'member';
   const retried = and(
     eq(schema.lfgIntents.status, 'converted'),
     convertedToTarget(target),
@@ -85,6 +80,29 @@ export async function resolveConvertRole(
   if (await hasIntentRow(db, userId, gameId, retried)) return 'retry';
   const cleared = await isClearedEventMember(db, userId, gameId, target, scope);
   return cleared ? 'event-member' : null;
+}
+
+/**
+ * The caller holds a live (active, unexpired) hand in `scope` — the
+ * `'member'` test, re-run by the convert under the game lock (f2331c P2).
+ *
+ * @param db - Drizzle handle (the convert transaction, under the lock).
+ * @param userId - Caller.
+ * @param gameId - Game to check.
+ * @param scope - The group (null = the whole game).
+ */
+export function hasLiveHand(
+  db: LfgDb,
+  userId: number,
+  gameId: number,
+  scope: LfgGroupScope,
+): Promise<boolean> {
+  const live = and(
+    eq(schema.lfgIntents.status, 'active'),
+    gt(schema.lfgIntents.expiresAt, new Date()),
+    groupScopeFilter(scope),
+  );
+  return hasIntentRow(db, userId, gameId, live);
 }
 
 /**

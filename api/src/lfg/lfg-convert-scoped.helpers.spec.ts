@@ -45,6 +45,7 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
   // ROK-2331 f2331 MAJOR-1: an event member converting through their cleared
   // hand claims it under the lock first, so a repeat call becomes a retry.
   it('claims the event member hand under the lock, then converts', async () => {
+    db.limit.mockResolvedValueOnce([]); // no live hand under the lock
     db.returning.mockResolvedValueOnce([{ id: 9 }]);
     const result = await convertGroupLocked(
       db as never,
@@ -58,6 +59,7 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
   });
 
   it('converts nobody when the hand was already claimed', async () => {
+    db.limit.mockResolvedValueOnce([]); // no live hand under the lock
     db.returning.mockResolvedValueOnce([]);
     const result = await convertGroupLocked(
       db as never,
@@ -90,6 +92,7 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
 
   // f2331b P2-3: only the claim changed a row — still a change to announce.
   it('reports a claim-only conversion as claimed', async () => {
+    db.limit.mockResolvedValueOnce([]); // no live hand under the lock
     db.returning
       .mockResolvedValueOnce([{ id: 9 }]) // claimClearedHand
       .mockResolvedValueOnce([]); // convertGroup: no live hands left
@@ -101,5 +104,26 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
       { userId: 5, role: 'event-member' },
     );
     expect(result).toEqual({ converted: 0, claimed: true });
+  });
+
+  // f2331c P2: the caller re-raised their hand after authorizeConvert said
+  // 'event-member' but before the lock. Under the lock they hold a LIVE hand,
+  // so the convert takes the member path: the flip converts the live hand and
+  // the claim (after it) finds a row already converted into the event — the
+  // old cleared row is never claimed, so the roster lists them once.
+  it('a live hand that appears before the lock takes the member path, no claim', async () => {
+    db.limit.mockResolvedValueOnce([{ id: 11 }]); // live hand under the lock
+    db.returning
+      .mockResolvedValueOnce([{ id: 1 }, { id: 11 }]) // convertGroup
+      .mockResolvedValueOnce([]); // claimClearedHand: blocked
+    const result = await convertGroupLocked(
+      db as never,
+      42,
+      { eventId: 7 },
+      'raid:409',
+      { userId: 5, role: 'event-member' },
+    );
+    expect(result).toEqual({ converted: 2, claimed: false });
+    expect(order).toEqual(['lock', 'update', 'update']);
   });
 });

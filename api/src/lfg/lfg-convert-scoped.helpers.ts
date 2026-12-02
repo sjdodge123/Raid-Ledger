@@ -23,7 +23,7 @@ import {
   type LfgConversionTarget,
 } from './lfg-write.helpers';
 import { lfgGroupLockKey } from './lfg.constants';
-import { claimClearedHand } from './lfg-convert-role.helpers';
+import { claimClearedHand, hasLiveHand } from './lfg-convert-role.helpers';
 
 /** ROK-2331 f2331b: who is converting, as {@link authorizeConvert} found. */
 export interface LfgConvertCaller {
@@ -51,6 +51,10 @@ const NOTHING: LfgConvertOutcome = { converted: 0, claimed: false };
  *   - `'member'` (f2331b P2-1): claimed AFTER the flip, whatever the pre-check
  *     saw, so a hand the signup listener cleared in between is not left
  *     behind. A hand the flip converted blocks the claim (one row per user).
+ *   - f2331c P2: the `'event-member'` verdict is re-checked under the lock.
+ *     A caller who re-raised their hand after the pre-check holds a LIVE hand
+ *     now, so they take the `'member'` path: the flip converts the live hand,
+ *     which blocks the claim, and the old cleared row stays put (one row).
  *
  * @param db - Drizzle handle; a transaction is opened here.
  * @param gameId - Game whose group converts.
@@ -75,7 +79,10 @@ export function convertGroupLocked(
       caller === null
         ? Promise.resolve(0)
         : claimClearedHand(tx, caller.userId, gameId, target, scope);
-    if (caller?.role === 'event-member') {
+    if (
+      caller?.role === 'event-member' &&
+      !(await hasLiveHand(tx, caller.userId, gameId, scope))
+    ) {
       if ((await claim()) === 0) return NOTHING;
       const converted = await convertGroup(tx, gameId, target, scope);
       return { converted, claimed: true };
