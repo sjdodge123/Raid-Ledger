@@ -7,7 +7,7 @@
  */
 import { HttpException, HttpStatus } from '@nestjs/common';
 import type { LfgDb } from './lfg-query.helpers';
-import type { InviteIds } from './lfg-invite.service';
+import type { InviteIds } from './lfg-invite-payload.types';
 import {
   LFG_INVITE_GROUP_CAP,
   LFG_INVITE_GROUP_CAP_CODE,

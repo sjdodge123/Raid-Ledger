@@ -26,7 +26,10 @@ import {
   LFG_ANY_GROUP_KEY,
   type LfgInviteResponseDto,
 } from '@raid-ledger/contract';
-import type { LfgPlayerInvitePayload } from './lfg-invite-payload.types';
+import type {
+  InviteIds,
+  LfgPlayerInvitePayload,
+} from './lfg-invite-payload.types';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
 import { NotificationService } from '../notifications/notification.service';
@@ -36,10 +39,7 @@ import { SettingsService } from '../settings/settings.service';
 import { getClientUrl } from '../settings/settings-bot.helpers';
 import { getLfgNowIndicatorEmoji } from '../settings/settings-lfg-board.helpers';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
-import {
-  resolveGameReadScope,
-  type LfgGroupScope,
-} from './lfg-group-scope.helpers';
+import { resolveGameReadScope } from './lfg-group-scope.helpers';
 import {
   readGroupHorizon,
   type LfgGroupHorizon,
@@ -112,14 +112,6 @@ async function takeInviteLocks(
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext(${lfgInviteGameLockKey(gameId)}))`,
   );
-}
-
-/** The ids one send is about; `scope` is the group (null = the fold). */
-export interface InviteIds {
-  inviterUserId: number;
-  recipientUserId: number;
-  gameId: number;
-  scope: LfgGroupScope;
 }
 
 /** The recipient-scoped checks, cheapest first; the first hit wins. */
@@ -201,7 +193,10 @@ export class LfgInviteService {
     return this.db.transaction((tx) => this.sendUnderLocks(tx, ids, body, now));
   }
 
-  /** D4/D5: lock → group + inviter caps → recipient checks → insert → create, as ONE unit. */
+  /**
+   * D4/D5: lock → group + inviter caps → recipient checks → insert → create,
+   * as ONE unit.
+   */
   private async sendUnderLocks(
     tx: LfgDb,
     ids: InviteIds,

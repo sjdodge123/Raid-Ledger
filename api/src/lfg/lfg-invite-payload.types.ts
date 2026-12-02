@@ -3,6 +3,19 @@
  * out of `lfg-invite.service.ts` (max-lines). The service re-exports it.
  */
 import type { LfgSuggestionReason, LfgUrgency } from '@raid-ledger/contract';
+import type { LfgGroupScope } from './lfg-group-scope.helpers';
+
+/**
+ * The ids one invite send is about; `scope` is the group (null = the fold).
+ * Lives here, not in the service, so `lfg-invite-caps.helpers` can use it
+ * without importing the service back (ROK-2326).
+ */
+export interface InviteIds {
+  inviterUserId: number;
+  recipientUserId: number;
+  gameId: number;
+  scope: LfgGroupScope;
+}
 
 /** `notifications.payload` for `lfg_player_invite` — what the DM builder reads. */
 export interface LfgPlayerInvitePayload {
