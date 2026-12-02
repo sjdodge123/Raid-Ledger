@@ -149,9 +149,10 @@ describe('GET /lfg/:gameId — convertedEvent (ROK-1573)', () => {
   it('reports the soonest of two upcoming converted events', async () => {
     const { a, game } = await groupOfTwo('Helldivers 2');
     const later = await scheduledEvent(game.id, 'Later', 48);
-    const sooner = await scheduledEvent(game.id, 'Sooner', 3);
-    await linkIntents(game.id, later.id);
+    // ROK-2326: a convert target must be owned or joined by the caller.
     const c = await createMemberAndLogin(testApp, 'charlie', 'c@test.local');
+    const sooner = await scheduledEvent(game.id, 'Sooner', 3, c.userId);
+    await linkIntents(game.id, later.id);
     await postIntent(c.token, game.id).expect(201);
     await convertToEvent(c.token, game.id, sooner.id).expect(201);
     const group = await readGroup(a.token, game.id);
