@@ -30,7 +30,10 @@ function split() {
   return { url: m[1] + m[2].slice(0, i) + "@" + m[3], pw: decodeURIComponent(m[2].slice(i + 1)) };
 }'
     SNAPSHOT_URL=$(node -e "$PG_URL_SPLIT; process.stdout.write(split().url)" 2>/dev/null) || SNAPSHOT_URL=""
-    SNAPSHOT_PGPASSWORD=$(node -e "$PG_URL_SPLIT; process.stdout.write(split().pw)" 2>/dev/null) || SNAPSHOT_PGPASSWORD=""
+    # The trailing "x" sentinel keeps a password that ends in a newline (%0A)
+    # intact: $(...) strips trailing newlines, the sentinel is cut off after.
+    SNAPSHOT_PGPASSWORD=$(node -e "$PG_URL_SPLIT; process.stdout.write(split().pw + 'x')" 2>/dev/null) || SNAPSHOT_PGPASSWORD=""
+    SNAPSHOT_PGPASSWORD="${SNAPSHOT_PGPASSWORD%x}"
     # A URL without a password keeps whatever PGPASSWORD (or ~/.pgpass) the
     # operator already provides: PGPASSWORD is only overridden when the URL
     # carries one, and only inside the subshell that runs pg_dump.
