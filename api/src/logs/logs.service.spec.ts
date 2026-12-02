@@ -46,7 +46,7 @@ const PATH_TOKEN_CASES: [string, string, string][] = [
   ],
   [
     'a hub invites API path',
-    "req=/api/hubs/invites/hT0k/join",
+    'req=/api/hubs/invites/hT0k/join',
     'req=/api/hubs/invites/[REDACTED]/join',
   ],
   [
