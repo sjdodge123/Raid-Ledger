@@ -74,6 +74,26 @@ const PATH_TOKEN_CASES: [string, string, string][] = [
     '/cal/u/feedTok.ics\n/i/second',
     '/cal/u/[REDACTED]\n/i/[REDACTED]',
   ],
+  [
+    'an invite path in a logfmt key:value field',
+    'path:/i/abc url:/h/tok',
+    'path:/i/[REDACTED] url:/h/[REDACTED]',
+  ],
+  [
+    'a token followed by a pipe-delimited field',
+    'GET /i/abc|200|x',
+    'GET /i/[REDACTED]|200|x',
+  ],
+  [
+    'a token followed by JSON braces',
+    'GET /p/poll/abc}{"x":1}',
+    'GET /p/poll/[REDACTED]}{"x":1}',
+  ],
+  [
+    'a JWT-shaped path token, without a doubled bracket',
+    'GET /i/eyJa.b.c 200',
+    'GET /i/[REDACTED] 200',
+  ],
 ];
 
 /** Backlog 2938 fixtures: [label, input, expected]. */
@@ -136,6 +156,17 @@ const SCRUB_SHAPE_CASES: [string, string, string][] = [
     '{"url":"/callback?code=[REDACTED]","status":500}',
   ],
   [
+    'an event invite code in ?invite=',
+    'GET /auth/first-time?invite=ABCDEF 200',
+    'GET /auth/first-time?invite=[REDACTED] 200',
+  ],
+  [
+    'an event invite code in &invite= inside a JSON string',
+    '{"url":"/auth/success?next=1&invite=ABCDEF","ok":1}',
+    '{"url":"/auth/success?next=1&invite=[REDACTED]","ok":1}',
+  ],
+  ['a bare ?token= query', 'GET /join?token=abc', 'GET /join?token=[REDACTED]'],
+  [
     'a ?key= inside a JSON string',
     '{"url":"/v1/maps?key=AIzaSyABC","status":500}',
     '{"url":"/v1/maps?key=[REDACTED]","status":500}',
@@ -184,6 +215,8 @@ const SCRUB_TIMING_CASES: [string, string][] = [
     '&api_key=',
     '?code=',
     '&code=',
+    '?invite=',
+    '&invite=',
     'DATABASE_URL=',
     'JWT_SECRET=',
     'password=',
@@ -198,6 +231,8 @@ const SCRUB_TIMING_CASES: [string, string][] = [
     ' /api/hubs/invites/',
     ' https://a',
     ' https://a/i/',
+    'path:/i/',
+    ':/i/a|',
   ].map((prefix): [string, string] => [`${prefix} repeated`, line200k(prefix)]),
 ];
 
@@ -211,6 +246,15 @@ const SCRUB_SHAPE_NEGATIVES: [string, string][] = [
   ['an /h/ segment mid-path', '{"url":"/api/foo/h/bar"}'],
   ['an invite word mid-path', 'GET /api/events/invite/x 200'],
   ['a bare /i/ with no token', 'GET /i/ 404'],
+  ['an already-redacted path token', 'GET /i/[REDACTED] 200'],
+  ['a hub-scoped invites list route', 'GET /api/hubs/12/invites 200'],
+  ['a public lineup share page', 'GET /p/lineup/raid-night 200'],
+  ['a public guild share page', 'GET /p/guild/my-guild 200'],
+  [
+    'a Nest route-mapping boot line',
+    'Mapped {/hubs/invites/:token/join, POST} route',
+  ],
+  ['a Nest invite route-mapping line', 'Mapped {/invite/:code/og, GET} route'],
 ];
 
 function describeLogsService() {
