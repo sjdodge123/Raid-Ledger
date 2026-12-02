@@ -64,12 +64,32 @@ const SHAPED_SCRUB_RULES: ShapedScrubRule[] = [
   },
   // OAuth `?code=` / `&code=` — prose "code" with no `=` is left alone.
   { pattern: /([?&]code=)[^\s"'&#,}\])]+/gi, replacement: '$1[REDACTED]' },
+  // ROK-2341: the event invite code on `/auth/success?invite=` and
+  // `/auth/first-time?invite=` — the same code `/i/<code>` carries.
+  { pattern: /([?&]invite=)[^\s"'&#,}\])]+/gi, replacement: '$1[REDACTED]' },
   // `Cookie:` / `Set-Cookie:` header values carrying a `name=value` pair.
   // The name excludes `:` (never valid in a cookie name), so a failed match
   // stops at the next `Cookie:` — `"Cookie:".repeat(28571)` was quadratic.
   {
     pattern: /\b((?:Set-)?Cookie:)\s*[^\s=;:]+=[^\r\n]*/gi,
     replacement: '$1 [REDACTED]',
+  },
+  // ROK-2341: capability tokens carried in a URL PATH — the capability-token
+  // routes (web `/i`, `/p/poll`, `/h`; api `invite`, `hubs/invites`,
+  // `scheduling-polls/share`, `cal/u`). The API has no global prefix, so
+  // `/api` is optional. The path must start a URL (string start, whitespace
+  // — which covers line starts —, a quote, `(`, `=`, `,`, `:`, or an
+  // `http(s)://host`), so `/api/x/i/y` is left alone; `{` is excluded so
+  // Nest's `Mapped {/invite/:code/og, GET}` boot lines survive. Any host
+  // matches, so third-party links such as `discord.com/invite/x` are
+  // redacted too. The token is an allow-list (base62/base64url/hex, `.ics`,
+  // `%`-escapes): it stops at `|`, `}`, `>` and an already-redacted `[`.
+  // The host class excludes `/`, so a failed match backtracks at most once
+  // per character: linear.
+  {
+    pattern:
+      /(^|[\s"'(=,:]|https?:\/\/[^\s/"'?#]+)((?:\/api)?\/(?:p\/poll|i|h|invite|hubs\/invites|scheduling-polls\/share|cal\/u)\/)[A-Za-z0-9._~%-]+/g,
+    replacement: '$1$2[REDACTED]',
   },
 ];
 
