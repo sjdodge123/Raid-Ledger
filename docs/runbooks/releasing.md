@@ -140,13 +140,19 @@ After a downgrade, put the trust file back and restart (`cp` onto the existing f
 `postgres` owner and `0600` mode):
 
 ```bash
-docker exec <container> sh -c 'cp /data/postgresql/pg_hba.conf.pre-rok2341 /data/postgresql/pg_hba.conf && su-exec postgres pg_ctl -D /data/postgresql reload' && docker restart <container>
+docker exec <container> cp /data/postgresql/pg_hba.conf.pre-rok2341 /data/postgresql/pg_hba.conf && docker restart <container>
 ```
 
 Upgrading again re-hardens on boot: the entrypoint sees the trust lines, swaps `pg_hba.conf` back
 (the `.pre-rok2341` copy is never overwritten) and applies the same `/data/.pg_password`, which every
 non-fresh boot re-applies anyway. Do not delete that file to "reset" it; a new one is generated and
 applied on the next boot, which is harmless but pointless.
+
+`/data/.pg_password` is the **only** source of the role password: every non-fresh boot re-applies it,
+so a password set by hand with `ALTER ROLE` is overwritten on the next restart, and an operator
+`DATABASE_URL` that carries such a password stops working. To change the password, write a new value
+(32–128 lowercase hex characters, no newline) into the file and restart the container; the entrypoint
+applies it and the API picks it up.
 
 A psql shell now goes through peer auth as the `postgres` OS user — `-U raid_ledger` over the socket
 is refused:

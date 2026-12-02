@@ -21,7 +21,7 @@ RL_PG_HBA_OWNER="${RL_PG_HBA_OWNER:-postgres:postgres}"
 RL_SU_EXEC="${RL_SU_EXEC:-/sbin/su-exec}"
 # Must stay identical to Dockerfile.allinone's ENV DATABASE_URL (the baked
 # default); rl_pg_url_is_embedded_default matches it and operator copies of it.
-# shellcheck disable=SC2034 # documents the baked default; the test asserts it
+# shellcheck disable=SC2034 # documents the baked default; the test greps the Dockerfile for it
 RL_PG_DEFAULT_URL='postgresql://raid_ledger:raid_ledger@localhost:5432/raid_ledger'
 
 # rl_pg_password_valid <value>: lowercase hex, 32..128 chars. The file is

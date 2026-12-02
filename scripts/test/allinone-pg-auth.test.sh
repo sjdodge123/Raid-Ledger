@@ -152,5 +152,10 @@ printf 'bad pw' > "$RL_PG_PASSWORD_FILE"
 rl_pg_resolve_database_url >/dev/null 2>&1; rc=$?
 check "default url + malformed file: refused" '[ "$rc" != 0 ] && [ "$DATABASE_URL" = "$RL_PG_DEFAULT_URL" ]'
 
+# The helper's default must match the image's baked ENV, or the default URL
+# would read as an operator override and never get the stored password.
+check "RL_PG_DEFAULT_URL equals Dockerfile.allinone ENV DATABASE_URL" \
+  'grep -qxF "ENV DATABASE_URL=$RL_PG_DEFAULT_URL" "$REPO_ROOT/Dockerfile.allinone"'
+
 if [ "$FAILS" -gt 0 ]; then echo "allinone-pg-auth: $FAILS failure(s)"; exit 1; fi
 echo "allinone-pg-auth: all passed"
