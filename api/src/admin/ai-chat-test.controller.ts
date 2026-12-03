@@ -13,6 +13,9 @@ import { z } from 'zod';
 import { AdminGuard } from '../auth/admin.guard';
 import { DemoModeGuard } from './demo-mode.guard';
 import { AiChatService } from '../discord-bot/ai-chat/ai-chat.service';
+import { AI_CHAT_DISABLED_COPY } from '../discord-bot/ai-chat/ai-chat.constants';
+import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
+import { AI_MANIFEST } from '../ai/ai-manifest';
 import { SettingsService } from '../settings/settings.service';
 import { SETTING_KEYS } from '../drizzle/schema';
 import {
@@ -20,6 +23,16 @@ import {
   ExpireAiChatSessionSchema,
   SetAiChatEnabledSchema,
 } from './demo-test.schemas';
+
+/** Reply the simulator returns while AI chat is off (feature or plugin). */
+function disabledResponse() {
+  return {
+    content: AI_CHAT_DISABLED_COPY,
+    embeds: [],
+    components: [],
+    rows: [],
+  };
+}
 
 /**
  * AI Chat test endpoints — DEMO_MODE only (ROK-566).
@@ -32,25 +45,21 @@ export class AiChatTestController {
   constructor(
     private readonly aiChatService: AiChatService,
     private readonly settingsService: SettingsService,
+    private readonly plugins: PluginRegistryService,
   ) {}
 
   @Post('ai-chat-simulate')
   @HttpCode(HttpStatus.OK)
   async aiChatSimulate(@Body() body: unknown) {
     const parsed = this.parseBody(AiChatSimulateSchema, body);
+    // Same gate as the live Discord path (AiChatListener, ROK-2354).
+    if (!this.plugins.isActive(AI_MANIFEST.id)) return disabledResponse();
     const res = await this.aiChatService.handleInteraction(
       parsed.discordUserId,
       parsed.text,
       parsed.buttonId,
     );
-    return (
-      res ?? {
-        content: 'AI chat is currently disabled.',
-        embeds: [],
-        components: [],
-        rows: [],
-      }
-    );
+    return res ?? disabledResponse();
   }
 
   @Post('expire-ai-chat-session')
