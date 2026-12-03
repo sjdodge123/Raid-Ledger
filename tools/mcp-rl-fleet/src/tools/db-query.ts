@@ -151,6 +151,13 @@ export interface DbQueryResult {
 // Round-2 dogfood added the `set_config()` function family to block the
 // `set_config('default'||'_transaction_read_only', ...)` string-concat
 // bypass. `current_setting()` (read-only counterpart) is NOT blocked.
+//
+// ROK-2343 — this filter is COSMETIC: it only gives an early, readable
+// error. It is trivially dodged (`"set_config"(...)` with a quoted name
+// passes it), so it is not a security boundary. Postgres enforces
+// read-only: the single server-side cursor inside BEGIN TRANSACTION READ
+// ONLY refuses the flip ("transaction read-write mode must be set before
+// any query") — proven in __tests__/db-query-escape.pg.spec.ts.
 const FORBIDDEN_KEYWORDS: RegExp[] = [
   /\bset\s+(local\s+)?default_transaction_read_only\b/i,
   /\bset\s+session\s+authorization\b/i,
@@ -357,8 +364,9 @@ export async function execute(params: DbQueryParams): Promise<DbQueryResult> {
   }
   const { slug, sql } = validated.data;
 
-  // Layer 3 — FORBIDDEN_KEYWORDS pre-check. The four known knobs that flip
-  // the PGOPTIONS read-only GUC mid-session. Cheap, no network cost.
+  // Layer 3 — FORBIDDEN_KEYWORDS pre-check: known read-only / role knobs
+  // (see the list above). Cosmetic early error, no network cost; the
+  // server-side cursor in a READ ONLY transaction is what enforces it.
   for (const re of FORBIDDEN_KEYWORDS) {
     if (re.test(sql)) {
       return {

@@ -75,6 +75,10 @@ function buildDoBlock(sqlB64: string): string {
   ].join('\n');
 }
 
+// Cannot fail today: Buffer's 'base64' encoder emits only [A-Za-z0-9+/]
+// plus `=` padding. Kept as a tripwire so a future change to encodeSql
+// (base64url, a different encoder, caller-supplied text) throws instead of
+// splicing a quote or `$` into the `'...'` literal inside the `$rl$` block.
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /**
