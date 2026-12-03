@@ -123,8 +123,14 @@ describe('InviteModal — member invite response (ROK-2217)', () => {
 describe('InviteModal — member invites are creator/admin only (ROK-2395)', () => {
     const member = { discordId: 'd-2395', username: 'Jaina', avatar: null, isRegistered: true };
 
+    let memberListFetches = 0;
+
     beforeEach(() => {
-        server.use(http.get(`${API_BASE}/discord/members/list`, () => HttpResponse.json([member])));
+        memberListFetches = 0;
+        server.use(http.get(`${API_BASE}/discord/members/list`, () => {
+            memberListFetches += 1;
+            return HttpResponse.json([member]);
+        }));
     });
 
     it('hides the member list from a caller who may not invite, keeping the share link', async () => {
@@ -132,11 +138,14 @@ describe('InviteModal — member invites are creator/admin only (ROK-2395)', () 
         expect(await screen.findByRole('button', { name: /generate invite link/i })).toBeInTheDocument();
         expect(screen.queryByLabelText(/search discord server members/i)).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /jaina/i })).not.toBeInTheDocument();
+        // MUTATION: drop the `loadMembers` gate in useInviteModalState — the list is fetched anyway.
+        expect(memberListFetches, 'GET /discord/members/list must not run without canInviteMembers').toBe(0);
     });
 
     it('shows the member list to the creator or an admin', async () => {
         renderWithProviders(<InviteModal isOpen onClose={() => {}} eventId={EVENT_ID} canInviteMembers />);
         expect(await screen.findByRole('button', { name: /jaina/i })).toBeInTheDocument();
         expect(screen.getByLabelText(/search discord server members/i)).toBeInTheDocument();
+        expect(memberListFetches).toBeGreaterThanOrEqual(1);
     });
 });
