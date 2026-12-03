@@ -2,8 +2,8 @@
  * socket.io connection-target resolution (ROK-1533).
  *
  * `VITE_API_URL` is an ORIGIN in local dev (`http://localhost:3000`) but a
- * PATH on every nginx-fronted deployment — `/api` in `Dockerfile.allinone`,
- * `Dockerfile` and `web/Dockerfile`, i.e. production, the allinone container
+ * PATH on every nginx-fronted deployment — `/api` in `Dockerfile.allinone`
+ * and `web/Dockerfile`, i.e. production, the allinone container
  * and every rl-infra fleet env.
  *
  * ``io(`${API_BASE}/lineups`)`` only works for the first form. socket.io-client
