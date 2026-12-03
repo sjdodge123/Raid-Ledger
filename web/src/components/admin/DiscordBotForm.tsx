@@ -8,6 +8,7 @@ import { PasswordInput, TestResultBanner } from './admin-form-helpers';
 import { DiscordBotInvitePanel } from './discord-bot-invite-panel';
 import { PermissionsResult } from './discord-shared/permissions-result';
 import { IntegrationFormActions } from './integration-form-actions';
+import { useConfirm, type ConfirmFn } from '../ui/use-confirm';
 
 function SetupInstructions() {
     return (
@@ -103,14 +104,15 @@ async function executeBotSave(s: ReturnType<typeof useBotFormState>, e: React.Fo
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Failed to save configuration'); }
 }
 
-async function executeBotClear(s: ReturnType<typeof useBotFormState>) {
-    if (!confirm('Are you sure you want to clear the Discord bot configuration? The bot will be disconnected.')) return;
+async function executeBotClear(s: ReturnType<typeof useBotFormState>, confirm: ConfirmFn) {
+    if (!(await confirm({ title: 'Clear Discord bot configuration?', message: 'Are you sure you want to clear the Discord bot configuration? The bot will be disconnected.', confirmLabel: 'Clear', destructive: true }))) return;
     try { const r = await s.clearDiscordBot.mutateAsync(); if (r.success) { toast.success(r.message); s.setTestResult(null); s.setPermissionsResult(null); } else toast.error(r.message); }
     catch { toast.error('Failed to clear configuration'); }
 }
 
 function useBotHandlers() {
     const s = useBotFormState();
+    const { confirm, confirmDialog } = useConfirm();
 
     const handleTest = async () => {
         s.setTestResult(null);
@@ -128,7 +130,7 @@ function useBotHandlers() {
         discordBotStatus: s.discordBotStatus, botToken: s.botToken, setBotToken: s.setBotToken,
         showToken: s.showToken, setShowToken: s.setShowToken, enabled: s.enabled, setEnabledOverride: s.setEnabledOverride,
         testResult: s.testResult, permissionsResult: s.permissionsResult,
-        handleSave: (e: React.FormEvent) => executeBotSave(s, e), handleTest, handleClear: () => executeBotClear(s), handleCheckPermissions,
+        handleSave: (e: React.FormEvent) => executeBotSave(s, e), handleTest, handleClear: () => executeBotClear(s, confirm), handleCheckPermissions, confirmDialog,
         isPending: { save: s.updateDiscordBot.isPending, test: s.testDiscordBot.isPending, clear: s.clearDiscordBot.isPending, perms: s.checkDiscordBotPermissions.isPending },
     };
 }
@@ -138,6 +140,7 @@ export function DiscordBotForm() {
 
     return (
         <>
+            {h.confirmDialog}
             <SetupInstructions />
             <form onSubmit={h.handleSave} className="space-y-4">
                 <Field id="botToken" label="Bot Token">

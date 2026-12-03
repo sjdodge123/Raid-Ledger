@@ -6,6 +6,7 @@ import { InfiniteScrollSentinel } from '../ui/infinite-scroll-sentinel';
 import { SearchInput } from '../ui/search-input';
 import { GameActionButtons } from './GameLibraryActions';
 import { coverSrcSetProps } from '../../lib/igdb-image';
+import { useConfirm } from '../ui/use-confirm';
 
 interface GameLibraryTableProps {
     showHidden?: 'only' | undefined;
@@ -72,9 +73,10 @@ function DesktopGameRow({ game, actions }: { game: GameItem; actions: React.Reac
 
 function useGameHandlers(debouncedSearch: string, showHidden: 'only' | undefined) {
     const { games, banGame, unbanGame, hideGame, unhideGame } = useAdminGames(debouncedSearch, 20, showHidden);
+    const { confirm, confirmDialog } = useConfirm();
 
     const handleDelete = async (gameId: number, gameName: string) => {
-        if (!confirm(`Ban "${gameName}" from the game library? You can unban it later from the hidden games view.`)) return;
+        if (!(await confirm({ title: 'Ban game?', message: `Ban "${gameName}" from the game library? You can unban it later from the hidden games view.`, confirmLabel: 'Ban', destructive: true }))) return;
         try { const r = await banGame.mutateAsync(gameId); toast[r.success ? 'success' : 'error'](r.message); }
         catch (err) { toast.error(err instanceof Error ? err.message : 'Failed to delete game'); }
     };
@@ -94,7 +96,7 @@ function useGameHandlers(debouncedSearch: string, showHidden: 'only' | undefined
         catch (err) { toast.error(err instanceof Error ? err.message : 'Failed to unhide game'); }
     };
 
-    return { games, banGame, unbanGame, hideGame, unhideGame, handleDelete, handleUnban, handleHide, handleUnhide };
+    return { games, banGame, unbanGame, hideGame, unhideGame, handleDelete, handleUnban, handleHide, handleUnhide, confirmDialog };
 }
 
 function emptyMessage(showHidden: 'only' | undefined, hasSearch: boolean) {
@@ -158,6 +160,7 @@ export function GameLibraryTable({ showHidden }: GameLibraryTableProps) {
 
     return (
         <div className="mb-8">
+            {h.confirmDialog}
             <h2 className="text-xl font-semibold text-foreground mb-4">Manage Library</h2>
             <div className="sticky md:top-0 z-10 bg-surface/95 backdrop-blur-sm pb-4 -mx-1 px-1"
                 style={{ top: isHeaderHidden ? 75 : 140, transition: 'top 300ms ease-in-out' }}>

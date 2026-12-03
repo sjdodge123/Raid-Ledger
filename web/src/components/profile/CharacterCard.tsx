@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import type { CharacterDto } from '@raid-ledger/contract';
 import { useDeleteCharacter } from '../../hooks/use-character-mutations';
 import { PluginSlot } from '../../plugins';
 import { CharacterPortraitFallback } from '../../plugins/character-portrait';
+import { useConfirm } from '../ui/use-confirm';
 
 interface CharacterCardProps {
     character: CharacterDto;
@@ -99,9 +100,9 @@ function CharacterInfoLink({ character }: { character: CharacterDto }) {
     );
 }
 
-function KebabButton({ onClick }: { onClick: () => void }) {
+function KebabButton({ onClick, buttonRef }: { onClick: () => void; buttonRef: RefObject<HTMLButtonElement | null> }) {
     return (
-        <button onClick={onClick}
+        <button ref={buttonRef} onClick={onClick}
             className="md:hidden w-[44px] h-[44px] flex items-center justify-center text-muted hover:text-foreground hover:bg-overlay rounded transition-colors"
             aria-label="Character actions">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5">
@@ -153,17 +154,26 @@ function MobileActionsPanel({ character, onEdit, onDelete, isDeleting, onClose }
 export function CharacterCard({ character, onEdit }: CharacterCardProps) {
     const deleteMutation = useDeleteCharacter();
     const [menuOpen, setMenuOpen] = useState(false);
+    const { confirm, confirmDialog } = useConfirm();
+    // The phone panel's Delete closes the panel as the dialog opens, so its
+    // opener is gone on close: focus returns to the kebab instead (ROK-2344).
+    const kebabRef = useRef<HTMLButtonElement>(null);
 
-    const handleDelete = () => {
-        if (window.confirm(`Are you sure you want to delete ${character.name}?`)) deleteMutation.mutate(character.id);
+    const handleDelete = async () => {
+        const ok = await confirm({
+            title: 'Delete character?', message: `Are you sure you want to delete ${character.name}?`,
+            confirmLabel: 'Delete', destructive: true, returnFocusRef: kebabRef,
+        });
+        if (ok) deleteMutation.mutate(character.id);
     };
 
     return (
-        <div className="bg-panel border border-edge rounded-lg">
+        <div className="bg-panel border border-edge rounded-lg" data-testid="character-card">
+            {confirmDialog}
             <div className="p-4 flex items-center justify-between gap-4">
                 <CharacterInfoLink character={character} />
                 <div className="flex-shrink-0">
-                    <KebabButton onClick={() => setMenuOpen((v) => !v)} />
+                    <KebabButton buttonRef={kebabRef} onClick={() => setMenuOpen((v) => !v)} />
                     <DesktopActions character={character} onEdit={() => onEdit(character)} onDelete={handleDelete} isDeleting={deleteMutation.isPending} />
                 </div>
             </div>

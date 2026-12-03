@@ -1,5 +1,6 @@
 import { toast } from '../../lib/toast';
 import { useAdminSettings } from '../../hooks/use-admin-settings';
+import { useConfirm } from '../ui/use-confirm';
 
 const Spinner = (
     <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
@@ -92,20 +93,21 @@ function buildClearWarning(status: DemoStatus) {
 function useDemoHandlers() {
     const { demoDataStatus, installDemoData, clearDemoData } = useAdminSettings();
     const status = demoDataStatus.data;
+    const { confirm, confirmDialog } = useConfirm();
 
     const handleInstall = async () => {
-        if (!confirm('This will create demo users, events, and sample data for testing. Continue?')) return;
+        if (!(await confirm({ title: 'Install demo data?', message: 'This will create demo users, events, and sample data for testing. Continue?', confirmLabel: 'Install' }))) return;
         try { const r = await installDemoData.mutateAsync(); if (r.success) toast.success(r.message); else toast.error(r.message); }
         catch { toast.error('Failed to install demo data'); }
     };
 
     const handleClear = async () => {
-        if (!status || !confirm(buildClearWarning(status))) return;
+        if (!status || !(await confirm({ title: 'Delete demo data?', message: buildClearWarning(status), confirmLabel: 'Delete', destructive: true }))) return;
         try { const r = await clearDemoData.mutateAsync(); if (r.success) toast.success(r.message); else toast.error(r.message); }
         catch { toast.error('Failed to delete demo data'); }
     };
 
-    return { demoDataStatus, status, installDemoData, clearDemoData, handleInstall, handleClear };
+    return { demoDataStatus, status, installDemoData, clearDemoData, handleInstall, handleClear, confirmDialog };
 }
 
 /**
@@ -118,6 +120,7 @@ export function DemoDataCard() {
 
     return (
         <div className="mt-6">
+            {h.confirmDialog}
             <div className="bg-panel/50 backdrop-blur-sm rounded-xl border border-edge/50 overflow-hidden">
                 <DemoDataHeader isLoading={h.demoDataStatus.isLoading} hasDemoData={!!hasDemoData} />
                 <div className="p-6 pt-2 border-t border-edge/50">
