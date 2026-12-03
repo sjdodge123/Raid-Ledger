@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { CharacterCard } from './CharacterCard';
 import * as useCharacterMutationsHook from '../../hooks/use-character-mutations';
@@ -119,8 +119,7 @@ it('mobile panel Edit calls onEdit and closes panel', () => {
     }
 
     function mobileActionsPanelGroup4() {
-it('mobile panel Delete calls handleDelete and closes panel', () => {
-            vi.spyOn(window, 'confirm').mockReturnValue(true);
+it('mobile panel Delete calls handleDelete and closes panel', async () => {
             const character = createMockCharacter({ id: 'char-mobile-del' });
             renderWithRouter(
                 <CharacterCard character={character} onEdit={vi.fn()} />
@@ -130,7 +129,8 @@ it('mobile panel Delete calls handleDelete and closes panel', () => {
             const panel = screen.getByTestId('mobile-actions-panel');
             const menuItems = panel.querySelectorAll('button');
             fireEvent.click(at(menuItems, 1)); // Delete
-            expect(mockDeleteMutate).toHaveBeenCalledWith('char-mobile-del');
+            fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+            await waitFor(() => expect(mockDeleteMutate).toHaveBeenCalledWith('char-mobile-del'));
             // Panel should be closed
             expect(screen.queryByTestId('mobile-actions-panel')).not.toBeInTheDocument();
         });
@@ -253,19 +253,20 @@ it('calls onEdit with character when Edit button is clicked', () => {
             expect(onEdit).toHaveBeenCalledWith(character);
         });
 
-it('calls deleteMutation.mutate when Delete is confirmed', () => {
-            vi.spyOn(window, 'confirm').mockReturnValue(true);
+it('calls deleteMutation.mutate when Delete is confirmed', async () => {
             const character = createMockCharacter({ id: 'char-delete-me', name: 'DeleteMe' });
             renderWithRouter(<CharacterCard character={character} onEdit={vi.fn()} />);
             fireEvent.click(screen.getByText('Delete'));
-            expect(mockDeleteMutate).toHaveBeenCalledWith('char-delete-me');
+            fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+            await waitFor(() => expect(mockDeleteMutate).toHaveBeenCalledWith('char-delete-me'));
         });
 
-it('does not call deleteMutation.mutate when Delete is cancelled', () => {
-            vi.spyOn(window, 'confirm').mockReturnValue(false);
+it('does not call deleteMutation.mutate when Delete is cancelled', async () => {
             const character = createMockCharacter({ name: 'KeepMe' });
             renderWithRouter(<CharacterCard character={character} onEdit={vi.fn()} />);
             fireEvent.click(screen.getByText('Delete'));
+            fireEvent.click(await screen.findByTestId('confirm-dialog-cancel'));
+            await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
             expect(mockDeleteMutate).not.toHaveBeenCalled();
         });
 
