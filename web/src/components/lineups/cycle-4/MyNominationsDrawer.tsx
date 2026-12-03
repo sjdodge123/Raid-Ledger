@@ -79,7 +79,9 @@ export function MyNominationsDrawer(
 ): JSX.Element {
   const { isOpen, onClose, entries, lineupId, participantCount } = props;
   const isDesktop = useMediaQuery(DESKTOP_MQ);
-  const content = (
+  // A closed BottomSheet stays mounted (off-screen); render the list only while
+  // open, as before, so it never duplicates the inline desktop list.
+  const content = isOpen ? (
     <div data-testid="my-nominations-drawer">
       <p className="mb-3 text-xs text-muted">{countCopy(entries.length)}</p>
       <DrawerBody
@@ -88,7 +90,7 @@ export function MyNominationsDrawer(
         participantCount={participantCount}
       />
     </div>
-  );
+  ) : null;
   if (isDesktop) {
     return (
       <Modal isOpen={isOpen} onClose={onClose} title="Nominations" maxWidth="max-w-lg">
