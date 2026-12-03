@@ -3189,7 +3189,7 @@ same day (#1278, #1279, #1280).
   Suggested: delete the dead verify-* scripts, add a DEMO_MODE/--not-prod guard, and exclude the dev-only scripts from the allinone dist/scripts copy.
 - **[low]** `web/vite.config.ts:59` — sourcemap: true, and only the Sentry plugin deletes the .map files; that plugin is disabled without SENTRY_AUTH_TOKEN, which no image build sets, so published images serve /assets/*.js.map. Pre-existing: on main @ 6aa64d965.
   Suggested: use sourcemap: 'hidden' and delete dist/**/*.map when not uploading, or return 404 for \.map$ in both nginx configs.
-- **[low]** `docker-compose.yml:112` — The dev ollama service publishes 11434 on 0.0.0.0 with no auth, and its image is unpinned (:latest). Pre-existing: on main @ 6aa64d965.
+- **[low]** `docker-compose.yml:112` — The dev ollama service publishes 11434 on 0.0.0.0 with no auth, and its image is unpinned (:latest). Pre-existing: on main @ 6aa64d965. — binding **FIXED 2026-12-03** ROK-2386 (now `127.0.0.1:11434`); the unpinned `:latest` image remains.
   Suggested: bind 127.0.0.1:11434:11434 and pin the image tag.
 - ~~**[med]** `scripts/ci/discord-smoke-lease.sh:131` — stale_reason evaluates $(( $(now) - hat )) with hat parsed unvalidated from the lease-holder commit message; bash arithmetic expands a[$(cmd)], so anyone able to write refs/locks/discord-smoke/<n> gets code execution in the job holding Discord bot/OAuth secrets in job-level env. A future-dated lease also wedges the required check. Pre-existing: on main @ 6aa64d965.~~ **FIXED 2026-11-25** — #2332
   Suggested: digit-validate hat/hid/hatt (case ''|*[!0-9]*), treat malformed or future leases as stale, and scope Discord secrets to only the steps that need them.
