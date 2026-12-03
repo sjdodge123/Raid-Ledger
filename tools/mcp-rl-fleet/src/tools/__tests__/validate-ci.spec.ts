@@ -34,7 +34,11 @@ function execFileOk(stdout: string | object): void {
 }
 
 /** Capture every execFile call's argv for assertions. */
+// ROK-2339: what each execFile child received on stdin, keyed by its argv.
+const stdinWrites: { args: string[]; data: string }[] = [];
+
 function execFileAlwaysOk(stdoutResolver: (cmd: string, args: string[]) => unknown): void {
+  stdinWrites.length = 0;
   mockExecFile.mockImplementation(
     (
       cmd: string,
@@ -46,6 +50,7 @@ function execFileAlwaysOk(stdoutResolver: (cmd: string, args: string[]) => unkno
       const payload = stdoutResolver(cmd, args);
       const out = typeof payload === 'string' ? payload : JSON.stringify(payload);
       callback(null, out, '');
+      return { stdin: { on: () => undefined, end: (data: string) => stdinWrites.push({ args, data }) } };
     },
   );
 }
@@ -245,7 +250,7 @@ describe('Bug D (Session 4 dogfood) — targetCmd routes through run-on-runner',
 });
 
 describe('ROK-1368 — against_env_slug threads the re-seeded ADMIN_PASSWORD', () => {
-  it('exports ADMIN_PASSWORD matching the env-reseed output OUTSIDE bash -c (ROK-1846 c6)', async () => {
+  it('sends the re-seeded ADMIN_PASSWORD on ssh stdin, never on the argv (ROK-1846 c6, ROK-2339)', async () => {
     execFileAlwaysOk((_cmd: string, args: string[]) => {
       const argv = args.join(' ');
       if (argv.includes('orchestrator/bin/status')) {
@@ -266,17 +271,17 @@ describe('ROK-1368 — against_env_slug threads the re-seeded ADMIN_PASSWORD', (
       const a = call[1] as string[];
       return Array.isArray(a) && a.some((s) => typeof s === 'string' && s.includes('task-start'));
     });
-    const argvStr = JSON.stringify(sshCall![1]);
-    expect(argvStr).toContain('ADMIN_PASSWORD=');
-    expect(argvStr).toContain('rl-ci-deadbeef');
-    // The bash -c argument becomes the runner exec's Cmd, which Docker exec
-    // events carry verbatim: the secret rides task-start's env instead and
-    // run-on-runner-with-heartbeat forwards it with `docker exec -e`.
-    const remote = (sshCall![1] as string[]).find((s) => s.includes('task-start')) ?? '';
-    const innerCmd = remote.slice(remote.indexOf('bash -c'));
-    expect(remote.indexOf('ADMIN_PASSWORD=')).toBeLessThan(remote.indexOf('task-start'));
-    expect(innerCmd).not.toMatch(/(PASSWORD|TOKEN|SECRET)=/);
-    expect(innerCmd).not.toContain('rl-ci-deadbeef');
+    const argvStr = JSON.stringify(sshCall?.[1]);
+    // The ssh remote command is the VM login shell's `bash -c` argv (ps,
+    // audit): the value must not be on it in any form.
+    expect(argvStr, `ssh argv must not carry the password, got ${argvStr}`).not.toContain('rl-ci-deadbeef');
+    expect(argvStr).not.toMatch(/(PASSWORD|TOKEN|SECRET)=/);
+    // The remote reads it with a builtin BEFORE task-start, which inherits it.
+    const remote = (sshCall?.[1] as string[] | undefined)?.find((s) => s.includes('task-start')) ?? '';
+    expect(remote.indexOf('read -r ADMIN_PASSWORD')).toBeGreaterThanOrEqual(0);
+    expect(remote.indexOf('export ADMIN_PASSWORD')).toBeLessThan(remote.indexOf('task-start'));
+    const sent = stdinWrites.find((w) => w.args.some((s) => s.includes('task-start')));
+    expect(sent?.data, 'the task-start ssh call must write the password to stdin').toBe('rl-ci-deadbeef\n');
   });
 
   it('omits ADMIN_PASSWORD on the laptop-local path (no against_env_slug)', async () => {
@@ -292,7 +297,8 @@ describe('ROK-1368 — against_env_slug threads the re-seeded ADMIN_PASSWORD', (
       const a = call[1] as string[];
       return Array.isArray(a) && a.some((s) => typeof s === 'string' && s.includes('task-start'));
     });
-    expect(JSON.stringify(sshCall![1])).not.toContain('ADMIN_PASSWORD=');
+    expect(JSON.stringify(sshCall![1])).not.toContain('ADMIN_PASSWORD');
+    expect(stdinWrites, 'no password → nothing written to ssh stdin').toHaveLength(0);
   });
 });
 
