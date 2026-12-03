@@ -253,9 +253,10 @@ describe('Valheim armory admin owner list (ROK-1835 L4)', () => {
 });
 
 describe('Valheim armory — another member owns the character (ROK-1835 T14)', () => {
-  it('a member reads a character owned by someone else: 200, owner shown, no SteamID64', async () => {
-    const { id } = await seedCharacter(1);
-    const reader = await memberToken(testApp, 'alice');
+  it('a hub member reads a character owned by someone else: 200, owner shown, no SteamID64', async () => {
+    const { id, serverId } = await seedCharacter(1);
+    // ROK-2394: only a member of the server's hub sees who claimed it.
+    const reader = await hubMemberToken('alice', serverId);
     await memberToken(testApp, 'bob');
     const U = schema.users;
     const [bob] = nonEmpty(
@@ -367,6 +368,22 @@ describe('Valheim armory characters list — owner Discord names (ROK-2387)', ()
   });
 });
 
+/** ROK-2394 — the existing user `username` claims profile `id`. */
+async function claimAs(username: string, id: number): Promise<void> {
+  const [u] = nonEmpty(
+    await testApp.db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.username, username)),
+    username,
+  );
+  const P = schema.valheimProfiles;
+  await testApp.db
+    .update(P)
+    .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
+    .where(eq(P.id, id));
+}
+
 /** ROK-2394 — the owner keys a claimer's identity rides on in a list row. */
 const IDENTITY_KEYS = ['username', 'avatar', 'discordId'] as const;
 
@@ -410,18 +427,7 @@ describe('Valheim armory characters list — claimer only for hub members (ROK-2
     const a = await seedCharacter(1);
     await ensureFixtureHubId(testApp.db, a.serverId, gameId);
     const token = await memberToken(testApp, 'carol');
-    const [u] = nonEmpty(
-      await testApp.db
-        .select({ id: schema.users.id })
-        .from(schema.users)
-        .where(eq(schema.users.username, 'carol')),
-      'carol',
-    );
-    const P = schema.valheimProfiles;
-    await testApp.db
-      .update(P)
-      .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
-      .where(eq(P.id, a.id));
+    await claimAs('carol', a.id);
     const [row] = (await listOf(token)).data;
     expect(row?.claimedBy?.username).toBe('carol');
   });
@@ -433,22 +439,6 @@ describe('Valheim armory characters list — claimer only for hub members (ROK-2
     expect(JSON.stringify(res.body)).not.toContain('owner_a');
   });
 });
-
-/** ROK-2394 — the existing user `username` claims profile `id`. */
-async function claimAs(username: string, id: number): Promise<void> {
-  const [u] = nonEmpty(
-    await testApp.db
-      .select({ id: schema.users.id })
-      .from(schema.users)
-      .where(eq(schema.users.username, username)),
-    username,
-  );
-  const P = schema.valheimProfiles;
-  await testApp.db
-    .update(P)
-    .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
-    .where(eq(P.id, id));
-}
 
 describe('Valheim armory character detail + claim history — claimer only for hub members (ROK-2394)', () => {
   async function claimedOnHub() {
