@@ -45,14 +45,16 @@
  */
 import type { Browser, Page, TestInfo } from '@playwright/test';
 import { test, expect } from './base';
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut, getAdminToken, pollForCondition } from './api-helpers';
+import { API_BASE, apiDelete, apiGet, apiPatch, apiPost, apiPut, getAdminToken, pollForCondition } from './api-helpers';
 import { signInOnboardedMember } from './browser-session';
+import { fetchWithRetry } from './fetch-retry';
 
 const FOREVER_SLUG = 'world-of-warcraft-forever';
 /** Per-project instance offset: desktop and mobile never share a group. */
 const PROJECT_OFFSET: Record<string, number> = { desktop: 0, mobile: 3 };
 
-type Role = 'gm' | 'officer' | 'member';
+const ROLES = ['gm', 'officer', 'member'] as const;
+type Role = (typeof ROLES)[number];
 interface SeedUser { userId: number; characterId: string | null }
 interface Seeded { guildId: number; gameId: number; name: string; users: Record<Role, SeedUser> }
 interface RoleCounts { tank: number; healer: number; dps: number }
@@ -84,10 +86,21 @@ async function seedGuild(token: string, testInfo: TestInfo): Promise<Seeded> {
     return { guildId: body.guildId, gameId: body.gameId, name: body.name, users: body.users };
 }
 
-/** This project's instances: 3 dungeons + 1 raid from the catalogue, offset per project. */
+/** The numeric instance id of `dungeon:63` / `raid:409` (a stable sort key). */
+function instanceId(g: CatalogueGroup): number {
+    const id = Number(g.groupKey.split(':').pop());
+    return Number.isFinite(id) ? id : Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * This project's instances: 3 dungeons + 1 raid, offset per project. The API
+ * sorts groups busiest-first, so any live hand (a leftover, or the other
+ * project's) would reorder the list; sorting by instance id first keeps each
+ * project on the same instances whatever is live.
+ */
 async function pickInstances(token: string, gameId: number, testInfo: TestInfo): Promise<Instances> {
     const res = (await apiGet(token, `/lfg/${gameId}/groups?include=catalogue`)) as { groups?: CatalogueGroup[] } | null;
-    const groups = res?.groups ?? [];
+    const groups = [...(res?.groups ?? [])].sort((x, y) => instanceId(x) - instanceId(y));
     const offset = PROJECT_OFFSET[testInfo.project.name] ?? 0;
     // 5-player dungeons only, so W6's lock-in roster is the 1/1/3 the spec names.
     const fivePlayer = (g: CatalogueGroup): boolean =>
@@ -128,22 +141,69 @@ async function activeCount(token: string, gameId: number, groupKey: string): Pro
 
 interface World { seeded: Seeded; instances: Instances; tokens: Record<Role, string>; admin: string }
 
-/** Seed the guild, mint the three members' tokens, run `body`, delete the users. */
-async function withWowLfg(browser: Browser, testInfo: TestInfo, body: (w: World) => Promise<void>): Promise<void> {
+/** `DELETE` returning the HTTP status (`apiDelete` never reads it), or the transport error. */
+async function deleteStatus(token: string, path: string): Promise<string | number> {
+    try {
+        const res = await fetchWithRetry(`${API_BASE}${path}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+        return res.status;
+    } catch (err) {
+        return err instanceof Error ? err.message : String(err);
+    }
+}
+
+const failed = (status: string | number): boolean => typeof status !== 'number' || status >= 300;
+
+/** Delete one user; a 5xx (e.g. a deadlock with a refresh-token insert) gets one retry. */
+async function deleteUser(admin: string, userId: number): Promise<string | null> {
+    let status = await deleteStatus(admin, `/users/${userId}`);
+    if (typeof status === 'number' && status >= 500) {
+        console.warn(`[lfg-wow-instances] DELETE /users/${userId} → ${status}, retrying once`);
+        status = await deleteStatus(admin, `/users/${userId}`);
+    }
+    return failed(status) ? `DELETE /users/${userId} → ${status}` : null;
+}
+
+/**
+ * Take the page off the app first (a signed-in SPA refreshing its token while
+ * its user is deleted can deadlock the delete), withdraw each user's hands with
+ * their own token, then delete the users. Returns what failed to clean up.
+ */
+async function cleanUp(page: Page, admin: string, seeded: Seeded, tokens: Partial<Record<Role, string>>): Promise<string[]> {
+    await page.goto('about:blank').catch(() => undefined);
+    const failures: string[] = [];
+    for (const role of ROLES) {
+        const u = seeded.users[role];
+        const token = tokens[role];
+        const withdrawn = token ? await deleteStatus(token, `/lfg/${seeded.gameId}?group=*`) : 'no token';
+        if (failed(withdrawn)) console.warn(`[lfg-wow-instances] withdraw ${role} (${u.userId}) → ${withdrawn}; the user delete cascades its hands`);
+        const leak = await deleteUser(admin, u.userId);
+        if (leak) failures.push(leak);
+    }
+    await apiPatch(admin, `/guilds/${seeded.guildId}/hidden`, { hidden: true }).catch(() => undefined);
+    return failures;
+}
+
+/** Seed the guild, mint the three members' tokens, run `body`, clean up loudly. */
+async function withWowLfg(page: Page, browser: Browser, testInfo: TestInfo, body: (w: World) => Promise<void>): Promise<void> {
     const admin = await getAdminToken();
     const seeded = await seedGuild(admin, testInfo);
+    const tokens: Partial<Record<Role, string>> = {};
+    let error: { cause: unknown } | null = null;
     try {
         const instances = await pickInstances(admin, seeded.gameId, testInfo);
-        const tokens = {
-            gm: await memberToken(browser, seeded.users.gm.userId),
-            officer: await memberToken(browser, seeded.users.officer.userId),
-            member: await memberToken(browser, seeded.users.member.userId),
-        };
-        await body({ seeded, instances, tokens, admin });
-    } finally {
-        for (const u of Object.values(seeded.users)) await apiDelete(admin, `/users/${u.userId}`).catch(() => undefined);
-        await apiPatch(admin, `/guilds/${seeded.guildId}/hidden`, { hidden: true }).catch(() => undefined);
+        const mint = async (role: Role): Promise<string> => (tokens[role] = await memberToken(browser, seeded.users[role].userId));
+        const minted = { gm: await mint('gm'), officer: await mint('officer'), member: await mint('member') };
+        await body({ seeded, instances, tokens: minted, admin });
+    } catch (cause) {
+        error = { cause };
     }
+    const failures = await cleanUp(page, admin, seeded, tokens);
+    const leak = failures.length > 0 ? `[lfg-wow-instances] cleanup failed, seeded users (and their hands) leaked: ${failures.join('; ')}` : null;
+    if (error) {
+        if (leak) console.warn(leak);
+        throw error.cause;
+    }
+    if (leak) throw new Error(leak);
 }
 
 /** gm (tank) + officer (healer) in dungeon A; member (dps) in dungeon B and the raid. */
@@ -223,7 +283,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
 
 test('W1: the Forever LFG page lists dungeon + raid groups; a dungeon group shows role badges', async ({ page, browser }, testInfo) => {
     test.setTimeout(120_000);
-    await withWowLfg(browser, testInfo, async (w) => {
+    await withWowLfg(page, browser, testInfo, async (w) => {
         const { a, b } = await raiseBaseHands(w);
         await openAsGm(page, w, '');
 
@@ -250,7 +310,7 @@ test('W1: the Forever LFG page lists dungeon + raid groups; a dungeon group show
 
 test('W2: Find a time on a dungeon group sends ?group and converts only that group', async ({ page, browser }, testInfo) => {
     test.setTimeout(120_000);
-    await withWowLfg(browser, testInfo, async (w) => {
+    await withWowLfg(page, browser, testInfo, async (w) => {
         const { a, b } = await raiseBaseHands(w);
         // gm also holds a hand in dungeon B: it must survive A's convert.
         await raiseHand(w.tokens.gm, w.seeded.gameId, b.groupKey, ['tank']);
@@ -279,7 +339,7 @@ test('W2: Find a time on a dungeon group sends ?group and converts only that gro
 
 test('W4: the hub picker offers the WoW hub, sets ?hub, and remembers the pick', async ({ page, browser }, testInfo) => {
     test.setTimeout(120_000);
-    await withWowLfg(browser, testInfo, async (w) => {
+    await withWowLfg(page, browser, testInfo, async (w) => {
         await openAsGm(page, w, '');
         const picker = page.getByTestId('lfg-hub-picker');
         await expect(picker, "a viewer in a WoW hub sees the picker").toBeVisible({ timeout: 20_000 });
@@ -317,7 +377,7 @@ function recordHandPosts(page: Page): PostedHand[] {
 
 test('W5: raising hands through the UI in a dungeon and a raid shows both on the group rows', async ({ page, browser }, testInfo) => {
     test.setTimeout(180_000);
-    await withWowLfg(browser, testInfo, async (w) => {
+    await withWowLfg(page, browser, testInfo, async (w) => {
         const dungeon = must(w.instances.dungeons[0], 'dungeon A');
         const raid = w.instances.raid;
         await openAs(page, w, 'member', '');
@@ -353,7 +413,7 @@ interface CreatedEvent { slotConfig?: Record<string, unknown> | null; contentIns
 
 test('W6: Lock in on a dungeon group creates an event with the 1/1/3 mmo roster and the dungeon', async ({ page, browser }, testInfo) => {
     test.setTimeout(180_000);
-    await withWowLfg(browser, testInfo, async (w) => {
+    await withWowLfg(page, browser, testInfo, async (w) => {
         const { a } = await raiseBaseHands(w);
         await apiPut(w.tokens.gm, '/users/me/game-time', { slots: ALL_WEEK_SLOTS });
         await apiPut(w.tokens.officer, '/users/me/game-time', { slots: ALL_WEEK_SLOTS });
@@ -422,7 +482,7 @@ async function noticesFor(w: World): Promise<NoticeList['notices']> {
 
 test('W8: a lock-in withdraws the other now hand and the page says so once', async ({ page, browser }, testInfo) => {
     test.setTimeout(180_000);
-    await withWowLfg(browser, testInfo, async (w) => {
+    await withWowLfg(page, browser, testInfo, async (w) => {
         const { gameId, users } = w.seeded;
         const a = must(w.instances.dungeons[0], 'dungeon A');
         const b = must(w.instances.dungeons[1], 'dungeon B');
@@ -466,7 +526,7 @@ test('W3: Start now on a dungeon group is group-scoped and titles the event with
     // per-game lock and mints a Discord voice session (see the header).
     test.skip(testInfo.project.name !== 'desktop', 'Start now runs once per suite (the spawn serialises on the shared game and mints voice)');
     test.setTimeout(120_000);
-    await withWowLfg(browser, testInfo, async (w) => {
+    await withWowLfg(page, browser, testInfo, async (w) => {
         const { gameId, users } = w.seeded;
         const c = must(w.instances.dungeons[2], 'dungeon C');
         const other = must(w.instances.dungeons[1], 'dungeon B');
