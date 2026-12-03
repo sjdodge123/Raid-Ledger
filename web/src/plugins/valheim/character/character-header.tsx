@@ -15,7 +15,8 @@ function OwnerLine({ character }: { character: ValheimCharacterSummary }) {
     return (
         <div className="flex flex-wrap items-center gap-2 text-sm text-secondary">
             {owner === null ? (
-                <span>No owner yet</span>
+                // ROK-2394: a non-member of the hub gets `claimed` without the claimer.
+                <span>{character.claimed === true ? 'Owned by a hub member' : 'No owner yet'}</span>
             ) : (
                 <>
                     <span>Owned by</span>
