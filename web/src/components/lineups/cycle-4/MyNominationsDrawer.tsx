@@ -34,19 +34,17 @@ export interface MyNominationsDrawerProps {
   participantCount?: number | undefined;
 }
 
+type DrawerBodyProps = Pick<
+  MyNominationsDrawerProps,
+  'entries' | 'lineupId' | 'participantCount'
+>;
+
 function DrawerBody({
   entries,
   lineupId,
   participantCount,
-}: {
-  entries: readonly LineupEntryResponseDto[];
-  lineupId: number;
-  participantCount?: number | undefined;
-}): JSX.Element {
+}: DrawerBodyProps): JSX.Element {
   const removeMutation = useRemoveNomination();
-  const handleRemove = (gameId: number): void => {
-    removeMutation.mutate({ lineupId, gameId });
-  };
   if (entries.length === 0) {
     return (
       <div className="py-6 text-center text-sm text-muted">
@@ -54,6 +52,9 @@ function DrawerBody({
       </div>
     );
   }
+  const handleRemove = (gameId: number): void => {
+    removeMutation.mutate({ lineupId, gameId });
+  };
   return (
     <div className="space-y-3">
       {entries.map((entry) => (

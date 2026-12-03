@@ -157,7 +157,7 @@ export function EventDetailTopbar({ fromCalendar, navState, hasHistory, isAuthen
     const { navigate, handleEdit, handleCancel, handleDelete } = useTopbarActions(!!recurrenceGroupId, eventId, onCancel, onDelete, onSeriesAction);
     return (
         <div className="event-detail-topbar">
-            <button onClick={() => resolveBackNavigation(fromCalendar, navState, hasHistory, navigate)} className="event-detail-back min-h-[44px] min-w-[44px]" aria-label="Go back">
+            <button onClick={() => resolveBackNavigation(fromCalendar, navState, hasHistory, navigate)} className="event-detail-back" aria-label="Go back">
                 {fromCalendar ? '\u2190 Back to Calendar' : '\u2190 Back'}
             </button>
             {isAuthenticated && !canManageRoster && !isCancelled && !isEnded && (
