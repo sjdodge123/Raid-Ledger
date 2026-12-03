@@ -29,7 +29,7 @@ import {
 } from '../../../../guilds/guild-access.service';
 import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
 import {
-  listOwnerNames,
+  viewerScopedList,
   redactDetailClaimer,
 } from './valheim-list-owner-names.helpers';
 import {
@@ -79,7 +79,7 @@ export class ValheimArmoryReadService {
       ownerNames: this.ownerNames,
     };
     // ROK-2387/2394: claimer + labels only on rows of servers whose hub the viewer is in.
-    return { total, ...(await listOwnerNames(deps, actor, data)) };
+    return { total, ...(await viewerScopedList(deps, actor, data)) };
   }
 
   /**

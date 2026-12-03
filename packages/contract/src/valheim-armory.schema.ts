@@ -59,8 +59,9 @@ export const ValheimCharacterSummarySchema = z
     claimSource: ValheimClaimSourceSchema.nullable(),
     /**
      * ROK-2394 (additive): `true` when the character has an owner the viewer
-     * may not see — the list withholds `claimedBy` (null) from anyone who is
-     * not a member or staff of the server's hub. Absent otherwise.
+     * may not see — the list AND the detail read withhold `claimedBy` (null)
+     * from anyone who is not a member or staff of the server's hub, except
+     * on the viewer's own claim. Absent otherwise.
      */
     claimed: z.boolean().optional(),
     capturedAt: Iso,

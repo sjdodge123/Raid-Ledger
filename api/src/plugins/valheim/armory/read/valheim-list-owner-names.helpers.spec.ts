@@ -5,7 +5,7 @@
 import type { ValheimCharacterSummary } from '@raid-ledger/contract';
 import type { GuildActor } from '../../../../guilds/guild-access.service';
 import {
-  listOwnerNames,
+  viewerScopedList,
   redactDetailClaimer,
   type ListOwnerNamesDeps,
 } from './valheim-list-owner-names.helpers';
@@ -47,9 +47,9 @@ function deps(): ListOwnerNamesDeps {
 const MEMBER: GuildActor = { id: 2, role: 'member' };
 const ADMIN: GuildActor = { id: 1, role: 'admin' };
 
-describe('listOwnerNames — claimer redaction (ROK-2394)', () => {
+describe('viewerScopedList — claimer redaction (ROK-2394)', () => {
   it('keeps the claimer on a member server and withholds it elsewhere', async () => {
-    const out = await listOwnerNames(deps(), MEMBER, [
+    const out = await viewerScopedList(deps(), MEMBER, [
       row(1, 1, OWNER),
       row(2, 2, OWNER),
     ]);
@@ -60,14 +60,14 @@ describe('listOwnerNames — claimer redaction (ROK-2394)', () => {
 
   it('keeps the viewer their own claim and staff every claimer', async () => {
     const own = { ...OWNER, id: MEMBER.id };
-    const mine = await listOwnerNames(deps(), MEMBER, [row(2, 2, own)]);
+    const mine = await viewerScopedList(deps(), MEMBER, [row(2, 2, own)]);
     expect(mine.data[0]?.claimedBy).toEqual(own);
-    const staff = await listOwnerNames(deps(), ADMIN, [row(2, 2, OWNER)]);
+    const staff = await viewerScopedList(deps(), ADMIN, [row(2, 2, OWNER)]);
     expect(staff.data[0]?.claimedBy).toEqual(OWNER);
   });
 
   it('leaves an unclaimed row unclaimed', async () => {
-    const out = await listOwnerNames(deps(), MEMBER, [row(3, 2, null)]);
+    const out = await viewerScopedList(deps(), MEMBER, [row(3, 2, null)]);
     expect(out.data[0]).toMatchObject({ claimedBy: null });
     expect(out.data[0]).not.toHaveProperty('claimed');
   });

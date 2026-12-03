@@ -93,7 +93,7 @@ export interface ViewerScopedList extends OwnerDiscordNamesSection {
  * servers lose their claimer (ROK-2394); labels are keyed by the row's
  * character id (as a string) and ship only for member servers (ROK-2387).
  */
-export async function listOwnerNames(
+export async function viewerScopedList(
   deps: ListOwnerNamesDeps,
   actor: GuildActor,
   rows: readonly ValheimCharacterSummary[],
