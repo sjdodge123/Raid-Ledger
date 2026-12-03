@@ -37,7 +37,10 @@ export const withHeadroom = (kb) => Math.ceil(kb * HEADROOM * 10) / 10;
 /** Measured 2026-09-26 (gzip -9 KB). Budgets below are derived from these. */
 export const BASELINE_KB = {
   // The `<script type="module">` chunk index.html loads (index-*.js).
-  entry: 143.67,
+  // ROK-2327 recapture 2026-12-03: 143.67 -> 9.0 KB measured. The old figure
+  // predates ROK-1779 (app-entry became a dynamic import), so the ratchet
+  // caught nothing; the entry chunk carries no contract code.
+  entry: 9.0,
   // Entry + every chunk index.html loads eagerly (the entry script plus every
   // `<link rel="modulepreload">`), plus the stylesheets it links — they load
   // and block render on every page. Catches growth that is spread across many

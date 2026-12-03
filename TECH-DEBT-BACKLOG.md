@@ -4800,6 +4800,9 @@ Evidence: `planning-artifacts/story-notes/overnight-2026-11-22/FLAKE-TRIAGE-5.md
 
 - **low (flake, not reproduced)** `api/src/lineups/lineups-matches.integration.spec.ts` (entries at the 2026-08-29 bullet and its recurrence datapoint) — 0 failures in 50 isolated runs on the fleet (task 6aa9b8c00bc2, main 9a611a2a, redis sidecar, 20/20 each run). Both recorded failures were mid-batch on the laptop and passed alone, so a cross-spec interaction is likelier than this file. Suggested: next time it fails, capture the batch order and rerun that batch with `spec-loop.sh`; no fix until it reproduces.
 
+### 2026-12-01 — rok-2379-dependabot-cooldown (surfaced during ROK-2379 actionlint pass)
+
+- **[nit]** `.github/workflows/mirror-ci-images.yml:56` — actionlint/shellcheck `SC2129:style:1:1: Consider using { cmd1; cmd2; } >> file instead of individual redirects`. Pre-existing: the file is untouched by ROK-2379 and `actionlint` reports it on `origin/main` 56fa1d787. Suggested: group the `>> "$GITHUB_OUTPUT"` writes in one `{ ...; } >> "$GITHUB_OUTPUT"` block.
 ### 2026-12-01 — rok-2387-hub-char-labels (surfaced during ROK-2387 verify)
 - low — `web/src/plugins/wow/hub/wow-members.tsx:~54-56` — on the phone (375 px) WoW Members card, a long rank label ("Guild Master") in the meta row (`guild-member-card-meta`) overlaps "Lv 60 Warrior"; reproduced on cards with and without an owner Discord name, so it predates ROK-2387. Suggested: let the meta row wrap (`flex-wrap`) or drop `shrink-0` on the facts span.
 ### 2026-12-01 — rok-2338-light-family-repaint (surfaced during ROK-2338 review)
