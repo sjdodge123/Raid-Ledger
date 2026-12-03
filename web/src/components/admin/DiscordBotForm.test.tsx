@@ -288,11 +288,12 @@ describe('DiscordBotForm — Clear button', () => {
         expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
     });
 
-    it('does not call clearDiscordBot when confirm dialog is cancelled', () => {
+    it('does not call clearDiscordBot when confirm dialog is cancelled', async () => {
         mockDiscordBotStatus.data = { configured: true, connected: false };
-        vi.spyOn(window, 'confirm').mockReturnValue(false);
         render(<DiscordBotForm />);
         fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(await screen.findByTestId('confirm-dialog-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
         expect(mockClearDiscordBot.mutateAsync).not.toHaveBeenCalled();
     });
 
@@ -318,7 +319,6 @@ describe('DiscordBotForm — Enable Bot toggle', () => {
 
     it('calls clearDiscordBot when confirm dialog is accepted', async () => {
         mockDiscordBotStatus.data = { configured: true, connected: false };
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
         mockClearDiscordBot.mutateAsync.mockResolvedValueOnce({
             success: true,
             message: 'Cleared.',
@@ -326,6 +326,7 @@ describe('DiscordBotForm — Enable Bot toggle', () => {
 
         render(<DiscordBotForm />);
         fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
 
         await waitFor(() => {
             expect(mockClearDiscordBot.mutateAsync).toHaveBeenCalled();
@@ -560,14 +561,12 @@ describe('DiscordBotForm — shared Switch, loading buttons and tokens (ROK-1652
     it('Clear is loading and swallows clicks when clearDiscordBot is pending', () => {
         mockDiscordBotStatus.data = { configured: true, connected: false };
         mockClearDiscordBot.isPending = true;
-        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
         render(<DiscordBotForm />);
         const btn = screen.getByRole('button', { name: 'Clear' });
         expectLoading(btn);
         fireEvent.click(btn);
-        expect(confirmSpy).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
         expect(mockClearDiscordBot.mutateAsync).not.toHaveBeenCalled();
-        confirmSpy.mockRestore();
     });
 
     it('Test Permissions is a secondary button that is loading and swallows clicks while checking', () => {

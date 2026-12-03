@@ -8,7 +8,9 @@ permissions:
 
 jobs:
   auto-merge:
-    if: github.actor == 'dependabot[bot]'
+    # Guard on the PR author, not github.actor: a human re-run or a
+    # rebase-bot push changes the actor, but the author stays Dependabot.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Dependabot metadata
@@ -17,10 +19,12 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # CI is the gate: lint + typecheck + unit + integration + smoke + container.
-      # If green, the bump is safe. If a major breaks something CI doesn't cover,
-      # close the PR manually.
+      # CI is the gate for minor and patch bumps: lint + typecheck + unit +
+      # integration + smoke + container. If green, the bump is safe. Majors
+      # never auto-merge (operator ruling 2026-12-01, ROK-2379): they wait for
+      # a manual review and merge.
       - name: Enable auto-merge
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           # Use REBASE_PAT (fine-grained PAT) instead of GITHUB_TOKEN. When the
