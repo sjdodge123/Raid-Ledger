@@ -13,10 +13,10 @@ const HIT_OUTLINE = 'outline-1 outline-dashed outline-edge';
 
 function OnFillAndDisabled(): JSX.Element {
     return (
-        <StateFrame label="IconButton — on a fill, and disabled" note="on-fill inherits the banner's label colour.">
+        <StateFrame label="IconButton — on a fill, and disabled" note={'on-fill inherits the banner\'s label colour; hitArea="overlay" keeps the banner from growing (the 44px target is a ::before).'}>
             <span className="inline-flex items-center gap-2 rounded-md bg-warning px-3 py-2 text-sm text-white">
                 Banner
-                <IconButton variant="on-fill" size="sm" aria-label="Dismiss banner" className="-my-2 -mr-2">
+                <IconButton variant="on-fill" size="xs" hitArea="overlay" aria-label="Dismiss banner">
                     <XMarkIcon className="h-4 w-4" />
                 </IconButton>
             </span>

@@ -2,13 +2,12 @@
  * ROK-2344 — IconButton: the accessible name, the 44px hit area that holds at
  * every visual size, the button contract (type, disabled, ref) and the paint.
  *
- * The REQUIRED `aria-label` is a compile-time contract: `IconButtonProps`
- * declares it non-optional, and the web spec typecheck (tsconfig.test.json)
- * covers every call site. The test below proves the runtime half — the label
- * reaches the accessibility tree and the icon itself is hidden from it.
+ * The REQUIRED `aria-label` is a compile-time contract, asserted with
+ * `expectTypeOf` (checked by the web spec typecheck, tsconfig.test.json); the
+ * runtime test proves the label reaches the accessibility tree.
  */
 import { createRef } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, expectTypeOf, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { IconButton } from './icon-button';
 import type { IconButtonProps } from './icon-button';
@@ -26,9 +25,11 @@ describe('IconButton — accessible name', () => {
         expect(visual).toContainElement(screen.getByTestId('glyph'));
     });
 
-    it('declares aria-label as a required string prop', () => {
-        const props: IconButtonProps = { 'aria-label': 'Dismiss', children: null };
-        expect(typeof props['aria-label']).toBe('string');
+    it('declares aria-label as a REQUIRED string prop (type-level)', () => {
+        type RequiredKeys<T> = { [K in keyof T]-?: Record<never, never> extends Pick<T, K> ? never : K }[keyof T];
+        expectTypeOf<'aria-label'>().toExtend<RequiredKeys<IconButtonProps>>();
+        expectTypeOf<IconButtonProps['aria-label']>().toEqualTypeOf<string>();
+        expectTypeOf<Omit<IconButtonProps, 'aria-label'>>().not.toExtend<IconButtonProps>();
     });
 });
 
@@ -43,6 +44,19 @@ describe('IconButton — hit area', () => {
         render(<IconButton aria-label="Step" size="xs"><Glyph /></IconButton>);
         const visual = screen.getByRole('button', { name: 'Step' }).querySelector('[data-icon-button-visual]');
         expect(visual).toHaveClass('h-6', 'w-6');
+    });
+
+    it('hitArea="overlay" keeps the box at the visual size and puts the 44px target on ::before', () => {
+        render(<IconButton aria-label="Dismiss" size="xs" hitArea="overlay"><Glyph /></IconButton>);
+        const btn = screen.getByRole('button', { name: 'Dismiss' });
+        expect(btn).not.toHaveClass('min-h-[44px]');
+        expect(btn).toHaveClass('relative', 'before:h-[max(100%,44px)]', 'before:w-[max(100%,44px)]');
+    });
+
+    it('keeps the focus ring off the box on a transparent offset', () => {
+        render(<IconButton aria-label="Ring"><Glyph /></IconButton>);
+        expect(screen.getByRole('button', { name: 'Ring' }))
+            .toHaveClass('focus-visible:ring-2', 'focus-visible:ring-offset-2', 'focus-visible:ring-offset-transparent');
     });
 
     it('appends the caller className to the hit area (negative gutter margins)', () => {
@@ -81,6 +95,12 @@ describe('IconButton — paint', () => {
         render(<IconButton aria-label="Ghost"><Glyph /></IconButton>);
         const visual = screen.getByRole('button', { name: 'Ghost' }).querySelector('[data-icon-button-visual]');
         expect(visual).toHaveClass('text-muted', 'group-hover:bg-overlay');
+    });
+
+    it('ghost-danger hovers to the danger tone', () => {
+        render(<IconButton aria-label="Remove" variant="ghost-danger"><Glyph /></IconButton>);
+        const visual = screen.getByRole('button', { name: 'Remove' }).querySelector('[data-icon-button-visual]');
+        expect(visual).toHaveClass('text-muted', 'group-hover:text-danger');
     });
 
     it('on-fill inherits the banner label colour', () => {

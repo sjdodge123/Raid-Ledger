@@ -39,7 +39,7 @@ function shouldHideBanner(
 
 function BannerActions({ inviteUrl, onDismiss }: { inviteUrl?: string | undefined; onDismiss: () => void }) {
     return (
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
             {inviteUrl && (
                 <a
                     href={inviteUrl}
@@ -51,9 +51,8 @@ function BannerActions({ inviteUrl, onDismiss }: { inviteUrl?: string | undefine
                 </a>
             )}
             <IconButton
-                variant="on-fill" size="sm"
+                variant="on-fill" size="xs" hitArea="overlay"
                 onClick={onDismiss}
-                className="-my-2 -mr-2"
                 aria-label="Dismiss Discord join banner"
             >
                 <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
