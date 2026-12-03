@@ -74,7 +74,7 @@ function CardInfoStrip({ game, activation }: {
     return (
         <div className="absolute bottom-0 left-0 right-0 p-3 pointer-events-none">
             <CardTitle name={game.name} />
-            <div className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-6 mt-1">
+            <div className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-3 mt-1">
                 {primaryGenre && <GenreBadge label={primaryGenre} />}
                 {/* ROK-1314: the drawer card already renders PriceBadge from
                     the ITAD pricing payload, so the row prints no price. */}

@@ -26,6 +26,7 @@ import { test, expect } from './base';
 import { apiDelete, apiPost, getAdminToken } from './api-helpers';
 import { signInContextAs, signInOnboardedMember } from './browser-session';
 import { isMobile, isPhoneLayout } from './helpers';
+import { expectOverlayTapTarget } from './tap-target-helpers';
 
 const GRID = 'game-time-grid';
 /** The phone editor's root — `PhoneWeekEditorCore.tsx:38`. */
@@ -573,12 +574,10 @@ test.describe('Game Time blocks — editing', () => {
         await createBlock(page, day);
         await expect(page.getByTestId('selected-block-inspector')).toBeVisible();
 
-        // ROK-2344: the 24px stepper chip sits in a 44px IconButton hit area.
-        if (onPhone()) {
-            const box = must(await page.getByTestId('end-later').boundingBox(), 'the end-later stepper box');
-            expect(box.width, 'end-later hit width').toBeGreaterThanOrEqual(44);
-            expect(box.height, 'end-later hit height').toBeGreaterThanOrEqual(44);
-        }
+        // ROK-2344: the 24px stepper chip carries a 44px touch overlay
+        // (`hitArea="overlay"`), so its box stays 24px — measure the `::before`
+        // and that no neighbour takes a tap inside it. Touch (mobile project) only.
+        if (isMobile(test.info())) await expectOverlayTapTarget(page.getByTestId('end-later'), 'end-later stepper');
         const endBefore = await page.getByTestId('end-value').textContent();
         await page.getByTestId('end-later').click();
         await expect(page.getByTestId('end-value')).not.toHaveText(endBefore ?? '');

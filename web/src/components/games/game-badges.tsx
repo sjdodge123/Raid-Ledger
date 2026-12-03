@@ -325,7 +325,7 @@ export function GameBadgeRow({
     // ROK-2344: an activatable pill (20px) carries a 44px touch overlay that
     // spills 12px above and below. Two wrapped lines of them need 2 × 12px
     // between them on touch, or the lower pill's overlay takes the upper's taps.
-    const coarseGap = activation ? 'pointer-coarse:gap-y-6' : '';
+    const coarseGap = activation?.owners || activation?.players ? 'pointer-coarse:gap-y-6' : '';
     return (
         <div className={`flex flex-wrap items-center gap-1 ${coarseGap} ${className}`}>
             <OwnershipPills game={game} full={full} owners={activation?.owners} />

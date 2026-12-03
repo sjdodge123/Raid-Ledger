@@ -6,12 +6,10 @@
  * only, and the touch-only overlays (`TOUCH_HIT_44`) need `pointer: coarse`,
  * which the Pixel 5 project's touch emulation provides.
  *
- * A pad target (`IconButton` default) is measured by its box; an overlay
- * target (`hitArea="overlay"`, `TOUCH_HIT_44`) by its `::before`, since the
- * box itself stays at the visual size on purpose.
+ * Pad vs overlay measurement lives in `tap-target-helpers.ts`.
  *
  * Seeds one onboarded member (no admin-only surface is touched) and deletes it
- * afterwards. The game-time stepper (the 24px visual in a 44px pad) is measured
+ * afterwards. The game-time stepper (a 24px visual with a 44px overlay) is measured
  * in `game-time-blocks.smoke.spec.ts` → "the steppers move the block bounds",
  * which already creates the block it needs.
  */
@@ -20,8 +18,8 @@ import { test, expect } from './base';
 import { apiDelete, apiPost, getAdminToken } from './api-helpers';
 import { signInContextAs, signInOnboardedMember } from './browser-session';
 import { isMobile } from './helpers';
+import { expectOverlayTapTarget, expectTapTarget } from './tap-target-helpers';
 
-const MIN_TAP = 44;
 let adminToken = '';
 let memberId: number | null = null;
 
@@ -37,48 +35,22 @@ async function seedMember(browser: Browser): Promise<void> {
     }
 }
 
-/** Fails naming the control and the axis that came up short. */
-async function expectTapTarget(control: Locator, name: string): Promise<void> {
-    await expect(control).toBeVisible();
-    const box = await control.boundingBox();
-    if (!box) throw new Error(`${name} has no bounding box`);
-    expect(box.width, `${name} hit width`).toBeGreaterThanOrEqual(MIN_TAP);
-    expect(box.height, `${name} hit height`).toBeGreaterThanOrEqual(MIN_TAP);
-}
+const PLAYERS_BADGE = /^Filter to games for .+ players$/;
+const OWNERS_BADGE = /^Filter to games at least \d+ members own$/;
 
-/**
- * Fails naming the control when its `::before` overlay is under 44px (or
- * absent), or when a tap just inside one of the overlay's corners (or at its
- * centre) lands on anything but the control — a neighbour's overlay painted
- * on top, or an `overflow-hidden` ancestor clipping it, would steal that tap.
- */
-async function expectOverlayTapTarget(control: Locator, name: string): Promise<void> {
-    await expect(control).toBeVisible();
-    const hit = await control.evaluate((el) => {
-        el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-        const before = getComputedStyle(el, '::before');
-        const width = parseFloat(before.width);
-        const height = parseFloat(before.height);
-        const r = el.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
-        const dx = width / 2 - 2; // 2px inside each edge of the overlay
-        const dy = height / 2 - 2;
-        const points = [[cx, cy], [cx - dx, cy - dy], [cx + dx, cy - dy], [cx - dx, cy + dy], [cx + dx, cy + dy]]
-            .filter(([x = -1, y = -1]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight);
-        const stolen = points.flatMap(([x = 0, y = 0]) => {
-            const target = document.elementFromPoint(x, y);
-            if (target && el.contains(target)) return [];
-            const what = target ? `<${target.tagName.toLowerCase()}> "${target.getAttribute('aria-label') ?? target.textContent?.trim().slice(0, 30) ?? ''}"` : 'nothing';
-            return [`(${Math.round(x)},${Math.round(y)}) → ${what}`];
+/** The first owners badge whose card's player-count badge sits on a lower line, or null. */
+async function findOwnersBadgeAbovePlayers(owners: Locator): Promise<Locator | null> {
+    for (const badge of (await owners.all()).slice(0, 40)) {
+        const drop = await badge.evaluate((el) => {
+            let row = el.parentElement;
+            const isPlayers = (n: Element): boolean => /^Filter to games for .+ players$/.test(n.getAttribute('aria-label') ?? '');
+            while (row && ![...row.querySelectorAll('[aria-label]')].some(isPlayers)) row = row.parentElement;
+            const players = row ? [...row.querySelectorAll('[aria-label]')].find(isPlayers) : undefined;
+            return players ? players.getBoundingClientRect().top - el.getBoundingClientRect().top : null;
         });
-        return { width, height, checked: points.length, stolen, coarse: matchMedia('(pointer: coarse)').matches };
-    });
-    expect(hit.coarse, 'the mobile project emulates a touch (coarse) pointer').toBe(true);
-    expect(hit.width, `${name} ::before hit width`).toBeGreaterThanOrEqual(MIN_TAP);
-    expect(hit.height, `${name} ::before hit height`).toBeGreaterThanOrEqual(MIN_TAP);
-    expect(hit.checked, `${name}: overlay points inside the viewport`).toBeGreaterThanOrEqual(1);
-    expect(hit.stolen, `${name}: taps inside its 44px overlay that land on another element`).toEqual([]);
+        if (drop !== null && drop > 10) return badge; // pills are 20px tall: a new line is ≥ 20px down
+    }
+    return null;
 }
 
 test.describe('Tap targets — IconButton and dense chips (ROK-2344)', () => {
@@ -108,16 +80,22 @@ test.describe('Tap targets — IconButton and dense chips (ROK-2344)', () => {
         await expectTapTarget(drawer.getByRole('button', { name: 'Close menu' }), 'Close menu');
     });
 
-    test('a /games card player-count and owners badge each own their 44px touch target (audit L10)', async ({ page }) => {
+    test('a /games card player-count badge owns its 44px touch target (audit L10)', async ({ page }) => {
         await page.goto('/games');
-        const badge = page.getByRole('button', { name: /^Filter to games for .+ players$/ }).first();
-        await expectOverlayTapTarget(badge, 'player-count badge');
-        // The owners pill sits ABOVE a wrapped player pill, whose later-painted
-        // overlay is the one that used to take its taps. Seed data decides
-        // whether any game has owners; say so rather than pass silently.
-        const owners = page.getByRole('button', { name: /^Filter to games at least \d+ members own$/ }).first();
-        if (await owners.count()) await expectOverlayTapTarget(owners, 'owners badge');
-        else test.info().annotations.push({ type: 'note', description: 'no /games card has owners in this seed: owners badge not measured' });
+        await expectOverlayTapTarget(page.getByRole('button', { name: PLAYERS_BADGE }).first(), 'player-count badge');
+    });
+
+    test('a /games owners badge wrapped above its player-count badge keeps its taps (audit L10)', async ({ page }) => {
+        await page.goto('/games');
+        await expect(page.getByRole('button', { name: PLAYERS_BADGE }).first()).toBeVisible();
+        // The case that used to break: the owners pill on one line and the
+        // player pill wrapped onto the next, whose later-painted overlay took
+        // the owners pill's taps. A card with both on ONE line proves nothing,
+        // so only a wrapped pair is measured — and a seed without one is a
+        // visible skip with its reason, never a silent pass.
+        const wrapped = await findOwnersBadgeAbovePlayers(page.getByRole('button', { name: OWNERS_BADGE }));
+        test.skip(wrapped === null, 'no /games card in this seed has its owners pill on a line above its player-count pill');
+        if (wrapped) await expectOverlayTapTarget(wrapped, 'owners badge (wrapped above the player-count badge)');
     });
 
     test('a /players Sources checkbox row is at least 44px (audit L11)', async ({ page }) => {
