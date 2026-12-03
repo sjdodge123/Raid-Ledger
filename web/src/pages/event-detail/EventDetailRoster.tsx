@@ -113,7 +113,7 @@ function SignupEntry({ signup, event, showBadge }: {
     signup: SignupItem; event: EventResponseDto; showBadge?: { text: string; className: string };
 }): JSX.Element {
     return (
-        <div className="space-y-1">
+        <div className="space-y-1 pointer-coarse:space-y-3">
             <div className="flex items-center gap-2">
                 <SignupIdentity signup={signup} event={event} />
                 <RolePreferenceBadges roles={signup.preferredRoles} />
@@ -166,9 +166,9 @@ function ConfirmedGroup({ signups, event }: { signups: SignupItem[]; event: Even
     return (
         <div className="event-detail-roster__group">
             <h3><span role="img" aria-hidden="true">&#10003;</span> Confirmed ({signups.length})</h3>
-            <div className="space-y-2">
+            <div className="space-y-2 pointer-coarse:space-y-5">
                 {signups.map((s) => (
-                    <div key={s.id}>
+                    <div key={s.id} className="pointer-coarse:space-y-3">
                         <div className="flex items-center gap-2">
                             <SignupIdentity signup={s} event={event} />
                             <RolePreferenceBadges roles={s.preferredRoles} />
@@ -194,7 +194,7 @@ function TentativeGroup({ signups, event }: { signups: SignupItem[]; event: Even
     return (
         <div className="event-detail-roster__group">
             <h3><span role="img" aria-hidden="true">&#8987;</span> Tentative ({signups.length})</h3>
-            <div className="space-y-2">
+            <div className="space-y-2 pointer-coarse:space-y-5">
                 {signups.map((s) => <SignupEntry key={s.id} signup={s} event={event} showBadge={{ text: 'tentative', className: 'text-xs text-warning bg-warning/10 px-1.5 py-0.5 rounded' }} />)}
             </div>
         </div>

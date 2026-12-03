@@ -160,8 +160,8 @@ function StepButton({ onClick, disabled, label, testId, children }: {
 }): JSX.Element {
     return (
         <IconButton
-            variant="secondary" size="xs" onClick={onClick} disabled={disabled} aria-label={label}
-            className="-mx-1 -my-2.5" data-testid={testId}
+            variant="secondary" size="xs" hitArea="overlay" onClick={onClick} disabled={disabled} aria-label={label}
+            data-testid={testId}
         >
             <span className="text-sm leading-none font-bold">{children}</span>
         </IconButton>

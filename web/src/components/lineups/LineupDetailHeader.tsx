@@ -63,8 +63,9 @@ export function LineupDetailHeader({
       <div className={`flex items-center gap-2 min-w-0 ${leftLayout}`} data-testid="lineup-header-lead">
         <IconButton
           size="sm"
+          hitArea="overlay"
           onClick={() => navigate(-1)}
-          className="-my-2 -ml-3"
+          className="-ml-1.5"
           aria-label="Go back"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
