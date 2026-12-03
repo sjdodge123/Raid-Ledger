@@ -78,7 +78,7 @@ function InviteeRow({
   return (
     <li
       data-testid={`invitee-row-${invitee.id}`}
-      className="inline-flex items-center gap-2 px-2 py-1 rounded border border-edge bg-panel text-sm"
+      className="inline-flex items-center gap-2 px-2 py-0.5 rounded border border-edge bg-panel text-sm"
     >
       <span className="text-foreground">{invitee.displayName}</span>
       {invitee.steamLinked && (
@@ -91,11 +91,12 @@ function InviteeRow({
       )}
       {canManage && (
         <IconButton
-          size="sm"
+          size="xs"
+          variant="ghost-danger"
+          hitArea="overlay"
           aria-label={`Remove ${invitee.displayName}`}
           onClick={handleRemove}
           disabled={remove.isPending}
-          className="-my-2 -mr-2"
         >
           <svg
             className="w-4 h-4"

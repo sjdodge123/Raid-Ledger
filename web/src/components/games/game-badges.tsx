@@ -17,6 +17,7 @@ import type { JSX, ReactNode } from 'react';
 import { CoopPill } from '../lineups/CoopPill';
 import { PriceTag, ScalarPriceBadge } from './PriceBadge';
 import { formatPlaytime, type GameBadgeData } from './game-badges.helpers';
+import { TOUCH_HIT_44 } from '../ui/icon-button-classes';
 
 export { PriceBadge, PriceTag, ScalarPriceBadge } from './PriceBadge';
 export { CoopPill } from '../lineups/CoopPill';
@@ -68,7 +69,7 @@ function BadgePill({ cls, activate, children }: {
     return (
         <button
             type="button"
-            className={`${cls} pointer-events-auto cursor-pointer hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1`}
+            className={`${cls} ${TOUCH_HIT_44} pointer-events-auto cursor-pointer hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1`}
             aria-label={activate.label}
             onClick={(event) => {
                 event.preventDefault();

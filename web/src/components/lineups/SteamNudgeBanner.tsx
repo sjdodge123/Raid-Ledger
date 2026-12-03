@@ -28,11 +28,11 @@ function isDismissed(lineupId: number): boolean {
 function BannerActions({ onDismiss }: { onDismiss: () => void }) {
     const { linkSteam, isLinkPending } = useSteamLink();
     return (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-2">
             <Button size="sm" onClick={() => { void linkSteam(); }} disabled={isLinkPending}>
                 Link Steam
             </Button>
-            <IconButton size="sm" aria-label="Dismiss" onClick={onDismiss}>
+            <IconButton size="sm" hitArea="overlay" aria-label="Dismiss" onClick={onDismiss}>
                 <span aria-hidden className="text-lg leading-none">&times;</span>
             </IconButton>
         </div>

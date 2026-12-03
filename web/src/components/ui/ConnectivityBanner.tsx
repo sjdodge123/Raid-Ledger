@@ -66,9 +66,9 @@ export function ConnectivityBanner() {
             </span>
             <IconButton
                 variant="on-fill"
-                size="sm"
+                size="xs"
+                hitArea="overlay"
                 onClick={() => setDismissed(true)}
-                className="-my-2 -mr-2"
                 aria-label="Dismiss connectivity warning"
             >
                 <CloseIcon />

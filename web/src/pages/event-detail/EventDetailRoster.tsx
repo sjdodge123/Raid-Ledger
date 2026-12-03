@@ -13,6 +13,7 @@ import type { EventResponseDto, SignupCharacterDto } from '@raid-ledger/contract
 import type { ViewerEventRosterDto } from '../../lib/api/viewer-event-schemas';
 import { alphabetical, isRosterShownSignup } from './event-detail-helpers';
 import { Button } from '../../components/ui/button';
+import { TOUCH_HIT_44 } from '../../components/ui/icon-button-classes';
 
 interface SignupItem {
     id: number;
@@ -104,7 +105,7 @@ function isAnonymousSignup(signup: SignupItem): boolean {
 /** Member → profile UserLink; anonymous Discord signup → name + "via Discord" chip (ROK-1694). */
 function SignupIdentity({ signup, event }: { signup: SignupItem; event: EventResponseDto }) {
     if (isAnonymousSignup(signup)) return <AnonymousUserLabel signup={signup} />;
-    return <UserLink userId={signup.user.id} username={signup.user.username} user={toAvatarUser(signup.user)} gameId={event.game?.id ?? undefined} showAvatar size="md" />;
+    return <UserLink userId={signup.user.id} username={signup.user.username} user={toAvatarUser(signup.user)} gameId={event.game?.id ?? undefined} showAvatar size="md" className={TOUCH_HIT_44} />;
 }
 
 /** Render a single signup entry with UserLink and optional character card */

@@ -60,7 +60,8 @@ export function SelectedBlockInspector({
     return (
         <div className={`mt-2 p-2.5 rounded-lg border border-edge flex flex-col gap-2 ${STICKY}`} data-testid="selected-block-inspector">
             <InspectorHeader dayOfWeek={dayOfWeek} onRemove={onRemove} onDone={onDone} />
-            <div className="flex gap-2">
+            {/* Wraps to one stepper per row when both don't fit (a 320px phone). */}
+            <div className="flex flex-wrap gap-x-2 gap-y-3">
                 <Stepper
                     label="Start" value={formatHour(span[0])} testId="start"
                     onDown={() => onAdjust('start', -1)} onUp={() => onAdjust('start', 1)}
@@ -145,10 +146,10 @@ function Stepper({ label, value, testId, onDown, onUp, downDisabled, upDisabled 
     onDown: () => void; onUp: () => void; downDisabled: boolean; upDisabled: boolean;
 }): JSX.Element {
     return (
-        <div className="flex-1 flex items-center gap-1.5 px-1.5 py-1 rounded-md border border-edge bg-surface">
+        <div className="flex-[1_1_12rem] flex items-center gap-1.5 px-1.5 py-1 rounded-md border border-edge bg-surface">
             <span className="text-[10px] uppercase tracking-wide text-muted w-8 shrink-0">{label}</span>
             <StepButton onClick={onDown} disabled={downDisabled} label={`Move ${label.toLowerCase()} one hour earlier`} testId={`${testId}-earlier`}>&minus;</StepButton>
-            <span className="flex-1 text-center text-xs tabular-nums text-foreground" data-testid={`${testId}-value`}>{value}</span>
+            <span className="flex-1 whitespace-nowrap text-center text-xs tabular-nums text-foreground" data-testid={`${testId}-value`}>{value}</span>
             <StepButton onClick={onUp} disabled={upDisabled} label={`Move ${label.toLowerCase()} one hour later`} testId={`${testId}-later`}>+</StepButton>
         </div>
     );
