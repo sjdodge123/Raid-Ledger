@@ -555,8 +555,8 @@ const searchByGameMultiVariant: SmokeTest = {
 /**
  * Every AI Chat test shares one DM session and the global ai_chat_enabled
  * setting (featureGateDisabled flips it), so they run serially, after the
- * parallel pool, in this order: enableAiChat first, restoreAiPlugin last (TDB:966). Category stays
- * 'dm' so SMOKE_CATEGORY=dm still selects them.
+ * parallel pool, in this order: enableAiChat first, restoreAiPlugin last
+ * (TDB:966). Category stays 'dm' so SMOKE_CATEGORY=dm still selects them.
  */
 export const aiChatTests: SmokeTest[] = [
   enableAiChat,

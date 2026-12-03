@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { AdminGuard } from '../auth/admin.guard';
 import { DemoModeGuard } from './demo-mode.guard';
 import { AiChatService } from '../discord-bot/ai-chat/ai-chat.service';
-import { AI_CHAT_DISABLED_COPY } from '../discord-bot/ai-chat/ai-chat.listener';
+import { AI_CHAT_DISABLED_COPY } from '../discord-bot/ai-chat/ai-chat.constants';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { AI_MANIFEST } from '../ai/ai-manifest';
 import { SettingsService } from '../settings/settings.service';

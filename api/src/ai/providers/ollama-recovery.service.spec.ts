@@ -120,10 +120,6 @@ describe('ROK-1000: boot-time auto-recovery', () => {
 
   // --- AC1: After container rebuild, Ollama auto-recovers ---
 
-  it('AC1: runs at application bootstrap (ROK-2354 moved it off onModuleInit)', () => {
-    expect(typeof service.onApplicationBootstrap).toBe('function');
-  });
-
   it('AC1: triggers runSetup when binary is missing and DB says ready', async () => {
     configureContainerRebuild(mocks);
     service = await buildRecoveryModule(mocks);

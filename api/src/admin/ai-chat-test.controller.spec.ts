@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { AiChatTestController } from './ai-chat-test.controller';
 import { AiChatService } from '../discord-bot/ai-chat/ai-chat.service';
-import { AI_CHAT_DISABLED_COPY } from '../discord-bot/ai-chat/ai-chat.listener';
+import { AI_CHAT_DISABLED_COPY } from '../discord-bot/ai-chat/ai-chat.constants';
 import { SettingsService } from '../settings/settings.service';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { AI_MANIFEST } from '../ai/ai-manifest';
