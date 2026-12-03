@@ -46,7 +46,11 @@ describe('AiChatTestController — ai-chat-simulate plugin gate', () => {
     handleInteraction.mockResolvedValue(reply);
     const res = await controller.aiChatSimulate(body);
     expect(res).toBe(reply);
-    expect(handleInteraction).toHaveBeenCalledWith('123456789', 'hi', undefined);
+    expect(handleInteraction).toHaveBeenCalledWith(
+      '123456789',
+      'hi',
+      undefined,
+    );
   });
 
   it('keeps the disabled reply when the plugin is on but the service declines', async () => {
