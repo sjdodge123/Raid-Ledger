@@ -380,6 +380,7 @@ Mounted once at app level — never a second instance, and root-only: a scoped p
 | `status-chip.tsx` → `StatusChip`, `StatusChipTone` (ROK-1776) | The read-only §4.21 status chip: `rounded-full border text-xs font-mono` with the token tone map (success / warning / danger on their `/10` fill + `/30` border, neutral `bg-panel border-edge text-muted`), `data-tone` on the span. Extracted from the Pelican admin state chip so admin and member surfaces share one copy of the classes. Not interactive. | Showing a live or checked state — the Pelican servers table, the event page's `GameServerStatusChip`. A tappable chip is §4.20; a filter toggle §4.3 | `tone`, `title` (required — colour is never the only signal), `children`, `className`, `size` (`sm` default `px-2 py-0.5 text-xs`; `md` `px-2.5 py-1 text-sm` for touch-sized rows — the phone "Your hubs" sheet), `wrap` (opt-in `whitespace-normal` for a long label that must wrap on a phone — the guild editor's "Inactive — linked to … after the grant" chip; default one line, `whitespace-nowrap`, which a plain `className` cannot override) |
 | `menu-keys.ts` → `onMenuKeyDown`, `useFocusFirstItem`, `menuItems` (ROK-1618; moved from `lineups/cycle-4/scheduling-menu-keys.ts` in ROK-1875) | The §4.14 dropdown keyboard model for any `role="menu"` popover: the first enabled `[role="menuitem"]` takes focus on open, ArrowDown/ArrowUp wrap, Home/End jump. Esc / Tab / outside-press closing stays with the caller (it owns the open state and the trigger to return focus to). | Every `role="menu"` popover — `SchedulingManageDropdown`, `SchedulingTimeMenu`, the calendar-sync menus, the community member menu, the header Hubs menu. Do not copy the traversal | `onMenuKeyDown(e)` on the menu's `onKeyDown`; `useFocusFirstItem(menuRef, open)` |
 | `action-menu.tsx` → `ActionMenuList`, `ActionMenuItem` (+ `use-menu-dismiss.ts` → `useMenuDismiss`) (ROK-2140, extracted from `UserManagementRow.tsx`) | The §4.11 row action menu: `role="menu"` of `<Button role="menuitem" variant="ghost" size="sm" fullWidth>` rows (`destructive-soft` for a destructive item, no per-item hue), label span widened so icon + text pack left. `placement="popover"` floats it under a `relative` trigger wrapper (`bg-panel border-edge rounded-lg shadow-lg p-1`); `placement="inline"` lays the same rows out in place — the body of a phone "More" `BottomSheet`. Esc / outside-click dismissal comes from `useMenuDismiss`; it has no arrow-key traversal (that is §4.14 `menu-keys.ts`). Demo: "ActionMenuList — placement inline" on `/dev/design-system`. | A ⋯ row/overflow menu of 2–5 actions (admin user rows, the character header's admin actions) — desktop popover, phone sheet body | `items` (`{ key, icon, label, destructive?, onClick }[]`), `placement`, `label` |
+| `overflow-action-menu.tsx` → `OverflowActionMenu` (ROK-2344, lifted from `ForumActionMenu`) | The whole ⋯ trigger + menu: `ActionMenuList` popover at ≥1024px (`DESKTOP_MQ`, `useMenuDismiss`; Escape also puts focus back on the trigger) and the same rows `placement="inline"` in a `BottomSheet` titled by the label below. Choosing a row closes the menu first; no items → renders nothing. | Any row/topbar ⋯ menu that is not the character header's tile layout — forum posts, PUG cards, the event page's phone "More actions". Never a `fixed inset-0` click-catcher + absolute panel | `label` (trigger name, menu name, sheet title), `items`, `testId`, `variant` (`ghost` default / `secondary`), `icon` (default horizontal ellipsis), `isolateClicks` (stop clicks — portalled sheet clicks included — reaching a clickable parent row) |
 | `loading-spinner.tsx` → `LoadingSpinner` | Full-page spinner | `Suspense` fallback for lazy routes | — |
 | `infinite-scroll-sentinel.tsx` → `InfiniteScrollSentinel` | IntersectionObserver "load more" sentinel | Paginated grids | see file |
 | `pull-to-refresh.tsx` → `PullToRefresh` | Mobile pull-to-refresh wrapper | Mobile list pages | `onRefresh`, `children` |
@@ -1047,7 +1048,8 @@ disabled:cursor-not-allowed`, and `aria-[invalid=true]:border-danger`.
   `inline-flex` then packs icon + text from the left). Reference:
   `components/ui/action-menu.tsx::ActionMenuList` (extracted from `UserManagementRow.tsx` in ROK-2140;
   `placement="inline"` lays the same rows out inside a `BottomSheet` body — the phone form of a ⋯ menu, as on
-  the character page's "More" sheet), dismissed by `components/ui/use-menu-dismiss.ts`. That menu dismisses on Esc and outside click
+  the character page's "More" sheet), dismissed by `components/ui/use-menu-dismiss.ts`. The trigger + popover/sheet split
+  ships whole as `components/ui/overflow-action-menu.tsx::OverflowActionMenu` (ROK-2344). That menu dismisses on Esc and outside click
   only; the §4.14 dropdown (`SchedulingManageDropdown`) is the one with full arrow/Home/End menu keys.
 
 - **Action tiles** (ROK-2140, Option B of the character header): below `sm` a row of 2–3 equal actions is a
@@ -1686,7 +1688,7 @@ them; do not fix them as scope creep.
     `BottomSheet` `bg-black/50`, no blur (`bottom-sheet.tsx:105`). Neither has a light override, so both
     feel heavier on a white page. *Suggested:* one scrim constant.
 
-12. **Two image lightboxes** — `components/games/ScreenshotGallery.tsx:42-60` is a hand-built fixed overlay
+12. ~~**Two image lightboxes**~~ — resolved ROK-2344: `ScreenshotGallery` now renders through the Modal / BottomSheet pair. Was: `components/games/ScreenshotGallery.tsx:42-60` is a hand-built fixed overlay
     (Escape only, no focus trap, §4.4 DON'T); the hub Gallery (§4.29, ROK-1942) is the `Modal` / `BottomSheet`
     pair. *Suggested:* move the game-detail screenshots onto the §4.29 viewer.
 
@@ -2175,7 +2177,7 @@ dialog (`web/src/components/hub/gallery/`). Approved mockup frames 1–6
   missing file leaves the tile's `bg-panel` / the viewer's "Loading picture…".
 
 **New pattern: square thumbnail grid tile + image viewer inside the Modal / BottomSheet pair** — the only
-other lightbox (`ScreenshotGallery`) is a hand-built overlay (§6.12). **DON'T** stack a viewer dialog over
+game-detail screenshots (`ScreenshotGallery`, ROK-2344) use the same Modal / BottomSheet pair and `bg-media-well` stage with their own small viewer (no zoom, chips or footer — public IGDB URLs, not hub media). **DON'T** stack a viewer dialog over
 the grid, build a custom image overlay, or put the chips in a §4.1 funnel. **Light / Dark** — every surface is
 a token; the well is `bg-media-well` — a DARK stage in both families (operator ruling), the one token no scheme
 remaps (`media-well.guard.test.ts`). ←/→ only act on keys aimed inside the dialog. Rendered: `/dev/design-system#hub-widgets` → "Gallery card + lightbox" (`hub-gallery-demo.tsx`, the
