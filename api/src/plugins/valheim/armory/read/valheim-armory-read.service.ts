@@ -28,7 +28,10 @@ import {
   type GuildActor,
 } from '../../../../guilds/guild-access.service';
 import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
-import { listOwnerNames } from './valheim-list-owner-names.helpers';
+import {
+  viewerScopedList,
+  redactDetailClaimer,
+} from './valheim-list-owner-names.helpers';
 import {
   assertCharacterHubVisible,
   assertServerHubVisible,
@@ -75,8 +78,8 @@ export class ValheimArmoryReadService {
       access: this.access,
       ownerNames: this.ownerNames,
     };
-    // ROK-2387: labels only on rows of servers whose hub the viewer is in.
-    return { data, total, ...(await listOwnerNames(deps, actor, data)) };
+    // ROK-2387/2394: claimer + labels only on rows of servers whose hub the viewer is in.
+    return { total, ...(await viewerScopedList(deps, actor, data)) };
   }
 
   /**
@@ -137,8 +140,14 @@ export class ValheimArmoryReadService {
       this.repo.findCatalog(row.pelicanServerId, row.gameVersion, prefabs),
       this.repo.listSkillDays(id, SKILL_TREND_DAYS),
     ]);
-    const sheet = toDetail(row, maps);
     const hubId = hub?.id ?? null;
+    // ROK-2394: the claimer only for staff, hub members and the claimer.
+    const sheet = await redactDetailClaimer(
+      this.access,
+      actor,
+      hubId,
+      toDetail(row, maps),
+    );
     const skillTrend = toSkillTrend(days);
     return { ...sheet, ...projectCatalog(prefabs, catalog), hubId, skillTrend };
   }

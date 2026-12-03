@@ -249,7 +249,7 @@ export class EventsController {
     return { message: 'Event deleted successfully' };
   }
 
-  /** ROK-2217: managers or signed-up members; 10/min per user. */
+  /** ROK-2395: event creator or operator/admin only (ROK-2391's rule); 10/min per user. */
   @Post(':id/invite-member')
   @UseGuards(AuthGuard('jwt'), NotDeactivatedGuard, InviteMemberThrottleGuard)
   async inviteMember(

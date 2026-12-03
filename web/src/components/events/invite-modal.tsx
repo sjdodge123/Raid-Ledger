@@ -25,6 +25,8 @@ interface InviteModalProps {
     existingPugUsernames?: Set<string>;
     signedUpDiscordIds?: Set<string>;
     isMMOGame?: boolean;
+    /** ROK-2395: creator or operator/admin. Others keep the share link only. */
+    canInviteMembers?: boolean;
 }
 
 function useInviteModalMembers(isOpen: boolean) {
@@ -67,8 +69,8 @@ function useInviteModalMembers(isOpen: boolean) {
     return { members, isLoadingMembers, searchQuery, setSearchQuery, isSearching, handleSearchChange, reloadMembers };
 }
 
-function useInviteModalState(isOpen: boolean) {
-    const m = useInviteModalMembers(isOpen);
+function useInviteModalState(isOpen: boolean, loadMembers: boolean) {
+    const m = useInviteModalMembers(isOpen && loadMembers);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSharing, setIsSharing] = useState(false);
     const [generatedInviteUrl, setGeneratedInviteUrl] = useState<string | null>(null);
@@ -209,11 +211,11 @@ async function handleMemberInvite(eventId: number, s: ReturnType<typeof useInvit
 }
 
 export function InviteModal({
-    isOpen, onClose, eventId, existingPugUsernames, signedUpDiscordIds, isMMOGame = false,
+    isOpen, onClose, eventId, existingPugUsernames, signedUpDiscordIds, isMMOGame = false, canInviteMembers = false,
 }: InviteModalProps) {
     const createPug = useCreatePug(eventId);
     const defaultPugRole = isMMOGame ? 'dps' : 'player';
-    const s = useInviteModalState(isOpen);
+    const s = useInviteModalState(isOpen, canInviteMembers);
     const displayMembers = filterDisplayMembers(s.members, s.searchQuery);
     const statusGetter = (member: DiscordMemberSearchResult) => getMemberStatus(member, existingPugUsernames, signedUpDiscordIds);
 
@@ -226,28 +228,31 @@ export function InviteModal({
 
     return (
         <InviteModalBody eventId={eventId} onClose={onClose} s={s} displayMembers={displayMembers}
-            getMemberStatus={statusGetter} onMemberClick={handleMemberClick} />
+            getMemberStatus={statusGetter} onMemberClick={handleMemberClick} canInviteMembers={canInviteMembers} />
     );
 }
 
-function InviteModalBody({ eventId, onClose, s, displayMembers, getMemberStatus: statusGetter, onMemberClick }: {
+function InviteModalBody({ eventId, onClose, s, displayMembers, getMemberStatus: statusGetter, onMemberClick, canInviteMembers }: {
     eventId: number; onClose: () => void; s: ReturnType<typeof useInviteModalState>;
     displayMembers: DiscordMemberSearchResult[]; getMemberStatus: (m: DiscordMemberSearchResult) => 'invited' | 'signed_up' | 'member' | null;
-    onMemberClick: (m: DiscordMemberSearchResult) => void;
+    onMemberClick: (m: DiscordMemberSearchResult) => void; canInviteMembers: boolean;
 }) {
     return (
         <Modal isOpen={true} onClose={onClose} title="Invite Players" maxWidth="max-w-lg">
             <div className="space-y-4">
                 <ShareSection eventId={eventId} isSharing={s.isSharing} setIsSharing={s.setIsSharing} />
-                <div>
-                    <label htmlFor="invite-member-search" className="block text-xs font-semibold uppercase tracking-wide text-secondary mb-2">Discord Server Members</label>
-                    <SearchInput id="invite-member-search" value={s.searchQuery} onChange={s.handleSearchChange}
-                        placeholder="Search members..." label="Search Discord server members" />
-                </div>
-                <MemberList members={displayMembers} isLoadingMembers={s.isLoadingMembers}
-                    isSearching={s.isSearching} searchQuery={s.searchQuery}
-                    isSubmitting={s.isSubmitting} getMemberStatus={statusGetter}
-                    onMemberClick={onMemberClick} />
+                {/* ROK-2395: a member invite DMs that user — creator and admins only. */}
+                {canInviteMembers && (<>
+                    <div>
+                        <label htmlFor="invite-member-search" className="block text-xs font-semibold uppercase tracking-wide text-secondary mb-2">Discord Server Members</label>
+                        <SearchInput id="invite-member-search" value={s.searchQuery} onChange={s.handleSearchChange}
+                            placeholder="Search members..." label="Search Discord server members" />
+                    </div>
+                    <MemberList members={displayMembers} isLoadingMembers={s.isLoadingMembers}
+                        isSearching={s.isSearching} searchQuery={s.searchQuery}
+                        isSubmitting={s.isSubmitting} getMemberStatus={statusGetter}
+                        onMemberClick={onMemberClick} />
+                </>)}
                 <PugInviteSection eventId={eventId} isSubmitting={s.isSubmitting} setIsSubmitting={s.setIsSubmitting}
                     generatedInviteUrl={s.generatedInviteUrl} setGeneratedInviteUrl={s.setGeneratedInviteUrl} />
                 <CopypastaSection eventId={eventId} />

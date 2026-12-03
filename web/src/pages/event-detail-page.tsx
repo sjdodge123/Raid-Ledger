@@ -177,7 +177,7 @@ function EventDetailModals(props: EventDetailModalsProps): JSX.Element {
             <DeleteEventConfirmModal isOpen={handlers.deleteConfirmOpen} eventTitle={event.title} onClose={handlers.closeDeleteConfirm}
                 onConfirm={() => { void handlers.handleDelete(); }} isPending={handlers.isDeletePending} />
             <RemoveConfirmModal removeConfirm={handlers.removeConfirm} onClose={() => handlers.setRemoveConfirm(null)} onConfirm={handlers.handleConfirmRemoveFromEvent} isPending={handlers.adminRemoveUser.isPending} />
-            <InviteModalSection show={showInviteModal} onClose={() => setShowInviteModal(false)} eventId={eventId} pugs={handlers.pugs} roster={roster} isMMOGame={derived.isMMOGame} />
+            <InviteModalSection show={showInviteModal} onClose={() => setShowInviteModal(false)} eventId={eventId} pugs={handlers.pugs} roster={roster} isMMOGame={derived.isMMOGame} canInviteMembers={derived.canManageRoster} />
             <SeriesModal {...props} />
         </>
     );
