@@ -48,6 +48,7 @@ export function useConfirm(): UseConfirmResult {
             confirmLabel={options?.confirmLabel}
             cancelLabel={options?.cancelLabel}
             destructive={options?.destructive}
+            returnFocusRef={options?.returnFocusRef}
             onConfirm={() => settle(true)}
             onCancel={() => settle(false)}
         />

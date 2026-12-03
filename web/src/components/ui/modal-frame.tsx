@@ -33,6 +33,12 @@ export interface ModalFrameProps {
     zIndex?: number | undefined;
     /** ROK-2068 — a request is in flight: Escape and the backdrop do nothing and × is disabled. */
     closeDisabled?: boolean | undefined;
+    /** Focus target on close when the opener has left the DOM (ROK-2344, `useFocusTrap`). */
+    returnFocusRef?: React.RefObject<HTMLElement | null> | undefined;
+    /** Id of the element that describes the dialog (`aria-describedby`). */
+    ariaDescribedBy?: string | undefined;
+    /** `alertdialog` for a confirm that interrupts to ask (ROK-2344); default `dialog`. */
+    role?: 'dialog' | 'alertdialog' | undefined;
 }
 
 const noop = (): void => {};
@@ -84,11 +90,11 @@ function ModalHeader({ titleId, title, onClose, disabled }: { titleId: string; t
  */
 export function ModalFrame({
     isOpen, onClose: onCloseProp, title, children, maxWidth = 'max-w-md', bodyClassName, initialFocusRef, footer, zIndex = Z_INDEX.MODAL,
-    closeDisabled = false,
+    closeDisabled = false, returnFocusRef, ariaDescribedBy, role = 'dialog',
 }: ModalFrameProps) {
     const onClose = closeDisabled ? noop : onCloseProp;
     const titleId = useId();
-    const trapRef = useFocusTrap<HTMLDivElement>(isOpen, initialFocusRef);
+    const trapRef = useFocusTrap<HTMLDivElement>(isOpen, initialFocusRef, returnFocusRef);
 
     useModalEscape(isOpen, onClose);
 
@@ -102,9 +108,10 @@ export function ModalFrame({
             <div
                 ref={trapRef}
                 className={`relative flex flex-col bg-surface border border-edge rounded-xl shadow-2xl ${maxWidth} w-full mx-4 max-h-[90dvh] overflow-hidden`}
-                role="dialog"
+                role={role}
                 aria-modal="true"
                 aria-labelledby={titleId}
+                aria-describedby={ariaDescribedBy}
                 style={{ animation: 'modal-spring 350ms var(--spring-bounce) forwards' }}
             >
                 <ModalHeader titleId={titleId} title={title} onClose={onClose} disabled={closeDisabled} />

@@ -2,7 +2,8 @@
  * ROK-2344 — ConfirmDialog + useConfirm: the themed replacement for the
  * browser's confirm(). Confirm resolves true; Cancel, Escape and the backdrop
  * resolve false; the destructive variant paints the confirm red; focus starts
- * on Cancel and returns to the opener on close.
+ * on Cancel and returns to the opener on close; it is an alertdialog described
+ * by its message.
  */
 import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -39,7 +40,7 @@ async function openDialog(onAnswer = vi.fn(), options?: ConfirmOptions) {
     const opener = screen.getByRole('button', { name: 'Open' });
     opener.focus();
     fireEvent.click(opener);
-    await screen.findByRole('dialog', { name: (options ?? DELETE).title });
+    await screen.findByRole('alertdialog', { name: (options ?? DELETE).title });
     return { ...utils, opener, onAnswer };
 }
 
@@ -49,21 +50,21 @@ describe('ConfirmDialog / useConfirm (ROK-2344)', () => {
         expect(screen.getByText('Are you sure you want to delete Thrall?')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
         await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(true));
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
 
     it('resolves false on Cancel', async () => {
         const { onAnswer } = await openDialog();
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
         await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(false));
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
 
     it('resolves false on Escape', async () => {
         const { onAnswer } = await openDialog();
         fireEvent.keyDown(window, { key: 'Escape' });
         await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(false));
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
 
     it('paints the confirm destructive only when asked', async () => {
@@ -85,6 +86,13 @@ describe('ConfirmDialog / useConfirm (ROK-2344)', () => {
         await waitFor(() => expect(screen.getByTestId('confirm-dialog-cancel')).toHaveFocus());
         fireEvent.click(screen.getByTestId('confirm-dialog-cancel'));
         await waitFor(() => expect(opener).toHaveFocus());
+    });
+
+    it('is an alertdialog named by its title and described by its message', async () => {
+        await openDialog();
+        const dialog = screen.getByRole('alertdialog', { name: DELETE.title });
+        expect(dialog).toHaveAttribute('aria-modal', 'true');
+        expect(dialog).toHaveAccessibleDescription('Are you sure you want to delete Thrall?');
     });
 
     it('answers a pending confirm false when the component unmounts', async () => {
