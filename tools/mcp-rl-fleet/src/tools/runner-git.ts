@@ -29,9 +29,10 @@ export function execFileP(
     });
     // ROK-2339: `input` goes to the child's stdin (a secret that must stay off
     // argv). An EPIPE when the child exits early is reported by the callback.
-    if (input !== undefined && child.stdin) {
-      child.stdin.on('error', () => undefined);
-      child.stdin.end(input);
+    const stdin = child?.stdin;
+    if (input !== undefined && stdin) {
+      stdin.on('error', () => undefined);
+      stdin.end(input);
     }
   });
 }

@@ -279,6 +279,7 @@ describe('ROK-1368 — against_env_slug threads the re-seeded ADMIN_PASSWORD', (
     // The remote reads it with a builtin BEFORE task-start, which inherits it.
     const remote = (sshCall?.[1] as string[] | undefined)?.find((s) => s.includes('task-start')) ?? '';
     expect(remote.indexOf('read -r ADMIN_PASSWORD')).toBeGreaterThanOrEqual(0);
+    expect(remote.indexOf('export ADMIN_PASSWORD')).toBeGreaterThanOrEqual(0);
     expect(remote.indexOf('export ADMIN_PASSWORD')).toBeLessThan(remote.indexOf('task-start'));
     const sent = stdinWrites.find((w) => w.args.some((s) => s.includes('task-start')));
     expect(sent?.data, 'the task-start ssh call must write the password to stdin').toBe('rl-ci-deadbeef\n');
