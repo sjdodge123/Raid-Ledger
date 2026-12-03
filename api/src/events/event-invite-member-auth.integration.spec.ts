@@ -1,8 +1,9 @@
 /**
- * ROK-2217: POST /events/:id/invite-member against a real DB and the real
- * jwt + NotDeactivatedGuard + InviteMemberThrottleGuard wiring. Managers
- * (creator, operator/admin) always invite; a non-manager only while holding a
- * signed_up/tentative signup; 10 invites/min per user. Unit coverage of the
+ * ROK-2217 / ROK-2395: POST /events/:id/invite-member against a real DB and
+ * the real jwt + NotDeactivatedGuard + InviteMemberThrottleGuard wiring. Only
+ * managers (creator, operator/admin) invite; anyone else, signed up or not,
+ * gets 403 and no notification or DM (ROK-2395, the ROK-2391 rule); 10
+ * invites/min per user. Unit coverage of the
  * rule lives in invite-member-auth.spec.ts. Review round 1: cancelled/ended
  * events refuse invites (400, managers too) and a repeat invite to the same
  * member is skipped (201, no second notification/DM).
@@ -110,15 +111,43 @@ afterEach(async () => {
   adminToken = await loginAsAdmin(testApp.request, testApp.seed);
 });
 
-async function testCreatorInvites() {
-  const creator = await createMemberAndLogin(testApp, 'org', 'org@test.local');
+/** Runs `run` and counts the invite-DM events it emitted (the bot's seam). */
+async function countDms<T>(run: () => Promise<T>) {
+  const emitter = testApp.app.get(EventEmitter2, { strict: false });
+  const emitSpy = jest.spyOn(emitter, 'emit');
+  try {
+    const result = await run();
+    const dms = emitSpy.mock.calls.filter(
+      ([name]) => name === MEMBER_INVITE_EVENTS.CREATED,
+    ).length;
+    return { result, dms };
+  } finally {
+    emitSpy.mockRestore();
+  }
+}
+
+/** A member-created event (they are its creator) and an invitee. */
+async function sceneWithCreator(name: string) {
+  const creator = await createMemberAndLogin(
+    testApp,
+    name,
+    `${name}@test.local`,
+  );
   const eventId = await createFutureEvent(testApp, creator.token);
   const invitee = await seedInvitee();
-  const res = await inviteAs(creator.token, eventId, invitee.discordId);
+  return { eventId, invitee, creator };
+}
+
+async function testCreatorInvites() {
+  const { eventId, invitee, creator } = await sceneWithCreator('org');
+  const { result: res, dms } = await countDms(() =>
+    inviteAs(creator.token, eventId, invitee.discordId),
+  );
   expect({
     status: res.status,
     invites: await inviteCount(invitee.userId),
-  }).toEqual({ status: 201, invites: 1 });
+    dms,
+  }).toEqual({ status: 201, invites: 1, dms: 1 });
 }
 
 async function testAdminInvitesOnOthersEvent() {
@@ -133,40 +162,29 @@ async function testAdminInvitesOnOthersEvent() {
   expect(res.status).toBe(201);
 }
 
-async function testAllowed(status: 'signed_up' | 'tentative') {
-  const { eventId, invitee, member } = await sceneWithMember(
-    `m_${status}`,
-    status,
-  );
-  const res = await inviteAs(member.token, eventId, invitee.discordId);
-  expect({
-    status: res.status,
-    invites: await inviteCount(invitee.userId),
-  }).toEqual({ status: 201, invites: 1 });
-}
-
 async function testRefused(name: string, status: SignupStatus | null) {
   const { eventId, invitee, member } = await sceneWithMember(name, status);
-  const res = await inviteAs(member.token, eventId, invitee.discordId);
+  const { result: res, dms } = await countDms(() =>
+    inviteAs(member.token, eventId, invitee.discordId),
+  );
   expect({
     status: res.status,
     message: res.body.message,
     invites: await inviteCount(invitee.userId),
+    dms,
   }).toEqual({
     status: 403,
     message: INVITE_MEMBER_FORBIDDEN_MESSAGE,
     invites: 0,
+    dms: 0,
   });
 }
 
 async function testRateLimit() {
-  const { eventId, invitee, member } = await sceneWithMember(
-    'burst',
-    'signed_up',
-  );
+  const { eventId, invitee, creator } = await sceneWithCreator('burst');
   const statuses: number[] = [];
   for (let i = 0; i <= INVITE_MEMBER_LIMIT; i += 1) {
-    const res = await inviteAs(member.token, eventId, invitee.discordId);
+    const res = await inviteAs(creator.token, eventId, invitee.discordId);
     statuses.push(res.status);
   }
   const expected = [...Array<number>(INVITE_MEMBER_LIMIT).fill(201), 429];
@@ -224,12 +242,9 @@ function endedDuration(): [Date, Date] {
 }
 
 async function testRepeatInviteSkipped() {
-  const { eventId, invitee, member } = await sceneWithMember(
-    'repeat',
-    'signed_up',
-  );
-  const first = await inviteAs(member.token, eventId, invitee.discordId);
-  const again = await inviteAs(member.token, eventId, invitee.discordId);
+  const { eventId, invitee, creator } = await sceneWithCreator('repeat');
+  const first = await inviteAs(creator.token, eventId, invitee.discordId);
+  const again = await inviteAs(creator.token, eventId, invitee.discordId);
   const byAdmin = await inviteAs(adminToken, eventId, invitee.discordId);
   expect({
     statuses: [first.status, again.status, byAdmin.status],
@@ -248,38 +263,36 @@ async function testRepeatInviteSkipped() {
 async function testConcurrentInvitesClaimOnce() {
   const eventId = await createFutureEvent(testApp, adminToken);
   const invitee = await seedInvitee();
-  const emitter = testApp.app.get(EventEmitter2, { strict: false });
-  const emitSpy = jest.spyOn(emitter, 'emit');
-  try {
-    const [a, b] = await Promise.all([
+  const {
+    result: [a, b],
+    dms,
+  } = await countDms(() =>
+    Promise.all([
       inviteAs(adminToken, eventId, invitee.discordId),
       inviteAs(adminToken, eventId, invitee.discordId),
-    ]);
-    const dms = emitSpy.mock.calls.filter(
-      ([name]) => name === MEMBER_INVITE_EVENTS.CREATED,
-    ).length;
-    expect({
-      statuses: [a.status, b.status],
-      alreadyInvited: [a.body.alreadyInvited, b.body.alreadyInvited].sort(),
-      invites: await inviteCount(invitee.userId),
-      dms,
-    }).toEqual({
-      statuses: [201, 201],
-      alreadyInvited: [false, true],
-      invites: 1,
-      dms: 1,
-    });
-  } finally {
-    emitSpy.mockRestore();
-  }
+    ]),
+  );
+  expect({
+    statuses: [a.status, b.status],
+    alreadyInvited: [a.body.alreadyInvited, b.body.alreadyInvited].sort(),
+    invites: await inviteCount(invitee.userId),
+    dms,
+  }).toEqual({
+    statuses: [201, 201],
+    alreadyInvited: [false, true],
+    invites: 1,
+    dms: 1,
+  });
 }
 
-describe('ROK-2217 POST /events/:id/invite-member authorisation', () => {
+describe('ROK-2217/ROK-2395 POST /events/:id/invite-member authorisation', () => {
   it('the event creator may invite', () => testCreatorInvites());
   it("an admin may invite on someone else's event", () =>
     testAdminInvitesOnOthersEvent());
-  it('a signed-up non-manager may invite', () => testAllowed('signed_up'));
-  it('a tentative non-manager may invite', () => testAllowed('tentative'));
+  it('a signed-up non-manager gets 403 and sends no DM (ROK-2395)', () =>
+    testRefused('m_signed_up', 'signed_up'));
+  it('a tentative non-manager gets 403 and sends no DM (ROK-2395)', () =>
+    testRefused('m_tentative', 'tentative'));
   it('a non-manager with no signup gets 403 and sends nothing', () =>
     testRefused('stranger', null));
   it('a declined non-manager gets 403 and sends nothing', () =>

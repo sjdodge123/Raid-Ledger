@@ -22,6 +22,8 @@ import { useConditionalStepFlags, type ConditionalStepFlags } from './onboarding
 import { useResumeCalendar, useStepResume } from './onboarding-wizard/use-step-resume';
 import { consumePendingPollShare } from '../lib/poll-share-redirect';
 import { useEscapeLayer } from '../hooks/use-escape-layer';
+import { useFocusTrap } from '../hooks/use-focus-trap';
+import { useBodyScrollLock } from '../hooks/use-body-scroll-lock';
 
 /**
  * Resolves hearted games against the game registry to find qualifying games.
@@ -237,7 +239,16 @@ function useEscapeDismiss(onDismiss: () => void, enabled: boolean): void {
     useEscapeLayer(enabled, onDismiss);
 }
 
-/** Full wizard dialog shell */
+/**
+ * Full wizard dialog shell. ROK-2344 (UX audit D2): NOT a `Modal` — the wizard
+ * is a full-screen route with its own header (step counter + Skip All, no ×),
+ * breadcrumbs and footer, and its z-50 layer is what the Calendar step's
+ * stacked sheets (`CalendarSheetsStacked`, ROK-2022) are lifted above. So the
+ * frame stays and adopts the shared hooks instead: `useFocusTrap` (Tab wraps,
+ * focus moves in, returns on leave), the ref-counted `useBodyScrollLock`, and
+ * the Escape layer (`useEscapeDismiss`). A portalled stacked sheet keeps its
+ * own Tab: the trap only wraps at the wizard's own first/last control.
+ */
 function WizardShell({ currentStep, steps, isFinalStep, onSkipAll, setCurrentStep, removeCharacterStep, user, currentStepDef, stepValidatorRef, addCharacterStep, goBack, goNext, goSkip, handleComplete, isPending }: {
     currentStep: number; steps: StepDef[]; isFinalStep: boolean; onSkipAll: () => void;
     setCurrentStep: (n: number) => void; removeCharacterStep: (gameId: number) => void;
@@ -247,9 +258,11 @@ function WizardShell({ currentStep, steps, isFinalStep, onSkipAll, setCurrentSte
     handleComplete: () => void; isPending: boolean;
 }): JSX.Element {
     const isCharacterStep = currentStepDef?.key.startsWith('character-') ?? false;
+    const trapRef = useFocusTrap<HTMLDivElement>(true);
+    useBodyScrollLock(true);
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-            <div className="relative w-full max-w-2xl mx-4 h-[90vh] flex flex-col bg-surface border border-edge/50 rounded-2xl shadow-2xl" role="dialog" aria-label="Onboarding wizard">
+            <div ref={trapRef} className="relative w-full max-w-2xl mx-4 h-[90vh] flex flex-col bg-surface border border-edge/50 rounded-2xl shadow-2xl" role="dialog" aria-modal="true" aria-label="Onboarding wizard">
                 <WizardHeader currentStep={currentStep} totalSteps={steps.length} isFinalStep={isFinalStep} onSkipAll={onSkipAll} isPending={isPending} />
                 <OnboardingBreadcrumbs steps={steps} currentStep={currentStep} setCurrentStep={setCurrentStep} removeCharacterStep={removeCharacterStep} user={user} />
                 <WizardContent currentStepDef={currentStepDef} isCharacterStep={isCharacterStep} stepValidatorRef={stepValidatorRef} addCharacterStep={addCharacterStep} removeCharacterStep={removeCharacterStep} />

@@ -2,10 +2,20 @@
  * TiebreakerPromptModal (ROK-938).
  * Shown to operator when tied games are detected.
  * Offers bracket/veto mode selection or dismiss.
+ *
+ * ROK-2344 (UX audit D2): drawn by the shared `Modal` (portal, focus trap,
+ * Escape layer, ref-counted scroll lock, focus returned on close) instead of
+ * a hand-rolled overlay. It stays a centred dialog on a phone: a three-way
+ * choice is a question, not a panel (§4.4, same reasoning as `ConfirmDialog`).
+ * It keeps its old semantics: it was never dismissible, so `closeDisabled` is
+ * permanent — Escape and the backdrop do nothing and × is disabled; the only
+ * ways out are a mode choice or Dismiss (Lead ruling 2026-12-03, reversible).
  */
 import type { JSX } from 'react';
 import type { TiebreakerDetailDto } from '@raid-ledger/contract';
 import { useStartTiebreaker, useDismissTiebreaker } from '../../../hooks/use-tiebreaker';
+import { Modal } from '../../ui/modal';
+import { Button } from '../../ui/button';
 
 interface Props {
     lineupId: number;
@@ -24,72 +34,52 @@ function TiedGameItem({ name }: { name: string }): JSX.Element {
     );
 }
 
-export function TiebreakerPromptModal({ lineupId, lineupTitle, tiebreaker, onClose }: Props): JSX.Element {
+/** Start (bracket / veto) and Dismiss; each closes the prompt once the server agrees. */
+function useTiebreakerActions(lineupId: number, onClose: () => void) {
     const startMutation = useStartTiebreaker();
     const dismissMutation = useDismissTiebreaker();
+    return {
+        start: (mode: 'bracket' | 'veto') => startMutation.mutate({ lineupId, mode, roundDurationHours: 24 }, { onSuccess: onClose }),
+        dismiss: () => dismissMutation.mutate(lineupId, { onSuccess: onClose }),
+        starting: startMutation.isPending,
+        dismissing: dismissMutation.isPending,
+    };
+}
 
+/** The three ways out: two tiebreaker modes or Dismiss. */
+function TiebreakerChoices({ actions }: { actions: ReturnType<typeof useTiebreakerActions> }): JSX.Element {
+    return (
+        <div className="flex flex-col gap-3">
+            <Button fullWidth onClick={() => actions.start('bracket')} disabled={actions.starting}>
+                Bracket Tournament
+            </Button>
+            <Button variant="warning-soft" fullWidth onClick={() => actions.start('veto')} disabled={actions.starting}>
+                Veto Elimination
+            </Button>
+            <Button variant="ghost" fullWidth onClick={actions.dismiss} disabled={actions.dismissing}>
+                Dismiss &mdash; proceed without tiebreaker
+            </Button>
+        </div>
+    );
+}
+
+export function TiebreakerPromptModal({ lineupId, lineupTitle, tiebreaker, onClose }: Props): JSX.Element {
+    const actions = useTiebreakerActions(lineupId, onClose);
     const tiedGames = tiebreaker?.matchups?.map((m) => m.gameA.gameName) ?? [];
     const heading = lineupTitle ? `Games tied in ${lineupTitle}` : 'Games are tied!';
-
-    function handleStart(mode: 'bracket' | 'veto') {
-        startMutation.mutate(
-            { lineupId, mode, roundDurationHours: 24 },
-            { onSuccess: onClose },
-        );
-    }
-
-    function handleDismiss() {
-        dismissMutation.mutate(lineupId, { onSuccess: onClose });
-    }
-
     return (
-        <div
-            data-testid="tiebreaker-prompt-modal"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-        >
-            <div className="bg-surface border border-edge rounded-xl p-6 max-w-md w-full mx-4 shadow-xl">
-                <h2 className="text-lg font-bold text-foreground mb-2">
-                    {heading}
-                </h2>
+        <Modal isOpen onClose={onClose} title={heading} closeDisabled>
+            <div data-testid="tiebreaker-prompt-modal">
                 <p className="text-sm text-muted mb-4">
                     Multiple games have the same number of votes. Choose a tiebreaker mode to resolve the tie.
                 </p>
-
                 {tiedGames.length > 0 && (
                     <div className="flex flex-wrap gap-2 mb-4">
-                        {tiedGames.map((name) => (
-                            <TiedGameItem key={name} name={name} />
-                        ))}
+                        {tiedGames.map((name) => <TiedGameItem key={name} name={name} />)}
                     </div>
                 )}
-
-                <div className="flex flex-col gap-3">
-                    <button
-                        type="button"
-                        onClick={() => handleStart('bracket')}
-                        disabled={startMutation.isPending}
-                        className="w-full px-4 py-3 text-sm font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 transition-colors disabled:opacity-50"
-                    >
-                        Bracket Tournament
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => handleStart('veto')}
-                        disabled={startMutation.isPending}
-                        className="w-full px-4 py-3 text-sm font-medium bg-amber-600 text-white rounded-lg hover:bg-amber-500 transition-colors disabled:opacity-50"
-                    >
-                        Veto Elimination
-                    </button>
-                    <button
-                        type="button"
-                        onClick={handleDismiss}
-                        disabled={dismissMutation.isPending}
-                        className="w-full px-4 py-2 text-sm font-medium text-muted hover:text-foreground transition-colors"
-                    >
-                        Dismiss &mdash; proceed without tiebreaker
-                    </button>
-                </div>
+                <TiebreakerChoices actions={actions} />
             </div>
-        </div>
+        </Modal>
     );
 }
