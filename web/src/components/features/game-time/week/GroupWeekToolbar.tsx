@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import type { WeekHoursBand } from './use-week-hours';
 import { weekRangeLabel } from './week-label';
+import { IconButton } from '../../../ui/icon-button';
 
 export interface GroupWeekToolbarProps {
     weekStart: Date;
@@ -10,8 +11,6 @@ export interface GroupWeekToolbarProps {
     later: WeekHoursBand;
 }
 
-const ARROW = 'flex h-11 w-11 items-center justify-center rounded-lg border border-edge text-muted '
-    + 'transition-colors hover:text-foreground';
 const TOGGLE = 'h-11 rounded-lg border border-edge px-3 text-sm text-muted transition-colors hover:text-foreground';
 
 /** "▴ Show earlier" / "▾ Show later" — `aria-expanded` mirrors the band. */
@@ -30,13 +29,13 @@ function BandToggle({ band, testId }: { band: WeekHoursBand; testId: string }): 
 export function GroupWeekToolbar({ weekStart, onWeekChange, earlier, later }: GroupWeekToolbarProps): JSX.Element {
     return (
         <div className="flex items-center gap-2" data-testid="group-week-toolbar">
-            <button type="button" aria-label="Previous week" onClick={() => onWeekChange(-1)} className={ARROW}>
+            <IconButton variant="secondary" aria-label="Previous week" onClick={() => onWeekChange(-1)}>
                 <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
-            </button>
+            </IconButton>
             <b className="min-w-[7.5rem] text-center text-sm font-semibold text-foreground">{weekRangeLabel(weekStart)}</b>
-            <button type="button" aria-label="Next week" onClick={() => onWeekChange(1)} className={ARROW}>
+            <IconButton variant="secondary" aria-label="Next week" onClick={() => onWeekChange(1)}>
                 <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
-            </button>
+            </IconButton>
             <span className="flex-1" />
             <BandToggle band={earlier} testId="group-week-show-earlier" />
             <BandToggle band={later} testId="group-week-show-later" />
