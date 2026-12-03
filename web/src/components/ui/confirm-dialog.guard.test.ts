@@ -10,10 +10,17 @@
  * `confirm` — destructured from `useConfirm()` or a `confirm: ConfirmFn`
  * parameter. Any `window.` / `globalThis.` / `self.` reach is always refused.
  * Needles are ASSEMBLED FROM FRAGMENTS so this file never matches itself.
+ *
+ * This scan is the BACKUP. The primary gate is ESLint's scope-aware
+ * `no-restricted-globals` / `no-restricted-properties` on `confirm`
+ * (`web/eslint.config.js`): the regex exempts a whole file that binds its own
+ * `confirm`, so a native call elsewhere in that file passes here — the last
+ * test proves ESLint catches exactly that case.
  */
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { ESLint } from 'eslint';
 import { stripComments } from '../../test/strip-comments';
 
 /** Resolved from `process.cwd()` (vitest runs from `web/`). */
@@ -92,4 +99,21 @@ describe('no native confirm() (ROK-2344)', () => {
             'bad-window-with-hook.ts',
         ]);
     });
+
+    it('ESLint catches a native call in a file that also binds confirm from useConfirm()', async () => {
+        const hook = `use${'Confirm'}`;
+        const code = [
+            `import { ${hook} } from './use-confirm';`,
+            `export async function useAsk() { const { ${C} } = ${hook}(); return ${C}({ title: 'x', message: 'y' }); }`,
+            `export function legacy() { return ${C}('Sure?'); }`,
+            `export function legacyWindow() { return globalThis.${C}('Sure?'); }`,
+        ].join('\n');
+        expect(usesNativeConfirm(code.split('\n').slice(0, 3).join('\n')), 'the regex alone misses line 3').toBe(false);
+        const eslint = new ESLint({ cwd: process.cwd() });
+        const [result] = await eslint.lintText(code, { filePath: join(SRC_DIR, 'components/ui/lint-fixture.ts') });
+        const hits = (result?.messages ?? [])
+            .filter((m) => m.ruleId === 'no-restricted-globals' || m.ruleId === 'no-restricted-properties')
+            .map((m) => `${m.line}:${m.ruleId}`);
+        expect(hits).toEqual(['3:no-restricted-globals', '4:no-restricted-properties']);
+    }, 30_000);
 });
