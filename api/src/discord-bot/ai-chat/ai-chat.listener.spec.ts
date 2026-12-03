@@ -6,7 +6,8 @@
  */
 import { Test } from '@nestjs/testing';
 import type { ButtonInteraction, Message } from 'discord.js';
-import { AiChatListener, AI_CHAT_DISABLED_COPY } from './ai-chat.listener';
+import { AiChatListener } from './ai-chat.listener';
+import { AI_CHAT_DISABLED_COPY } from './ai-chat.constants';
 import { AiChatService, type AiChatResponse } from './ai-chat.service';
 import { DiscordBotClientService } from '../discord-bot-client.service';
 import { PluginRegistryService } from '../../plugins/plugin-host/plugin-registry.service';

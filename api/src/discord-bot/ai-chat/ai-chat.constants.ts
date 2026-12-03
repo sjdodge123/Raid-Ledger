@@ -1,6 +1,9 @@
 /** Custom ID prefix for all AI chat buttons. */
 export const AI_CHAT_PREFIX = 'ai';
 
+/** Ephemeral answer to an `ai:*` button while chat or the AI plugin is off. */
+export const AI_CHAT_DISABLED_COPY = 'AI chat is currently disabled.';
+
 /** Build a custom ID string: ai:{path} */
 export function aiCustomId(path: string): string {
   return `${AI_CHAT_PREFIX}:${path}`;

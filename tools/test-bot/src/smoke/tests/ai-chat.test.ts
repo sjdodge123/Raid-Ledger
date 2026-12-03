@@ -103,13 +103,45 @@ function allText(res: AiChatSimResponse): string {
 
 // ── Setup: enable AI chat for the test suite ──
 
+const AI_PLUGIN = 'ai';
+
+interface PluginRow { slug: string; status: 'not_installed' | 'active' | 'inactive' }
+
+/** Set by enableAiChat when it activated the AI plugin; restoreAiPlugin undoes it. */
+let aiPluginActivatedHere = false;
+
+/**
+ * The simulate endpoint answers only while the AI plugin is active (ROK-2354),
+ * so the suite activates it (installing it first if needed) and puts it back
+ * at the end, as embed-hub-link does for Pelican.
+ */
+async function activateAiPlugin(ctx: TestContext): Promise<void> {
+  const { data } = await ctx.api.get<{ data: PluginRow[] }>('/admin/plugins');
+  const status = data.find((p) => p.slug === AI_PLUGIN)?.status ?? 'not_installed';
+  if (status === 'active') return;
+  const action = status === 'not_installed' ? 'install' : 'activate';
+  await ctx.api.post(`/admin/plugins/${AI_PLUGIN}/${action}`);
+  aiPluginActivatedHere = true;
+}
+
 const enableAiChat: SmokeTest = {
-  name: 'AI Chat: setup — enable ai_chat_enabled setting',
+  name: 'AI Chat: setup — activate the AI plugin and enable ai_chat_enabled',
   category: 'dm',
   async run(ctx) {
+    await activateAiPlugin(ctx);
     await ctx.api.post('/admin/test/set-ai-chat-enabled', {
       enabled: true,
     });
+  },
+};
+
+const restoreAiPlugin: SmokeTest = {
+  name: 'AI Chat: teardown — deactivate the AI plugin if setup activated it',
+  category: 'dm',
+  async run(ctx) {
+    if (!aiPluginActivatedHere) return;
+    await ctx.api.post(`/admin/plugins/${AI_PLUGIN}/deactivate`);
+    aiPluginActivatedHere = false;
   },
 };
 
@@ -523,8 +555,8 @@ const searchByGameMultiVariant: SmokeTest = {
 /**
  * Every AI Chat test shares one DM session and the global ai_chat_enabled
  * setting (featureGateDisabled flips it), so they run serially, after the
- * parallel pool, in this order: enableAiChat first (TDB:966). Category stays
- * 'dm' so SMOKE_CATEGORY=dm still selects them.
+ * parallel pool, in this order: enableAiChat first, restoreAiPlugin last
+ * (TDB:966). Category stays 'dm' so SMOKE_CATEGORY=dm still selects them.
  */
 export const aiChatTests: SmokeTest[] = [
   enableAiChat,
@@ -539,4 +571,5 @@ export const aiChatTests: SmokeTest[] = [
   featureGateDisabled,
   backAndHomeNavigation,
   searchByGameMultiVariant,
+  restoreAiPlugin,
 ].map((t) => ({ ...t, serial: true as const }));
