@@ -3,6 +3,7 @@ import {
   Logger,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { SettingsService } from '../../settings/settings.service';
 import { OllamaDockerService } from './ollama-docker.service';
 import { OllamaModelService } from './ollama-model.service';
@@ -13,6 +14,7 @@ import type { SettingKey } from '../../drizzle/schema';
 import type { AiOllamaSetupDto } from '@raid-ledger/contract';
 import { fetchOllama } from './ollama.helpers';
 import { PluginRegistryService } from '../../plugins/plugin-host/plugin-registry.service';
+import { PLUGIN_EVENTS } from '../../plugins/plugin-host/plugin-manifest.interface';
 import { AI_MANIFEST } from '../ai-manifest';
 import { isCloudFlavour } from '../../common/flavour/flavour';
 import type { OllamaRawModel } from './ollama.helpers';
@@ -54,10 +56,31 @@ export class OllamaSetupService implements OnApplicationBootstrap {
    * plugin-active cache, so the AI-plugin check reads real state (ROK-2354).
    */
   async onApplicationBootstrap(): Promise<void> {
-    // ROK-1700: cloud never downloads or starts a local Ollama.
-    if (isCloudFlavour()) return;
     // ROK-2354: nothing of the AI plugin runs while it is off.
     if (!this.plugins.isActive(AI_MANIFEST.id)) return;
+    await this.autoRecover();
+  }
+
+  /**
+   * ROK-2354 (Codex P2): AI turned on after boot — run the recovery the boot
+   * hook skipped, so a configured Ollama does not stay down until a restart.
+   */
+  @OnEvent(PLUGIN_EVENTS.ACTIVATED)
+  async onPluginActivated({ slug }: { slug: string }): Promise<void> {
+    if (slug !== AI_MANIFEST.id) return;
+    await this.autoRecover();
+  }
+
+  /** `install()` inserts the row already active and emits only INSTALLED. */
+  @OnEvent(PLUGIN_EVENTS.INSTALLED)
+  async onPluginInstalled(payload: { slug: string }): Promise<void> {
+    await this.onPluginActivated(payload);
+  }
+
+  /** Best-effort recovery of a configured allinone Ollama; never throws. */
+  private async autoRecover(): Promise<void> {
+    // ROK-1700: cloud never downloads or starts a local Ollama.
+    if (isCloudFlavour()) return;
     await bestEffortInit('OllamaAutoRecovery', this.logger, async () => {
       if (!this.native.isAllinoneMode()) return;
       const provider = await this.getSetting(AI_SETTING_KEYS.PROVIDER);
