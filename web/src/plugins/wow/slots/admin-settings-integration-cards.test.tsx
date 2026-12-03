@@ -141,13 +141,12 @@ describe('BlizzardIntegrationSlot — Test and Clear while pending', () => {
     });
 
     it('Clear is loading and swallows the click while pending', () => {
-        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
         mockClearBlizzard.isPending = true;
         renderConfigured();
         const btn = screen.getByRole('button', { name: 'Clear' });
         expectLoading(btn);
         fireEvent.click(btn);
-        expect(confirmSpy).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
         expect(mockClearBlizzard.mutateAsync).not.toHaveBeenCalled();
     });
 });
