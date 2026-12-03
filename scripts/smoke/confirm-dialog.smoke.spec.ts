@@ -8,17 +8,21 @@
  * admin, game "world-of-warcraft-classic" from the boot seed) and deletes it in `finally`.
  */
 import { test, expect } from './base';
-import type { Locator, Page, TestInfo } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { apiDelete, apiGet, apiPost, getAdminToken, pollForCondition } from './api-helpers';
-import { isPhoneLayout } from './helpers';
 
 const GAME_SLUG = 'world-of-warcraft-classic';
 const DIALOG_TITLE = 'Delete character?';
 
-/** The phone layout hides the inline actions behind the card's kebab. */
-async function clickDelete(page: Page, card: Locator, testInfo: TestInfo): Promise<void> {
-    if (isPhoneLayout(testInfo)) {
-        await card.getByRole('button', { name: 'Character actions' }).click();
+/**
+ * Below `md` the inline actions are hidden behind the card's kebab (`md:hidden`).
+ * Branch on what this breakpoint renders, not on the project: the tablet
+ * project (810px) is not `isDesktop` but is ≥ md, so it shows the inline actions.
+ */
+async function clickDelete(card: Locator): Promise<void> {
+    const kebab = card.getByRole('button', { name: 'Character actions' });
+    if (await kebab.isVisible()) {
+        await kebab.click();
         await card.getByTestId('mobile-actions-panel').getByRole('button', { name: 'Delete' }).click();
     } else {
         await card.getByRole('button', { name: 'Delete' }).click();
@@ -34,17 +38,17 @@ test('Delete character asks with the themed ConfirmDialog — Cancel keeps it, D
     const token = await getAdminToken();
     const game = (await apiGet(token, `/games/slug/${GAME_SLUG}`)) as { id?: number } | null;
     test.skip(!game?.id, `"${GAME_SLUG}" is not in this env (boot seed did not run)`);
-    const name = `Cd${Date.now().toString(36)}${isPhoneLayout(testInfo) ? 'm' : 'd'}`;
+    const name = `Cd${Date.now().toString(36)}${testInfo.project.name.charAt(0)}`;
     const created = (await apiPost(token, '/users/me/characters', { gameId: game?.id, name, class: 'Warrior', role: 'tank' })) as { id?: string } | null;
     const id = created?.id;
     if (!id) throw new Error('character create returned no id');
     try {
         await page.goto('/profile/gaming/characters');
-        const card = page.locator('div.bg-panel.border-edge.rounded-lg').filter({ hasText: name }).first();
+        const card = page.getByTestId('character-card').filter({ hasText: name });
         await expect(card).toBeVisible({ timeout: 15_000 });
-        const dialog = page.getByRole('dialog', { name: DIALOG_TITLE });
+        const dialog = page.getByRole('alertdialog', { name: DIALOG_TITLE });
 
-        await clickDelete(page, card, testInfo);
+        await clickDelete(card);
         await expect(dialog).toBeVisible();
         await expect(dialog).toContainText(`Are you sure you want to delete ${name}?`);
         await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -52,7 +56,7 @@ test('Delete character asks with the themed ConfirmDialog — Cancel keeps it, D
         await expect(card).toBeVisible();
         expect(await characterExists(token, id)).toBe(true);
 
-        await clickDelete(page, card, testInfo);
+        await clickDelete(card);
         await expect(dialog).toBeVisible();
         await dialog.getByRole('button', { name: 'Delete' }).click();
         await expect(dialog).toBeHidden();
