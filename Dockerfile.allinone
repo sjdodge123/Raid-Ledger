@@ -98,7 +98,7 @@ RUN npm run build -w @raid-ledger/web
 # Make every tree the runtime stage copies from this stage readable by `app`
 # before it is copied -- see the Bug S note in the runtime stage (ROK-2386).
 RUN chmod -R a+rX api/dist api/assets api/seeds api/src/drizzle/migrations \
-    packages/contract/dist && \
+    packages/contract/dist web/dist && \
   chmod a+r api/package.json packages/contract/package.json
 
 # ====================

@@ -41,6 +41,8 @@ Thumbs.db
 # Documentation (not needed in image)
 **/*.md
 !README.md
+# web/public assets are served as-is (e.g. /gg/music/CREDITS.md)
+!web/public/**/*.md
 docs/
 
 # Test files
