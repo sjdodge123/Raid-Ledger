@@ -69,8 +69,10 @@ COPY api/package*.json ./api/
 COPY web/package*.json ./web/
 COPY packages/contract/package*.json ./packages/contract/
 
+# chmod here, not in the runtime stage: see the Bug S note there (ROK-2386).
 RUN npm ci --omit=dev --workspace=@raid-ledger/api --include-workspace-root=false && \
   npm cache clean --force && \
+  chmod -R a+rX node_modules && \
   du -sh node_modules
 
 # ====================
@@ -92,6 +94,12 @@ RUN npm run build -w @raid-ledger/contract
 RUN npm run build -w @raid-ledger/api
 ENV VITE_API_URL=/api
 RUN npm run build -w @raid-ledger/web
+
+# Make every tree the runtime stage copies from this stage readable by `app`
+# before it is copied -- see the Bug S note in the runtime stage (ROK-2386).
+RUN chmod -R a+rX api/dist api/assets api/seeds api/src/drizzle/migrations \
+    packages/contract/dist && \
+  chmod a+r api/package.json packages/contract/package.json
 
 # ====================
 # Stage 3: Production Runtime
@@ -209,20 +217,17 @@ COPY --from=builder /app/packages/contract/package.json ./node_modules/@raid-led
 COPY --from=builder /app/api/dist/scripts ./dist/scripts
 COPY --from=builder /app/api/seeds ./dist/seeds
 
-# Bug S Layer 2 (ROK-1326): broad chmod sweep before the runtime drops to
-# the `app` user. The Mutagen sync feeding fleet builds occasionally lands
-# files at 600 instead of laptop's 644 even with --permissions-mode=manual
-# (depends on prior session state and runner-side leftover), which then
-# bake into the COPY --from=builder layer with perms that the unprivileged
-# `app` user (uid 1001) can't read at runtime -- drizzle migrations
-# (meta/_journal.json), the JS bundle, seed JSON, static assets. ROK-1325
-# (#828) added the same fix on origin/main with the same path list; this
-# branch's earlier commit `e961bdba` was a parallel solve. Resolved by
-# taking origin/main's path list verbatim. `chmod -R a+rX` adds read for
-# everyone plus execute on directories only (capital X), so the hand-
-# picked chmod 0755 lines below still control which scripts can be run.
-# Idempotent and additive.
-RUN chmod -R a+rX ./drizzle/migrations ./dist ./assets ./node_modules ./packages
+# Bug S Layer 2 (ROK-1326): the Mutagen sync feeding fleet builds
+# occasionally lands files at 600 instead of the laptop's 644 even with
+# --permissions-mode=manual, and those perms bake into the COPY --from
+# layers above, unreadable by the unprivileged `app` user (uid 1001) at
+# runtime -- drizzle migrations (meta/_journal.json), the JS bundle, seed
+# JSON, static assets. The `chmod -R a+rX` sweep (read for everyone, execute
+# on directories only) runs in the builder and prod-deps stages, BEFORE the
+# copies: COPY --from keeps file modes. It used to run here, after the
+# copies, which under the classic builder the fleet uses (DOCKER_BUILDKIT=0)
+# stored node_modules and dist a second time in its own layer (ROK-2386).
+# The hand-picked chmod 0755 lines below still control which scripts run.
 
 # Copy entrypoint
 COPY api/scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
