@@ -264,23 +264,6 @@ test.beforeAll(() => {
     );
 });
 
-// PROOF (revert before merge): a leftover live hand outside every project's
-// picks. Its user is never deleted, so the hand stays live. On the unfixed
-// busiest-first pick it becomes desktop's dungeon A, and W1 counts 3, not 2.
-test.beforeAll(async ({ browser }, testInfo) => {
-    if (testInfo.project.name === 'tablet') return;
-    const admin = await getAdminToken();
-    const plant = await seedGuild(admin, testInfo);
-    const res = (await apiGet(admin, `/lfg/${plant.gameId}/groups?include=catalogue`)) as { groups?: CatalogueGroup[] } | null;
-    const id = (g: CatalogueGroup): number => Number(g.groupKey.split(':').pop());
-    const fivePlayer = (g: CatalogueGroup): boolean =>
-        g.kind === 'dungeon' && (!g.rosterShape || g.rosterShape.tank + g.rosterShape.healer + g.rosterShape.dps === 5);
-    const target = must((res?.groups ?? []).filter(fivePlayer).sort((x, y) => id(y) - id(x))[0], 'plant dungeon');
-    const gmToken = await memberToken(browser, plant.users.gm.userId);
-    await raiseHand(gmToken, plant.gameId, target.groupKey, ['tank'], plant.users.gm.characterId);
-    console.log(`[lfg-wow-instances] PROOF plant: live tank hand on ${target.groupKey} (user ${plant.users.gm.userId}, never deleted)`);
-});
-
 test('W1: the Forever LFG page lists dungeon + raid groups; a dungeon group shows role badges', async ({ page, browser }, testInfo) => {
     test.setTimeout(120_000);
     await withWowLfg(page, browser, testInfo, async (w) => {
