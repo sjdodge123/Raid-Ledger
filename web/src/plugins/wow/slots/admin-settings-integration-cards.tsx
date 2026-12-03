@@ -12,6 +12,7 @@ import { TestResultBanner } from '../../../components/admin/admin-form-helpers';
 import { getPluginBadge } from '../../plugin-registry';
 import { IntegrationFormActions } from '../../../components/admin/integration-form-actions';
 import { ForeverRealmRulesetsSection } from '../components/forever-realm-rulesets-form';
+import { useConfirm, type ConfirmFn } from '../../../components/ui/use-confirm';
 
 /**
  * ROK-2143: the Forever section (probe + Blizzard quest import panels) is
@@ -44,8 +45,8 @@ async function handleTest(testBlizzard: ReturnType<typeof useAdminSettings>['tes
     } catch { toast.error('Failed to test configuration'); }
 }
 
-async function handleClear(clearBlizzard: ReturnType<typeof useAdminSettings>['clearBlizzard'], setTestResult: (v: null) => void) {
-    if (!confirm('Are you sure you want to clear the Blizzard API configuration? WoW Armory import will be disabled.')) return;
+async function handleClear(clearBlizzard: ReturnType<typeof useAdminSettings>['clearBlizzard'], setTestResult: (v: null) => void, confirm: ConfirmFn) {
+    if (!(await confirm({ title: 'Clear Blizzard API configuration?', message: 'Are you sure you want to clear the Blizzard API configuration? WoW Armory import will be disabled.', confirmLabel: 'Clear', destructive: true }))) return;
     try {
         const result = await clearBlizzard.mutateAsync();
         if (result.success) { toast.success(result.message); setTestResult(null); } else { toast.error(result.message); }
@@ -107,6 +108,7 @@ export function BlizzardIntegrationSlot({ pluginSlug }: { pluginSlug?: string })
     const [clientId, setClientId] = useState('');
     const [clientSecret, setClientSecret] = useState('');
     const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+    const { confirm, confirmDialog } = useConfirm();
 
     if (pluginSlug && pluginSlug !== 'blizzard') return null;
 
@@ -115,10 +117,11 @@ export function BlizzardIntegrationSlot({ pluginSlug }: { pluginSlug?: string })
             icon={<BlizzardIcon />} isConfigured={blizzardStatus.data?.configured ?? false} isLoading={blizzardStatus.isLoading}
             badge={<NewBadge visible={isNew} />} onMouseEnter={markSeen}>
             <SetupInstructions />
+            {confirmDialog}
             <BlizzardConfigForm isConfigured={blizzardStatus.data?.configured ?? false} clientId={clientId} clientSecret={clientSecret}
                 testResult={testResult} onClientIdChange={setClientId} onClientSecretChange={setClientSecret}
                 onSave={(e) => handleSave(e, clientId, clientSecret, updateBlizzard, setTestResult, () => { setClientId(''); setClientSecret(''); })}
-                onTest={() => handleTest(testBlizzard, setTestResult)} onClear={() => handleClear(clearBlizzard, setTestResult)}
+                onTest={() => handleTest(testBlizzard, setTestResult)} onClear={() => handleClear(clearBlizzard, setTestResult, confirm)}
                 savePending={updateBlizzard.isPending} testPending={testBlizzard.isPending} clearPending={clearBlizzard.isPending} />
             {/* ROK-1717: Forever prefix + Armory flag — only once Blizzard credentials exist. */}
             {blizzardStatus.data?.configured && <Suspense fallback={null}><ForeverSettingsSection /></Suspense>}

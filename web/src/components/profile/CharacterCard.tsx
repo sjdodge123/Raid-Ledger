@@ -4,6 +4,7 @@ import type { CharacterDto } from '@raid-ledger/contract';
 import { useDeleteCharacter } from '../../hooks/use-character-mutations';
 import { PluginSlot } from '../../plugins';
 import { CharacterPortraitFallback } from '../../plugins/character-portrait';
+import { useConfirm } from '../ui/use-confirm';
 
 interface CharacterCardProps {
     character: CharacterDto;
@@ -153,13 +154,16 @@ function MobileActionsPanel({ character, onEdit, onDelete, isDeleting, onClose }
 export function CharacterCard({ character, onEdit }: CharacterCardProps) {
     const deleteMutation = useDeleteCharacter();
     const [menuOpen, setMenuOpen] = useState(false);
+    const { confirm, confirmDialog } = useConfirm();
 
-    const handleDelete = () => {
-        if (window.confirm(`Are you sure you want to delete ${character.name}?`)) deleteMutation.mutate(character.id);
+    const handleDelete = async () => {
+        const ok = await confirm({ title: 'Delete character?', message: `Are you sure you want to delete ${character.name}?`, confirmLabel: 'Delete', destructive: true });
+        if (ok) deleteMutation.mutate(character.id);
     };
 
     return (
         <div className="bg-panel border border-edge rounded-lg">
+            {confirmDialog}
             <div className="p-4 flex items-center justify-between gap-4">
                 <CharacterInfoLink character={character} />
                 <div className="flex-shrink-0">

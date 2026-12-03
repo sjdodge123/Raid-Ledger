@@ -10,6 +10,7 @@ import type { EventPlanResponseDto } from '@raid-ledger/contract';
 import { STATUS_STYLES, POLL_MODE_LABELS, formatTimeRemaining, formatDuration, formatSlotConfig } from './event-plans-list.utils';
 import { PollResultsSection, CompletedResultsSection } from './PollResultsSection';
 import { QueryErrorState } from '../common/query-error-state';
+import { useConfirm, type ConfirmFn } from '../ui/use-confirm';
 
 function PlanHeader({ plan, gameName }: { plan: EventPlanResponseDto; gameName: string | null }) {
     const statusStyle = STATUS_STYLES[plan.status] ?? STATUS_STYLES.draft;
@@ -58,32 +59,36 @@ function PlanDetails({ plan }: { plan: EventPlanResponseDto }) {
     );
 }
 
-function confirmCancel(plan: EventPlanResponseDto, onCancel: (id: string) => void) {
-    if (window.confirm(`Cancel the plan "${plan.title}"? This will end the Discord poll.`)) onCancel(plan.id);
+async function confirmCancel(plan: EventPlanResponseDto, onCancel: (id: string) => void, confirm: ConfirmFn) {
+    if (await confirm({ title: 'Cancel plan?', message: `Cancel the plan "${plan.title}"? This will end the Discord poll.`, confirmLabel: 'Cancel plan', cancelLabel: 'Keep plan', destructive: true })) onCancel(plan.id);
 }
 
-function confirmRestart(plan: EventPlanResponseDto, onRestart: (id: string) => void) {
-    const message = plan.status === 'draft'
+async function confirmRestart(plan: EventPlanResponseDto, onRestart: (id: string) => void, confirm: ConfirmFn) {
+    const isDraft = plan.status === 'draft';
+    const message = isDraft
         ? `Publish "${plan.title}"? A Discord poll will be posted.`
         : `Restart the poll for "${plan.title}"? A new Discord poll will be posted.`;
-    if (window.confirm(message)) onRestart(plan.id);
+    const ok = await confirm({ title: isDraft ? 'Publish plan?' : 'Restart poll?', message, confirmLabel: isDraft ? 'Publish' : 'Restart' });
+    if (ok) onRestart(plan.id);
 }
 
 function PlanActions({ plan, onCancel, isCancelling, onRestart, isRestarting }: {
     plan: EventPlanResponseDto; onCancel: (id: string) => void; isCancelling: boolean;
     onRestart: (id: string) => void; isRestarting: boolean;
 }) {
+    const { confirm, confirmDialog } = useConfirm();
     const canRestart = plan.status === 'cancelled' || plan.status === 'expired' || plan.status === 'draft';
     return (
         <div className="flex flex-wrap gap-2 pt-1">
+            {confirmDialog}
             {plan.status === 'polling' && (
-                <button type="button" onClick={() => confirmCancel(plan, onCancel)} disabled={isCancelling}
+                <button type="button" onClick={() => void confirmCancel(plan, onCancel, confirm)} disabled={isCancelling}
                     className="px-4 py-2 text-sm font-medium text-danger bg-danger/10 hover:border-danger/60 border border-danger/30 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                     {isCancelling ? 'Cancelling...' : 'Cancel Plan'}
                 </button>
             )}
             {canRestart && (
-                <button type="button" onClick={() => confirmRestart(plan, onRestart)} disabled={isRestarting}
+                <button type="button" onClick={() => void confirmRestart(plan, onRestart, confirm)} disabled={isRestarting}
                     className="px-4 py-2 text-sm font-medium text-violet-400 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                     {isRestarting ? 'Publishing...' : plan.status === 'draft' ? 'Publish' : 'Restart Poll'}
                 </button>
