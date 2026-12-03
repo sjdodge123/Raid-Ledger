@@ -75,8 +75,8 @@ export class ValheimArmoryReadService {
       access: this.access,
       ownerNames: this.ownerNames,
     };
-    // ROK-2387: labels only on rows of servers whose hub the viewer is in.
-    return { data, total, ...(await listOwnerNames(deps, actor, data)) };
+    // ROK-2387/2394: claimer + labels only on rows of servers whose hub the viewer is in.
+    return { total, ...(await listOwnerNames(deps, actor, data)) };
   }
 
   /**
