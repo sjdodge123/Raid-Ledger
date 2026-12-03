@@ -3,6 +3,7 @@
  * list. The list itself is open to every signed-in member (R4), so a label
  * ships only for rows on a server whose hub the viewer is a member of
  * (staff: every row). A server with no hub has no members → no labels.
+ * ROK-2394: the same check withholds the claimer (`claimedBy`) itself.
  */
 import type { ValheimCharacterSummary } from '@raid-ledger/contract';
 import type {
@@ -50,14 +51,55 @@ async function memberServerIds(
   return new Set(ids.filter((_, i) => member[i] === true));
 }
 
-/** `{ ownerDiscordNames }` keyed by the row's character id (as a string). */
-export async function listOwnerNames(
+/**
+ * ROK-2394 — a row on a server whose hub the viewer is not in keeps the
+ * claimed fact but not who claimed it. The viewer's own claim stays.
+ */
+export function redactClaimer(
+  row: ValheimCharacterSummary,
+  allowed: ReadonlySet<number>,
+  viewerId: number,
+): ValheimCharacterSummary {
+  const owner = row.claimedBy;
+  if (owner === null || owner.id === viewerId) return row;
+  if (allowed.has(row.pelicanServerId)) return row;
+  return { ...row, claimedBy: null, claimed: true };
+}
+
+/**
+ * ROK-2394 — the detail read's claimer: kept for staff, the claimer
+ * themselves and members of the character's hub (`hubId`); everyone else
+ * gets `claimedBy: null, claimed: true`. No hub ⇒ no members ⇒ withheld.
+ */
+export async function redactDetailClaimer<T extends ValheimCharacterSummary>(
+  access: Pick<GuildAccessService, 'isMember'>,
+  actor: GuildActor,
+  hubId: number | null,
+  sheet: T,
+): Promise<T> {
+  const owner = sheet.claimedBy;
+  if (owner === null || owner.id === actor.id || isStaff(actor)) return sheet;
+  if (hubId !== null && (await access.isMember(actor.id, hubId))) return sheet;
+  return { ...sheet, claimedBy: null, claimed: true };
+}
+
+/** The viewer-scoped list: claimer identity and Discord labels (ROK-2387) only for members/staff. */
+export interface ViewerScopedList extends OwnerDiscordNamesSection {
+  data: ValheimCharacterSummary[];
+}
+
+/**
+ * `{ data, ownerDiscordNames }` for one list page: rows on a non-member's
+ * servers lose their claimer (ROK-2394); labels are keyed by the row's
+ * character id (as a string) and ship only for member servers (ROK-2387).
+ */
+export async function viewerScopedList(
   deps: ListOwnerNamesDeps,
   actor: GuildActor,
   rows: readonly ValheimCharacterSummary[],
-): Promise<OwnerDiscordNamesSection> {
+): Promise<ViewerScopedList> {
   const claimed = rows.filter((r) => r.claimedBy !== null);
-  if (claimed.length === 0) return {};
+  if (claimed.length === 0) return { data: [...rows] };
   const servers = new Set(claimed.map((r) => r.pelicanServerId));
   const allowed = await memberServerIds(deps, actor, servers);
   const pairs = new Map<string, number>();
@@ -66,5 +108,6 @@ export async function listOwnerNames(
       pairs.set(String(r.id), r.claimedBy.id);
     }
   }
-  return deps.ownerNames.byKey(pairs);
+  const data = rows.map((r) => redactClaimer(r, allowed, actor.id));
+  return { data, ...(await deps.ownerNames.byKey(pairs)) };
 }
