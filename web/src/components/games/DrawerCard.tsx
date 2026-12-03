@@ -72,9 +72,15 @@ function CardInfoStrip({ game, activation }: {
 }): JSX.Element {
     const primaryGenre = game.genres?.[0] != null ? GENRE_MAP[game.genres[0]] ?? null : null;
     return (
-        <div className="absolute bottom-0 left-0 right-0 p-3 pointer-events-none">
+        // ROK-2344: on touch the wrapped badge row grows (pointer-coarse gap), which
+        // lifted the white title above the cover's h-1/3 gradient onto a light
+        // placeholder. The strip carries its own scrim so the title stays on dark.
+        <div
+            data-testid="drawer-card-info-strip"
+            className="absolute bottom-0 left-0 right-0 p-3 pointer-events-none bg-gradient-to-t from-black/80 to-black/60"
+        >
             <CardTitle name={game.name} />
-            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+            <div className="flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-3 mt-1">
                 {primaryGenre && <GenreBadge label={primaryGenre} />}
                 {/* ROK-1314: the drawer card already renders PriceBadge from
                     the ITAD pricing payload, so the row prints no price. */}

@@ -30,6 +30,7 @@ import { ForumSignupLineDemo } from './forum-signup-line-demo';
 import { EventDiscussionDemo } from './event-discussion-demo';
 import { SubjectDiscussionDemo } from './subject-discussion-demo';
 import { CharacterHeaderDemo } from './character-header-demo';
+import { IconButtonDemo } from './icon-button-demo';
 
 const DEMO_PICKS = [{ name: 'Deadmines', levels: 'Lv17-26' }, { name: 'Shadowfang Keep', levels: 'Lv22-30' }];
 
@@ -199,6 +200,7 @@ export function PrimitivesSection(): JSX.Element {
                 <ChipStates />
                 <StatusChipStates />
                 <ButtonStates />
+                <IconButtonDemo />
                 <InputStates />
                 <EmptyAndLoading />
                 <TabRowDemo />

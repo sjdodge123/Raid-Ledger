@@ -104,4 +104,19 @@ describe('InviteeList (ROK-1065)', () => {
         );
         expect(screen.getByText(/no invitees/i)).toBeInTheDocument();
     });
+
+    // ROK-2344: each remove × takes taps through a 44px ::before overlay on
+    // every pointer, and the 30px pills wrap — a row gap under 44 − 30 = 14px
+    // let the next row's × take this row's taps (fleet verify, phone).
+    it('wraps pills with a row gap that keeps stacked remove overlays apart', () => {
+        render(
+            <InviteeList lineupId={1} invitees={invitees} canManage={true} />,
+            { wrapper: wrap },
+        );
+        const list = screen.getByTestId('invitee-list');
+        expect(list).toHaveClass('flex-wrap', 'gap-y-4');
+        expect(list).not.toHaveClass('gap-2');
+        const remove = screen.getByRole('button', { name: 'Remove Alice' });
+        expect(remove.className).toContain('before:h-[max(100%,44px)]');
+    });
 });
