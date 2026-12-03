@@ -227,3 +227,13 @@ describe('ROK-1525 — badges are unchanged without an activation handler', () =
         );
     });
 });
+
+describe('Regression: ROK-2344 — the title strip keeps its own dark scrim', () => {
+    it('puts the white title on a scrim that grows with the badge row', () => {
+        renderCard(createGame());
+        const strip = screen.getByTestId('drawer-card-info-strip');
+        expect(strip).toContainElement(screen.getByRole('heading', { name: 'Elden Ring' }));
+        expect(strip.className).toContain('from-black/80');
+        expect(strip.className).toContain('to-black/60');
+    });
+});
