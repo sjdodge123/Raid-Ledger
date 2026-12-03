@@ -1,4 +1,8 @@
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
 import { SettingsService } from '../../settings/settings.service';
 import { OllamaDockerService } from './ollama-docker.service';
 import { OllamaModelService } from './ollama-model.service';
@@ -8,6 +12,8 @@ import { bestEffortInit } from '../../common/lifecycle.util';
 import type { SettingKey } from '../../drizzle/schema';
 import type { AiOllamaSetupDto } from '@raid-ledger/contract';
 import { fetchOllama } from './ollama.helpers';
+import { PluginRegistryService } from '../../plugins/plugin-host/plugin-registry.service';
+import { AI_MANIFEST } from '../ai-manifest';
 import { isCloudFlavour } from '../../common/flavour/flavour';
 import type { OllamaRawModel } from './ollama.helpers';
 
@@ -31,7 +37,7 @@ export interface OllamaSetupState {
  * Persists setup progress to app_settings so state survives restarts.
  */
 @Injectable()
-export class OllamaSetupService implements OnModuleInit {
+export class OllamaSetupService implements OnApplicationBootstrap {
   private readonly logger = new Logger(OllamaSetupService.name);
 
   constructor(
@@ -39,12 +45,19 @@ export class OllamaSetupService implements OnModuleInit {
     private readonly docker: OllamaDockerService,
     private readonly ollamaModel: OllamaModelService,
     private readonly native: OllamaNativeService,
+    private readonly plugins: PluginRegistryService,
   ) {}
 
-  /** Auto-recover Ollama after container rebuild (non-blocking). */
-  async onModuleInit(): Promise<void> {
+  /**
+   * Auto-recover Ollama after container rebuild (non-blocking). Runs at
+   * bootstrap, after PluginRegistryService.onModuleInit has loaded the
+   * plugin-active cache, so the AI-plugin check reads real state (ROK-2354).
+   */
+  async onApplicationBootstrap(): Promise<void> {
     // ROK-1700: cloud never downloads or starts a local Ollama.
     if (isCloudFlavour()) return;
+    // ROK-2354: nothing of the AI plugin runs while it is off.
+    if (!this.plugins.isActive(AI_MANIFEST.id)) return;
     await bestEffortInit('OllamaAutoRecovery', this.logger, async () => {
       if (!this.native.isAllinoneMode()) return;
       const provider = await this.getSetting(AI_SETTING_KEYS.PROVIDER);
