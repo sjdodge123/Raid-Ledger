@@ -286,8 +286,8 @@ test.describe('Event detail — mobile', () => {
         await expect(page.getByRole('button', { name: 'More actions' })).toBeVisible({ timeout: 10_000 });
         await page.getByRole('button', { name: 'More actions' }).click();
 
-        // Click Reschedule in the overflow menu
-        const rescheduleBtn = page.getByRole('button', { name: 'Reschedule' });
+        // Click Reschedule in the overflow menu (ROK-2344: §4.11 menu rows are menuitems)
+        const rescheduleBtn = page.getByRole('menuitem', { name: 'Reschedule' });
         await expect(rescheduleBtn).toBeVisible({ timeout: 5_000 });
         await rescheduleBtn.click();
 
@@ -342,9 +342,9 @@ test.describe('Regression: ROK-886 — event detail mobile layout', () => {
 
         // Open overflow menu
         await page.getByRole('button', { name: 'More actions' }).click();
-        await expect(page.getByRole('button', { name: 'Reschedule' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Cancel Event' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Delete Event' })).toBeVisible();
+        await expect(page.getByRole('menuitem', { name: 'Reschedule' })).toBeVisible();
+        await expect(page.getByRole('menuitem', { name: 'Cancel Event' })).toBeVisible();
+        await expect(page.getByRole('menuitem', { name: 'Delete Event' })).toBeVisible();
 
         await context.close();
     });
