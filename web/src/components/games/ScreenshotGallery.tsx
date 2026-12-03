@@ -41,6 +41,7 @@ function useDialogArrowKeys(scope: RefObject<HTMLElement | null>, onArrow: (dir:
         const onKey = (e: KeyboardEvent): void => {
             const root = scope.current?.closest('[role="dialog"]') ?? scope.current;
             if (root == null || !(e.target instanceof Node) || !root.contains(e.target)) return;
+            if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return; // Alt+←/→ = browser back/forward
             if (e.key === 'ArrowLeft') { e.preventDefault(); onArrowRef.current(-1); }
             else if (e.key === 'ArrowRight') { e.preventDefault(); onArrowRef.current(1); }
         };
