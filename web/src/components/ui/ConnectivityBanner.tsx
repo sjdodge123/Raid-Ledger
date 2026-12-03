@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useConnectivityStore } from '../../stores/connectivity-store';
 import { toast } from '../../lib/toast';
+import { IconButton } from './icon-button';
 
 function formatElapsed(ms: number): string {
     const seconds = Math.floor(ms / 1000);
@@ -63,14 +64,15 @@ export function ConnectivityBanner() {
                 Unable to reach the server — retrying...
                 {elapsed && <span className="ml-2 opacity-80">({elapsed} ago)</span>}
             </span>
-            <button
-                type="button"
+            <IconButton
+                variant="on-fill"
+                size="sm"
                 onClick={() => setDismissed(true)}
-                className="shrink-0 rounded p-1 hover:bg-backdrop/20 transition-colors"
+                className="-my-2 -mr-2"
                 aria-label="Dismiss connectivity warning"
             >
                 <CloseIcon />
-            </button>
+            </IconButton>
         </div>
     );
 }

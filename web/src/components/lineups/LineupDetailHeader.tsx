@@ -19,6 +19,7 @@ import { LineupShareCopy } from './LineupShareCopy';
 import { LineupHeroMeta } from './LineupHeroMeta';
 import { LineupParticipantsButton } from './LineupParticipantsButton';
 import { LineupStatusBadge } from './LineupStatusBadge';
+import { IconButton } from '../ui/icon-button';
 
 interface Props {
   lineup: LineupDetailResponseDto;
@@ -60,16 +61,16 @@ export function LineupDetailHeader({
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-2" data-testid="lineup-detail-header">
       <div className={`flex items-center gap-2 min-w-0 ${leftLayout}`} data-testid="lineup-header-lead">
-        <button
-          type="button"
+        <IconButton
+          size="sm"
           onClick={() => navigate(-1)}
-          className="text-muted hover:text-foreground transition flex-shrink-0"
+          className="-my-2 -ml-3"
           aria-label="Go back"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
           </svg>
-        </button>
+        </IconButton>
         {lineup.visibility === 'private' && (
           <span
             data-testid="lineup-private-badge"

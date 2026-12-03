@@ -8,6 +8,7 @@
  */
 import { useState } from 'react';
 import { Button } from '../ui/button';
+import { IconButton } from '../ui/icon-button';
 import { useSteamLink } from '../../hooks/use-steam-link';
 import { safeGetItem, safeSetItem } from '../../lib/safe-storage';
 
@@ -31,9 +32,9 @@ function BannerActions({ onDismiss }: { onDismiss: () => void }) {
             <Button size="sm" onClick={() => { void linkSteam(); }} disabled={isLinkPending}>
                 Link Steam
             </Button>
-            <Button variant="ghost" size="sm" iconOnly aria-label="Dismiss" onClick={onDismiss}>
+            <IconButton size="sm" aria-label="Dismiss" onClick={onDismiss}>
                 <span aria-hidden className="text-lg leading-none">&times;</span>
-            </Button>
+            </IconButton>
         </div>
     );
 }

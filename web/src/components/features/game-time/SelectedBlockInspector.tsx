@@ -4,6 +4,7 @@ import type { SlotBlock } from './slot-blocks.utils';
 import { blockEndHour, maxEndIndex, minStartIndex } from './slot-blocks.utils';
 import type { GameTimeSlot } from '@raid-ledger/contract';
 import { presetIndices, type BlockPreset } from './block-presets';
+import { IconButton } from '../../ui/icon-button';
 
 interface SelectedBlockInspectorProps {
     selection: SlotBlock;
@@ -157,12 +158,11 @@ function StepButton({ onClick, disabled, label, testId, children }: {
     onClick: () => void; disabled: boolean; label: string; testId: string; children: React.ReactNode;
 }): JSX.Element {
     return (
-        <button
-            type="button" onClick={onClick} disabled={disabled} aria-label={label}
-            className="w-6 h-6 shrink-0 rounded border border-edge bg-panel text-foreground text-sm leading-none font-bold disabled:opacity-35 disabled:cursor-default hover:enabled:bg-overlay transition-colors"
-            data-testid={testId}
+        <IconButton
+            variant="secondary" size="xs" onClick={onClick} disabled={disabled} aria-label={label}
+            className="-mx-1 -my-2.5" data-testid={testId}
         >
-            {children}
-        </button>
+            <span className="text-sm leading-none font-bold">{children}</span>
+        </IconButton>
     );
 }

@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/use-auth';
 import { useDiscordMembership } from '../../hooks/use-discord-membership';
+import { IconButton } from './icon-button';
 
 const DISMISS_KEY = 'discord-join-banner-dismissed';
 
@@ -49,10 +50,10 @@ function BannerActions({ inviteUrl, onDismiss }: { inviteUrl?: string | undefine
                     Join Server
                 </a>
             )}
-            <button
-                type="button"
+            <IconButton
+                variant="on-fill" size="sm"
                 onClick={onDismiss}
-                className="rounded p-1 hover:bg-white/20 transition-colors"
+                className="-my-2 -mr-2"
                 aria-label="Dismiss Discord join banner"
             >
                 <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
@@ -62,7 +63,7 @@ function BannerActions({ inviteUrl, onDismiss }: { inviteUrl?: string | undefine
                         clipRule="evenodd"
                     />
                 </svg>
-            </button>
+            </IconButton>
         </div>
     );
 }

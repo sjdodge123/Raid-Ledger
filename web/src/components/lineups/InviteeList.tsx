@@ -10,6 +10,7 @@ import { type JSX } from 'react';
 import type { LineupInviteeResponseDto } from '@raid-ledger/contract';
 import { useRemoveLineupInvitee } from '../../hooks/use-lineups';
 import { toast } from '../../lib/toast';
+import { IconButton } from '../ui/icon-button';
 
 export interface InviteeListProps {
   lineupId: number;
@@ -89,12 +90,12 @@ function InviteeRow({
         </span>
       )}
       {canManage && (
-        <button
-          type="button"
+        <IconButton
+          size="sm"
           aria-label={`Remove ${invitee.displayName}`}
           onClick={handleRemove}
           disabled={remove.isPending}
-          className="text-muted hover:text-danger transition-colors disabled:opacity-50"
+          className="-my-2 -mr-2"
         >
           <svg
             className="w-4 h-4"
@@ -109,7 +110,7 @@ function InviteeRow({
               d="M6 18L18 6M6 6l12 12"
             />
           </svg>
-        </button>
+        </IconButton>
       )}
     </li>
   );
