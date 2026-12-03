@@ -387,7 +387,7 @@ describe('Valheim armory characters list — claimer only for hub members (ROK-2
   });
 
   it('staff see who claimed the character', async () => {
-    const a = await claimedOnHub();
+    await claimedOnHub();
     const admin = await loginAsAdmin(testApp.request, testApp.seed);
     const [row] = (await listOf(admin)).data;
     expect(row?.claimedBy?.username).toBe('owner_a');

@@ -36,7 +36,9 @@ function deps(): ListOwnerNamesDeps {
       findServerHub: (sid: number) =>
         Promise.resolve({ id: sid === 1 ? 11 : 22, hidden: false }),
     },
-    access: { isMember: (_u: number, hub: number) => Promise.resolve(hub === 11) },
+    access: {
+      isMember: (_u: number, hub: number) => Promise.resolve(hub === 11),
+    },
     ownerNames: { byKey: () => Promise.resolve({}) },
   };
 }
