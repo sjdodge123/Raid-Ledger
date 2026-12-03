@@ -606,3 +606,44 @@ describe('OnboardingWizardPage — Calendar step (ROK-2022)', () => {
         expect(screen.getByTestId('location'), 'no step is there to strip the OAuth params').toHaveTextContent(/^\/onboarding$/);
     });
 });
+
+// ROK-2344 (UX audit D2): the wizard keeps its own frame (route, no ×, z-50
+// layer the Calendar sheets stack above) but adopts the shared overlay hooks.
+describe('OnboardingWizardPage — shared overlay hooks', () => {
+    // jsdom reports offsetParent null for everything; the trap skips hidden (null) elements.
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent');
+    afterEach(() => {
+        if (original) Object.defineProperty(HTMLElement.prototype, 'offsetParent', original);
+        else Reflect.deleteProperty(HTMLElement.prototype, 'offsetParent');
+    });
+    beforeEach(() => {
+        Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get() { return document.body; } });
+        vi.clearAllMocks();
+        mockIsAdmin.mockReturnValue(false);
+        mockUseAuth.mockReturnValue({
+            user: { id: 1, username: 'newuser', role: 'member', discordId: '123', onboardingCompletedAt: null },
+        });
+    });
+
+    it('is a modal dialog that locks body scroll, takes focus, and releases both on leave', async () => {
+        const { unmount } = renderWithRouter(<OnboardingWizardPage />);
+        const dialog = screen.getByRole('dialog', { name: 'Onboarding wizard' });
+        expect(dialog).toHaveAttribute('aria-modal', 'true');
+        expect(document.body.style.overflow).toBe('hidden');
+        await waitFor(() => expect(dialog.contains(document.activeElement), 'focus moves into the wizard').toBe(true));
+        unmount();
+        expect(document.body.style.overflow).toBe('');
+    });
+
+    it('Tab from the last control wraps to the first (focus trap)', async () => {
+        renderWithRouter(<OnboardingWizardPage />);
+        const dialog = screen.getByRole('dialog', { name: 'Onboarding wizard' });
+        await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+        const next = screen.getByRole('button', { name: 'Next' });
+        next.focus();
+        fireEvent.keyDown(document, { key: 'Tab' });
+        expect(document.activeElement, 'Tab past Next must stay in the wizard').not.toBe(next);
+        expect(dialog.contains(document.activeElement)).toBe(true);
+    });
+});
+
