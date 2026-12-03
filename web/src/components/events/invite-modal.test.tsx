@@ -93,7 +93,7 @@ describe('InviteModal — member invite response (ROK-2217)', () => {
             ),
         );
         const user = userEvent.setup();
-        renderWithProviders(<InviteModal isOpen onClose={() => {}} eventId={EVENT_ID} />);
+        renderWithProviders(<InviteModal isOpen onClose={() => {}} eventId={EVENT_ID} canInviteMembers />);
         await user.click(await screen.findByRole('button', { name: /thrall/i }));
     }
 
@@ -111,5 +111,32 @@ describe('InviteModal — member invite response (ROK-2217)', () => {
             expect(vi.mocked(toast.success)).toHaveBeenCalledWith('Invite sent to "Thrall"', expect.anything()),
         );
         expect(vi.mocked(toast.info)).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * ROK-2395: a member invite DMs that Discord user, so only the event's creator
+ * and operators/admins see the server-member list; everyone else keeps the
+ * share link. MUTATION: drop the `canInviteMembers &&` guard in InviteModalBody
+ * — the search box and Thrall's row render and the first assertions fail.
+ */
+describe('InviteModal — member invites are creator/admin only (ROK-2395)', () => {
+    const member = { discordId: 'd-2395', username: 'Jaina', avatar: null, isRegistered: true };
+
+    beforeEach(() => {
+        server.use(http.get(`${API_BASE}/discord/members/list`, () => HttpResponse.json([member])));
+    });
+
+    it('hides the member list from a caller who may not invite, keeping the share link', async () => {
+        renderWithProviders(<InviteModal isOpen onClose={() => {}} eventId={EVENT_ID} />);
+        expect(await screen.findByRole('button', { name: /generate invite link/i })).toBeInTheDocument();
+        expect(screen.queryByLabelText(/search discord server members/i)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /jaina/i })).not.toBeInTheDocument();
+    });
+
+    it('shows the member list to the creator or an admin', async () => {
+        renderWithProviders(<InviteModal isOpen onClose={() => {}} eventId={EVENT_ID} canInviteMembers />);
+        expect(await screen.findByRole('button', { name: /jaina/i })).toBeInTheDocument();
+        expect(screen.getByLabelText(/search discord server members/i)).toBeInTheDocument();
     });
 });
