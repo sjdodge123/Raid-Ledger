@@ -47,7 +47,7 @@ export default defineConfig({
      * resource-contention blip on an overloaded laptop doesn't fail an
      * otherwise-deterministic spec (the deterministic waits added in the
      * specs are the primary fix — this retry only absorbs residual jitter). */
-    retries: process.env.CI ? 2 : 1,
+    retries: 0, repeatEach: 25, workers: 1, // LOOP (revert before merge): flake bar, 25 × desktop + mobile = 50 runs per spec, one worker so two copies of one project never overlap
 
     /* Max time per test (and per hook). Local gets 2x headroom: the full
      * desktop+mobile run serves BOTH projects from one local API, so the
