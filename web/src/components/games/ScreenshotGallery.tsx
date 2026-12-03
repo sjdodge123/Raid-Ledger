@@ -1,4 +1,4 @@
-import { useState, useCallback, type JSX, type KeyboardEvent } from 'react';
+import { useState, useCallback, useEffect, useRef, type JSX, type RefObject } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { SCREENSHOT_INTRINSIC, screenshotSrcSetProps } from '../../lib/igdb-image';
 import { useMediaQuery } from '../../hooks/use-media-query';
@@ -30,22 +30,40 @@ function ViewerNav({ direction, disabled, onClick }: { direction: 'prev' | 'next
 }
 
 /**
+ * ←/→ for the whole dialog that holds `scope`, wherever focus is inside it —
+ * Modal and BottomSheet open with focus on the header ×, outside the stage
+ * (as `HubGalleryDialog`'s `useArrowKeys`). Keys aimed at the page behind are ignored.
+ */
+function useDialogArrowKeys(scope: RefObject<HTMLElement | null>, onArrow: (dir: -1 | 1) => void): void {
+    const onArrowRef = useRef(onArrow);
+    useEffect(() => { onArrowRef.current = onArrow; }, [onArrow]);
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent): void => {
+            const root = scope.current?.closest('[role="dialog"]') ?? scope.current;
+            if (root == null || !(e.target instanceof Node) || !root.contains(e.target)) return;
+            if (e.key === 'ArrowLeft') { e.preventDefault(); onArrowRef.current(-1); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); onArrowRef.current(1); }
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [scope]);
+}
+
+/**
  * The opened screenshot in the §4.29 viewer language: a `bg-media-well` stage
  * (dark in every scheme), 44px Prev / Next over its edges (`aria-disabled` at
- * either end so focus stays put), ←/→ keys aimed inside the dialog, and a live
- * "N / M" count. Not lazy: the user asked for it.
+ * either end so focus stays put), ←/→ keys anywhere inside the dialog, and a
+ * live "N / M" count. Not lazy: the user asked for it.
  */
 function ScreenshotViewer({ screenshots, index, gameName, onNav }: {
     screenshots: string[]; index: number; gameName: string; onNav: (i: number) => void;
 }): JSX.Element {
     const url = screenshots[index];
     const last = screenshots.length - 1;
-    const onKeyDown = (e: KeyboardEvent): void => {
-        if (e.key === 'ArrowLeft' && index > 0) onNav(index - 1);
-        else if (e.key === 'ArrowRight' && index < last) onNav(index + 1);
-    };
+    const scope = useRef<HTMLDivElement>(null);
+    useDialogArrowKeys(scope, (dir) => { const to = index + dir; if (to >= 0 && to <= last) onNav(to); });
     return (
-        <div data-testid="screenshot-viewer" onKeyDown={onKeyDown} className="space-y-2">
+        <div ref={scope} data-testid="screenshot-viewer" className="space-y-2">
             <div className="relative flex items-center justify-center aspect-video rounded-lg overflow-hidden bg-media-well">
                 {url && <img src={url} alt={`${gameName} screenshot ${index + 1}`} className="max-w-full max-h-full object-contain"
                     decoding="async" {...screenshotSrcSetProps(url, VIEWER_SIZES)} />}
