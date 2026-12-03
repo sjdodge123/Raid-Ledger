@@ -46,7 +46,7 @@
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/websockets": "^11.2.12",
     "@raid-ledger/contract": "*",
-    "@sentry/nestjs": "^11.10.0",
+    "@sentry/nestjs": "^11.21.0",
     "bcrypt": "^6.0.0",
     "bullmq": "^6.7.1",
     "chrono-node": "^2.10.2",
