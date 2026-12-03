@@ -28,7 +28,10 @@ import {
   type GuildActor,
 } from '../../../../guilds/guild-access.service';
 import { OwnerDiscordNamesService } from '../../../../discord-bot/member-names/owner-discord-names.service';
-import { listOwnerNames } from './valheim-list-owner-names.helpers';
+import {
+  listOwnerNames,
+  redactDetailClaimer,
+} from './valheim-list-owner-names.helpers';
 import {
   assertCharacterHubVisible,
   assertServerHubVisible,
@@ -137,8 +140,14 @@ export class ValheimArmoryReadService {
       this.repo.findCatalog(row.pelicanServerId, row.gameVersion, prefabs),
       this.repo.listSkillDays(id, SKILL_TREND_DAYS),
     ]);
-    const sheet = toDetail(row, maps);
     const hubId = hub?.id ?? null;
+    // ROK-2394: the claimer only for staff, hub members and the claimer.
+    const sheet = await redactDetailClaimer(
+      this.access,
+      actor,
+      hubId,
+      toDetail(row, maps),
+    );
     const skillTrend = toSkillTrend(days);
     return { ...sheet, ...projectCatalog(prefabs, catalog), hubId, skillTrend };
   }

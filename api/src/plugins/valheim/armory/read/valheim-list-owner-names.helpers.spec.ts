@@ -6,6 +6,7 @@ import type { ValheimCharacterSummary } from '@raid-ledger/contract';
 import type { GuildActor } from '../../../../guilds/guild-access.service';
 import {
   listOwnerNames,
+  redactDetailClaimer,
   type ListOwnerNamesDeps,
 } from './valheim-list-owner-names.helpers';
 
@@ -69,5 +70,33 @@ describe('listOwnerNames — claimer redaction (ROK-2394)', () => {
     const out = await listOwnerNames(deps(), MEMBER, [row(3, 2, null)]);
     expect(out.data[0]).toMatchObject({ claimedBy: null });
     expect(out.data[0]).not.toHaveProperty('claimed');
+  });
+});
+
+describe('redactDetailClaimer — the detail read (ROK-2394)', () => {
+  const access = deps().access;
+  const sheet = row(5, 2, OWNER);
+
+  it('withholds the claimer from a non-member of the hub, keeping claimed', async () => {
+    const out = await redactDetailClaimer(access, MEMBER, 22, sheet);
+    expect(out).toMatchObject({ claimedBy: null, claimed: true });
+    expect(JSON.stringify(out)).not.toContain('owner_a');
+  });
+
+  it('withholds the claimer when the server has no hub', async () => {
+    const out = await redactDetailClaimer(access, MEMBER, null, sheet);
+    expect(out).toMatchObject({ claimedBy: null, claimed: true });
+  });
+
+  it('keeps the claimer for a hub member, staff and the claimer', async () => {
+    expect((await redactDetailClaimer(access, MEMBER, 11, sheet)).claimedBy).toEqual(OWNER);
+    expect((await redactDetailClaimer(access, ADMIN, 22, sheet)).claimedBy).toEqual(OWNER);
+    const own = row(5, 2, { ...OWNER, id: MEMBER.id });
+    expect((await redactDetailClaimer(access, MEMBER, 22, own)).claimedBy?.id).toBe(MEMBER.id);
+  });
+
+  it('leaves an unclaimed sheet without a claimed flag', async () => {
+    const out = await redactDetailClaimer(access, MEMBER, 22, row(6, 2, null));
+    expect(out).not.toHaveProperty('claimed');
   });
 });

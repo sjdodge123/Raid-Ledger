@@ -66,6 +66,23 @@ export function redactClaimer(
   return { ...row, claimedBy: null, claimed: true };
 }
 
+/**
+ * ROK-2394 — the detail read's claimer: kept for staff, the claimer
+ * themselves and members of the character's hub (`hubId`); everyone else
+ * gets `claimedBy: null, claimed: true`. No hub ⇒ no members ⇒ withheld.
+ */
+export async function redactDetailClaimer<T extends ValheimCharacterSummary>(
+  access: Pick<GuildAccessService, 'isMember'>,
+  actor: GuildActor,
+  hubId: number | null,
+  sheet: T,
+): Promise<T> {
+  const owner = sheet.claimedBy;
+  if (owner === null || owner.id === actor.id || isStaff(actor)) return sheet;
+  if (hubId !== null && (await access.isMember(actor.id, hubId))) return sheet;
+  return { ...sheet, claimedBy: null, claimed: true };
+}
+
 /** The viewer-scoped list: claimer identity and Discord labels (ROK-2387) only for members/staff. */
 export interface ViewerScopedList extends OwnerDiscordNamesSection {
   data: ValheimCharacterSummary[];

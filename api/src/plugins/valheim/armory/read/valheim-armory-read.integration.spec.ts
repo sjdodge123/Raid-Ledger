@@ -433,3 +433,76 @@ describe('Valheim armory characters list — claimer only for hub members (ROK-2
     expect(JSON.stringify(res.body)).not.toContain('owner_a');
   });
 });
+
+describe('Valheim armory character detail + claim history — claimer only for hub members (ROK-2394)', () => {
+  async function claimedOnHub() {
+    const a = await seedCharacter(1);
+    await ensureFixtureHubId(testApp.db, a.serverId, gameId);
+    await claimByLinkedOwner(a.id, 'owner_a', '623456789012345678');
+    return a;
+  }
+
+  async function detailOf(id: number, token: string) {
+    const res = await get(`${BASE}/${id}`, token);
+    expect(res.status).toBe(200);
+    return { res, sheet: ValheimCharacterDetailSchema.parse(res.body) };
+  }
+
+  it('a hub member sees who claimed the character', async () => {
+    const a = await claimedOnHub();
+    const token = await hubMemberToken('alice', a.serverId);
+    const { sheet } = await detailOf(a.id, token);
+    expect(sheet.claimedBy?.username).toBe('owner_a');
+    expect(sheet).not.toHaveProperty('claimed');
+  });
+
+  it('staff see who claimed the character', async () => {
+    const a = await claimedOnHub();
+    const admin = await loginAsAdmin(testApp.request, testApp.seed);
+    const { sheet } = await detailOf(a.id, admin);
+    expect(sheet.claimedBy?.username).toBe('owner_a');
+  });
+
+  it('a signed-in non-member sees Claimed with no claimer identity in the raw payload', async () => {
+    const a = await claimedOnHub();
+    const { res, sheet } = await detailOf(a.id, await memberToken(testApp, 'bob'));
+    expect(sheet).toMatchObject({ id: a.id, claimedBy: null, claimed: true });
+    const raw = JSON.stringify(res.body);
+    expect(raw).not.toContain('owner_a');
+    expect(raw).not.toContain('623456789012345678');
+    for (const key of IDENTITY_KEYS) expect(raw).not.toContain(`"${key}"`);
+  });
+
+  it('a non-member still sees their own claim', async () => {
+    const a = await seedCharacter(1);
+    await ensureFixtureHubId(testApp.db, a.serverId, gameId);
+    const token = await memberToken(testApp, 'carol');
+    const [u] = nonEmpty(
+      await testApp.db
+        .select({ id: schema.users.id })
+        .from(schema.users)
+        .where(eq(schema.users.username, 'carol')),
+      'carol',
+    );
+    const P = schema.valheimProfiles;
+    await testApp.db
+      .update(P)
+      .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
+      .where(eq(P.id, a.id));
+    const { sheet } = await detailOf(a.id, token);
+    expect(sheet.claimedBy?.username).toBe('carol');
+  });
+
+  it('the claim history is staff-only: a member or non-member gets 403 and no claimer', async () => {
+    const a = await claimedOnHub();
+    const url = `${ADMIN_LIST}/${a.id}/claim-events`;
+    for (const token of [
+      await hubMemberToken('alice', a.serverId),
+      await memberToken(testApp, 'bob'),
+    ]) {
+      const res = await get(url, token);
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(res.body)).not.toContain('owner_a');
+    }
+  });
+});
