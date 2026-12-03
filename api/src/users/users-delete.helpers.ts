@@ -30,6 +30,7 @@ import {
 } from './users-delete-secrets.manifest';
 import { wipeCommunityHubData } from '../guilds/community/community-user-wipe.helpers';
 import { runPrepareWipe } from './lifecycle/user-lifecycle.registry';
+import { lockUserForDelete } from './users-delete-lock.helpers';
 
 const logger = new Logger('UserDelete');
 
@@ -438,6 +439,8 @@ export async function wipeUserData(
  * Delete a user and cascade all related data in a transaction (ROK-405).
  * ROK-1313: the user's feedback screenshot paths are collected under row locks
  * in the same transaction, and the files deleted only once it commits.
+ * `lockUserForDelete` runs first so a concurrent refresh-token rotation
+ * cannot deadlock the delete (see users-delete-lock.helpers.ts).
  */
 export async function deleteUserTransaction(
   db: Db,
@@ -445,6 +448,8 @@ export async function deleteUserTransaction(
   reassignToUserId: number,
 ): Promise<void> {
   const shots = await db.transaction(async (tx) => {
+    // Deadlock fix (CI run 47049578255): lock order lives in the helper.
+    await lockUserForDelete(tx, userId);
     const paths = await selectUserScreenshotPaths(tx, userId);
     await wipeUserData(tx, userId, reassignToUserId);
     await releaseValheimClaimsForDeletedUser(tx, userId);
