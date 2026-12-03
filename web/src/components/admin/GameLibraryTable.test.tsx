@@ -359,11 +359,11 @@ describe('GameLibraryTable — Infinite scroll sentinel', () => {
         mockGames.items = [makeGame()];
         mockGames.total = 1;
         mockDeleteGame.mutateAsync.mockResolvedValue({ success: true, message: 'Deleted' });
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
 
         render(<GameLibraryTable />);
         const deleteButtons = screen.getAllByTitle('Remove game');
         fireEvent.click(at(deleteButtons, 0));
+        fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
 
         await waitFor(() => {
             expect(mockDeleteGame.mutateAsync).toHaveBeenCalledWith(1);
@@ -373,11 +373,12 @@ describe('GameLibraryTable — Infinite scroll sentinel', () => {
     it('does not call deleteGame.mutateAsync when confirm dialog is cancelled', async () => {
         mockGames.items = [makeGame()];
         mockGames.total = 1;
-        vi.spyOn(window, 'confirm').mockReturnValue(false);
 
         render(<GameLibraryTable />);
         const deleteButtons = screen.getAllByTitle('Remove game');
         fireEvent.click(at(deleteButtons, 0));
+        fireEvent.click(await screen.findByTestId('confirm-dialog-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
 
         expect(mockDeleteGame.mutateAsync).not.toHaveBeenCalled();
     });

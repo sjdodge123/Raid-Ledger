@@ -26,3 +26,21 @@ describe('ValheimCharacterHeader — lifetime deaths (ROK-1931)', () => {
         expect(screen.queryByText(/Deaths \(all worlds\)/)).not.toBeInTheDocument();
     });
 });
+
+describe('ValheimCharacterHeader — claimer withheld from a non-member (ROK-2394)', () => {
+    const hidden = { ...valheimCharacterClaimed, claimedBy: null, claimed: true };
+
+    it('reads "Owned by a hub member" + the Claimed chip, never "No owner yet" or a name', () => {
+        render(<ValheimCharacterHeader character={hidden} />);
+        expect(screen.getByText('Owned by a hub member')).toBeInTheDocument();
+        expect(screen.getByText('Claimed')).toBeInTheDocument();
+        expect(screen.queryByText('No owner yet')).not.toBeInTheDocument();
+        expect(screen.queryByText('member1')).not.toBeInTheDocument();
+    });
+
+    it('still names the owner when the API sends one', () => {
+        render(<ValheimCharacterHeader character={valheimCharacterClaimed} />);
+        expect(screen.getByText('member1')).toBeInTheDocument();
+        expect(screen.queryByText('Owned by a hub member')).not.toBeInTheDocument();
+    });
+});

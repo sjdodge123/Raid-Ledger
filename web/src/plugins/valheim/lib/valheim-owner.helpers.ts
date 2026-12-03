@@ -19,8 +19,15 @@ export interface OwnerChip {
  * label carries the meaning; colour is never the only signal.
  */
 export function ownerChip(
-    c: Pick<ValheimCharacterSummary, 'claimedBy' | 'claimSource'>,
+    c: Pick<ValheimCharacterSummary, 'claimedBy' | 'claimSource' | 'claimed'>,
 ): OwnerChip {
+    // ROK-2394: a non-member gets `claimed` without the claimer's identity.
+    if (c.claimedBy === null && c.claimed === true)
+        return {
+            tone: 'neutral',
+            label: 'Claimed',
+            title: 'A hub member has claimed this character',
+        };
     if (c.claimedBy === null)
         return {
             tone: 'neutral',
