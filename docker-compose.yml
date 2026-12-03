@@ -109,7 +109,8 @@ services:
     container_name: raid-ledger-ollama
     restart: unless-stopped
     ports:
-      - "11434:11434"
+      # Loopback only, like db and redis (ROK-1292): Ollama has no auth (ROK-2386).
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
     profiles:
