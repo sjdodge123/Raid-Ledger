@@ -39,9 +39,12 @@
  * Instance keys come from `GET /lfg/:gameId/groups?include=catalogue`, never
  * from a hard-coded name; each project takes its OWN instances (offset by
  * project) because both projects share the Forever game and a convert /
- * start-now converts every hand of the group. Seeded users are deleted in
- * `finally` (their hands cascade) and the seeded hub is hidden (there is no
- * hub delete endpoint; the global reset-to-seed wipes it).
+ * start-now converts every hand of the group; groups are sorted by instance id
+ * before the pick, so a live hand elsewhere never reorders them. Cleanup moves
+ * the page off the app, withdraws each user's hands with their own token,
+ * deletes the users (status-checked, one retry on a 5xx; a leak fails the test
+ * unless the test already threw) and hides the seeded hub (there is no hub
+ * delete endpoint; the global reset-to-seed wipes it).
  */
 import type { Browser, Page, TestInfo } from '@playwright/test';
 import { test, expect } from './base';
@@ -159,6 +162,7 @@ async function deleteUser(admin: string, userId: number): Promise<string | null>
     if (typeof status === 'number' && status >= 500) {
         console.warn(`[lfg-wow-instances] DELETE /users/${userId} → ${status}, retrying once`);
         status = await deleteStatus(admin, `/users/${userId}`);
+        if (status === 404) return null; // the first attempt committed before it errored
     }
     return failed(status) ? `DELETE /users/${userId} → ${status}` : null;
 }
@@ -175,7 +179,7 @@ async function cleanUp(page: Page, admin: string, seeded: Seeded, tokens: Partia
         const u = seeded.users[role];
         const token = tokens[role];
         const withdrawn = token ? await deleteStatus(token, `/lfg/${seeded.gameId}?group=*`) : 'no token';
-        if (failed(withdrawn)) console.warn(`[lfg-wow-instances] withdraw ${role} (${u.userId}) → ${withdrawn}; the user delete cascades its hands`);
+        if (failed(withdrawn) && withdrawn !== 404) console.warn(`[lfg-wow-instances] withdraw ${role} (${u.userId}) → ${withdrawn}; the user delete cascades its hands`);
         const leak = await deleteUser(admin, u.userId);
         if (leak) failures.push(leak);
     }
