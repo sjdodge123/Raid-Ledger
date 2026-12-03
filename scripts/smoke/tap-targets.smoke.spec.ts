@@ -9,11 +9,17 @@
  * Pad vs overlay measurement lives in `tap-target-helpers.ts`.
  *
  * Seeds one onboarded member (no admin-only surface is touched) and deletes it
- * afterwards. The game-time stepper (a 24px visual with a 44px overlay) is measured
+ * afterwards. The two /games badge tests also re-run the idempotent
+ * `POST /admin/test/seed-player-count-games` (ROK-1525) first: GitHub CI's
+ * seeded DB has no IGDB player counts, so without it no /games card carries a
+ * player-count pill there. Its `2-5` fixture game rides an approved `fixed`
+ * discovery row onto /games on ANY env; like `library-filters.smoke.spec.ts`
+ * it is upserted by name, never torn down, and re-seeded per test because
+ * `dynamic-categories.smoke.spec.ts` truncates that row. The game-time stepper (a 24px visual with a 44px overlay) is measured
  * in `game-time-blocks.smoke.spec.ts` → "the steppers move the block bounds",
  * which already creates the block it needs.
  */
-import type { Browser, Locator } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 import { test, expect } from './base';
 import { apiDelete, apiGet, apiPost, getAdminToken } from './api-helpers';
 import { signInAsAdmin, signInContextAs, signInOnboardedMember } from './browser-session';
@@ -36,6 +42,21 @@ async function seedMember(browser: Browser): Promise<void> {
 }
 
 const PLAYERS_BADGE = /^Filter to games for .+ players$/;
+
+/** Upsert the ROK-1525 player-count fixtures, so a /games card has a player-count pill on any env. */
+async function seedPlayerCountCard(): Promise<void> {
+    const res = (await apiPost(adminToken, '/admin/test/seed-player-count-games')) as { partyGameId?: number } | null;
+    if (typeof res?.partyGameId !== 'number') throw new Error(`seed-player-count-games: ${JSON.stringify(res)}`);
+}
+
+/** Open /games once the fixture is in, and wait for a card's player-count pill. */
+async function openGamesWithPlayersBadge(page: Page): Promise<Locator> {
+    await seedPlayerCountCard();
+    await page.goto('/games');
+    const players = page.getByRole('button', { name: PLAYERS_BADGE }).first();
+    await expect(players).toBeVisible({ timeout: 20_000 });
+    return players;
+}
 const OWNERS_BADGE = /^Filter to games at least \d+ members own$/;
 
 /** The first owners badge whose card's player-count badge sits on a lower line, or null. */
@@ -81,13 +102,11 @@ test.describe('Tap targets — IconButton and dense chips (ROK-2344)', () => {
     });
 
     test('a /games card player-count badge owns its 44px touch target (audit L10)', async ({ page }) => {
-        await page.goto('/games');
-        await expectOverlayTapTarget(page.getByRole('button', { name: PLAYERS_BADGE }).first(), 'player-count badge');
+        await expectOverlayTapTarget(await openGamesWithPlayersBadge(page), 'player-count badge');
     });
 
     test('a /games owners badge wrapped above its player-count badge keeps its taps (audit L10)', async ({ page }) => {
-        await page.goto('/games');
-        await expect(page.getByRole('button', { name: PLAYERS_BADGE }).first()).toBeVisible();
+        await openGamesWithPlayersBadge(page);
         // The case that used to break: the owners pill on one line and the
         // player pill wrapped onto the next, whose later-painted overlay took
         // the owners pill's taps. A card with both on ONE line proves nothing,
