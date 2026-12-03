@@ -17,7 +17,7 @@ export function ValheimCharacterOwnerActions({ character, viewer }: Props) {
     if (viewer === null) return null;
     return (
         <>
-            {character.claimedBy === null && (
+            {character.claimedBy === null && character.claimed !== true && (
                 <ClaimCharacterButton character={character} />
             )}
             {isAdmin(viewer) && <ChangeOwnerSheet character={character} />}
