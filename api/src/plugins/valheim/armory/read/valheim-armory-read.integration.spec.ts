@@ -434,6 +434,22 @@ describe('Valheim armory characters list — claimer only for hub members (ROK-2
   });
 });
 
+/** ROK-2394 — the existing user `username` claims profile `id`. */
+async function claimAs(username: string, id: number): Promise<void> {
+  const [u] = nonEmpty(
+    await testApp.db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.username, username)),
+    username,
+  );
+  const P = schema.valheimProfiles;
+  await testApp.db
+    .update(P)
+    .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
+    .where(eq(P.id, id));
+}
+
 describe('Valheim armory character detail + claim history — claimer only for hub members (ROK-2394)', () => {
   async function claimedOnHub() {
     const a = await seedCharacter(1);
@@ -465,7 +481,10 @@ describe('Valheim armory character detail + claim history — claimer only for h
 
   it('a signed-in non-member sees Claimed with no claimer identity in the raw payload', async () => {
     const a = await claimedOnHub();
-    const { res, sheet } = await detailOf(a.id, await memberToken(testApp, 'bob'));
+    const { res, sheet } = await detailOf(
+      a.id,
+      await memberToken(testApp, 'bob'),
+    );
     expect(sheet).toMatchObject({ id: a.id, claimedBy: null, claimed: true });
     const raw = JSON.stringify(res.body);
     expect(raw).not.toContain('owner_a');
@@ -477,18 +496,7 @@ describe('Valheim armory character detail + claim history — claimer only for h
     const a = await seedCharacter(1);
     await ensureFixtureHubId(testApp.db, a.serverId, gameId);
     const token = await memberToken(testApp, 'carol');
-    const [u] = nonEmpty(
-      await testApp.db
-        .select({ id: schema.users.id })
-        .from(schema.users)
-        .where(eq(schema.users.username, 'carol')),
-      'carol',
-    );
-    const P = schema.valheimProfiles;
-    await testApp.db
-      .update(P)
-      .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
-      .where(eq(P.id, a.id));
+    await claimAs('carol', a.id);
     const { sheet } = await detailOf(a.id, token);
     expect(sheet.claimedBy?.username).toBe('carol');
   });

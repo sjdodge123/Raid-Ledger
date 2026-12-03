@@ -89,10 +89,16 @@ describe('redactDetailClaimer — the detail read (ROK-2394)', () => {
   });
 
   it('keeps the claimer for a hub member, staff and the claimer', async () => {
-    expect((await redactDetailClaimer(access, MEMBER, 11, sheet)).claimedBy).toEqual(OWNER);
-    expect((await redactDetailClaimer(access, ADMIN, 22, sheet)).claimedBy).toEqual(OWNER);
+    expect(
+      (await redactDetailClaimer(access, MEMBER, 11, sheet)).claimedBy,
+    ).toEqual(OWNER);
+    expect(
+      (await redactDetailClaimer(access, ADMIN, 22, sheet)).claimedBy,
+    ).toEqual(OWNER);
     const own = row(5, 2, { ...OWNER, id: MEMBER.id });
-    expect((await redactDetailClaimer(access, MEMBER, 22, own)).claimedBy?.id).toBe(MEMBER.id);
+    expect(
+      (await redactDetailClaimer(access, MEMBER, 22, own)).claimedBy?.id,
+    ).toBe(MEMBER.id);
   });
 
   it('leaves an unclaimed sheet without a claimed flag', async () => {
