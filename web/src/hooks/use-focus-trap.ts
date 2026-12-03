@@ -105,7 +105,9 @@ function restoreFocus(previous: HTMLElement | null, fallbackRef?: React.RefObjec
 }
 
 /**
- * @param returnFocusRef Where focus goes on close when the opener no longer
+ * @param returnFocusRef Pass a STABLE ref (useRef), not an inline object: it is an
+ *   effect dependency, so a new object each render re-runs the trap.
+ *   Where focus goes on close when the opener no longer
  *   exists (see `restoreFocus`); the opener always wins while it is in the DOM.
  */
 export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
