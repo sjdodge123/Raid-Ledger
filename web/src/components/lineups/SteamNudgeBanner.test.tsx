@@ -201,6 +201,7 @@ describe('SteamNudgeBanner — browser blocks storage (TECH-DEBT L4009)', () => 
     const classes = [banner, ...Array.from(banner.querySelectorAll('*'))].map((el) => el.getAttribute('class') ?? '').join(' ');
     expect(classes).not.toMatch(/(?:^|\s)dark:/);
     expect(classes).not.toMatch(/\b(?:bg|text|border)-blue-\d/);
-    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveClass('min-h-[44px]', 'min-w-[44px]');
+    // ROK-2344: the 44px target is the overlay ::before, so the banner row does not grow.
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveClass('before:h-[max(100%,44px)]', 'before:w-[max(100%,44px)]');
   });
 });
