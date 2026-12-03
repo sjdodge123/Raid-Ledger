@@ -254,7 +254,8 @@ test.describe('Tiebreaker prompt modal', () => {
         await confirmBtn.click();
 
         // TIEBREAKER_REQUIRED error opens the prompt modal
-        const modal = page.locator('[data-testid="tiebreaker-prompt-modal"]');
+        // ROK-2344: the shared Modal holds the heading; the testid marks its body.
+        const modal = page.getByRole('dialog').filter({ has: page.getByTestId('tiebreaker-prompt-modal') });
         await expect(modal).toBeVisible({ timeout: 15_000 });
 
         // Modal should display the tied games
@@ -284,7 +285,8 @@ test.describe('Tiebreaker prompt modal', () => {
         await confirmBtn.click();
 
         // AC: Operator can dismiss tiebreaker, proceeding to decided
-        const modal = page.locator('[data-testid="tiebreaker-prompt-modal"]');
+        // ROK-2344: the shared Modal holds the heading; the testid marks its body.
+        const modal = page.getByRole('dialog').filter({ has: page.getByTestId('tiebreaker-prompt-modal') });
         await expect(modal).toBeVisible({ timeout: 15_000 });
 
         const dismissBtn = modal.getByRole('button', { name: /dismiss|skip|proceed without/i });
@@ -571,7 +573,8 @@ test.describe('Dismiss tiebreaker', () => {
         await expect(confirmBtn).toBeVisible({ timeout: 5_000 });
         await confirmBtn.click();
 
-        const modal = page.locator('[data-testid="tiebreaker-prompt-modal"]');
+        // ROK-2344: the shared Modal holds the heading; the testid marks its body.
+        const modal = page.getByRole('dialog').filter({ has: page.getByTestId('tiebreaker-prompt-modal') });
         await expect(modal).toBeVisible({ timeout: 15_000 });
 
         // Click Dismiss inside the modal — this used to silently 404.
