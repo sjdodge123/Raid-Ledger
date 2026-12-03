@@ -1,5 +1,7 @@
 import { useDiscordLinkAction } from '../../hooks/use-discord-link';
 import { DiscordIcon } from '../icons/DiscordIcon';
+import { Button } from '../ui/button';
+import { BRAND_CTA_LABEL_CLS } from './brand-label-classes';
 
 
 /**
@@ -25,14 +27,10 @@ function ConnectHeader() {
 
 function DiscordConnectButton({ isRedirecting, onClick }: { isRedirecting: boolean; onClick: () => void }) {
     return (
-        <button onClick={onClick} disabled={isRedirecting}
-            className="w-full py-3 px-4 min-h-[44px] bg-[#5865F2] hover:bg-[#4752C4] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-3">
-            {isRedirecting ? (
-                <><span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Redirecting to Discord...</>
-            ) : (
-                <><DiscordIcon className="w-5 h-5" />Connect Discord</>
-            )}
-        </button>
+        <Button variant="discord" size="lg" fullWidth onClick={onClick} loading={isRedirecting}
+            disabled={isRedirecting} loadingLabel="Redirecting to Discord...">
+            <span className={BRAND_CTA_LABEL_CLS}><DiscordIcon className="w-5 h-5" />Connect Discord</span>
+        </Button>
     );
 }
 

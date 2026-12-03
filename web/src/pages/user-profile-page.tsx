@@ -33,6 +33,7 @@ import { isGuestRouteState } from "./user-profile/user-profile-helpers";
 import { TasteProfileSection } from "./user-profile/taste-profile/TasteProfileSection";
 import { ArchetypePill } from "../components/taste-profile/ArchetypePill";
 import { isEmptyTasteProfile } from "../components/taste-profile/taste-profile-helpers";
+import { buttonClass } from "../components/ui/button-classes";
 import "./user-profile-page.css";
 
 /** Loading skeleton for user profile */
@@ -58,7 +59,7 @@ function UserNotFound(): JSX.Element {
           The user you&apos;re looking for doesn&apos;t exist or has been
           removed.
         </p>
-        <Link to="/calendar" className="btn btn-primary">
+        <Link to="/calendar" className={buttonClass({})}>
           Back to Calendar
         </Link>
       </div>

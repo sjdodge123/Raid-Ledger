@@ -8,7 +8,7 @@ import { DISABLED, FOCUS_RING } from './form-classes';
 
 export type ButtonVariant =
     | 'primary' | 'secondary' | 'ghost' | 'destructive' | 'destructive-soft' | 'warning-soft' | 'success-soft'
-    | 'bare';
+    | 'discord' | 'steam' | 'bare';
 export type ButtonSize = 'md' | 'sm' | 'lg';
 
 const VARIANT_CLS: Record<Exclude<ButtonVariant, 'bare'>, string> = {
@@ -19,6 +19,9 @@ const VARIANT_CLS: Record<Exclude<ButtonVariant, 'bare'>, string> = {
     'destructive-soft': 'bg-danger/10 text-danger border border-danger/30 hover:bg-danger/20',
     'warning-soft': 'bg-warning/10 text-warning border border-warning/30 hover:bg-warning/20',
     'success-soft': 'bg-success/10 text-success border border-success/30 hover:bg-success/20',
+    /* ROK-2346: fixed brand tokens (never remapped per scheme), raw white label on every scheme. */
+    discord: 'bg-brand-discord hover:bg-brand-discord-hover text-white',
+    steam: 'bg-brand-steam-dark hover:bg-brand-steam-hover text-white',
 };
 
 /** A brand fill replaces the variant paint; index.css colours the label via `data-brand-label`. */

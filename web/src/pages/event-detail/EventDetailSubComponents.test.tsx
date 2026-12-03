@@ -301,3 +301,12 @@ describe('ROK-1040: EventDetailGameTimeWidget avatar bridge', () => {
         }));
     });
 });
+
+describe('EventDetailTopbar — Invite uses the themed primary (ROK-2340)', () => {
+    it('renders the member Invite button with the Button primary variant, not the retired violet .btn-primary', () => {
+        renderTopbar({ canManageRoster: false });
+        const invite = screen.getByRole('button', { name: 'Invite' });
+        expect(invite.className, 'Invite should paint the themed emerald primary fill').toContain('bg-emerald-600');
+        expect(invite.className, 'Invite still carries a retired legacy .btn class').not.toMatch(/\bbtn(-primary|-sm)?\b/);
+    });
+});

@@ -9,6 +9,7 @@ import {
     clearCapturedQueryToken, peekCapturedQueryToken, setCapturedQueryToken,
 } from '../lib/query-token-capture';
 import { readQueryToken, stripQueryToken } from '../lib/query-token';
+import { Button } from '../components/ui/button';
 
 /**
  * /join route — Deferred signup landing page (ROK-137).
@@ -132,7 +133,7 @@ function JoinInvalidState({ navigate }: { navigate: ReturnType<typeof useNavigat
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
             <h1 className="text-xl font-semibold text-foreground">Invalid Link</h1>
             <p className="text-muted">This join link is invalid or has expired.</p>
-            <button onClick={() => navigate('/calendar')} className="btn btn-secondary">Go to Calendar</button>
+            <Button variant="secondary" onClick={() => navigate('/calendar')}>Go to Calendar</Button>
         </div>
     );
 }

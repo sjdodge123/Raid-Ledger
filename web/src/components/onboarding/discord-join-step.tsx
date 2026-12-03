@@ -1,5 +1,7 @@
 import { useServerInvite } from '../../hooks/use-discord-onboarding';
 import { DiscordIcon } from '../icons/DiscordIcon';
+import { buttonClass } from '../ui/button-classes';
+import { BRAND_CTA_LABEL_CLS } from './brand-label-classes';
 
 /**
  * FTE Wizard Step: Join Discord Server (ROK-403).
@@ -9,8 +11,8 @@ import { DiscordIcon } from '../icons/DiscordIcon';
 function DiscordJoinHeader({ guildName }: { guildName: string }) {
     return (
         <div className="text-center">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-[#5865F2]/20 flex items-center justify-center">
-                <DiscordIcon className="w-8 h-8 text-[#5865F2]" />
+            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-brand-discord/20 flex items-center justify-center">
+                <DiscordIcon className="w-8 h-8 text-brand-discord" />
             </div>
             <h2 className="text-2xl font-bold text-foreground">Join {guildName}</h2>
             <p className="text-muted mt-2">Join the community Discord server to get event notifications, find groups, and stay connected.</p>
@@ -19,12 +21,12 @@ function DiscordJoinHeader({ guildName }: { guildName: string }) {
 }
 
 function JoinServerContent({ isLoading, invite }: { isLoading: boolean; invite: { url?: string | null; guildName?: string | null } | undefined }) {
-    if (isLoading) return <div className="flex items-center justify-center py-4"><span className="w-5 h-5 border-2 border-[#5865F2]/30 border-t-[#5865F2] rounded-full animate-spin" /></div>;
+    if (isLoading) return <div className="flex items-center justify-center py-4"><span className="w-5 h-5 border-2 border-brand-discord/30 border-t-brand-discord rounded-full animate-spin" /></div>;
     if (invite?.url) {
         return (
             <a href={invite.url} target="_blank" rel="noopener noreferrer"
-                className="w-full py-3 px-4 min-h-[44px] bg-[#5865F2] hover:bg-[#4752C4] text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-3">
-                <DiscordIcon className="w-5 h-5" />Join Server
+                className={buttonClass({ variant: 'discord', size: 'lg', fullWidth: true })}>
+                <span className={BRAND_CTA_LABEL_CLS}><DiscordIcon className="w-5 h-5" />Join Server</span>
             </a>
         );
     }

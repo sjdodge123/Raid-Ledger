@@ -263,11 +263,11 @@ it('each field sits in a sm:max-w-md wrapper that also holds its reveal toggle (
             expect(changePassword.mutate).not.toHaveBeenCalled();
         });
 
-        it('Link Discord Account is a Button with the Discord brand fill (ruling 3)', () => {
+        it('Link Discord Account is the Button discord variant on the brand token (ruling 3, ROK-2346)', () => {
             renderWithProviders(<SecureAccountStep onNext={mockOnNext} onSkip={mockOnSkip} />);
             const link = screen.getByRole('button', { name: /link discord account/i });
-            expect(link).toHaveAttribute('data-brand-fill');
-            expect(link).toHaveStyle({ backgroundColor: '#5865F2' });
+            expect(link).toHaveClass('bg-brand-discord', 'hover:bg-brand-discord-hover', 'text-white');
+            expect(link).not.toHaveAttribute('data-brand-fill');
             expect(link.className).toContain('min-h-[44px]');
         });
 

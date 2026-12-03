@@ -241,22 +241,35 @@ describe('LoginPage on the form primitives (ROK-1648)', () => {
         vi.clearAllMocks();
     });
 
-    it('paints each provider button with its brand colour through Button brandColor', () => {
+    it('paints Discord with the brand variant and a server-sent colour through Button brandColor', () => {
         const github = { ...discordProvider, key: 'github', label: 'Continue with GitHub', icon: 'github', color: '#24292F' };
         mockSystemStatus({ isFirstRun: false, authProviders: [discordProvider, github] });
 
         renderWithRouter(<LoginPage />);
 
         const discord = screen.getByRole('button', { name: 'Continue with Discord' });
-        expect(discord).toHaveAttribute('data-brand-fill');
-        expect(discord).toHaveStyle({ backgroundColor: '#5865F2' });
+        expect(discord, 'no server colour → the Discord brand token variant (ROK-2346)')
+            .toHaveClass('bg-brand-discord', 'hover:bg-brand-discord-hover', 'text-white');
+        expect(discord).not.toHaveAttribute('data-brand-fill');
         expect(discord.className).not.toMatch(/ring-offset-slate/);
         const gh = screen.getByRole('button', { name: 'Continue with GitHub' });
         expect(gh).toHaveAttribute('data-brand-fill');
         expect(gh).toHaveStyle({ backgroundColor: '#24292F' });
-        // ROK-1472: the label is chosen by contrast — white on both of these dark fills.
-        expect(discord).toHaveAttribute('data-brand-label', 'light');
+        // ROK-1472: a server-sent fill's label is chosen by contrast — white on this dark fill.
         expect(gh).toHaveAttribute('data-brand-label', 'light');
+    });
+
+    it('paints Discord with the brand variant even when the API sends its hex colour (the real shape)', () => {
+        // api/src/plugins/discord/discord-auth.service.ts getLoginMethod() returns color: '#5865F2'.
+        const apiDiscord = { ...discordProvider, color: '#5865F2' };
+        mockSystemStatus({ isFirstRun: false, authProviders: [apiDiscord] });
+
+        renderWithRouter(<LoginPage />);
+
+        const discord = screen.getByRole('button', { name: 'Continue with Discord' });
+        expect(discord, 'a Discord provider is the brand token variant whatever colour the API sends')
+            .toHaveClass('bg-brand-discord', 'hover:bg-brand-discord-hover', 'text-white');
+        expect(discord, 'the API hex must not reach Button brandColor').not.toHaveAttribute('data-brand-fill');
     });
 
     it('marks the provider button busy + aria-disabled while redirecting', () => {
