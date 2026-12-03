@@ -263,30 +263,23 @@ async function testRepeatInviteSkipped() {
 async function testConcurrentInvitesClaimOnce() {
   const eventId = await createFutureEvent(testApp, adminToken);
   const invitee = await seedInvitee();
-  const emitter = testApp.app.get(EventEmitter2, { strict: false });
-  const emitSpy = jest.spyOn(emitter, 'emit');
-  try {
-    const [a, b] = await Promise.all([
+  const { result: [a, b], dms } = await countDms(() =>
+    Promise.all([
       inviteAs(adminToken, eventId, invitee.discordId),
       inviteAs(adminToken, eventId, invitee.discordId),
-    ]);
-    const dms = emitSpy.mock.calls.filter(
-      ([name]) => name === MEMBER_INVITE_EVENTS.CREATED,
-    ).length;
-    expect({
-      statuses: [a.status, b.status],
-      alreadyInvited: [a.body.alreadyInvited, b.body.alreadyInvited].sort(),
-      invites: await inviteCount(invitee.userId),
-      dms,
-    }).toEqual({
-      statuses: [201, 201],
-      alreadyInvited: [false, true],
-      invites: 1,
-      dms: 1,
-    });
-  } finally {
-    emitSpy.mockRestore();
-  }
+    ]),
+  );
+  expect({
+    statuses: [a.status, b.status],
+    alreadyInvited: [a.body.alreadyInvited, b.body.alreadyInvited].sort(),
+    invites: await inviteCount(invitee.userId),
+    dms,
+  }).toEqual({
+    statuses: [201, 201],
+    alreadyInvited: [false, true],
+    invites: 1,
+    dms: 1,
+  });
 }
 
 describe('ROK-2217/ROK-2395 POST /events/:id/invite-member authorisation', () => {
