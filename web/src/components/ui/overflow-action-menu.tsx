@@ -1,17 +1,19 @@
 /**
  * The "⋯" overflow menu (§4.11 / §4.14), lifted from `ForumActionMenu` (ROK-2344):
  * the `ActionMenuList` popover at ≥1024px (`DESKTOP_MQ`), dismissed by
- * `useMenuDismiss` (Escape also puts focus back on the trigger), and the same
+ * `useMenuDismiss` (outside press) and a `useEscapeLayer` layer (Escape closes
+ * only the menu, even inside a Modal, and puts focus back on the trigger), and the same
  * rows `placement="inline"` in a `BottomSheet` below. Choosing an item closes
  * the menu first. Renders nothing when there is no action.
  */
-import { useCallback, useRef, useState, type JSX, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useRef, useState, type JSX, type MouseEvent } from 'react';
 import { EllipsisHorizontalIcon } from '@heroicons/react/24/outline';
 import { Button } from './button';
 import { BottomSheet } from './bottom-sheet';
 import { ActionMenuList, type ActionMenuItem } from './action-menu';
 import { useMenuDismiss } from './use-menu-dismiss';
 import { useMediaQuery } from '../../hooks/use-media-query';
+import { useEscapeLayer } from '../../hooks/use-escape-layer';
 import { DESKTOP_MQ } from '../../lib/breakpoints';
 
 function closingItems(items: ActionMenuItem[], close: () => void): ActionMenuItem[] {
@@ -37,14 +39,14 @@ export function OverflowActionMenu({ label, items, testId, variant = 'ghost', ic
     const desktop = useMediaQuery(DESKTOP_MQ);
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
-    const rootRef = useMenuDismiss(open && desktop, close);
+    const rootRef = useMenuDismiss(open && desktop, close, { escape: false });
     const triggerRef = useRef<HTMLButtonElement>(null);
+    useEscapeLayer(open && desktop, () => { close(); triggerRef.current?.focus(); });
     if (items.length === 0) return null;
     const rows = closingItems(items, close);
-    const onKeyDown = (e: KeyboardEvent): void => { if (desktop && open && e.key === 'Escape') triggerRef.current?.focus(); };
     const onClick = isolateClicks ? (e: MouseEvent) => e.stopPropagation() : undefined;
     return (
-        <div ref={rootRef} className="relative" onKeyDown={onKeyDown} onClick={onClick}>
+        <div ref={rootRef} className="relative" onClick={onClick}>
             <Button ref={triggerRef} variant={variant} size="sm" iconOnly aria-label={label} aria-haspopup={desktop ? 'menu' : 'dialog'}
                 aria-expanded={open} data-testid={testId} onClick={() => setOpen((v) => !v)}>
                 {icon}

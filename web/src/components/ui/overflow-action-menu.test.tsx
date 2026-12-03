@@ -10,6 +10,7 @@ const media = vi.hoisted(() => ({ desktop: true }));
 vi.mock('../../hooks/use-media-query', () => ({ useMediaQuery: () => media.desktop }));
 
 import { OverflowActionMenu } from './overflow-action-menu';
+import { Modal } from './modal';
 
 const onEdit = vi.fn();
 const items = [
@@ -69,6 +70,24 @@ describe('OverflowActionMenu — desktop popover', () => {
     it('renders nothing without items', () => {
         const { container } = render(<OverflowActionMenu label="Row actions" items={[]} />);
         expect(container).toBeEmptyDOMElement();
+    });
+});
+
+describe('OverflowActionMenu — inside a Modal (desktop)', () => {
+    beforeEach(() => { media.desktop = true; });
+
+    it('one Escape closes only the menu; the Modal stays open', async () => {
+        const user = userEvent.setup();
+        const onModalClose = vi.fn();
+        render(<Modal isOpen onClose={onModalClose} title="Host"><OverflowActionMenu label="Row actions" items={items} /></Modal>);
+        await user.click(screen.getByRole('button', { name: 'Row actions' }));
+        expect(screen.getByRole('menu', { name: 'Row actions' })).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(onModalClose).not.toHaveBeenCalled();
+        expect(screen.getByRole('dialog', { name: 'Host' })).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+        expect(onModalClose).toHaveBeenCalledTimes(1);
     });
 });
 
