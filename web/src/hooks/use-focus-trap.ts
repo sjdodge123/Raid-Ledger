@@ -91,9 +91,27 @@ export function useTabTrap(active: boolean, containerRef: React.RefObject<HTMLEl
     }, [active, containerRef]);
 }
 
+/**
+ * Return focus to the opener on close. When the opener is gone — it left the
+ * DOM, or focus was already on `<body>` because the opener unmounted as the
+ * dialog opened (a phone actions panel that closes itself, ROK-2344) — focus
+ * `fallbackRef` instead, so keyboard and screen-reader users are not dropped
+ * at the top of the page.
+ */
+function restoreFocus(previous: HTMLElement | null, fallbackRef?: React.RefObject<HTMLElement | null>): void {
+    const lost = !previous || !previous.isConnected || previous === document.body;
+    const target = lost ? (fallbackRef?.current ?? previous) : previous;
+    target?.focus();
+}
+
+/**
+ * @param returnFocusRef Where focus goes on close when the opener no longer
+ *   exists (see `restoreFocus`); the opener always wins while it is in the DOM.
+ */
 export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
     active: boolean,
     initialFocusRef?: React.RefObject<HTMLElement | null>,
+    returnFocusRef?: React.RefObject<HTMLElement | null>,
 ) {
     const containerRef = useRef<T>(null);
     const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -115,9 +133,9 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
             cancelAnimationFrame(timer);
-            previousFocusRef.current?.focus();
+            restoreFocus(previousFocusRef.current, returnFocusRef);
         };
-    }, [active, handleKeyDown, initialFocusRef]);
+    }, [active, handleKeyDown, initialFocusRef, returnFocusRef]);
 
     return containerRef;
 }

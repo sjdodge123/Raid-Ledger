@@ -292,6 +292,21 @@ it('disables Delete button when deleteMutation is pending', () => {
     });
 });
 
+describe('CharacterCard — ROK-2344 focus after the phone panel Delete', () => {
+    it('returns focus to the kebab when the dialog closes, since the panel Delete unmounted', async () => {
+        vi.spyOn(useCharacterMutationsHook, 'useDeleteCharacter').mockReturnValue({ mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof useCharacterMutationsHook.useDeleteCharacter>);
+        renderWithRouter(<CharacterCard character={createMockCharacter()} onEdit={vi.fn()} />);
+        const kebab = screen.getByLabelText('Character actions');
+        fireEvent.click(kebab);
+        const panelDelete = at(screen.getByTestId('mobile-actions-panel').querySelectorAll('button'), 1);
+        panelDelete.focus();
+        fireEvent.click(panelDelete);
+        fireEvent.click(await screen.findByTestId('confirm-dialog-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
+        expect(document.activeElement, 'focus should land on the kebab, not <body>').toBe(kebab);
+    });
+});
+
 describe('CharacterCard — ROK-1751 badge slot context', () => {
     it('passes the character gameId to the character-card:badges slot', () => {
         vi.spyOn(useCharacterMutationsHook, 'useDeleteCharacter').mockReturnValue({ mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof useCharacterMutationsHook.useDeleteCharacter>);
