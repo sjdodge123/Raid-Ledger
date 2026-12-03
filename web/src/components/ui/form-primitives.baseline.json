@@ -114,7 +114,6 @@
     "components/onboarding/connection-step.tsx": 3,
     "components/onboarding/games-step.tsx": 2,
     "components/players/players-mobile-toolbar.tsx": 1,
-    "components/profile/AvatarSelectorModal.tsx": 1,
     "components/profile/CharacterCard.tsx": 5,
     "components/profile/UserEventSignups.tsx": 1,
     "components/profile/my-watched-games-section.tsx": 2,
