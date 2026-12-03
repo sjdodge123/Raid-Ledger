@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { ChevronLeftIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { IconButton } from '../../components/ui/icon-button';
 
 /**
  * The compact title row the phone scheduling sheets draw INSIDE `BottomSheet`
@@ -27,8 +28,6 @@ export interface SheetTitleRowProps {
     backTestId?: string | undefined;
 }
 
-const ICON_BUTTON = 'flex min-h-[44px] min-w-[44px] items-center justify-center text-muted transition-colors hover:text-foreground';
-
 export function SheetTitleRow({
     title, onClose, testId = 'sheet-title-row', onBack, backLabel = 'Back', backTestId = 'sheet-back',
 }: SheetTitleRowProps): JSX.Element {
@@ -39,15 +38,15 @@ export function SheetTitleRow({
         >
             <div className="flex min-w-0 items-center gap-1">
                 {onBack && (
-                    <button type="button" data-testid={backTestId} aria-label={backLabel} onClick={onBack} className={`-ml-2 ${ICON_BUTTON}`}>
+                    <IconButton data-testid={backTestId} aria-label={backLabel} onClick={onBack} className="-ml-2">
                         <ChevronLeftIcon className="h-5 w-5" />
-                    </button>
+                    </IconButton>
                 )}
                 <h2 className="truncate text-sm font-medium text-foreground">{title}</h2>
             </div>
-            <button type="button" aria-label="Close sheet" onClick={onClose} className={`-mr-2 ${ICON_BUTTON}`}>
+            <IconButton aria-label="Close sheet" onClick={onClose} className="-mr-2">
                 <XMarkIcon className="h-5 w-5" />
-            </button>
+            </IconButton>
         </div>
     );
 }

@@ -14,6 +14,7 @@ import { LazyAdminSubmenuContent, LazyGameTimeDrawer, LazyProfileSubmenuContent 
 import { prefetchMoreDrawerContent } from './more-drawer-chunks';
 import { nativeFetch } from '../../lib/api/native-fetch';
 import { PluginSlot } from '../../plugins';
+import { IconButton } from '../ui/icon-button';
 
 interface MoreDrawerProps {
     isOpen: boolean;
@@ -60,11 +61,11 @@ function DrawerHeader({ onClose }: { onClose: () => void }) {
     return (
         <div className="flex items-center justify-between p-4 border-b border-edge-subtle">
             <span className="text-lg font-semibold text-foreground">More</span>
-            <button onClick={onClose} className="p-2 text-muted hover:text-foreground transition-colors rounded-lg hover:bg-panel" aria-label="Close menu">
+            <IconButton onClick={onClose} className="-mr-2" aria-label="Close menu">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
-            </button>
+            </IconButton>
         </div>
     );
 }

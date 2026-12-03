@@ -17,6 +17,7 @@ import type { JSX, ReactNode } from 'react';
 import { CoopPill } from '../lineups/CoopPill';
 import { PriceTag, ScalarPriceBadge } from './PriceBadge';
 import { formatPlaytime, type GameBadgeData } from './game-badges.helpers';
+import { TOUCH_HIT_44 } from '../ui/icon-button-classes';
 
 export { PriceBadge, PriceTag, ScalarPriceBadge } from './PriceBadge';
 export { CoopPill } from '../lineups/CoopPill';
@@ -68,7 +69,7 @@ function BadgePill({ cls, activate, children }: {
     return (
         <button
             type="button"
-            className={`${cls} pointer-events-auto cursor-pointer hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1`}
+            className={`${cls} ${TOUCH_HIT_44} pointer-events-auto cursor-pointer hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1`}
             aria-label={activate.label}
             onClick={(event) => {
                 event.preventDefault();
@@ -321,8 +322,12 @@ export function GameBadgeRow({
     activation?: GameBadgeActivation;
 }): JSX.Element {
     const full = variant === 'full';
+    // ROK-2344: an activatable pill (20px) carries a 44px touch overlay that
+    // spills 12px above and below. Two wrapped lines of them need 2 × 12px
+    // between them on touch, or the lower pill's overlay takes the upper's taps.
+    const coarseGap = activation?.owners || activation?.players ? 'pointer-coarse:gap-y-6' : '';
     return (
-        <div className={`flex flex-wrap items-center gap-1 ${className}`}>
+        <div className={`flex flex-wrap items-center gap-1 ${coarseGap} ${className}`}>
             <OwnershipPills game={game} full={full} owners={activation?.owners} />
             <RowPrice game={game} mode={price} />
             {full && <FullRowTail game={game} players={activation?.players} />}
