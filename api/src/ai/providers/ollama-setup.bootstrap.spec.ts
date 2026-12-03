@@ -60,9 +60,10 @@ describe('OllamaSetupService — bootstrap auto-recovery plugin gate', () => {
   it('does not recover Ollama while the AI plugin is off', async () => {
     isActive.mockReturnValue(false);
     await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
-    expect(isActive).toHaveBeenCalledWith(AI_MANIFEST.id);
-    expect(mockSettings.get).not.toHaveBeenCalled();
+    await new Promise((r) => setImmediate(r));
     expect(mockNative.startService).not.toHaveBeenCalled();
+    expect(mockSettings.get).not.toHaveBeenCalled();
+    expect(isActive).toHaveBeenCalledWith(AI_MANIFEST.id);
   });
 
   it('restarts a stopped Ollama service while the AI plugin is on', async () => {

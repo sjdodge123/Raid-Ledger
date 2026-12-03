@@ -29,6 +29,7 @@ describe('AiChatTestController — ai-chat-simulate plugin gate', () => {
 
   it('returns the disabled reply without calling the service while the AI plugin is off', async () => {
     isActive.mockReturnValue(false);
+    handleInteraction.mockResolvedValue({ content: 'LLM reply' });
     const res = await controller.aiChatSimulate(body);
     expect(res).toEqual({
       content: AI_CHAT_DISABLED_COPY,
@@ -36,8 +37,8 @@ describe('AiChatTestController — ai-chat-simulate plugin gate', () => {
       components: [],
       rows: [],
     });
-    expect(isActive).toHaveBeenCalledWith(AI_MANIFEST.id);
     expect(handleInteraction).not.toHaveBeenCalled();
+    expect(isActive).toHaveBeenCalledWith(AI_MANIFEST.id);
   });
 
   it('passes the service reply through unchanged while the AI plugin is on', async () => {
