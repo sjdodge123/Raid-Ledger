@@ -46,16 +46,39 @@ async function expectTapTarget(control: Locator, name: string): Promise<void> {
     expect(box.height, `${name} hit height`).toBeGreaterThanOrEqual(MIN_TAP);
 }
 
-/** Fails naming the control when its `::before` overlay is under 44px (or absent). */
+/**
+ * Fails naming the control when its `::before` overlay is under 44px (or
+ * absent), or when a tap just inside one of the overlay's corners (or at its
+ * centre) lands on anything but the control — a neighbour's overlay painted
+ * on top, or an `overflow-hidden` ancestor clipping it, would steal that tap.
+ */
 async function expectOverlayTapTarget(control: Locator, name: string): Promise<void> {
     await expect(control).toBeVisible();
     const hit = await control.evaluate((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
         const before = getComputedStyle(el, '::before');
-        return { width: parseFloat(before.width), height: parseFloat(before.height), coarse: matchMedia('(pointer: coarse)').matches };
+        const width = parseFloat(before.width);
+        const height = parseFloat(before.height);
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const dx = width / 2 - 2; // 2px inside each edge of the overlay
+        const dy = height / 2 - 2;
+        const points = [[cx, cy], [cx - dx, cy - dy], [cx + dx, cy - dy], [cx - dx, cy + dy], [cx + dx, cy + dy]]
+            .filter(([x = -1, y = -1]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight);
+        const stolen = points.flatMap(([x = 0, y = 0]) => {
+            const target = document.elementFromPoint(x, y);
+            if (target && el.contains(target)) return [];
+            const what = target ? `<${target.tagName.toLowerCase()}> "${target.getAttribute('aria-label') ?? target.textContent?.trim().slice(0, 30) ?? ''}"` : 'nothing';
+            return [`(${Math.round(x)},${Math.round(y)}) → ${what}`];
+        });
+        return { width, height, checked: points.length, stolen, coarse: matchMedia('(pointer: coarse)').matches };
     });
     expect(hit.coarse, 'the mobile project emulates a touch (coarse) pointer').toBe(true);
     expect(hit.width, `${name} ::before hit width`).toBeGreaterThanOrEqual(MIN_TAP);
     expect(hit.height, `${name} ::before hit height`).toBeGreaterThanOrEqual(MIN_TAP);
+    expect(hit.checked, `${name}: overlay points inside the viewport`).toBeGreaterThanOrEqual(1);
+    expect(hit.stolen, `${name}: taps inside its 44px overlay that land on another element`).toEqual([]);
 }
 
 test.describe('Tap targets — IconButton and dense chips (ROK-2344)', () => {
@@ -85,10 +108,16 @@ test.describe('Tap targets — IconButton and dense chips (ROK-2344)', () => {
         await expectTapTarget(drawer.getByRole('button', { name: 'Close menu' }), 'Close menu');
     });
 
-    test('a /games card player-count badge has a 44px touch target (audit L10)', async ({ page }) => {
+    test('a /games card player-count and owners badge each own their 44px touch target (audit L10)', async ({ page }) => {
         await page.goto('/games');
         const badge = page.getByRole('button', { name: /^Filter to games for .+ players$/ }).first();
         await expectOverlayTapTarget(badge, 'player-count badge');
+        // The owners pill sits ABOVE a wrapped player pill, whose later-painted
+        // overlay is the one that used to take its taps. Seed data decides
+        // whether any game has owners; say so rather than pass silently.
+        const owners = page.getByRole('button', { name: /^Filter to games at least \d+ members own$/ }).first();
+        if (await owners.count()) await expectOverlayTapTarget(owners, 'owners badge');
+        else test.info().annotations.push({ type: 'note', description: 'no /games card has owners in this seed: owners badge not measured' });
     });
 
     test('a /players Sources checkbox row is at least 44px (audit L11)', async ({ page }) => {

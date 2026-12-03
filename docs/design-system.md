@@ -312,9 +312,13 @@ is no `font-light`.
   A dense control that must not grow its row takes the target as a transparent `::before` instead of a
   bigger box (ROK-2344, `icon-button-classes.ts`): `HIT_OVERLAY_44` always (`IconButton hitArea="overlay"`),
   `TOUCH_HIT_44` on `pointer: coarse` only — the event roster's name links and the `/games` card
-  player-count / owners badges. The overlay must cover no neighbouring control (leave ≥ the overflow as
-  gap) and no `overflow-hidden` ancestor may sit within 10px of it. Never a vertical negative margin
-  on a 44px box to fake the same thing.
+  player-count / owners badges. The overlay spills (44px − control size) / 2 past each side (12px for
+  a 20px badge, 10px for a 24px name link). It must cover no neighbouring control: on `pointer-coarse`
+  leave at least that spill as gap to a plain neighbour, and the sum of both spills between two
+  overlaid neighbours (`/games` badge rows: `pointer-coarse:gap-y-6`; roster entries:
+  `pointer-coarse:space-y-3`/`space-y-5`). No `overflow-hidden` ancestor may sit closer than the spill.
+  `tap-targets.smoke.spec.ts` checks the overlay's corners with `elementFromPoint`. Never a vertical
+  negative margin on a 44px box to fake the same thing.
 
 ### 2.6 Motion
 
