@@ -14,8 +14,8 @@ import {
 } from '../../../guilds/guild-access.service';
 import {
   HUB_NOT_FOUND,
-  findHiddenAt,
-  isHiddenFrom,
+  findHubVisibility,
+  hubRowHiddenFrom,
 } from '../../../guilds/hub-hidden.helpers';
 import { HubKindRegistry } from '../../../guilds/hub-kind.registry';
 import {
@@ -72,17 +72,18 @@ export class SteamStatsReadService {
     if (appId === null || !target || target.gameId === null) {
       return { available: false };
     }
-    return this.build(actor.id, guildId, appId, target.gameId);
+    return this.build(actor, guildId, appId, target.gameId);
   }
 
   private async assertMemberOrStaff(
     actor: GuildActor,
     guildId: number,
   ): Promise<void> {
-    const missing = (await findHiddenAt(this.db, guildId)) === undefined;
+    // ROK-2383: one guild read answers both "exists" and "hidden from".
+    const hub = await findHubVisibility(this.db, guildId);
     if (
-      missing ||
-      (await isHiddenFrom(this.db, actor, guildId)) ||
+      hub === undefined ||
+      hubRowHiddenFrom(actor, hub) ||
       !(await this.access.canView(actor, guildId))
     ) {
       throw new NotFoundException(HUB_NOT_FOUND);
@@ -90,16 +91,18 @@ export class SteamStatsReadService {
   }
 
   private async build(
-    viewerId: number,
+    actor: GuildActor,
     guildId: number,
     appId: number,
     gameId: number,
   ): Promise<Available> {
+    const viewerId = actor.id;
     const memberIds = await this.liveMemberIds(guildId);
     const rows = await this.repo.memberRows(
       [...new Set([...memberIds, viewerId])],
       appId,
       gameId,
+      actor,
     );
     const members = rows.filter((r) => memberIds.has(r.userId));
     const viewer = rows.find((r) => r.userId === viewerId);

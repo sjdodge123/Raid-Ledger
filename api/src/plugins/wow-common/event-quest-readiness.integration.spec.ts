@@ -433,3 +433,75 @@ describe('GET quest-readiness — access + D7 (ROK-1911)', () => {
     expect(progress.body).toEqual([]);
   });
 });
+
+/** An event on the Forever game with no guild (ROK-2387: staff-only names). */
+async function createGuildlessEvent(): Promise<number> {
+  const start = new Date(Date.now() + 24 * HOUR);
+  const [event] = await testApp.db
+    .insert(schema.events)
+    .values({
+      title: 'Readiness no guild',
+      creatorId: testApp.seed.adminUser.id,
+      duration: [start, new Date(start.getTime() + HOUR)],
+      gameId: await ensureGame(FOREVER_SLUG),
+      guildId: null,
+      contentInstances: [{ id: 63, name: 'Wailing Caverns' }],
+    })
+    .returning();
+  return defined(event, 'guildless event').id;
+}
+
+/**
+ * ROK-2387 — `ownerDiscordNames` (characterId → the owner's linked Discord
+ * name) only for staff or a member of the event's guild hub; a signup-only
+ * viewer gets none. The test bot is offline, so the label is the stored
+ * @username; only a real snowflake `discordId` resolves (`qr-*` ids do not).
+ */
+describe('GET quest-readiness — owner Discord names (ROK-2387)', () => {
+  const LABEL = 'qr_ready_discord';
+
+  beforeAll(async () => {
+    await testApp.db
+      .update(schema.users)
+      .set({ discordId: '330000000000000001', username: LABEL })
+      .where(eq(schema.users.id, users.ready.id));
+  });
+
+  it('a guild member who is not signed up gets the linked owner label keyed by characterId', async () => {
+    const res = await readiness(foreverEvent, users.member.token);
+    expect(res.status).toBe(200);
+    const dto = EventQuestReadinessSchema.parse(res.body);
+    expect(dto.ownerDiscordNames).toEqual({ [charIds.ready]: LABEL });
+  });
+
+  it('staff get the label', async () => {
+    const res = await readiness(foreverEvent, adminToken);
+    expect(res.status).toBe(200);
+    const dto = EventQuestReadinessSchema.parse(res.body);
+    expect(dto.ownerDiscordNames).toEqual({ [charIds.ready]: LABEL });
+  });
+
+  it('a signup-only viewer gets 200 with no names', async () => {
+    for (const who of ['ticker', 'ready'] as const) {
+      const res = await readiness(foreverEvent, users[who].token);
+      expect(res.status).toBe(200);
+      expect(res.body).not.toHaveProperty('ownerDiscordNames');
+      expect(JSON.stringify(res.body)).not.toContain(LABEL);
+    }
+  });
+
+  it('an event with no guild: staff get names, a signup-only viewer does not', async () => {
+    const eventId = await createGuildlessEvent();
+    await signUp(eventId, users.ready.id, charIds.ready);
+    await signUp(eventId, users.ticker.id, charIds.ticker);
+    const staff = EventQuestReadinessSchema.parse(
+      (await readiness(eventId, adminToken)).body,
+    );
+    expect(staff.ownerDiscordNames).toEqual({ [charIds.ready]: LABEL });
+    const signupOnly = await readiness(eventId, users.ticker.token);
+    expect(signupOnly.status).toBe(200);
+    expect(signupOnly.body).not.toHaveProperty('ownerDiscordNames');
+    expect(JSON.stringify(signupOnly.body)).not.toContain(LABEL);
+    expect((await readiness(eventId, users.member.token)).status).toBe(403);
+  });
+});

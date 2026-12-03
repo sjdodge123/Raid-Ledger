@@ -15,7 +15,7 @@ function GameChip({ entry }: { entry: CarriedForwardEntryDto }): JSX.Element {
   return (
     <span
       data-testid="carried-forward-chip"
-      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-secondary bg-zinc-800 border border-edge rounded-full"
+      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-secondary bg-panel border border-edge rounded-full"
     >
       {entry.gameCoverUrl && (
         <img

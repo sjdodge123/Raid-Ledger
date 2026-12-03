@@ -378,3 +378,51 @@ describe('GET …/servers/:id/pins — cap and unlinked maps', () => {
     expect(flat(named)).toEqual([`Ragnar|${a}|Bed|1|L1|false`]);
   });
 });
+
+/** ROK-2387 — claim the profile for a user with a real Discord snowflake. */
+async function claimByLinkedOwner(profileId: number, owner: string) {
+  const [u] = nonEmpty(
+    await testApp.db
+      .insert(schema.users)
+      .values({ discordId: '523456789012345678', username: owner })
+      .returning({ id: schema.users.id }),
+    `owner ${owner}`,
+  );
+  await testApp.db
+    .update(schema.valheimProfiles)
+    .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
+    .where(eq(schema.valheimProfiles.id, profileId));
+}
+
+describe('ROK-2387 …/servers/:id/pins — owner Discord names (members/staff only)', () => {
+  it('a member and staff get the claimed owner label keyed by characterId; unclaimed pins get none', async () => {
+    const claimed = await character('Ragnar', W1, [pin('Bed', 1)]);
+    await character('Bjorn', W1, [pin('Bed', 2)]);
+    await claimByLinkedOwner(claimed, 'srvowner');
+    const want = { [String(claimed)]: 'srvowner' };
+    expect((await pinsOf(tokens.member)).ownerDiscordNames).toEqual(want);
+    expect((await pinsOf(tokens.operator)).ownerDiscordNames).toEqual(want);
+  });
+
+  it('a signed-in visitor gets the hub 404 with no label in the body', async () => {
+    const claimed = await character('Ragnar', W1, [pin('Bed', 1)]);
+    await claimByLinkedOwner(claimed, 'srvowner');
+    const visitor = await get(tokens.visitor);
+    expect(visitor.status).toBe(404);
+    expect(visitor.text).not.toContain('srvowner');
+    expect(visitor.body).not.toHaveProperty('ownerDiscordNames');
+  });
+
+  it('an unlinked map and no claimed owner → the key is omitted', async () => {
+    await character('Ragnar', W1, [pin('Bed', 1)]);
+    await insertMap({
+      steamId: '76561198000088888',
+      playerId: '1000000000088888',
+      world: W1,
+      profileId: null,
+      pins: [pin('Death', 2)],
+    });
+    seededSteamIds.push('76561198000088888');
+    expect(await pinsOf(tokens.member)).not.toHaveProperty('ownerDiscordNames');
+  });
+});

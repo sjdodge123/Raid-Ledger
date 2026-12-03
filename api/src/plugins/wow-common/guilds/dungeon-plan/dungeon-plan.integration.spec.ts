@@ -589,3 +589,42 @@ describe('dungeon-plan — no outbound network (I11)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * ROK-2387 — `ownerDiscordNames` (characterId → the owner's linked Discord
+ * name) ships only to a hub member or staff. The test bot is offline, so the
+ * label is the stored @username; only a real snowflake `discordId` resolves.
+ */
+describe('ROK-2387 owner Discord names (members/staff only)', () => {
+  beforeAll(async () => {
+    await testApp.db
+      .update(schema.users)
+      .set({ discordId: '412387000000000001' })
+      .where(eq(schema.users.id, users.lead.id));
+  });
+
+  it('a member and staff get the picked character owner label', async () => {
+    const asLead = await plan(
+      guilds.alliance,
+      [chars.inRange],
+      users.lead.token,
+    );
+    expect(asLead.ownerDiscordNames).toEqual({ [chars.inRange]: 'lead' });
+    const asStaff = await plan(guilds.alliance, [chars.inRange], adminToken);
+    expect(asStaff.ownerDiscordNames).toEqual({ [chars.inRange]: 'lead' });
+  });
+
+  it('a signed-in visitor gets the plan without any label', async () => {
+    const res = await get(
+      planUrl(guilds.alliance, [chars.inRange]),
+      users.outsider.token,
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('ownerDiscordNames');
+  });
+
+  it('an owner without a linked Discord account → the key is omitted', async () => {
+    const body = await plan(guilds.neutral, hordeChars, adminToken);
+    expect(body).not.toHaveProperty('ownerDiscordNames');
+  });
+});

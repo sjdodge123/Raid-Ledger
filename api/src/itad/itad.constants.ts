@@ -8,6 +8,8 @@ export const ITAD_BASE_URL = 'https://api.isthereanydeal.com';
 export const ITAD_RATE_LIMIT_MS = 150;
 /** Redis cache TTL for lookup results (24h) */
 export const ITAD_LOOKUP_CACHE_TTL = 86_400;
+/** Redis cache TTL for a "not on ITAD" lookup (7d) — ROK-2383 #15 */
+export const ITAD_LOOKUP_MISS_CACHE_TTL = 604_800;
 /** Redis cache TTL for search results (1h) */
 export const ITAD_SEARCH_CACHE_TTL = 3_600;
 /** Redis cache TTL for info results (24h) */
@@ -76,6 +78,20 @@ export interface ItadGame {
 export interface ItadLookupResponse {
   found: boolean;
   game?: ItadGame;
+}
+
+/** Cached under the lookup key when ITAD answered "not found". */
+export interface ItadLookupMiss {
+  found: false;
+}
+
+export const ITAD_LOOKUP_MISS: ItadLookupMiss = { found: false };
+
+/** True for a cached negative lookup (an `ItadGame` has no `found`). */
+export function isItadLookupMiss(
+  value: ItadGame | ItadLookupMiss,
+): value is ItadLookupMiss {
+  return 'found' in value && value.found === false;
 }
 
 export interface ItadReview {

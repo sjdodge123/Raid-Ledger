@@ -6,6 +6,7 @@
 import type { JSX } from 'react';
 import type { HubMemberRow } from '../../hub-module';
 import { lastSeenLabel } from './server-member.helpers';
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
 
 /** The member's Raid Ledger name — the row's identity (phone card line), so a never-played member is not an anonymous "—". */
 export function PlayerCell({ row }: { row: HubMemberRow }): JSX.Element {
@@ -13,7 +14,9 @@ export function PlayerCell({ row }: { row: HubMemberRow }): JSX.Element {
 }
 
 export function CharacterCell({ row }: { row: HubMemberRow }): JSX.Element {
-    return <span data-testid="server-member-character">{row.server?.characterName ?? '—'}</span>;
+    const characterName = row.server?.characterName ?? null;
+    if (characterName === null) return <span data-testid="server-member-character">—</span>;
+    return <span className="inline-flex min-w-0 max-w-full" data-testid="server-member-character"><CharacterOwnerName name={characterName} ownerDiscordName={row.server?.ownerDiscordName} /></span>;
 }
 
 export function OnlineCell({ row }: { row: HubMemberRow }): JSX.Element {

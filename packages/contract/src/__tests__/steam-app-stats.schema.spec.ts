@@ -88,6 +88,7 @@ describe('Core setup (§3.2, D7)', () => {
       ['steam-api-key', 'admin_setting', false],
       ['player-steam-link', 'steam_link', false],
       ['discord-forum-sync', 'discord_channel', false],
+      ['discord-event-role', 'other', false],
     ]);
     expect(hubManifestProblems(HUB_PLUGIN_MANIFESTS)).toEqual([]);
   });

@@ -70,11 +70,25 @@ schemes' surface, panel and `-500/10` tint (celestial binds).
 | `text-blue-400` / `-300` | `#60a5fa` / `#93c5fd` | `#1d4ed8` blue-700, worst 4.51:1 | `:710-711` |
 | `text-teal-400` | `#2dd4bf` | `#115e59` teal-800, worst 5.04:1 (celestial; teal-700 is 3.64) | `:708` |
 | `text-gray-400` | `#9ca3af` | `#374151` gray-700, worst 6.18:1 (celestial, raw `/20` chip) — inside a fixed `bg-gray-900` panel `:834` keeps `#9ca3af` (6.99:1 on `#111827`; `:827-830` keep green / blue / purple / yellow-400 the same way) | `:709` |
+| `text-gray-300` | `#d1d5db` | `#374151` gray-700, as `text-gray-400` (ROK-2338) | `:786` |
+| `text-gray-500` | `#6b7280` | `#4b5563` gray-600, worst 5.03:1 (ROK-2338) | `:787` |
+| `text-green-300` | `#86efac` | `#166534` green-800, as `text-green-400` (ROK-2338) | `:788` |
+| `text-purple-300` | `#d8b4fe` | `#6d28d9` violet-700, as `text-purple-400` (ROK-2338) | `:789` |
+| `text-violet-300` / `-400` | `#c4b5fd` / `#a78bfa` | `#6d28d9` violet-700, worst 4.73:1 (celestial tint) (ROK-2338) | `:790-791` |
+| `text-sky-300` | `#7dd3fc` | `#075985` sky-800, worst 5.16:1 (ROK-2338) | `:792` |
+| `text-orange-400` | `#fb923c` | `#9a3412` orange-800, worst 4.98:1 (ROK-2338) | `:793` |
+| `text-rose-400` | `#fb7185` | `#9f1239` rose-800, worst 5.31:1 (ROK-2338) | `:794` |
+| `text-fuchsia-400` | `#e879f9` | `#86198f` fuchsia-800, worst 5.51:1 — the `LiveBadge` on cover art keeps `#e879f9` via the `.badge-overlay` restore `:906` (ROK-2338) | `:795` |
+| `text-yellow-300` / `-600` | `#fde047` / `#ca8a04` | `#854d0e` yellow-800, as `text-yellow-400` (ROK-2338) | `:796-797` |
+| `hover:text-violet-300`, `hover:text-emerald-200` / `-400`, `hover:text-blue-300` / `-400`, `hover:text-indigo-300` / `-400` | the raw hue | one step darker than the plain repaint: violet-800 `#5b21b6`, emerald-900 `#064e3b`, blue-800 `#1e40af`, indigo-800 `#3730a3` (ROK-2338) | `:816-822` |
+| `group-hover:text-emerald-300` / `-400`, `group-hover:text-indigo-400` | the raw hue | emerald-900 `#064e3b` / indigo-800 `#3730a3` under `.group:hover` (ROK-2338) | `:823-825` |
+| keep-dark inside a fixed `bg-gray-900` panel (WoW item tooltip) | — | `text-gray-300` / `-500`, `text-orange-400`, `text-yellow-300` / `-600` keep their dark shades (`#d1d5db`, `#6b7280`, `#fb923c`, `#fde047`, `#ca8a04`), like gray / green / blue / purple / yellow-400 at `:932-936` (ROK-2338). gray-500 there is ~3.6:1 — pre-existing, in TECH-DEBT-BACKLOG | `:937-941` |
 | `bg-<hue>-500/10` tint | the raw 10% hue | `<hue>-100` at 0.4–0.5 alpha | `:732-756` |
 | `bg-indigo-500/15` / `bg-green-500/15` / `bg-teal-500/15` / `bg-purple-500/15` (cron category chips) | the raw 15% hue | `<hue>-100` at 0.6 alpha | `:757-760` |
 | `bg-amber-500/5` | the raw 5% hue | `amber-100` at 0.35 alpha (a wash — its border carries the edge) | `:738` |
 | `bg-amber-500/15` / `bg-amber-500/20` fill (role badge, DemoDataCard badge, LFG "now" chip) | the raw 15% / 20% hue | `amber-100` at 0.6 / 0.7 alpha | `:739-740` |
 | `hover:bg-amber-500/20` / `hover:bg-amber-500/30` | the raw 20% / 30% hue | `amber-100` at 0.7 / `amber-200` at 0.6 — the `/30` steps to amber-200 so it shows over a `/20` base | `:768-769` |
+| `bg-blue-600/30` / `bg-green-600/30` / `bg-red-600/30` / `bg-purple-600/30` / `bg-indigo-600/30` (role chips), `bg-amber-950/40` / `bg-purple-950/40` (talent pills), `bg-amber-600/30` / `bg-blue-600/30` (PUG badges), `bg-blue-500/15` / `bg-blue-500/20` / `bg-purple-500/20` (role, plugin, cron and plan-status chips) | the raw tint — 2.2–4.3:1 under its repainted `-300` / `-400` text on celestial | `<hue>-100` at 0.6 (`/20` at 0.7); every shipped text+tint pair is measured by `raw-hue-light.guard.test.ts` (ROK-2338) | `:858-868` |
 | `hover:bg-amber-500/10` | the raw 10% hue | `amber-300` at 0.5 — a ≥1.04 step over every light panel and surface (`amber-100` is ~1.01 on light and holy, 1.00 on the quest-log and dawn surfaces; `amber-200` is 1.01 on the quest-log panel and celestial surface) | `:770` |
 | `bg-amber-500/70`, `bg-red-500/50` (any unlisted alpha) | the raw hue | **no override** → use `bg-warning/70` / `bg-danger/50` | — |
 | `border-<hue>-500/30` | the raw 30% hue | `<hue>-300` at 0.5–0.7 alpha (indigo / teal / purple `/30` at `:787-789`) | `:776-791` |
@@ -95,9 +109,11 @@ Only the hues listed at `:732-760` get the tint treatment — `red`, `amber`, `e
 label would go near-black on light (`--color-foreground` is `#0f172a` there). `:840-848`
 forces `--color-foreground: #ffffff` for `.text-foreground` on `.bg-blue-600`,
 `.bg-indigo-600`, `.bg-emerald-600`, `.bg-purple-600`, `.bg-red-600`, `.bg-red-500`,
-`.bg-amber-600`, `.bg-violet-600` and Discord's `#5865F2`. Use `text-foreground` on a
+`.bg-amber-600` and `.bg-violet-600`. Use `text-foreground` on a
 solid accent button — not `text-white`, which opts out of that rule's bookkeeping.
-**`Button brandColor` is not in that list** (ruling 2026-10-04, ROK-1472): it emits
+**Brand fills are not in that list.** The Discord / Steam `Button` variants and every
+`bg-brand-*` surface carry a raw `text-white` (fixed brand tokens, ROK-2346 — see "Fixed brand
+tokens" below). **`Button brandColor` is not in that list either** (ruling 2026-10-04, ROK-1472): it emits
 `data-brand-label="light|dark"` from `brandLabelFor` (`web/src/lib/brand-label.ts`) and `:892-896`
 paints white or `#0f172a` — whichever has the higher contrast on the runtime fill — on every scheme.
 **Exception — a token fill takes `text-white`:** `bg-success` (and any other token fill) is
@@ -116,7 +132,7 @@ on the theme surface, so the light family's contrast bumps are wrong there. Put
 under every light scheme. Consumer: `event-card.tsx` only — the badges that sit ON the cover art; a
 chip on the themed surface never carries it (ROK-1472). Guarded by `web/src/styles/badge-overlay.test.ts`
 and `web/src/styles/badge-overlay-art-only.guard.test.ts`; the first also fails when a cover badge paints a light-repainted
-class with no restore here (the `SeriesBadge` indigo, the Game Time cyan). A cover badge spelled with an
+class with no restore here (the `SeriesBadge` indigo, the Game Time cyan, the `LiveBadge` fuchsia — `text-fuchsia-400` restored to `#e879f9`, ROK-2338). A cover badge spelled with an
 accent token (the status badge's `STATUS_STYLES`: `bg-success/10 text-success border-success/30`, and the
 `warning` / `danger` equivalents) needs no class restore: the same block re-declares `--color-success` /
 `-warning` / `-danger` on `.badge-overlay` itself with the dark `@theme` values, so every alpha and every
@@ -293,3 +309,19 @@ Frequency in `web/src/components`, with the page-level scale beside it (design-s
 
 `web/src/styles/media-well.guard.test.ts` fails if either is redeclared or the pair drops below AA.
 
+## Fixed brand tokens (one value in every scheme, ROK-2346)
+
+Third-party brand colours. Declared once in `@theme` (`web/src/index.css`); no scheme block
+remaps them — a brand is the same in every theme. The label on a brand fill is a raw `text-white`.
+
+| Token | Utility | Every scheme | Role |
+|---|---|---|---|
+| `--color-brand-discord` | `bg-brand-discord`, `text-brand-discord`, `/10` `/20` `/30` tints | `#5865F2` | Discord blurple: the `Button variant="discord"` fill, the Discord logo tile, the Discord join banner, a Discord icon on a surface. White on it is 4.61:1 (AA). |
+| `--color-brand-discord-hover` | `hover:bg-brand-discord-hover` | `#4752C4` | Discord button hover. |
+| `--color-brand-steam` | `bg-brand-steam` | `#1B2838` | Steam navy: the Steam logo tile (admin Steam panel, profile Steam row). |
+| `--color-brand-steam-dark` | `bg-brand-steam-dark` | `#171a21` | The `Button variant="steam"` fill. |
+| `--color-brand-steam-hover` | `hover:bg-brand-steam-hover` | `#2a475e` | Steam button hover. |
+
+`web/src/styles/brand-tokens.guard.test.ts` fails if a token is redeclared or a raw brand hex
+appears in shipped source (it also fails on the retired `#a1a1aa` muted grey and on a hex in the
+attendance donut's outcome series — ROK-2346 C8).

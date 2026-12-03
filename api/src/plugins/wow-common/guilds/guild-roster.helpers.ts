@@ -109,14 +109,20 @@ export function rosterRowExtras(
   };
 }
 
-/** `viewerId` marks the viewer's own rows (ROK-1173); omit it for no marking. */
+/**
+ * `viewerId` marks the viewer's own rows (ROK-1173); omit it for no marking.
+ * `ownerNames` (userId → Discord label, ROK-2387) is passed for members/staff.
+ */
 export function toMemberRow(
   row: RawRosterRow,
   links?: RosterLinks,
   viewerId?: number,
+  ownerNames?: ReadonlyMap<number, string>,
 ): GuildMemberRow {
   const account =
     row.characterId === null ? undefined : links?.get(row.characterId);
+  const ownerName =
+    row.userId === null ? undefined : ownerNames?.get(row.userId);
   return {
     memberId: row.memberId,
     name: row.name,
@@ -128,6 +134,7 @@ export function toMemberRow(
     characterId: row.characterId,
     isMain: row.isMain ?? false,
     ...(account ? { linkedAccount: account } : {}),
+    ...(ownerName ? { ownerDiscordName: ownerName } : {}),
     ...rosterRowExtras(row, viewerId),
     ...armoryDtoFields(row),
   };
@@ -155,24 +162,26 @@ export function compareRosterRows(a: RawRosterRow, b: RawRosterRow): number {
  * Group sorted rows by rank; the group's name is its first row's rank name.
  * `links` is passed for staff viewers only (ROK-1794) — never for anyone else.
  * `viewerId` flags the viewer's own linked rows `isViewer` (ROK-1173).
+ * `ownerNames` adds each row's owner Discord label (ROK-2387).
  */
 export function groupRoster(
   rows: RawRosterRow[],
   links?: RosterLinks,
   viewerId?: number,
+  ownerNames?: ReadonlyMap<number, string>,
 ): GuildRankGroup[] {
   const sorted = dedupeByMember(rows).sort(compareRosterRows);
   const groups: GuildRankGroup[] = [];
   for (const row of sorted) {
     const last = groups[groups.length - 1];
     if (last && last.rankIndex === row.rankIndex) {
-      last.members.push(toMemberRow(row, links, viewerId));
+      last.members.push(toMemberRow(row, links, viewerId, ownerNames));
       continue;
     }
     groups.push({
       rankIndex: row.rankIndex,
       rankName: row.rankName,
-      members: [toMemberRow(row, links, viewerId)],
+      members: [toMemberRow(row, links, viewerId, ownerNames)],
     });
   }
   return groups;

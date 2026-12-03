@@ -58,6 +58,8 @@ const ADJUST_TARGET: Record<NotificationType, AdjustTarget> = {
   gg_ready: 'settings',
   // ROK-1866: the calendar reconnect nudge → its own settings row.
   calendar_needs_reconnect: 'settings',
+  // ROK-2390: roster pings → their own settings row.
+  event_roster_ping: 'settings',
   system: 'settings',
 };
 

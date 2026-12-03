@@ -153,18 +153,33 @@ export function emptyPollResults(plan: PlanRow): PollResultsResponse {
   };
 }
 
-/** Fetches poll results from Discord, throwing on failure. */
+/** The plan's Discord poll message, or null when none was posted. */
+export function pollMessageRef(
+  plan: Pick<PlanRow, 'pollChannelId' | 'pollMessageId'>,
+): { channelId: string; messageId: string } | null {
+  const { pollChannelId, pollMessageId } = plan;
+  if (!pollChannelId || !pollMessageId) return null;
+  return { channelId: pollChannelId, messageId: pollMessageId };
+}
+
+/**
+ * Fetches poll results from Discord, throwing on failure. A plan with no
+ * Discord poll message (e.g. a seeded demo plan) has no votes yet: an empty
+ * map instead of a non-null assertion that 503'd the results view (ROK-2350).
+ */
 export async function fetchResultsOrThrow(
   db: PostgresJsDatabase<typeof schema>,
   discordClient: DiscordBotClientService,
   plan: PlanRow,
 ): Promise<Map<number, PollAnswerResult>> {
+  const ref = pollMessageRef(plan);
+  if (!ref) return new Map();
   try {
     return await fetchPollResults(
       db,
       discordClient,
-      plan.pollChannelId!,
-      plan.pollMessageId!,
+      ref.channelId,
+      ref.messageId,
     );
   } catch (error) {
     logger.error(`Poll results fetch failed for ${plan.id}:`, error);

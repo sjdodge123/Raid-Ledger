@@ -25,6 +25,8 @@ export const SETTING_KEYS = {
   BLIZZARD_CLIENT_ID: 'blizzard_client_id',
   BLIZZARD_CLIENT_SECRET: 'blizzard_client_secret',
   DEMO_MODE: 'demo_mode',
+  /** ROK-2350: JSON array of user ids the demo install gave seeded game time. */
+  DEMO_ADMIN_GAMETIME_USER_IDS: 'demo_admin_gametime_user_ids',
   RELAY_ENABLED: 'relay_enabled',
   RELAY_URL: 'relay_url',
   RELAY_INSTANCE_ID: 'relay_instance_id',
@@ -291,6 +293,9 @@ export const SETTING_KEYS = {
   /** ROK-2266 D11: Classic guild roster sync kill switch — `'false'` = off,
    *  absent = on. Independent of the Forever Armory switch. */
   WOW_CLASSIC_GUILD_ROSTER_SYNC: 'wow_classic_guild_roster_sync',
+  /** ROK-2393: id of the empty, mentionable Discord role `event` (makes
+   *  `@event` autocomplete). Written by EventRosterRoleService on connect. */
+  DISCORD_EVENT_ROLE_ID: 'discord_event_role_id',
 } as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[keyof typeof SETTING_KEYS];

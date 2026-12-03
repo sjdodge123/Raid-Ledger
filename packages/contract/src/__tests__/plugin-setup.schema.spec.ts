@@ -88,8 +88,8 @@ describe('PluginSetupRequirementSchema (§3.5)', () => {
 });
 
 describe('declared setup (§3.5)', () => {
-  it('Core needs only optional requirements: the two Steam ones (ROK-1953 D7) and the Discord forum (ROK-2208)', () => {
-    expect(setupIds('core')).toEqual(['steam-api-key', 'player-steam-link', 'discord-forum-sync']);
+  it('Core needs only optional requirements: the two Steam ones (ROK-1953 D7), the Discord forum (ROK-2208) and the @event role (ROK-2393)', () => {
+    expect(setupIds('core')).toEqual(['steam-api-key', 'player-steam-link', 'discord-forum-sync', 'discord-event-role']);
     expect(HUB_PLUGIN_MANIFESTS.core.setup.requirements.every((r) => !r.required)).toBe(true);
   });
 

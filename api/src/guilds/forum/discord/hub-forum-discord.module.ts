@@ -1,5 +1,5 @@
 import { BullModule } from '@nestjs/bullmq';
-import { Module, type OnModuleInit } from '@nestjs/common';
+import { Module, forwardRef, type OnModuleInit } from '@nestjs/common';
 import { CORE_PLUGIN_ID } from '@raid-ledger/contract';
 import { DiscordBotModule } from '../../../discord-bot/discord-bot.module';
 import { DrizzleModule } from '../../../drizzle/drizzle.module';
@@ -75,6 +75,9 @@ import {
 } from './forum-chat-copy.queue';
 import { ForumChatCopyListener } from './forum-chat-copy.listener';
 import { ForumChatCopyProcessor } from './forum-chat-copy.processor';
+import { RosterPingModule } from '../roster-ping/roster-ping.module';
+import { EventRosterPingDiscordListener } from './event-roster-ping.listener';
+import { EventRosterRoleService } from './event-roster-role.service';
 
 /**
  * ROK-2208 — hub Forum ↔ Discord forum sync (Core). L2 ships the binding;
@@ -90,6 +93,8 @@ import { ForumChatCopyProcessor } from './forum-chat-copy.processor';
     // ROK-2295 Codex P2: a new poll post re-runs the coalesced card sync.
     BullModule.registerQueue({ name: SCHEDULING_POLL_EMBED_QUEUE }),
     BullModule.registerQueue({ name: FORUM_CHAT_COPY_QUEUE }),
+    // ROK-2390: `@event` in a Discord event post pings the roster.
+    forwardRef(() => RosterPingModule),
   ],
   controllers: [
     HubForumDiscordController,
@@ -159,6 +164,8 @@ import { ForumChatCopyProcessor } from './forum-chat-copy.processor';
     ForumChatCopyQueue,
     ForumChatCopyListener,
     ForumChatCopyProcessor,
+    EventRosterPingDiscordListener,
+    EventRosterRoleService,
   ],
   exports: [
     HubForumDiscordGateway,

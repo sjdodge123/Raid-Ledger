@@ -10,6 +10,7 @@ import { buildDiscordAvatarUrl } from "../../lib/avatar";
 import { useBranding } from "../../hooks/use-branding";
 import { GameRowPill } from "../../components/games/game-row-pill";
 import { SteamLibraryModal } from "./steam-library-modal";
+import { Button } from "../../components/ui/button";
 
 /** Single Steam library entry using shared GameRowPill (ROK-805). */
 function SteamLibraryItem({
@@ -115,9 +116,9 @@ export function GuestProfile({
           communityName={communityName}
         />
         <div className="user-profile-guest-actions">
-          <button onClick={() => navigate(-1)} className="btn btn-primary">
+          <Button onClick={() => navigate(-1)}>
             Back
-          </button>
+          </Button>
         </div>
       </div>
     </div>

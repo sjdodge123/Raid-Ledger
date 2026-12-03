@@ -16,6 +16,7 @@ import {
 import { useCreatePug, useCreateEventInviteLink } from '../../hooks/use-pugs';
 import type { PugRole } from '@raid-ledger/contract';
 import { MemberList, CopypastaSection } from './invite-modal-sections';
+import { Button } from '../ui/button';
 
 interface InviteModalProps {
     isOpen: boolean;
@@ -105,9 +106,9 @@ function ShareSection({ eventId, isSharing, setIsSharing }: { eventId: number; i
     return (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-panel border border-edge">
             <div className="flex-1 min-w-0"><p className="text-xs text-muted truncate">{window.location.href}</p></div>
-            <button type="button" onClick={handleCopyLink} className="btn btn-secondary btn-sm shrink-0">Copy URL</button>
-            <button type="button" onClick={() => void shareToDiscordAction(eventId, setIsSharing)} disabled={isSharing}
-                className="btn btn-secondary btn-sm shrink-0" title="Share to Discord channels">{isSharing ? 'Sharing...' : 'Share'}</button>
+            <Button variant="secondary" size="sm" onClick={handleCopyLink} className="shrink-0">Copy URL</Button>
+            <Button variant="secondary" size="sm" onClick={() => void shareToDiscordAction(eventId, setIsSharing)} disabled={isSharing}
+                className="shrink-0" title="Share to Discord channels">{isSharing ? 'Sharing...' : 'Share'}</Button>
         </div>
     );
 }
@@ -139,11 +140,10 @@ function PugInviteSection({ eventId, isSubmitting, setIsSubmitting, generatedInv
     return (
         <div>
             <label className="block text-xs font-semibold uppercase tracking-wide text-secondary mb-2">Invite a PUG</label>
-            <button type="button" onClick={() => void generateInviteLink(createLink, setIsSubmitting, setGeneratedInviteUrl)} disabled={isSubmitting}
-                className="btn btn-primary btn-sm w-full flex items-center justify-center gap-2">
+            <Button size="sm" fullWidth onClick={() => void generateInviteLink(createLink, setIsSubmitting, setGeneratedInviteUrl)} disabled={isSubmitting}>
                 <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={COPY_ICON_PATH} /></svg>
                 {isSubmitting ? 'Generating...' : 'Generate Invite Link'}
-            </button>
+            </Button>
             {generatedInviteUrl && <InviteLinkDisplay url={generatedInviteUrl} />}
             <p className="mt-1.5 text-xs text-dim">Creates a shareable link anyone can use to join this event.</p>
         </div>

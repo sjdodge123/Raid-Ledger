@@ -9,10 +9,11 @@
 import { describe, it, expect } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { buttonClass } from '../../../../components/ui/button-classes';
+import { OwnerNamesContext } from '../../../../components/hub/character-owner-name.helpers';
 import { renderWithProviders } from '../../../../test/render-helpers';
 import { PAGE } from '../dungeon-planner/dungeon-planner-tab.fixtures';
 import { SuggestedGroupCard, type SuggestedGroupCardProps } from './suggested-group-card';
-import { group } from './suggested-groups.fixtures';
+import { group, SG_UUID_TANK } from './suggested-groups.fixtures';
 
 function renderCard(layout?: SuggestedGroupCardProps['layout']): HTMLElement {
     renderWithProviders(<SuggestedGroupCard group={group(101, 'Shadowfang Keep')} page={PAGE} canAct layout={layout} />);
@@ -80,5 +81,31 @@ describe('SuggestedGroupCard layout (C)', () => {
         const card = renderCard();
         const primary = classesOf({ className: buttonClass({ variant: 'primary', size: 'sm' }) } as Element);
         expect(classesOf(within(card).getByTestId('suggested-group-schedule'))).toEqual(expect.arrayContaining(primary));
+    });
+});
+
+describe('SuggestedGroupCard owner Discord names (ROK-2387)', () => {
+    function renderWithOwners(owners: Readonly<Record<string, string>> | undefined): HTMLElement {
+        renderWithProviders(
+            <OwnerNamesContext.Provider value={owners}>
+                <SuggestedGroupCard group={group(101, 'Shadowfang Keep')} page={PAGE} canAct />
+            </OwnerNamesContext.Provider>,
+        );
+        return screen.getByTestId('suggested-group-card');
+    }
+
+    it("shows the claimed member's owner after the name, and only for that member", () => {
+        const card = renderWithOwners({ [SG_UUID_TANK]: 'roknua' });
+        const owners = within(card).getAllByTestId('character-owner-discord');
+        expect(owners).toHaveLength(1);
+        expect(owners[0]).toHaveTextContent('(roknua)');
+        const label = within(card).getByTestId('character-owner-name');
+        expect(label).toHaveTextContent('Tankard');
+    });
+
+    it('renders no parenthetical when the response sent no names', () => {
+        const card = renderWithOwners(undefined);
+        expect(within(card).queryByTestId('character-owner-discord')).toBeNull();
+        expect(card.textContent ?? '').not.toContain('()');
     });
 });

@@ -7,14 +7,14 @@
 }
 
 .taste-profile-section__empty {
-    color: #a1a1aa;
+    color: var(--color-muted);
     font-size: 0.9375rem;
     margin: 0;
     padding: 0.5rem 0;
 }
 
 .taste-profile-section__loading {
-    color: #a1a1aa;
+    color: var(--color-muted);
     font-size: 0.875rem;
     padding: 1rem 0;
 }
@@ -100,9 +100,9 @@
 }
 
 .archetype-pill--tier-casual {
-    color: #a1a1aa;
-    background: rgba(161, 161, 170, 0.12);
-    border-color: rgba(161, 161, 170, 0.3);
+    color: var(--color-muted);
+    background: color-mix(in oklab, var(--color-muted) 12%, transparent);
+    border-color: color-mix(in oklab, var(--color-muted) 30%, transparent);
 }
 
 .archetype-pill--tier-newcomer {
@@ -145,7 +145,7 @@
 
 .intensity-badge__focus {
     margin: 0;
-    color: #a1a1aa;
+    color: var(--color-muted);
     font-size: 0.8125rem;
 }
 
@@ -221,7 +221,7 @@
     align-items: center;
     justify-content: center;
     background: rgba(255, 255, 255, 0.08);
-    color: #a1a1aa;
+    color: var(--color-muted);
     font-weight: 600;
     font-size: 0.9375rem;
 }
@@ -240,7 +240,7 @@
 }
 
 .partner-row__meta {
-    color: #a1a1aa;
+    color: var(--color-muted);
     font-size: 0.75rem;
 }
 
@@ -255,15 +255,6 @@
 
 :is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
     [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
-    .taste-profile-section__empty,
-:is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
-    [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
-    .taste-profile-section__loading {
-    color: #64748b;
-}
-
-:is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
-    [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
     .intensity-badge__primary {
     color: #0f172a;
 }
@@ -274,12 +265,6 @@
     color: #0f172a;
 }
 
-:is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
-    [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
-    .intensity-badge__focus,
-:is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
-    [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
-    .partner-row__meta,
 :is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
     [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
     .taste-radar__title-prefix {

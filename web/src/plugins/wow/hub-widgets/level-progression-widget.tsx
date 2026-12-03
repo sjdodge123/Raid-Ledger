@@ -8,7 +8,7 @@
 import { useState, type JSX } from 'react';
 import type { WowRosterInsightsDto } from '@raid-ledger/contract';
 import type { HubWidgetCtx } from '../../hub-game-widgets';
-import { CharacterLink } from '../../../components/hub/character-link';
+import { OwnedCharacterLink } from '../../../components/hub/character-owner-name';
 import { FOCUS_RING } from '../../../components/ui/form-classes';
 import { bucketAxis, bucketLabel, memberCount, topLeveled } from './class-level.helpers';
 import { useRosterInsights } from './use-roster-insights';
@@ -59,7 +59,7 @@ function TopFive({ insights }: { insights: WowRosterInsightsDto }): JSX.Element 
             <ol data-testid="forever-level-top" className="flex flex-col gap-1 text-sm">
                 {top.map((m) => (
                     <li key={`${m.characterId ?? 'u'}-${m.name}`} className="flex items-center justify-between gap-2">
-                        <CharacterLink name={m.name} characterId={m.characterId} /><span className="text-secondary">{m.level}</span>
+                        <OwnedCharacterLink name={m.name} characterId={m.characterId} /><span className="text-secondary">{m.level}</span>
                     </li>
                 ))}
             </ol>

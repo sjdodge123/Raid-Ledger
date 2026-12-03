@@ -28,6 +28,14 @@ import {
 } from '@nestjs/common';
 import type { LfgGroupChangedPayload } from './lfg.constants';
 import { LfgService } from './lfg.service';
+import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
+
+// ROK-2352: the hand-cap count is covered in lfg-grouping.helpers.spec.ts and
+// the integration spec; the flat mock's `.where()` is not awaitable as rows.
+jest.mock('./lfg-grouping.helpers', () => ({
+  ...jest.requireActual<object>('./lfg-grouping.helpers'),
+  assertHandCap: jest.fn().mockResolvedValue(undefined),
+}));
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import { createDrizzleMock, type MockDb } from '../common/testing/drizzle-mock';
 import { LFG_EVENTS, LFG_EXPIRY_DAYS } from './lfg.constants';
@@ -163,13 +171,33 @@ function arrangeConflict(mockDb: MockDb, activeCount: number): void {
 }
 
 /** Game found, caller is a participant, target resolves to the route's game. */
-function arrangeConvert(mockDb: MockDb, converted: number): void {
-  mockDb.limit.mockResolvedValueOnce([game]); // requireVisibleGame
+/** ROK-2326: the poll target row — an open match on a live lineup. */
+const OPEN_POLL_ROW = {
+  matchStatus: 'suggested',
+  linkedEventId: null,
+  lineupStatus: 'active',
+  phaseDeadline: null,
+};
+
+function arrangeConvert(
+  mockDb: MockDb,
+  converted: number,
+  target: 'event' | 'poll' = 'event',
+): void {
+  mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+  if (target === 'event') {
+    mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // ROK-2326 target check
+  } else {
+    mockDb.limit.mockResolvedValueOnce([OPEN_POLL_ROW]); // ROK-2326 target check
+    mockDb.limit.mockResolvedValueOnce([
+      { at: new Date(Date.now() + 3_600_000) },
+    ]); // latest slot
+  }
   mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // resolveConvertRole (live intent)
-  mockDb.limit.mockResolvedValueOnce([{ gameId: GAME_ID }]); // target's game
   mockDb.returning.mockResolvedValueOnce(
     Array.from({ length: converted }, (_, i) => ({ id: 100 + i })),
   );
+  mockDb.returning.mockResolvedValueOnce([]); // claimClearedHand: nothing to claim
 }
 
 describe('LfgService lifecycle events', () => {
@@ -215,6 +243,7 @@ describe('LfgService lifecycle events', () => {
         { provide: DrizzleAsyncProvider, useValue: mockDb },
         { provide: EventEmitter2, useValue: emitter },
         { provide: SettingsService, useValue: { get: jest.fn(() => null) } },
+        { provide: PluginRegistryService, useValue: { getAdapter: jest.fn() } },
       ],
     }).compile();
     service = module.get(LfgService);
@@ -611,7 +640,7 @@ describe('LfgService lifecycle events', () => {
     });
 
     it('emits GROUP_CHANGED converted carrying the poll provenance key', async () => {
-      arrangeConvert(mockDb, 2);
+      arrangeConvert(mockDb, 2, 'poll');
 
       await service.convert(3, GAME_ID, { pollId: POLL_ID });
 
@@ -637,12 +666,13 @@ describe('LfgService lifecycle events', () => {
 
     // A retry-only caller (row already converted into this target, no live
     // intent) gets the idempotent answer WITHOUT converting the live rows of a
-    // later group they are not part of.
+    // later group they are not part of. ROK-2326: the target check (owned or
+    // joined, live) runs first, so the retry leaks nothing.
     it('answers a retry-only caller with zero and never runs convertGroup', async () => {
-      mockDb.limit.mockResolvedValueOnce([game]); // requireVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // target check
       mockDb.limit.mockResolvedValueOnce([]); // resolveConvertRole: no live intent
       mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // ...but a converted row
-      mockDb.limit.mockResolvedValueOnce([{ gameId: GAME_ID }]); // target's game
 
       const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
 
@@ -652,15 +682,118 @@ describe('LfgService lifecycle events', () => {
       expect(emittedNames()).toEqual([]);
     });
 
+    // ROK-2326: missing / other game / cancelled / ended / not theirs are all
+    // one SQL miss → the SAME 404 for an event and a poll, before the group
+    // check runs (so a 403 can never confirm someone else's target exists).
+    it.each([
+      ['event', { eventId: EVENT_ID }],
+      ['poll', { pollId: POLL_ID }],
+    ])('404s an unusable %s target before the group check', async (_k, dto) => {
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([]); // target check: no usable row
+      mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // would be a live hand
+
+      const err = await service
+        .convert(3, GAME_ID, dto)
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(NotFoundException);
+      expect((err as NotFoundException).getResponse()).toEqual(
+        new NotFoundException('Conversion target not found').getResponse(),
+      );
+      expect(mockDb.limit).toHaveBeenCalledTimes(2);
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
+
+    // ROK-2326 Codex P2-1: the poll lifecycle (pollStatusFromMatch) decides —
+    // a passed deadline or a passed latest time is closed, same 404.
+    it.each([
+      ['deadline passed', { ...OPEN_POLL_ROW, phaseDeadline: new Date(0) }, []],
+      ['every time passed', OPEN_POLL_ROW, [{ at: new Date(0) }]],
+    ])('404s a poll whose %s', async (_k, row, slot) => {
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([row]); // target row
+      mockDb.limit.mockResolvedValueOnce(slot); // latest slot
+      mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // would be a live hand
+
+      const err = await service
+        .convert(3, GAME_ID, { pollId: POLL_ID })
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(NotFoundException);
+      expect(err).toMatchObject({ message: 'Conversion target not found' });
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
+
+    // ROK-2383: the write guard reads the game's id only — the row is unused.
+    it('guards on an id-only visible-game read before anything else', async () => {
+      arrangeConvert(mockDb, 1);
+      await service.convert(3, GAME_ID, { eventId: EVENT_ID });
+      expect(mockDb.select.mock.calls[0]?.[0]).toEqual({
+        id: expect.anything(),
+      });
+    });
+
+    it('404s a missing, hidden or banned game and touches nothing', async () => {
+      mockDb.limit.mockResolvedValueOnce([]); // assertVisibleGame: no visible row
+      await expect(
+        service.convert(3, GAME_ID, { eventId: EVENT_ID }),
+      ).rejects.toThrow(new NotFoundException('Game not found'));
+      expect(mockDb.select).toHaveBeenCalledTimes(1);
+      expect(mockDb.update).not.toHaveBeenCalled();
+      expect(emittedNames()).toEqual([]);
+    });
+
     it('403s a caller with neither a live nor a converted row in the group', async () => {
-      mockDb.limit.mockResolvedValueOnce([game]); // requireVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // target check
       mockDb.limit.mockResolvedValueOnce([]); // no live intent
       mockDb.limit.mockResolvedValueOnce([]); // no converted row either
+      mockDb.limit.mockResolvedValueOnce([]); // ROK-2331: no cleared event member
 
       await expect(
         service.convert(3, GAME_ID, { eventId: EVENT_ID }),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(mockDb.update).not.toHaveBeenCalled();
+      expect(emittedNames()).toEqual([]);
+    });
+
+    /** ROK-2331 f2331: the caller qualifies only through a cleared hand. */
+    function arrangeEventMember(claimed: number, converted: number): void {
+      mockDb.limit.mockResolvedValueOnce([{ id: GAME_ID }]); // assertVisibleGame
+      mockDb.limit.mockResolvedValueOnce([{ id: 77 }]); // target check
+      mockDb.limit.mockResolvedValueOnce([]); // no live intent
+      mockDb.limit.mockResolvedValueOnce([]); // no converted row
+      mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // cleared event member
+      mockDb.limit.mockResolvedValueOnce([]); // f2331c: no live hand under the lock
+      const ids = (n: number) =>
+        Array.from({ length: n }, (_, i) => ({ id: i }));
+      mockDb.returning.mockResolvedValueOnce(ids(claimed)); // claimClearedHand
+      mockDb.returning.mockResolvedValueOnce(ids(converted)); // convertGroup
+    }
+
+    it('claims a cleared event member hand, then converts the group', async () => {
+      arrangeEventMember(1, 2);
+      const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
+      expect(result).toEqual({ converted: 2 });
+      expect(mockDb.update).toHaveBeenCalledTimes(2);
+      expect(emittedNames()).toEqual([LFG_EVENTS.GROUP_CHANGED]);
+    });
+
+    // f2331b P2-3: the creator was the only hand left, so the claim is the
+    // whole conversion — the forum card must still hear about it.
+    it('emits GROUP_CHANGED for a claim-only conversion', async () => {
+      arrangeEventMember(1, 0);
+      const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
+      expect(result).toEqual({ converted: 0 });
+      expect(emittedNames()).toEqual([LFG_EVENTS.GROUP_CHANGED]);
+    });
+
+    it('converts nobody when a concurrent call already claimed the hand', async () => {
+      arrangeEventMember(0, 2);
+      const result = await service.convert(3, GAME_ID, { eventId: EVENT_ID });
+      expect(result).toEqual({ converted: 0 });
+      expect(mockDb.update).toHaveBeenCalledTimes(1);
       expect(emittedNames()).toEqual([]);
     });
   });

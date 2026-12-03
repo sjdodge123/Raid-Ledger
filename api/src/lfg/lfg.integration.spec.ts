@@ -30,6 +30,7 @@ import {
   createGame,
   heartGame,
   createLineupMatch,
+  insertOwnedEvent,
   deactivateUser,
   banUser,
   readIntent,
@@ -458,11 +459,8 @@ describe('conversion', () => {
     const game = await createGame(testApp, 'Convert Game');
     await postIntent(a.token, game.id);
     await postIntent(b.token, game.id);
-    const pollId = await createLineupMatch(
-      testApp,
-      testApp.seed.adminUser.id,
-      game.id,
-    );
+    // ROK-2326: the target must be the converting member's own (or joined).
+    const pollId = await createLineupMatch(testApp, a.userId, game.id);
 
     const res = await convert(a.token, game.id, { pollId });
     expect(res.status).toBe(201);
@@ -480,9 +478,7 @@ describe('conversion', () => {
     const [a] = await members('alpha');
     const game = await createGame(testApp, 'Twice Game');
     await postIntent(a.token, game.id);
-    const eventId = await createFutureEvent(testApp, adminToken, {
-      gameId: game.id,
-    });
+    const eventId = await insertOwnedEvent(testApp, a.userId, game.id);
 
     const first = await convert(a.token, game.id, { eventId });
     expect((first.body as { converted: number }).converted).toBe(1);
@@ -499,9 +495,7 @@ describe('conversion', () => {
     const [a, b, c] = await members('alpha', 'bravo', 'charlie');
     const game = await createGame(testApp, 'Stale Retry Game');
     await postIntent(a.token, game.id);
-    const staleEvent = await createFutureEvent(testApp, adminToken, {
-      gameId: game.id,
-    });
+    const staleEvent = await insertOwnedEvent(testApp, a.userId, game.id);
     const first = await convert(a.token, game.id, { eventId: staleEvent });
     expect(first.body).toEqual({ converted: 1 });
 
@@ -547,9 +541,9 @@ describe('conversion', () => {
     const [a, bystander] = await members('alpha', 'bystander');
     const game = await createGame(testApp, 'Members Only Game');
     await postIntent(a.token, game.id);
-    const eventId = await createFutureEvent(testApp, adminToken, {
-      gameId: game.id,
-    });
+    // ROK-2326: the bystander's OWN event, so the target check passes and the
+    // 403 is the group check (a stranger's event would 404 first).
+    const eventId = await insertOwnedEvent(testApp, bystander.userId, game.id);
 
     expect((await convert(bystander.token, game.id, { eventId })).status).toBe(
       403,

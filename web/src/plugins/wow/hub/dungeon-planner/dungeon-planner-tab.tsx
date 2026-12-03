@@ -7,6 +7,7 @@
  * ROK-2212: the "Suggested groups" section below; Open in planner loads a
  * group into the plan (the URL) and scrolls back up to it.
  */
+import { OwnerNamesContext } from '../../../../components/hub/character-owner-name.helpers';
 import { useMemo, useRef, type JSX, type ReactNode, type RefObject } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { DungeonPlanDto, EnrichedDungeonQuestDto, SuggestedGroupDto, WowInstanceDto } from '@raid-ledger/contract';
@@ -58,18 +59,21 @@ interface ColumnsProps {
 
 /** Controls + levels on the left, quest prep on the right at ≥1024px; stacked below. */
 function PlannerColumns({ s, instances, plan, marks, desktop, enriched, enrichedError }: ColumnsProps): JSX.Element {
+    // ROK-2387 — the plan's owner Discord names label the group chips, levels and quest chips (members only).
     return (
-        <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-6 lg:space-y-0">
-            <div className="space-y-4">
-                <DungeonSection instances={instances} selected={instances.find((i) => i.id === s.instanceId)}
-                    onSelect={s.setInstanceId} desktop={desktop} />
-                <GroupChips s={s} belowRange={marks.below} dropped={marks.dropped} />
-                {plan.data && <div className="border-t border-edge-subtle pt-3"><LevelsList plan={plan.data} /></div>}
+        <OwnerNamesContext.Provider value={plan.data?.ownerDiscordNames}>
+            <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-6 lg:space-y-0">
+                <div className="space-y-4">
+                    <DungeonSection instances={instances} selected={instances.find((i) => i.id === s.instanceId)}
+                        onSelect={s.setInstanceId} desktop={desktop} />
+                    <GroupChips s={s} belowRange={marks.below} dropped={marks.dropped} />
+                    {plan.data && <div className="border-t border-edge-subtle pt-3"><LevelsList plan={plan.data} /></div>}
+                </div>
+                <div className="border-t border-edge-subtle pt-3 lg:border-t-0 lg:pt-0">
+                    <QuestSection instanceId={s.instanceId} plan={plan} enriched={enriched} enrichedError={enrichedError} />
+                </div>
             </div>
-            <div className="border-t border-edge-subtle pt-3 lg:border-t-0 lg:pt-0">
-                <QuestSection instanceId={s.instanceId} plan={plan} enriched={enriched} enrichedError={enrichedError} />
-            </div>
-        </div>
+        </OwnerNamesContext.Provider>
     );
 }
 

@@ -29,6 +29,7 @@ export const RECENT_ARRIVALS_LIMIT = 5;
 export function toServerMemberRow(
   r: ServerMemberRecord,
   onlineNow: boolean,
+  ownerDiscordName?: string,
 ): GuildMemberRow {
   return {
     memberId: r.memberId,
@@ -46,6 +47,7 @@ export function toServerMemberRow(
       characterName: r.characterName,
       source: r.source,
       firstSeenAt: r.firstSeenAt?.toISOString() ?? null,
+      ...(ownerDiscordName ? { ownerDiscordName } : {}),
     },
   };
 }
@@ -64,6 +66,7 @@ export function orderServerMembers(rows: GuildMemberRow[]): GuildMemberRow[] {
 /** "Recent arrivals" (operator ruling: first-seen only) — newest first, never-seen skipped. */
 export function recentArrivals(
   members: readonly ServerMemberRecord[],
+  ownerDiscordNames?: ReadonlyMap<number, string>,
 ): GuildServerArrival[] {
   const seen = members.flatMap((r) =>
     r.firstSeenAt === null ? [] : [{ r, at: r.firstSeenAt }],
@@ -71,12 +74,16 @@ export function recentArrivals(
   return seen
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, RECENT_ARRIVALS_LIMIT)
-    .map(({ r, at }) => ({
-      memberId: r.memberId,
-      name: r.name,
-      characterName: r.characterName,
-      firstSeenAt: at.toISOString(),
-    }));
+    .map(({ r, at }) => {
+      const owner = ownerDiscordNames?.get(r.userId);
+      return {
+        memberId: r.memberId,
+        name: r.name,
+        characterName: r.characterName,
+        firstSeenAt: at.toISOString(),
+        ...(owner ? { ownerDiscordName: owner } : {}),
+      };
+    });
 }
 
 /** Inputs of `buildServerHubPage`. */
@@ -87,6 +94,8 @@ export interface ServerHubPageInput {
   members: ServerMemberRecord[];
   /** Distinct SteamIDs on the server right now (presence keys players by SteamID). */
   onlineSteamIds: ReadonlySet<string>;
+  /** ROK-2387 — userId → linked Discord name; set for members/staff only. */
+  ownerDiscordNames?: ReadonlyMap<number, string>;
   /**
    * ROK-1932: the online SteamIDs with a character claimed by any Raid Ledger
    * user; null when the game has no characters to claim (count omitted).
@@ -134,7 +143,10 @@ function serverBlock(
     ...onlineCounts(input.onlineSteamIds, input.claimedSteamIds),
   };
   if (visitor) return base;
-  return { ...base, recentArrivals: recentArrivals(input.members) };
+  return {
+    ...base,
+    recentArrivals: recentArrivals(input.members, input.ownerDiscordNames),
+  };
 }
 
 /**
@@ -147,6 +159,7 @@ export function buildServerHubPage(input: ServerHubPageInput): GuildPage {
     toServerMemberRow(
       r,
       r.steamId !== null && input.onlineSteamIds.has(r.steamId),
+      input.ownerDiscordNames?.get(r.userId),
     ),
   );
   const visitor = input.role === 'visitor';

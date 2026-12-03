@@ -33,18 +33,18 @@ describe('SteamStep connect control (ROK-1630 AC16)', () => {
         expect(button).toHaveAttribute('type', 'button');
     });
 
-    it('is the shared Button primitive with the Steam brand fill (no hand-rolled button)', () => {
+    it('is the shared Button steam variant on the brand tokens (no hand-rolled button, ROK-2346)', () => {
         renderStep();
         const button = screen.getByRole('button', { name: /connect steam/i });
-        expect(button).toHaveAttribute('data-brand-fill');
-        expect(button).toHaveStyle({ backgroundColor: '#171a21' });
+        expect(button).toHaveClass('bg-brand-steam-dark', 'text-white');
+        expect(button, 'the Steam fill is a token class, not a runtime brandColor').not.toHaveAttribute('data-brand-fill');
     });
 
-    it('matches the replaced anchor exactly: 48px (py-3 + 16px/24px label), 16px/600, 12px gap, #2a475e hover', () => {
+    it('matches the replaced anchor exactly: 48px (py-3 + 16px/24px label), 16px/600, 12px gap, brand-steam-hover', () => {
         renderStep();
         const button = screen.getByRole('button', { name: /connect steam/i });
         for (const cls of ['w-full', 'px-4', 'py-3', 'min-h-[44px]', 'rounded-lg', 'transition-colors',
-            'hover:bg-[#2a475e]!', 'hover:filter-none!', 'cursor-pointer']) {
+            'hover:bg-brand-steam-hover', 'cursor-pointer']) {
             expect(button).toHaveClass(cls);
         }
         const label = screen.getByText('Connect Steam');

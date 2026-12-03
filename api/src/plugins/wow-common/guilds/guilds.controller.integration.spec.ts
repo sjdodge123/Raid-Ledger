@@ -602,3 +602,45 @@ describe('GET /?gameId= and /mine', () => {
     expect((await get('/mine', 'outsider')).body.guilds).toEqual([]);
   });
 });
+
+/**
+ * ROK-2387 — each roster row carries `ownerDiscordName` (the linked owner's
+ * Discord name) for members/staff; the page 403s anyone else. Offline test
+ * bot → the stored @username; a `local:` id is not a linked Discord account.
+ */
+describe('GET /:id — ROK-2387 owner Discord name per roster row', () => {
+  const setGmDiscordId = (discordId: string) =>
+    testApp.db
+      .update(schema.users)
+      .set({ discordId })
+      .where(eq(schema.users.username, 'gm'));
+
+  beforeAll(() => setGmDiscordId('412387000000000031'));
+  afterAll(() => setGmDiscordId('local:gm@guild.test'));
+
+  const ownerNames = async (who: Who | 'admin') => {
+    const res = await get(`/${guildId}`, who);
+    expect(res.status).toBe(200);
+    const ranks = res.body.ranks as {
+      members: { name: string; ownerDiscordName?: string }[];
+    }[];
+    return new Map(
+      ranks.flatMap((r) => r.members).map((m) => [m.name, m.ownerDiscordName]),
+    );
+  };
+
+  it('a member and staff see the linked owner label; local-only and unlinked rows get none', async () => {
+    for (const who of ['plain', 'admin'] as const) {
+      const names = await ownerNames(who);
+      expect(names.get('gm')).toBe('gm');
+      expect(names.get('plain')).toBeUndefined();
+      expect(names.get('Unlinked')).toBeUndefined();
+    }
+  });
+
+  it('a non-member gets the 403 body with no label', async () => {
+    const res = await get(`/${guildId}`, 'outsider');
+    expect(res.status).toBe(403);
+    expect(res.text).not.toContain('ownerDiscordName');
+  });
+});

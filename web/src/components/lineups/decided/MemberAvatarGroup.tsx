@@ -55,7 +55,7 @@ export function MemberAvatarGroup({
         </div>
       ))}
       {overflow > 0 && (
-        <div className="w-7 h-7 rounded-full flex items-center justify-center text-[9px] font-bold text-zinc-300 bg-zinc-700 border-2 border-surface">
+        <div className="w-7 h-7 rounded-full flex items-center justify-center text-[9px] font-bold text-secondary bg-overlay border-2 border-surface">
           +{overflow}
         </div>
       )}

@@ -8,6 +8,8 @@
  * a thumb strip under the meter (`valheim-deaths-pictures.tsx`). Default
  * export so `register.ts` can `React.lazy` it.
  */
+import { CharacterOwnerName } from '../../../components/hub/character-owner-name';
+import { OwnerNamesContext, useOwnerFor } from '../../../components/hub/character-owner-name.helpers';
 import type { JSX } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { MapPinIcon } from '@heroicons/react/24/outline';
@@ -32,7 +34,13 @@ const COUNT_TEXT = 'shrink-0 text-sm font-medium tabular-nums text-foreground';
  * ROK-2029: the name opens the character page; plain text for a name-only player.
  * Its crumb ("<server> · Characters") returns to this hub's Characters tab, as from that tab.
  */
+/** ROK-2387 — the player's name, then its owner's Discord name (members/staff only; the API omits it otherwise). */
 function PlayerName({ player }: { player: ValheimDeathPlayer }): JSX.Element {
+    const ownerOf = useOwnerFor();
+    return <CharacterOwnerName name={<PlayerNameLink player={player} />} ownerDiscordName={ownerOf(player.characterId)} />;
+}
+
+function PlayerNameLink({ player }: { player: ValheimDeathPlayer }): JSX.Element {
     const { pathname, search } = useLocation();
     if (player.characterId === null) return <span className={`${NAME_TEXT} px-2`}>{player.name}</span>;
     return (
@@ -85,7 +93,9 @@ export default function ValheimDeathsWidget({ page }: HubWidgetCtx): JSX.Element
     return (
         <div className="flex flex-col gap-2">
             <ol className="-mx-2 flex flex-col" aria-label="Deaths by player">
-                {rows.map((p) => <DeathRow key={p.key} player={p} max={max} guildId={page.guild.id} />)}
+                <OwnerNamesContext.Provider value={data.ownerDiscordNames}>
+                    {rows.map((p) => <DeathRow key={p.key} player={p} max={max} guildId={page.guild.id} />)}
+                </OwnerNamesContext.Provider>
             </ol>
             {since !== null && <p className="text-xs text-muted" data-testid="valheim-deaths-since">{since}</p>}
         </div>

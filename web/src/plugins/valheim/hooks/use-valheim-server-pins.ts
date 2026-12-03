@@ -5,6 +5,7 @@
  */
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { ValheimServerPinsResponseSchema, type ValheimServerPinsResponse } from '@raid-ledger/contract';
+import { useViewerCacheScope } from '../../../hooks/use-auth';
 import { fetchApi } from '../../../lib/api/fetch-api';
 import { encodePathSegment } from '../../../lib/api/path-segment';
 import { valheimDeathsKey } from './use-valheim-deaths-visible';
@@ -32,13 +33,14 @@ export function valheimServerPinsKey(args: ServerPinsArgs) {
     return [...valheimDeathsKey(args.serverId), 'server-pins', args.worldUid, playersKey, args.types?.join(',') ?? '*'] as const;
 }
 
-/** The server pin layer; fetches only while `enabled` (a players scope) and with a real server. */
+/** The server pin layer; fetches only while `enabled` (a players scope) and with a real server. Viewer last (ROK-1314): owner names vary by viewer (ROK-2387). */
 export function useValheimServerPins(
     args: ServerPinsArgs,
     enabled: boolean,
 ): UseQueryResult<ValheimServerPinsResponse> {
+    const viewer = useViewerCacheScope();
     return useQuery<ValheimServerPinsResponse>({
-        queryKey: valheimServerPinsKey(args),
+        queryKey: [...valheimServerPinsKey(args), viewer],
         queryFn: () => fetchApi(valheimServerPinsPath(args), {}, ValheimServerPinsResponseSchema),
         enabled: enabled && args.serverId > 0,
         retry: false,

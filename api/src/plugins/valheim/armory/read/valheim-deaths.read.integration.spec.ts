@@ -420,3 +420,48 @@ describe('GET …/servers/:serverId/deaths — death pictures (ROK-1941 D13)', (
     }).toEqual({ status: 404, message: HUB_NOT_FOUND, leaksThumb: false });
   });
 });
+
+/** ROK-2387 — `steamOwner` claims the profile and links a real Discord id. */
+async function claimByLinkedOwner(profileId: number, owner: string) {
+  const [u] = nonEmpty(
+    await testApp.db
+      .insert(schema.users)
+      .values({ discordId: '223456789012345678', username: owner })
+      .returning({ id: schema.users.id }),
+    `owner ${owner}`,
+  );
+  await testApp.db
+    .update(schema.valheimProfiles)
+    .set({ claimedBy: u.id, claimSource: 'manual', claimedAt: new Date() })
+    .where(eq(schema.valheimProfiles.id, profileId));
+}
+
+describe('ROK-2387 owner Discord names (members/staff only)', () => {
+  it('a member sees the claimed owner’s Discord name on deaths; unclaimed rows get none', async () => {
+    const claimed = await profile(A, 'Thrall', 1);
+    await profile(B, 'Jaina', 1);
+    await claimByLinkedOwner(claimed, 'roknua');
+    await death('Thrall', A, 2);
+    await death('Jaina', B, 3);
+    const body = await deathsOf(tokens.member);
+    expect(body.ownerDiscordNames).toEqual({ [String(claimed)]: 'roknua' });
+  });
+
+  it('staff see the label; a signed-in visitor gets the hub 404 with no label', async () => {
+    const claimed = await profile(A, 'Thrall', 1);
+    await claimByLinkedOwner(claimed, 'roknua');
+    await death('Thrall', A, 2);
+    const staff = await deathsOf(tokens.operator);
+    expect(staff.ownerDiscordNames?.[String(claimed)]).toBe('roknua');
+    const visitor = await get(server, tokens.visitor);
+    expect(visitor.status).toBe(404);
+    expect(visitor.text).not.toContain('roknua');
+  });
+
+  it('no linked owner → the key is omitted (no empty map)', async () => {
+    await profile(A, 'Thrall', 1);
+    await death('Thrall', A, 2);
+    const body = await deathsOf(tokens.member);
+    expect(body).not.toHaveProperty('ownerDiscordNames');
+  });
+});

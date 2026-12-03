@@ -118,6 +118,8 @@ export type LfgIntentRow = {
 // ─── Fixtures ───────────────────────────────────────────────────────────────
 
 let gameSeq = 0;
+/** Per-call counter for {@link createLineupMatch}'s unique `public_slug`. */
+let lineupSeq = 0;
 
 /** Create a game. `cooptimusOnlineMax` drives the viability signal (AC14). */
 export async function createGame(
@@ -176,7 +178,13 @@ export async function createLineupMatch(
       .values({
         title: 'LFG convert target',
         createdBy,
-        publicSlug: `lfg${Date.now().toString(36)}${gameSeq}`.slice(0, 16),
+        // ROK-2326: a per-call counter FIRST, so two lineups made in the same
+        // millisecond (one test, two polls) never share the unique slug.
+        publicSlug:
+          `lfg${(lineupSeq += 1).toString(36)}${Date.now().toString(36)}`.slice(
+            0,
+            16,
+          ),
       })
       .returning(),
     'inserted community lineup row',
@@ -198,6 +206,80 @@ export async function createLineupMatch(
     'inserted lineup match row',
   );
   return match.id;
+}
+
+/** Shape knobs for {@link insertOwnedEvent}. */
+export interface OwnedEventOpts {
+  /** Start relative to now, in ms (default +1 day); negative = in the past. */
+  startOffsetMs?: number;
+  /** Length in ms (default 3 h). */
+  durationMs?: number;
+  /** Stamp `cancelled_at` (default false). */
+  cancelled?: boolean;
+  /** Stamp `extended_until` this far from now, in ms (default unset). */
+  extendedUntilOffsetMs?: number;
+  /** Stamp `ad_hoc_status` (default unset — a scheduled event). */
+  adHocStatus?: string;
+}
+
+/**
+ * ROK-2326: insert an event OWNED by `creatorId` straight into `events`, so a
+ * convert target is the caller's own. No signup row is written, so no
+ * `signup.created` listener clears the creator's hand — they stay a live
+ * `'member'` of their LFG group (unlike `createFutureEvent`, which signs the
+ * creator up through `POST /events`).
+ */
+export async function insertOwnedEvent(
+  testApp: TestApp,
+  creatorId: number,
+  gameId: number,
+  opts: OwnedEventOpts = {},
+): Promise<number> {
+  const start = new Date(Date.now() + (opts.startOffsetMs ?? DAY_MS));
+  const end = new Date(start.getTime() + (opts.durationMs ?? 3 * 3_600_000));
+  const [event] = nonEmpty(
+    await testApp.db
+      .insert(schema.events)
+      .values({
+        title: 'LFG convert target event',
+        creatorId,
+        gameId,
+        duration: [start, end],
+        ...(opts.cancelled ? { cancelledAt: new Date() } : {}),
+        ...(opts.adHocStatus === undefined
+          ? {}
+          : { isAdHoc: true, adHocStatus: opts.adHocStatus }),
+        ...(opts.extendedUntilOffsetMs === undefined
+          ? {}
+          : {
+              extendedUntil: new Date(Date.now() + opts.extendedUntilOffsetMs),
+            }),
+      })
+      .returning(),
+    'inserted owned event row',
+  );
+  return event.id;
+}
+
+/** An `event_signups.status` value. */
+type SignupRowStatus = NonNullable<
+  (typeof schema.eventSignups.$inferInsert)['status']
+>;
+
+/**
+ * ROK-2326: sign `userId` up to `eventId` with a direct insert — "joined"
+ * for the convert target check, without the `signup.created` listener (which
+ * would clear the user's LFG hand).
+ */
+export async function insertEventSignup(
+  testApp: TestApp,
+  eventId: number,
+  userId: number,
+  status?: SignupRowStatus,
+): Promise<void> {
+  await testApp.db
+    .insert(schema.eventSignups)
+    .values({ eventId, userId, ...(status === undefined ? {} : { status }) });
 }
 
 /** Flip a user to deactivated (ROK-313 exclusion family). */

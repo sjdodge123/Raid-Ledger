@@ -9,6 +9,7 @@ import * as path from 'node:path';
 
 import { runBootMigrations } from '../../scripts/run-migrations-with-sentry';
 import { defined } from '../common/defined.helpers';
+import { pgSecretInvocation } from './backup-db-url.helpers';
 import { scrubString } from '../sentry/sentry-scrub.helpers';
 
 const execFileAsync = promisify(execFile);
@@ -83,15 +84,21 @@ export function pgRestoreArgs(dbUrl: string, inputPath: string): string[] {
   ];
 }
 
-/** Run pg_dump directly (production) — keeps the migration journal (D4). */
+/**
+ * Run pg_dump directly (production) — keeps the migration journal (D4).
+ * Every pg_* spawn below goes through `pgSecretInvocation`: the password
+ * rides in the child's env, never in argv (ROK-2341).
+ */
 export async function runPgDumpDirect(
   outputPath: string,
   dbUrl: string,
   excludeTableData?: readonly string[],
 ): Promise<void> {
+  const pg = pgSecretInvocation(dbUrl);
   await execFileAsync(
     'pg_dump',
-    pgDumpArgs(outputPath, dbUrl, excludeTableData, { keepJournal: true }),
+    pgDumpArgs(outputPath, pg.url, excludeTableData, { keepJournal: true }),
+    pg.options,
   );
 }
 
@@ -106,12 +113,18 @@ export async function runPgDumpDocker(
   // Reuse pgDumpArgs so the docker path can never drift from the direct path
   // (the inlined arg list is exactly how the drizzle-schema exclusion was
   // originally missed on one path — ROK-1413).
-  await execFileAsync('docker', [
-    'exec',
-    container,
-    'pg_dump',
-    ...pgDumpArgs(containerTmp, dbUrl, excludeTableData),
-  ]);
+  const pg = pgSecretInvocation(dbUrl);
+  await execFileAsync(
+    'docker',
+    [
+      'exec',
+      ...pg.dockerEnvArgs,
+      container,
+      'pg_dump',
+      ...pgDumpArgs(containerTmp, pg.url, excludeTableData),
+    ],
+    pg.options,
+  );
   await execFileAsync('docker', [
     'cp',
     `${container}:${containerTmp}`,
@@ -125,7 +138,12 @@ export async function runPgRestoreDirect(
   filepath: string,
   dbUrl: string,
 ): Promise<void> {
-  await execFileAsync('pg_restore', pgRestoreArgs(dbUrl, filepath));
+  const pg = pgSecretInvocation(dbUrl);
+  await execFileAsync(
+    'pg_restore',
+    pgRestoreArgs(pg.url, filepath),
+    pg.options,
+  );
 }
 
 /** Run pg_restore via Docker container (dev). */
@@ -143,12 +161,18 @@ export async function runPgRestoreDocker(
   // Reuse pgRestoreArgs so the docker restore path can never drift from the
   // direct path — the same duplication that let the drizzle-schema exclusion
   // go missing on the dump side (ROK-1413).
-  await execFileAsync('docker', [
-    'exec',
-    container,
-    'pg_restore',
-    ...pgRestoreArgs(dbUrl, containerTmp),
-  ]);
+  const pg = pgSecretInvocation(dbUrl);
+  await execFileAsync(
+    'docker',
+    [
+      'exec',
+      ...pg.dockerEnvArgs,
+      container,
+      'pg_restore',
+      ...pgRestoreArgs(pg.url, containerTmp),
+    ],
+    pg.options,
+  );
   await execFileAsync('docker', ['exec', container, 'rm', '-f', containerTmp]);
 }
 
@@ -274,11 +298,13 @@ export async function dropSchemas(
 ): Promise<void> {
   const dropSql =
     'DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS drizzle CASCADE;';
+  const pg = pgSecretInvocation(dbUrl);
+  const psqlArgs = ['psql', pg.url, '-c', dropSql];
   const [cmd, args] = container
-    ? ['docker', ['exec', container, 'psql', dbUrl, '-c', dropSql]]
-    : ['psql', [dbUrl, '-c', dropSql]];
+    ? ['docker', ['exec', ...pg.dockerEnvArgs, container, ...psqlArgs]]
+    : ['psql', psqlArgs.slice(1)];
   try {
-    await execFileAsync(cmd, args);
+    await execFileAsync(cmd, args, pg.options);
   } catch (err) {
     // The argv holds the DATABASE_URL — never rethrow its password, so no
     // `cause` either: the raw error's message/cmd carry it (TD L2808).

@@ -5,6 +5,7 @@ import { ROLE_SLOT_COLORS, formatRole } from '../../lib/role-colors';
 import { RoleIcon } from '../shared/RoleIcon';
 import { ModalPlayerRow } from './ModalPlayerRow';
 import { SearchInput } from '../ui/search-input';
+import { Button } from '../ui/button';
 
 /** Search input for filtering unassigned players */
 export function SearchBar({ search, onSearch }: { search: string; onSearch: (v: string) => void }): JSX.Element {
@@ -133,16 +134,12 @@ export function InvitePugSection({ canInvitePug, onGenerateInviteLink, onClose }
     if (!canInvitePug) return null;
     return (
         <div className="assignment-popup__section">
-            <button
-                type="button"
-                onClick={() => { onGenerateInviteLink?.(); onClose(); }}
-                className="btn btn-primary btn-sm w-full flex items-center justify-center gap-2"
-            >
+            <Button size="sm" fullWidth onClick={() => { onGenerateInviteLink?.(); onClose(); }}>
                 <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                 </svg>
                 Invite a PUG
-            </button>
+            </Button>
             <p className="mt-1.5 text-xs text-dim">Generate a shareable invite link for this slot.</p>
         </div>
     );

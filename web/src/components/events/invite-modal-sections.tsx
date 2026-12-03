@@ -3,6 +3,7 @@ import type { DiscordMemberSearchResult } from '../../lib/api-client';
 import { useEvent } from '../../hooks/use-events';
 import { copyWithToast } from '../../lib/clipboard';
 import { AvatarWithFallback } from '../shared/AvatarWithFallback';
+import { Button } from '../ui/button';
 
 interface MemberListProps {
     members: DiscordMemberSearchResult[];
@@ -97,7 +98,7 @@ export function CopypastaSection({ eventId }: { eventId: number }) {
             <label className="block text-xs font-semibold uppercase tracking-wide text-secondary mb-2">Copypasta</label>
             <div className="relative rounded-lg border border-edge bg-surface">
                 <pre className="p-3 pr-16 text-xs text-foreground whitespace-pre-wrap font-mono leading-relaxed">{copypastaText}</pre>
-                <button type="button" onClick={handleCopy} className="absolute top-2 right-2 btn btn-secondary btn-sm">Copy</button>
+                <div className="absolute top-2 right-2"><Button variant="secondary" size="sm" onClick={handleCopy}>Copy</Button></div>
             </div>
         </div>
     );

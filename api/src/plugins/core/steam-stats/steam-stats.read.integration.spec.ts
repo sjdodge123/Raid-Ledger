@@ -190,9 +190,11 @@ beforeEach(async () => {
   gameId = await makeGame('bg3-read', BG3);
   hub = await makeHub(gameId, 'Read Crew');
   await seedApp();
-  a = await makeUser('astarion', '76561190000000101');
-  b = await makeUser('bea', '76561190000000102');
-  c = await makeUser('cal', '76561190000000103');
+  // 765611990… ids: the DEMO seed's fakeSteamId(userId) is 765611900…,
+  // so a seeded user landing on id 101–103 never collides (ROK-2383).
+  a = await makeUser('astarion', '76561199000000101');
+  b = await makeUser('bea', '76561199000000102');
+  c = await makeUser('cal', '76561199000000103');
   d = await makeUser('dee', null);
   for (const u of [a, b, c, d]) await join(hub, u.id);
   await stats(a.id, 'ok', {
@@ -249,7 +251,7 @@ describe('GET /hubs/:guildId/steam-stats — masking (I1, I2, I4)', () => {
 
 describe('GET /hubs/:guildId/steam-stats — gate (I3)', () => {
   it('I3 — non-member, hidden hub and missing hub share one 404 body; no JWT is 401', async () => {
-    const stranger = await makeUser('stranger', '76561190000000199');
+    const stranger = await makeUser('stranger', '76561199000000199');
     const nonMember = await testApp.request
       .get(url(hub))
       .set(auth(stranger.token));
@@ -378,13 +380,13 @@ describe('GET /hubs/:guildId/steam-stats — Steam account changes (Codex P2)', 
   });
 
   it("I12 — replacing Steam account A with B drops A's cached stats + unlocks from every feed", async () => {
-    const next = '76561190000000999';
+    const next = '76561199000000999';
     await testApp.db
       .update(schema.users)
       .set({ steamId: next })
       .where(eq(schema.users.id, a.id));
     const events = testApp.app.get(EventEmitter2);
-    await announceSteamLinkChange(events, a.id, '76561190000000101', next);
+    await announceSteamLinkChange(events, a.id, '76561199000000101', next);
     const body = available(await read(hub, b));
     const aRow = body.members.find((m) => m.userId === a.id);
     expect({
@@ -408,13 +410,13 @@ describe('GET /hubs/:guildId/steam-stats — replaced account playtime (Codex P2
     await playtime(a.id, gameId, 'steam_library', 1234);
     const other = await makeGame('i13-other-game', null);
     await playtime(a.id, other, 'steam_library', 77);
-    const next = '76561190000000998';
+    const next = '76561199000000998';
     await testApp.db
       .update(schema.users)
       .set({ steamId: next })
       .where(eq(schema.users.id, a.id));
     const events = testApp.app.get(EventEmitter2);
-    await announceSteamLinkChange(events, a.id, '76561190000000101', next);
+    await announceSteamLinkChange(events, a.id, '76561199000000101', next);
     const body = available(await read(hub, b));
     const kept = await testApp.db
       .select({ minutes: schema.gameInterests.playtimeForever })
