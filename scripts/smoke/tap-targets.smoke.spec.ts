@@ -15,8 +15,8 @@
  */
 import type { Browser, Locator } from '@playwright/test';
 import { test, expect } from './base';
-import { apiDelete, apiPost, getAdminToken } from './api-helpers';
-import { signInContextAs, signInOnboardedMember } from './browser-session';
+import { apiDelete, apiGet, apiPost, getAdminToken } from './api-helpers';
+import { signInAsAdmin, signInContextAs, signInOnboardedMember } from './browser-session';
 import { isMobile } from './helpers';
 import { expectOverlayTapTarget, expectTapTarget } from './tap-target-helpers';
 
@@ -104,5 +104,52 @@ test.describe('Tap targets — IconButton and dense chips (ROK-2344)', () => {
         const manual = page.getByRole('checkbox', { name: 'Manual' });
         if (!(await manual.isVisible())) await page.getByRole('button', { name: 'Filters' }).first().click();
         await expectTapTarget(page.locator('label').filter({ has: manual }), 'Sources "Manual" row');
+    });
+});
+
+const REMOVE_INVITEE = /^Remove /;
+
+/** An active lineup with at least `min` invitees, or null. */
+async function findLineupWithInvitees(token: string, min: number): Promise<number | null> {
+    const active = (await apiGet(token, '/lineups/active')) as Array<{ id: number }> | null;
+    for (const { id } of active ?? []) {
+        const detail = (await apiGet(token, `/lineups/${id}`)) as { invitees?: unknown[] } | null;
+        if ((detail?.invitees?.length ?? 0) >= min) return id;
+    }
+    return null;
+}
+
+/** The first remove × with another remove × on the next wrapped row within 44px sideways, or null. */
+async function findStackedRemovePair(buttons: Locator): Promise<[Locator, Locator] | null> {
+    const all = await buttons.all();
+    const boxes = await Promise.all(all.map((b) => b.boundingBox()));
+    for (const [i, a] of boxes.entries()) {
+        for (const [j, b] of boxes.entries()) {
+            if (!a || !b || i === j) continue;
+            const down = b.y - a.y;
+            const sideways = Math.abs(b.x + b.width / 2 - (a.x + a.width / 2));
+            const upper = all[i];
+            const lower = all[j];
+            if (down > 10 && down < 88 && sideways < 44 && upper && lower) return [upper, lower];
+        }
+    }
+    return null;
+}
+
+test.describe('Tap targets — lineup invitee pills (ROK-2344)', () => {
+    test('a remove × on a wrapped invitee row keeps its taps from the row below', async ({ page }, testInfo) => {
+        test.skip(!isMobile(testInfo), 'Wrapped invitee pills are measured on the phone — the mobile project');
+        const lineupId = await findLineupWithInvitees(await getAdminToken(), 2);
+        test.skip(lineupId === null, 'no active lineup in this seed has two or more invitees');
+        await signInAsAdmin(page.context());
+        await page.goto(`/community-lineup/${lineupId}`);
+        await expect(page.getByTestId('invitee-list')).toBeVisible({ timeout: 15_000 });
+        // Only two × stacked on consecutive wrapped rows prove the row gap;
+        // a seed whose pills fit one row is a visible skip, never a silent pass.
+        const pair = await findStackedRemovePair(page.getByRole('button', { name: REMOVE_INVITEE }));
+        test.skip(pair === null, 'no two invitee remove buttons sit stacked on consecutive wrapped rows');
+        if (!pair) return;
+        await expectOverlayTapTarget(pair[0], 'invitee remove × (upper row)');
+        await expectOverlayTapTarget(pair[1], 'invitee remove × (lower row)');
     });
 });

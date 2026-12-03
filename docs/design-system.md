@@ -316,7 +316,8 @@ is no `font-light`.
   a 20px badge, 10px for a 24px name link). It must cover no neighbouring control: on `pointer-coarse`
   leave at least that spill as gap to a plain neighbour, and the sum of both spills between two
   overlaid neighbours (`/games` badge rows: `pointer-coarse:gap-y-6`; roster entries:
-  `pointer-coarse:space-y-3`/`space-y-5`). No `overflow-hidden` ancestor may sit closer than the spill.
+  `pointer-coarse:space-y-3`/`space-y-5`). `HIT_OVERLAY_44` spills on every pointer, so its gap is unconditional
+  (lineup invitee pills, 30px with a 24px remove ×: `gap-y-4`, since two stacked overlays need 44 − 30 = 14px). No `overflow-hidden` ancestor may sit closer than the spill.
   `tap-targets.smoke.spec.ts` checks the overlay's corners with `elementFromPoint`. Never a vertical
   negative margin on a 44px box to fake the same thing.
 

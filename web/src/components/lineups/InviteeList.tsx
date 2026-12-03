@@ -38,9 +38,13 @@ export function InviteeList({
     );
   }
   return (
+    // Each pill's remove × carries a 44px ::before overlay on every pointer
+    // (hitArea="overlay"). Pills are 30px tall, so wrapped rows need a row gap of
+    // at least 44 − 30 = 14px or the next row's × takes this row's taps (ROK-2344).
+    // Sideways the overlay ends 1px past the pill, well inside gap-x-2.
     <ul
       data-testid="invitee-list"
-      className="flex flex-wrap gap-2"
+      className="flex flex-wrap gap-x-2 gap-y-4"
     >
       {invitees.map((inv) => (
         <InviteeRow

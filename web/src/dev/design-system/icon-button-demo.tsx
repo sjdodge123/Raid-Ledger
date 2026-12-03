@@ -8,7 +8,7 @@ import { XMarkIcon, ChevronLeftIcon } from '@heroicons/react/24/outline';
 import { IconButton, type IconButtonVariant } from '../../components/ui/icon-button';
 import { StateFrame } from './design-system-bits';
 
-const VARIANTS: readonly IconButtonVariant[] = ['ghost', 'secondary', 'primary', 'destructive', 'destructive-soft'];
+const VARIANTS: readonly IconButtonVariant[] = ['ghost', 'ghost-danger', 'secondary', 'primary', 'destructive', 'destructive-soft'];
 const HIT_OUTLINE = 'outline-1 outline-dashed outline-edge';
 
 function OnFillAndDisabled(): JSX.Element {
