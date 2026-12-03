@@ -7,8 +7,9 @@
  * Escape layer, ref-counted scroll lock, focus returned on close) instead of
  * a hand-rolled overlay. It stays a centred dialog on a phone: a three-way
  * choice is a question, not a panel (§4.4, same reasoning as `ConfirmDialog`).
- * Escape / × / the backdrop close it locally — the parent's `onClose`, which is
- * what Dismiss calls on success — and do nothing while a request is in flight.
+ * It keeps its old semantics: it was never dismissible, so `closeDisabled` is
+ * permanent — Escape and the backdrop do nothing and × is disabled; the only
+ * ways out are a mode choice or Dismiss (Lead ruling 2026-12-03, reversible).
  */
 import type { JSX } from 'react';
 import type { TiebreakerDetailDto } from '@raid-ledger/contract';
@@ -51,10 +52,8 @@ export function TiebreakerPromptModal({ lineupId, lineupTitle, tiebreaker, onClo
         dismissMutation.mutate(lineupId, { onSuccess: onClose });
     }
 
-    const busy = startMutation.isPending || dismissMutation.isPending;
-
     return (
-        <Modal isOpen onClose={onClose} title={heading} closeDisabled={busy}>
+        <Modal isOpen onClose={onClose} title={heading} closeDisabled>
             <div data-testid="tiebreaker-prompt-modal">
                 <p className="text-sm text-muted mb-4">
                     Multiple games have the same number of votes. Choose a tiebreaker mode to resolve the tie.

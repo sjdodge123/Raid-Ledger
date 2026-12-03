@@ -1,17 +1,19 @@
 /**
  * ROK-2344 (UX audit D2): the tiebreaker prompt renders through the shared
- * `Modal` — a named dialog, Escape closes it, focus returns to the opener —
- * and Escape does nothing while a request is in flight.
+ * `Modal` — a named dialog — and keeps its old semantics: never dismissible
+ * (`closeDisabled` always: no Escape, backdrop or × close). Dismiss closes it
+ * and focus returns to the opener.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { useState } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TiebreakerPromptModal } from './TiebreakerPromptModal';
 
-const pending = { start: false, dismiss: false };
+type MutateOpts = { onSuccess?: () => void } | undefined;
+const succeed = (_vars: unknown, opts: MutateOpts) => opts?.onSuccess?.();
 vi.mock('../../../hooks/use-tiebreaker', () => ({
-    useStartTiebreaker: () => ({ mutate: vi.fn(), isPending: pending.start }),
-    useDismissTiebreaker: () => ({ mutate: vi.fn(), isPending: pending.dismiss }),
+    useStartTiebreaker: () => ({ mutate: succeed, isPending: false }),
+    useDismissTiebreaker: () => ({ mutate: succeed, isPending: false }),
 }));
 
 function Harness({ onClose }: { onClose: () => void }) {
@@ -34,8 +36,6 @@ function openPrompt(onClose = vi.fn()) {
 }
 
 describe('TiebreakerPromptModal — shared Modal', () => {
-    beforeEach(() => { pending.start = false; pending.dismiss = false; });
-
     it('is a dialog named by its heading, with the three choices', () => {
         openPrompt();
         const dialog = screen.getByRole('dialog', { name: 'Games tied in Friday' });
@@ -45,19 +45,23 @@ describe('TiebreakerPromptModal — shared Modal', () => {
         expect(screen.getByRole('button', { name: /Dismiss/ })).toBeInTheDocument();
     });
 
-    it('Escape closes it and focus returns to the opener', async () => {
-        const { opener, onClose } = openPrompt();
+    it('is never dismissible: Escape and the backdrop do nothing and × is disabled', () => {
+        const { onClose } = openPrompt();
+        const backdrop = document.querySelector('.fixed > [aria-hidden="true"]');
+        expect(backdrop, 'Modal backdrop').not.toBeNull();
+        if (backdrop) fireEvent.click(backdrop);
+        expect(onClose, 'a backdrop click must not close the prompt').not.toHaveBeenCalled();
         fireEvent.keyDown(document.body, { key: 'Escape' });
+        expect(onClose, 'Escape must not close the prompt').not.toHaveBeenCalled();
+        expect(screen.getByRole('dialog', { name: 'Games tied in Friday' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Close modal' })).toBeDisabled();
+    });
+
+    it('Dismiss closes it and focus returns to the opener', async () => {
+        const { opener, onClose } = openPrompt();
+        fireEvent.click(screen.getByRole('button', { name: /Dismiss/ }));
         expect(onClose).toHaveBeenCalledOnce();
         expect(screen.queryByRole('dialog')).toBeNull();
         await waitFor(() => expect(document.activeElement).toBe(opener));
-    });
-
-    it('Escape does nothing while a start request is in flight', () => {
-        pending.start = true;
-        const { onClose } = openPrompt();
-        fireEvent.keyDown(document.body, { key: 'Escape' });
-        expect(onClose, 'an in-flight request must show its outcome').not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: 'Close modal' })).toBeDisabled();
     });
 });
