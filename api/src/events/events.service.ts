@@ -280,8 +280,8 @@ export class EventsService {
   }
 
   /**
-   * Invites a registered member to an event via Discord ID. ROK-2217: managers,
-   * or members signed up to the event (403 otherwise).
+   * Invites a registered member to an event via Discord ID. ROK-2395: only the
+   * event's creator or an operator/admin (403 otherwise).
    */
   async inviteMember(
     eventId: number,

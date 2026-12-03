@@ -346,8 +346,8 @@ test.describe('Reschedule modal — Poll for Best Time', () => {
         ).toBeVisible({ timeout: 10_000 });
         await page.getByRole('button', { name: 'More actions' }).click();
 
-        // Click Reschedule in overflow
-        const rescheduleBtn = page.getByRole('button', { name: 'Reschedule' });
+        // Click Reschedule in overflow (ROK-2344: a §4.11 menuitem)
+        const rescheduleBtn = page.getByRole('menuitem', { name: 'Reschedule' });
         await expect(rescheduleBtn).toBeVisible({ timeout: 5_000 });
         await rescheduleBtn.click();
 
