@@ -263,7 +263,10 @@ async function testRepeatInviteSkipped() {
 async function testConcurrentInvitesClaimOnce() {
   const eventId = await createFutureEvent(testApp, adminToken);
   const invitee = await seedInvitee();
-  const { result: [a, b], dms } = await countDms(() =>
+  const {
+    result: [a, b],
+    dms,
+  } = await countDms(() =>
     Promise.all([
       inviteAs(adminToken, eventId, invitee.discordId),
       inviteAs(adminToken, eventId, invitee.discordId),
