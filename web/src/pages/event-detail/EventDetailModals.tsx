@@ -135,6 +135,8 @@ interface InviteModalProps {
     pugs: PugSlotResponseDto[];
     roster: ViewerEventRosterDto | undefined;
     isMMOGame: boolean;
+    /** ROK-2395: creator or operator/admin may DM-invite server members. */
+    canInviteMembers: boolean;
 }
 
 /** Invite modal wrapper */
@@ -155,6 +157,7 @@ export function InviteModalSection(props: InviteModalProps): JSX.Element | null 
                         .filter((id): id is string => !!id),
                 )}
                 isMMOGame={props.isMMOGame}
+                canInviteMembers={props.canInviteMembers}
             />
         </Suspense>
     );

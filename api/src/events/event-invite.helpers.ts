@@ -15,7 +15,6 @@ import type { NotificationService } from '../notifications/notification.service'
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { MEMBER_INVITE_EVENTS } from '../discord-bot/discord-bot.constants';
 import type { MemberInviteCreatedPayload } from '../discord-bot/discord-bot.constants';
-import { isEventSignup } from '../guilds/forum/event-discussion/event-discussion.queries';
 import { canManageEvent } from './pugs-visibility.helpers';
 import {
   assertEventOpenForInvites,
@@ -88,23 +87,22 @@ export async function getInviterUsername(
   return inviter?.username ?? 'Someone';
 }
 
-/** The 403 a caller gets when they may not invite members (ROK-2217). */
+/** The 403 a caller gets when they may not invite members (ROK-2217, ROK-2395). */
 export const INVITE_MEMBER_FORBIDDEN_MESSAGE =
-  'Only the event organizer, staff, or members signed up to this event can invite members';
+  'Only the event creator or an admin can invite members';
 
 /**
- * ROK-2217: managers (creator or operator/admin) may always invite members;
- * anyone else only while they hold a signed-up or tentative signup on the
- * event (the ROK-2226 writable-signup rule — declined/departed don't count).
+ * ROK-2395: an invite makes the bot DM that Discord user, so only the event's
+ * creator and admins/operators may send one: the same `canManageEvent` rule
+ * ROK-2391 put on named PUG slots (`verifyEventPermission`). A signed-up
+ * member gets 403; share links stay open to everyone.
  */
-export async function assertCanInviteMembers(
-  db: PostgresJsDatabase<typeof schema>,
-  event: { id: number; creator: { id: number } },
+export function assertCanInviteMembers(
+  event: { creator: { id: number } },
   inviterId: number,
   isAdmin: boolean,
-): Promise<void> {
+): void {
   if (canManageEvent(event.creator.id, inviterId, isAdmin)) return;
-  if (await isEventSignup(db, event.id, inviterId)) return;
   throw new ForbiddenException(INVITE_MEMBER_FORBIDDEN_MESSAGE);
 }
 
@@ -230,7 +228,7 @@ export async function inviteMemberToEvent(
   inviter: { id: number; isAdmin: boolean },
   discordId: string,
 ): Promise<{ message: string; alreadyInvited: boolean }> {
-  await assertCanInviteMembers(deps.db, event, inviter.id, inviter.isAdmin);
+  assertCanInviteMembers(event, inviter.id, inviter.isAdmin);
   assertEventOpenForInvites(event);
   const inviterId = inviter.id;
   const result = await inviteMemberFlow(

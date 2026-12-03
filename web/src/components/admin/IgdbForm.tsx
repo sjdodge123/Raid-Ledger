@@ -6,6 +6,7 @@ import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { PasswordInput, TestResultBanner, CopyableInput, FormTextField } from './admin-form-helpers';
 import { IntegrationFormActions } from './integration-form-actions';
+import { useConfirm } from '../ui/use-confirm';
 
 /** Format ISO date as relative time (e.g., "5m ago") */
 function formatRelativeTime(iso: string) {
@@ -54,6 +55,7 @@ function useIgdbFormState() {
 
 function useIgdbHandlers() {
     const s = useIgdbFormState();
+    const { confirm, confirmDialog } = useConfirm();
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault(); s.setTestResult(null);
@@ -71,12 +73,12 @@ function useIgdbHandlers() {
     };
 
     const handleClear = async () => {
-        if (!confirm('Are you sure you want to clear the IGDB configuration? Game discovery features will be disabled.')) return;
+        if (!(await confirm({ title: 'Clear IGDB configuration?', message: 'Are you sure you want to clear the IGDB configuration? Game discovery features will be disabled.', confirmLabel: 'Clear', destructive: true }))) return;
         try { const r = await s.clearIgdb.mutateAsync(); if (r.success) { toast.success(r.message); s.setTestResult(null); } else toast.error(r.message); }
         catch { toast.error('Failed to clear configuration'); }
     };
 
-    return { ...s, handleSave, handleTest, handleClear,
+    return { ...s, confirmDialog, handleSave, handleTest, handleClear,
         isPending: { save: s.updateIgdb.isPending, test: s.testIgdb.isPending, clear: s.clearIgdb.isPending } };
 }
 
@@ -148,6 +150,7 @@ export function IgdbForm() {
 
     return (
         <>
+            {h.confirmDialog}
             <IgdbSetupInstructions />
             <RedirectUriSection />
             <form onSubmit={h.handleSave} className="space-y-4">

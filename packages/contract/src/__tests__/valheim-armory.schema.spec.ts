@@ -88,6 +88,11 @@ describe("ValheimCharacterSummarySchema", () => {
     );
   });
 
+  it("parses a claimed summary whose owner is withheld (ROK-2394)", () => {
+    const hidden = { ...summary, claimedBy: null, claimed: true };
+    expect(ValheimCharacterSummarySchema.parse(hidden)).toEqual(hidden);
+  });
+
   it("rejects a leaked steamId (strict)", () => {
     const leaked = { ...summary, steamId: "76561198000000000" };
     expect(ValheimCharacterSummarySchema.safeParse(leaked).success).toBe(false);
