@@ -3,12 +3,14 @@
  * Distinguished from regular signups with a "Guest" badge and outlined border.
  * Shows Discord username, role, and generated avatar.
  */
-import { useState } from 'react';
+import { ArrowPathIcon, EllipsisVerticalIcon, LinkIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
 import type { PugSlotResponseDto } from '@raid-ledger/contract';
 import { PugAvatar } from './pug-avatar';
 import { ROLE_BADGE_CLASSES, formatRole } from '../../lib/role-colors';
 import { RoleIcon } from '../shared/RoleIcon';
 import { copyWithToast } from '../../lib/clipboard';
+import type { ActionMenuItem } from '../ui/action-menu';
+import { OverflowActionMenu } from '../ui/overflow-action-menu';
 
 /** Status indicator colors */
 type StatusColor = { dot: string; label: string };
@@ -94,31 +96,23 @@ function PugCardInfo({ pug, statusInfo, canManage, inviteUrl, showRole, onCopy }
     );
 }
 
+const ICON = 'h-4 w-4';
+const VERTICAL_DOTS = <EllipsisVerticalIcon className={ICON} aria-hidden="true" />;
+
+/** The PUG row's ⋯ menu — the shared §4.11 overflow (popover ≥1024px, sheet below; ROK-2344). */
 function PugCardMenu({ pug, inviteUrl, onEdit, onRemove, onRegenerateLink, onCopy }: {
     pug: PugSlotResponseDto; inviteUrl: string | null;
     onEdit?: ((pug: PugSlotResponseDto) => void) | undefined; onRemove?: ((id: string) => void) | undefined;
-    onRegenerateLink?: ((id: string) => void) | undefined; onCopy: (e: React.MouseEvent) => void;
+    onRegenerateLink?: ((id: string) => void) | undefined; onCopy: () => void;
 }) {
-    const [showMenu, setShowMenu] = useState(false);
-    const menuAction = (e: React.MouseEvent, action: () => void) => { e.stopPropagation(); setShowMenu(false); action(); };
-
+    const items: ActionMenuItem[] = [];
+    if (onEdit) items.push({ key: 'edit', icon: <PencilSquareIcon className={ICON} aria-hidden="true" />, label: 'Edit', onClick: () => onEdit(pug) });
+    if (inviteUrl) items.push({ key: 'copy', icon: <LinkIcon className={ICON} aria-hidden="true" />, label: 'Copy Link', onClick: onCopy });
+    if (onRegenerateLink && inviteUrl) items.push({ key: 'regenerate', icon: <ArrowPathIcon className={ICON} aria-hidden="true" />, label: 'Regenerate Link', onClick: () => onRegenerateLink(pug.id) });
+    items.push({ key: 'remove', icon: <TrashIcon className={ICON} aria-hidden="true" />, label: 'Remove', destructive: true, onClick: () => onRemove?.(pug.id) });
     return (
-        <div className="relative shrink-0">
-            <button onClick={(e) => { e.stopPropagation(); setShowMenu(!showMenu); }}
-                className="flex items-center justify-center w-11 h-11 rounded text-dim hover:bg-panel hover:text-foreground transition-colors" aria-label="PUG actions">
-                <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" /></svg>
-            </button>
-            {showMenu && (
-                <>
-                    <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
-                    <div className="absolute right-0 top-8 z-50 w-40 rounded-lg border border-edge bg-surface shadow-lg">
-                        {onEdit && <button onClick={(e) => menuAction(e, () => onEdit(pug))} className="w-full px-3 py-2 text-left text-sm text-foreground hover:bg-panel transition-colors rounded-t-lg">Edit</button>}
-                        {inviteUrl && <button onClick={(e) => { menuAction(e, () => {}); onCopy(e); }} className="w-full px-3 py-2 text-left text-sm text-foreground hover:bg-panel transition-colors">Copy Link</button>}
-                        {onRegenerateLink && inviteUrl && <button onClick={(e) => menuAction(e, () => onRegenerateLink(pug.id))} className="w-full px-3 py-2 text-left text-sm text-foreground hover:bg-panel transition-colors">Regenerate Link</button>}
-                        <button onClick={(e) => menuAction(e, () => onRemove?.(pug.id))} className="w-full px-3 py-2 text-left text-sm text-danger hover:bg-danger/10 transition-colors rounded-b-lg">Remove</button>
-                    </div>
-                </>
-            )}
+        <div className="shrink-0">
+            <OverflowActionMenu label="PUG actions" items={items} icon={VERTICAL_DOTS} isolateClicks />
         </div>
     );
 }
@@ -126,16 +120,16 @@ function PugCardMenu({ pug, inviteUrl, onEdit, onRemove, onRegenerateLink, onCop
 export function PugCard({ pug, canManage = false, onEdit, onRemove, onRegenerateLink, showRole = false }: PugCardProps) {
     const statusInfo = STATUS_COLORS[pug.status] ?? PENDING_STATUS;
     const inviteUrl = pug.inviteCode ? `${window.location.origin}/i/${pug.inviteCode}` : null;
-    const handleCopyInviteUrl = (e: React.MouseEvent) => {
-        e.stopPropagation();
+    const copyInviteUrl = () => {
         if (inviteUrl) void copyWithToast(inviteUrl, { success: 'Invite link copied!', error: 'Failed to copy link' });
     };
+    const handleCopyInviteUrl = (e: React.MouseEvent) => { e.stopPropagation(); copyInviteUrl(); };
 
     return (
         <div className="relative flex items-center gap-3 rounded-lg border border-dashed border-amber-500/40 bg-amber-900/10 p-2 min-h-[60px] transition-all">
             <PugAvatar username={pug.discordUsername ?? null} discordUserId={pug.discordUserId} discordAvatarHash={pug.discordAvatarHash} sizeClassName="h-8 w-8" />
             <PugCardInfo pug={pug} statusInfo={statusInfo} canManage={canManage} inviteUrl={inviteUrl} showRole={showRole} onCopy={handleCopyInviteUrl} />
-            {canManage && <PugCardMenu pug={pug} inviteUrl={inviteUrl} onEdit={onEdit} onRemove={onRemove} onRegenerateLink={onRegenerateLink} onCopy={handleCopyInviteUrl} />}
+            {canManage && <PugCardMenu pug={pug} inviteUrl={inviteUrl} onEdit={onEdit} onRemove={onRemove} onRegenerateLink={onRegenerateLink} onCopy={copyInviteUrl} />}
         </div>
     );
 }

@@ -56,7 +56,8 @@ async function openCancelModal(page: Page, testInfo: TestInfo): Promise<Locator>
         await expect(more).toBeVisible({ timeout: 15_000 });
         await more.click();
     }
-    const trigger = page.getByRole('button', { name: 'Cancel Event', exact: true });
+    // ROK-2344: behind "More actions" the row is a §4.11 menuitem.
+    const trigger = page.getByRole(isMobile(testInfo) ? 'menuitem' : 'button', { name: 'Cancel Event', exact: true });
     await expect(trigger).toBeVisible({ timeout: 15_000 });
     await trigger.click();
     const dialog = page.getByRole('dialog', { name: 'Cancel Event', exact: true });

@@ -7,8 +7,9 @@
  * "have voted on this time" — `distinctVoters` counts the supporters of THIS
  * slot, which is what the leading card and the API comment already call it.
  */
-import type { JSX } from 'react';
-import { useBodyScrollLock } from '../../hooks/use-body-scroll-lock';
+import { useId, useRef, type JSX, type RefObject } from 'react';
+import { Modal } from '../../components/ui/modal';
+import { Button } from '../../components/ui/button';
 import { computeRequiredVoters } from './threshold';
 
 interface EarlyCreateConfirmModalProps {
@@ -67,56 +68,40 @@ function modalCopy(props: EarlyCreateConfirmModalProps): ModalCopy {
     };
 }
 
-/** Cancel + confirm button row. */
-function ConfirmActions({ confirmLabel, onCancel, onConfirm }: {
+/** Cancel + confirm pair for the pinned footer; Cancel takes focus so Enter never confirms by accident. */
+function ConfirmActions({ confirmLabel, cancelRef, onCancel, onConfirm }: {
     confirmLabel: string;
+    cancelRef: RefObject<HTMLButtonElement | null>;
     onCancel: () => void;
     onConfirm: () => void;
 }): JSX.Element {
     return (
-        <div className="mt-4 flex justify-end gap-2">
-            <button
-                type="button"
-                onClick={onCancel}
-                className="px-4 py-2 text-sm font-medium rounded-lg border border-edge text-foreground hover:bg-overlay transition-colors"
-            >
-                Cancel
-            </button>
-            <button
-                type="button"
-                onClick={onConfirm}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 transition-colors"
-            >
-                {confirmLabel}
-            </button>
-        </div>
+        <>
+            <Button ref={cancelRef} variant="secondary" onClick={onCancel}>Cancel</Button>
+            <Button onClick={onConfirm}>{confirmLabel}</Button>
+        </>
     );
 }
 
 /**
  * Confirm dialog rendered from `useSchedulingLock().pendingSlot`. Callers
- * mount it only while a lock is pending, so it holds the shared ref-counted
- * body scroll lock for its whole lifetime: on phone the Poll actions
- * `BottomSheet` closes (releasing its lock) before this opens (Codex P2).
+ * mount it only while a lock is pending. ROK-2344 (UX audit D2): drawn by the
+ * shared `Modal`, whose ref-counted body scroll lock holds for its whole
+ * lifetime — on phone the Poll actions `BottomSheet` closes (releasing its
+ * lock) before this opens (Codex P2). Escape, × and the backdrop cancel. It
+ * keeps `role="dialog"` (not `ConfirmDialog`'s `alertdialog`): the lock-in
+ * smoke specs and the dialog-stack test find it by that role.
  */
 export function EarlyCreateConfirmModal(
     props: EarlyCreateConfirmModalProps,
 ): JSX.Element {
-    useBodyScrollLock(true);
+    const cancelRef = useRef<HTMLButtonElement>(null);
+    const bodyId = useId();
     const copy = modalCopy(props);
     return (
-        <div
-            role="dialog"
-            aria-modal="true"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-        >
-            <div className="w-full max-w-md rounded-lg border border-edge bg-panel p-5 shadow-xl">
-                <h4 className="text-base font-semibold text-foreground">
-                    {copy.title}
-                </h4>
-                <p className="mt-2 text-sm text-muted">{copy.body}</p>
-                <ConfirmActions confirmLabel={copy.confirm} onCancel={props.onCancel} onConfirm={props.onConfirm} />
-            </div>
-        </div>
+        <Modal isOpen onClose={props.onCancel} title={copy.title} initialFocusRef={cancelRef} ariaDescribedBy={bodyId}
+            footer={<ConfirmActions confirmLabel={copy.confirm} cancelRef={cancelRef} onCancel={props.onCancel} onConfirm={props.onConfirm} />}>
+            <p id={bodyId} className="text-sm text-muted">{copy.body}</p>
+        </Modal>
     );
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { PugCard } from './pug-card';
 import type { PugSlotResponseDto } from '@raid-ledger/contract';
 
@@ -276,7 +277,7 @@ describe('dropdown link actions (ROK-263)', () => {
                 />,
             );
 
-            fireEvent.click(screen.getByLabelText('PUG actions'));
+            fireEvent.click(screen.getByRole('button', { name: 'PUG actions' }));
 
             expect(screen.getByText('Copy Link')).toBeInTheDocument();
             expect(screen.getByText('Regenerate Link')).toBeInTheDocument();
@@ -292,7 +293,7 @@ describe('dropdown link actions (ROK-263)', () => {
                 />,
             );
 
-            fireEvent.click(screen.getByLabelText('PUG actions'));
+            fireEvent.click(screen.getByRole('button', { name: 'PUG actions' }));
 
             expect(screen.queryByText('Copy Link')).not.toBeInTheDocument();
             expect(screen.queryByText('Regenerate Link')).not.toBeInTheDocument();
@@ -312,7 +313,7 @@ describe('dropdown link actions (ROK-263)', () => {
                 />,
             );
 
-            fireEvent.click(screen.getByLabelText('PUG actions'));
+            fireEvent.click(screen.getByRole('button', { name: 'PUG actions' }));
             fireEvent.click(screen.getByText('Copy Link'));
 
             expect(mockWriteText).toHaveBeenCalledWith(
@@ -330,7 +331,7 @@ describe('dropdown link actions (ROK-263)', () => {
                 />,
             );
 
-            fireEvent.click(screen.getByLabelText('PUG actions'));
+            fireEvent.click(screen.getByRole('button', { name: 'PUG actions' }));
             fireEvent.click(screen.getByText('Regenerate Link'));
 
             expect(onRegenerateLink).toHaveBeenCalledWith('pug-uuid-1');
@@ -341,18 +342,18 @@ describe('PugCard — part 6', () => {
     describe('manage actions', () => {
         it('shows action menu button when canManage is true', () => {
             render(<PugCard pug={createMockPug()} canManage />);
-            expect(screen.getByLabelText('PUG actions')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'PUG actions' })).toBeInTheDocument();
         });
 
         it('does not show action menu when canManage is false', () => {
             render(<PugCard pug={createMockPug()} />);
-            expect(screen.queryByLabelText('PUG actions')).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'PUG actions' })).not.toBeInTheDocument();
         });
 
         it('shows Edit and Remove options when menu is opened', () => {
             render(<PugCard pug={createMockPug()} canManage onEdit={vi.fn()} />);
 
-            fireEvent.click(screen.getByLabelText('PUG actions'));
+            fireEvent.click(screen.getByRole('button', { name: 'PUG actions' }));
 
             expect(screen.getByText('Edit')).toBeInTheDocument();
             expect(screen.getByText('Remove')).toBeInTheDocument();
@@ -363,7 +364,7 @@ describe('PugCard — part 6', () => {
             const pug = createMockPug();
             render(<PugCard pug={pug} canManage onEdit={onEdit} />);
 
-            fireEvent.click(screen.getByLabelText('PUG actions'));
+            fireEvent.click(screen.getByRole('button', { name: 'PUG actions' }));
             fireEvent.click(screen.getByText('Edit'));
 
             expect(onEdit).toHaveBeenCalledWith(pug);
@@ -375,11 +376,27 @@ describe('PugCard — part 6', () => {
                 <PugCard pug={createMockPug()} canManage onRemove={onRemove} />,
             );
 
-            fireEvent.click(screen.getByLabelText('PUG actions'));
+            fireEvent.click(screen.getByRole('button', { name: 'PUG actions' }));
             fireEvent.click(screen.getByText('Remove'));
 
             expect(onRemove).toHaveBeenCalledWith('pug-uuid-1');
         });
     });
 
+});
+
+describe('PugCard — overflow menu on the shared primitive (ROK-2344)', () => {
+    it('the phone sheet holds a role menu; Escape closes it and focus returns to the trigger', async () => {
+        const user = userEvent.setup();
+        const parentClick = vi.fn();
+        render(<div onClick={parentClick}><PugCard pug={createMockPug()} canManage onEdit={vi.fn()} /></div>);
+        const trigger = screen.getByRole('button', { name: 'PUG actions' });
+        await user.click(trigger);
+        expect(screen.getByRole('dialog', { name: 'PUG actions' })).toContainElement(screen.getByRole('menu', { name: 'PUG actions' }));
+        expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        await waitFor(() => expect(trigger).toHaveFocus());
+        expect(parentClick).not.toHaveBeenCalled();
+    });
 });
