@@ -23,6 +23,7 @@ import { hashToken } from '../auth/refresh/refresh-token.helpers';
 import {
   consumeRow,
   lockFamilyOfToken,
+  REFRESH_FAMILY_LOCK_CLASS,
 } from '../auth/refresh/refresh-rotation.helpers';
 import { deleteUserTransaction } from './users-delete.helpers';
 
@@ -78,10 +79,21 @@ async function rotationPausedBeforeMint(
   });
 }
 
+/**
+ * A session of THIS database waiting on another transaction (pre-fix: the
+ * consumed row's lock) or on a refresh-family advisory lock (the fix).
+ */
 async function lockWaiterExists(): Promise<boolean> {
-  const rows = await testApp.db.execute<{ waiting: number }>(
-    sql`SELECT count(*)::int AS waiting FROM pg_locks WHERE NOT granted`,
-  );
+  const rows = await testApp.db.execute<{ waiting: number }>(sql`
+    SELECT count(*)::int AS waiting
+    FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+    WHERE NOT l.granted AND a.datname = current_database() AND (
+      l.locktype = 'transactionid' OR (
+        l.locktype = 'advisory' AND l.objsubid = 2
+        AND l.classid::text = ${String(REFRESH_FAMILY_LOCK_CLASS)}
+      )
+    )
+  `);
   return defined(rows[0], 'pg_locks count row').waiting > 0;
 }
 
