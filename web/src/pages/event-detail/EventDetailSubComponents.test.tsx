@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { hasRestoreDayScrollFlag } from '../../components/calendar/day-scroll-restore-flag';
@@ -175,6 +175,11 @@ describe('Regression: ROK-761 — back button mobile touch target', () => {
         }
     });
 
+    it('ROK-2344: the back control is a 44px target', () => {
+        renderTopbar();
+        expect(screen.getByRole('button', { name: 'Go back' })).toHaveClass('min-h-[44px]', 'min-w-[44px]');
+    });
+
     it('shows "Back" text when not from calendar', () => {
         renderTopbar({ fromCalendar: false });
         const backBtn = screen.getByRole('button', { name: 'Go back' });
@@ -198,43 +203,54 @@ describe('ROK-886: MoreActionsMenu — overflow menu', () => {
 
     it('dropdown is hidden by default', () => {
         render(<MoreActionsMenu {...menuProps} />);
-        expect(screen.queryByRole('button', { name: 'Reschedule' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Reschedule' })).not.toBeInTheDocument();
     });
 
     it('opens dropdown with all items when clicked', async () => {
         const user = userEvent.setup();
         render(<MoreActionsMenu {...menuProps} />);
         await user.click(screen.getByRole('button', { name: 'More actions' }));
-        expect(screen.getByRole('button', { name: 'Reschedule' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Cancel Event' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Delete Event' })).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', { name: 'Reschedule' })).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', { name: 'Cancel Event' })).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', { name: 'Delete Event' })).toBeInTheDocument();
     });
 
     it('calls onReschedule and closes menu when Reschedule is clicked', async () => {
         const user = userEvent.setup();
         render(<MoreActionsMenu {...menuProps} />);
         await user.click(screen.getByRole('button', { name: 'More actions' }));
-        await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Reschedule' }));
         expect(menuProps.onReschedule).toHaveBeenCalledOnce();
-        expect(screen.queryByRole('button', { name: 'Reschedule' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Reschedule' })).not.toBeInTheDocument();
     });
 
     it('calls onCancel and closes menu when Cancel Event is clicked', async () => {
         const user = userEvent.setup();
         render(<MoreActionsMenu {...menuProps} />);
         await user.click(screen.getByRole('button', { name: 'More actions' }));
-        await user.click(screen.getByRole('button', { name: 'Cancel Event' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Cancel Event' }));
         expect(menuProps.onCancel).toHaveBeenCalledOnce();
-        expect(screen.queryByRole('button', { name: 'Cancel Event' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Cancel Event' })).not.toBeInTheDocument();
     });
 
     it('calls onDelete and closes menu when Delete Event is clicked', async () => {
         const user = userEvent.setup();
         render(<MoreActionsMenu {...menuProps} />);
         await user.click(screen.getByRole('button', { name: 'More actions' }));
-        await user.click(screen.getByRole('button', { name: 'Delete Event' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Delete Event' }));
         expect(menuProps.onDelete).toHaveBeenCalledOnce();
-        expect(screen.queryByRole('button', { name: 'Delete Event' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Delete Event' })).not.toBeInTheDocument();
+    });
+
+    it('ROK-2344: the menu sits in a dialog; Escape closes it and focus returns to "More actions"', async () => {
+        const user = userEvent.setup();
+        render(<MoreActionsMenu {...menuProps} />);
+        const trigger = screen.getByRole('button', { name: 'More actions' });
+        await user.click(trigger);
+        expect(screen.getByRole('dialog', { name: 'More actions' })).toContainElement(screen.getByRole('menu', { name: 'More actions' }));
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        await waitFor(() => expect(trigger).toHaveFocus());
     });
 });
 

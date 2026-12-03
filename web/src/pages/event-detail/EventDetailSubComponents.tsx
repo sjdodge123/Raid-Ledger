@@ -2,7 +2,8 @@
  * Sub-components for the Event Detail page.
  * Extracted from event-detail-page.tsx for file size compliance (ROK-719).
  */
-import { useState, type JSX } from 'react';
+import type { JSX } from 'react';
+import { CalendarDaysIcon, EllipsisVerticalIcon, NoSymbolIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useNavigate, Link } from 'react-router-dom';
 import type { AdHocParticipantDto, EventResponseDto } from '@raid-ledger/contract';
 import type { ViewerEventRosterDto } from '../../lib/api/viewer-event-schemas';
@@ -14,6 +15,8 @@ import { ServerGuestRoster, VoiceRoster } from '../../components/events/VoiceRos
 import { serverGuestParticipants, voiceParticipants } from '../../components/events/voice-participants';
 import { toast } from '../../lib/toast';
 import { Button } from '../../components/ui/button';
+import type { ActionMenuItem } from '../../components/ui/action-menu';
+import { OverflowActionMenu } from '../../components/ui/overflow-action-menu';
 import { SeriesNotSignedUpSlot, SeriesSignedUpActions } from '../../components/events/series-signup/SeriesSignupSlots';
 import type { useEventDetailHandlers } from './use-event-detail-handlers';
 import { isRosterShownSignup } from './event-detail-helpers';
@@ -154,7 +157,7 @@ export function EventDetailTopbar({ fromCalendar, navState, hasHistory, isAuthen
     const { navigate, handleEdit, handleCancel, handleDelete } = useTopbarActions(!!recurrenceGroupId, eventId, onCancel, onDelete, onSeriesAction);
     return (
         <div className="event-detail-topbar">
-            <button onClick={() => resolveBackNavigation(fromCalendar, navState, hasHistory, navigate)} className="event-detail-back" aria-label="Go back">
+            <button onClick={() => resolveBackNavigation(fromCalendar, navState, hasHistory, navigate)} className="event-detail-back min-h-[44px] min-w-[44px]" aria-label="Go back">
                 {fromCalendar ? '\u2190 Back to Calendar' : '\u2190 Back'}
             </button>
             {isAuthenticated && !canManageRoster && !isCancelled && !isEnded && (
@@ -170,28 +173,22 @@ export function EventDetailTopbar({ fromCalendar, navState, hasHistory, isAuthen
     );
 }
 
-/** Three-dot overflow menu for secondary/destructive actions on mobile (ROK-886). */
+/**
+ * Three-dot overflow menu for secondary/destructive actions on mobile (ROK-886) —
+ * the shared §4.11 overflow (popover ≥1024px, `BottomSheet` below; ROK-2344).
+ */
 export function MoreActionsMenu({ onReschedule, onCancel, onDelete }: {
     onReschedule: () => void; onCancel: () => void; onDelete: () => void;
 }): JSX.Element {
-    const [open, setOpen] = useState(false);
-    const act = (handler: () => void) => { setOpen(false); handler(); };
+    const icon = 'h-4 w-4';
+    const items: ActionMenuItem[] = [
+        { key: 'reschedule', icon: <CalendarDaysIcon className={icon} aria-hidden="true" />, label: 'Reschedule', onClick: onReschedule },
+        { key: 'cancel', icon: <NoSymbolIcon className={icon} aria-hidden="true" />, label: 'Cancel Event', destructive: true, onClick: onCancel },
+        { key: 'delete', icon: <TrashIcon className={icon} aria-hidden="true" />, label: 'Delete Event', destructive: true, onClick: onDelete },
+    ];
     return (
-        <div className="relative">
-            <Button variant="secondary" size="sm" iconOnly onClick={() => setOpen(!open)} aria-label="More actions">
-                <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" /></svg>
-            </Button>
-            {open && (
-                <>
-                    <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-                    <div className="absolute right-0 top-full mt-1 z-50 w-48 rounded-lg border border-edge bg-surface shadow-lg">
-                        <button onClick={() => act(onReschedule)} className="w-full px-3 py-2 text-left text-sm text-foreground hover:bg-panel transition-colors rounded-t-lg">Reschedule</button>
-                        <button onClick={() => act(onCancel)} className="w-full px-3 py-2 text-left text-sm text-danger hover:bg-danger/10 transition-colors">Cancel Event</button>
-                        <button onClick={() => act(onDelete)} className="w-full px-3 py-2 text-left text-sm text-danger hover:bg-danger/10 transition-colors rounded-b-lg">Delete Event</button>
-                    </div>
-                </>
-            )}
-        </div>
+        <OverflowActionMenu label="More actions" items={items} variant="secondary"
+            icon={<EllipsisVerticalIcon className={icon} aria-hidden="true" />} />
     );
 }
 
