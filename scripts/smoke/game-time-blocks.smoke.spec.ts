@@ -573,6 +573,12 @@ test.describe('Game Time blocks — editing', () => {
         await createBlock(page, day);
         await expect(page.getByTestId('selected-block-inspector')).toBeVisible();
 
+        // ROK-2344: the 24px stepper chip sits in a 44px IconButton hit area.
+        if (onPhone()) {
+            const box = must(await page.getByTestId('end-later').boundingBox(), 'the end-later stepper box');
+            expect(box.width, 'end-later hit width').toBeGreaterThanOrEqual(44);
+            expect(box.height, 'end-later hit height').toBeGreaterThanOrEqual(44);
+        }
         const endBefore = await page.getByTestId('end-value').textContent();
         await page.getByTestId('end-later').click();
         await expect(page.getByTestId('end-value')).not.toHaveText(endBefore ?? '');
