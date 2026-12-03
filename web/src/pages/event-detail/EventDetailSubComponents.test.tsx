@@ -15,6 +15,8 @@ vi.mock('../../components/features/game-time/GameTimeWidget', () => ({
 
 import { EventDetailGameTimeWidget, EventDetailTopbar, MoreActionsMenu } from './EventDetailSubComponents';
 import type { ComponentProps } from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const defaultProps = {
     fromCalendar: false,
@@ -175,9 +177,13 @@ describe('Regression: ROK-761 — back button mobile touch target', () => {
         }
     });
 
-    it('ROK-2344: the back control is a 44px target', () => {
+    it('ROK-2344: the back control is a 44px target (sized by .event-detail-back at every width)', () => {
         renderTopbar();
-        expect(screen.getByRole('button', { name: 'Go back' })).toHaveClass('min-h-[44px]', 'min-w-[44px]');
+        expect(screen.getByRole('button', { name: 'Go back' })).toHaveClass('event-detail-back');
+        const css = readFileSync(resolve(__dirname, '../event-detail-page.css'), 'utf-8');
+        const base = /^\.event-detail-back \{([^}]*)\}/m.exec(css)?.[1] ?? '';
+        expect(base).toMatch(/min-height:\s*44px/);
+        expect(base).toMatch(/min-width:\s*44px/);
     });
 
     it('shows "Back" text when not from calendar', () => {
