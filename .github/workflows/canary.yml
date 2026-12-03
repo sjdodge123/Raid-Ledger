@@ -21,14 +21,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
-
-      - name: Cache node_modules
-        uses: actions/cache@v6
-        with:
-          path: node_modules
-          key: ${{ runner.os }}-node-modules-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-modules-
+          # ROK-2382: cache ~/.npm, not node_modules (npm ci deletes node_modules).
+          cache: npm
 
       - name: Install dependencies
         run: npm ci

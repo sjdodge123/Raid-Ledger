@@ -1,14 +1,12 @@
 /**
- * ROK-2217 — who may send member invites, and how often. Route-level proof
- * (real DB, real guards) lives in event-invite-member-auth.integration.spec.ts.
+ * ROK-2217 / ROK-2395 — who may send member invites (creator + admins only),
+ * and how often. Route-level proof (real DB, real guards) lives in
+ * event-invite-member-auth.integration.spec.ts.
  */
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { ThrottlerException } from '@nestjs/throttler';
-import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import type * as schema from '../drizzle/schema';
-import { isEventSignup } from '../guilds/forum/event-discussion/event-discussion.queries';
 import {
   assertCanInviteMembers,
   INVITE_MEMBER_FORBIDDEN_MESSAGE,
@@ -24,13 +22,7 @@ import {
   InviteMemberThrottleGuard,
 } from './invite-member-throttle.guard';
 
-jest.mock('../guilds/forum/event-discussion/event-discussion.queries', () => ({
-  isEventSignup: jest.fn(),
-}));
-
-const signedUp = jest.mocked(isEventSignup);
-const db = {} as PostgresJsDatabase<typeof schema>;
-const EVENT = { id: 7, creator: { id: 1 } };
+const EVENT = { creator: { id: 1 } };
 
 function ctxFor(userId: number): ExecutionContext {
   const req = { user: { id: userId } };
@@ -38,39 +30,27 @@ function ctxFor(userId: number): ExecutionContext {
   return { switchToHttp: () => http } as unknown as ExecutionContext;
 }
 
-describe('ROK-2217 assertCanInviteMembers', () => {
-  beforeEach(() => signedUp.mockReset());
+/** The error `assertCanInviteMembers` throws, or 'allowed'. */
+function inviteRefusal(inviterId: number, isAdmin: boolean): unknown {
+  try {
+    assertCanInviteMembers(EVENT, inviterId, isAdmin);
+  } catch (e: unknown) {
+    return e instanceof ForbiddenException ? e.message : e;
+  }
+  return 'allowed';
+}
 
-  it('lets the event creator invite without a signup lookup', async () => {
-    await expect(assertCanInviteMembers(db, EVENT, 1, false)).resolves.toBe(
-      undefined,
-    );
-    expect(signedUp).not.toHaveBeenCalled();
+describe('ROK-2395 assertCanInviteMembers', () => {
+  it('lets the event creator invite', () => {
+    expect(inviteRefusal(1, false)).toBe('allowed');
   });
 
-  it('lets operators/admins invite on any event', async () => {
-    await expect(assertCanInviteMembers(db, EVENT, 2, true)).resolves.toBe(
-      undefined,
-    );
+  it('lets operators/admins invite on any event', () => {
+    expect(inviteRefusal(2, true)).toBe('allowed');
   });
 
-  it('lets a non-manager with a writable signup invite', async () => {
-    signedUp.mockResolvedValue(true);
-    await expect(assertCanInviteMembers(db, EVENT, 3, false)).resolves.toBe(
-      undefined,
-    );
-    expect(signedUp).toHaveBeenCalledWith(db, 7, 3);
-  });
-
-  it('refuses a non-manager without a writable signup with a 403', async () => {
-    signedUp.mockResolvedValue(false);
-    const err = await assertCanInviteMembers(db, EVENT, 4, false).catch(
-      (e: unknown) => e,
-    );
-    expect(err).toBeInstanceOf(ForbiddenException);
-    expect(err instanceof ForbiddenException ? err.message : err).toBe(
-      INVITE_MEMBER_FORBIDDEN_MESSAGE,
-    );
+  it('refuses anyone else, signed up or not, with a 403', () => {
+    expect(inviteRefusal(3, false)).toBe(INVITE_MEMBER_FORBIDDEN_MESSAGE);
   });
 });
 

@@ -230,6 +230,44 @@ it('ignores Tab when containerRef is null', () => {
             expect(document.activeElement).toBe(trigger);
             trigger.remove();
         });
+
+        // ROK-2344: a phone actions panel closes as its Delete opens the confirm,
+        // so the opener is gone (or focus already fell to <body>) by close time.
+        function makeButton(label: string): HTMLButtonElement {
+            const btn = document.createElement('button');
+            btn.textContent = label;
+            document.body.appendChild(btn);
+            return btn;
+        }
+
+        it('falls back to returnFocusRef when the opener left the DOM', () => {
+            const opener = makeButton('Delete');
+            const fallback = { current: makeButton('Kebab') };
+            opener.focus();
+            const { rerender } = renderHook(({ active }) => useFocusTrap(active, undefined, fallback), {
+                initialProps: { active: true },
+            });
+            opener.remove();
+            rerender({ active: false });
+            expect(document.activeElement, 'focus should go to the fallback, not <body>').toBe(fallback.current);
+        });
+
+        it('falls back to returnFocusRef when focus was on <body> at open', () => {
+            const fallback = { current: makeButton('Kebab') };
+            (document.activeElement as HTMLElement | null)?.blur();
+            const { unmount } = renderHook(() => useFocusTrap(true, undefined, fallback));
+            unmount();
+            expect(document.activeElement).toBe(fallback.current);
+        });
+
+        it('still prefers a connected opener over returnFocusRef', () => {
+            const opener = makeButton('Delete');
+            const fallback = { current: makeButton('Kebab') };
+            opener.focus();
+            const { unmount } = renderHook(() => useFocusTrap(true, undefined, fallback));
+            unmount();
+            expect(document.activeElement).toBe(opener);
+        });
     });
 
     function focusableElementSelectorsGroup1() {

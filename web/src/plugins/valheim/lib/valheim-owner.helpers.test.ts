@@ -15,6 +15,11 @@ describe('ownerChip', () => {
             { tone: 'neutral', label: 'Unclaimed' },
         );
     });
+    it('reads Claimed when the api withholds the claimer (ROK-2394)', () => {
+        expect(
+            ownerChip({ claimedBy: null, claimSource: 'admin', claimed: true }),
+        ).toMatchObject({ tone: 'neutral', label: 'Claimed' });
+    });
     it('names an admin assignment', () => {
         expect(
             ownerChip({ claimedBy: owner, claimSource: 'admin' }).label,

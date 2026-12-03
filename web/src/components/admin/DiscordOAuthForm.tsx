@@ -6,6 +6,7 @@ import { CallbackUrlsSection } from './discord-shared/callback-urls-section';
 import { Field } from '../ui/field';
 import { PasswordInput, TestResultBanner, FormTextField } from './admin-form-helpers';
 import { IntegrationFormActions } from './integration-form-actions';
+import { useConfirm } from '../ui/use-confirm';
 
 function SetupInstructions() {
     return (
@@ -34,6 +35,7 @@ function useOAuthFormState() {
 
 function useOAuthHandlers() {
     const s = useOAuthFormState();
+    const { confirm, confirmDialog } = useConfirm();
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -52,12 +54,12 @@ function useOAuthHandlers() {
     };
 
     const handleClear = async () => {
-        if (!confirm('Are you sure you want to clear the Discord OAuth configuration? Users will not be able to login with Discord.')) return;
+        if (!(await confirm({ title: 'Clear Discord OAuth configuration?', message: 'Are you sure you want to clear the Discord OAuth configuration? Users will not be able to login with Discord.', confirmLabel: 'Clear', destructive: true }))) return;
         try { const r = await s.clearOAuth.mutateAsync(); if (r.success) { toast.success(r.message); s.setTestResult(null); } else toast.error(r.message); }
         catch { toast.error('Failed to clear configuration'); }
     };
 
-    return { ...s, handleSave, handleTest, handleClear,
+    return { ...s, confirmDialog, handleSave, handleTest, handleClear,
         isPending: { save: s.updateOAuth.isPending, test: s.testOAuth.isPending, clear: s.clearOAuth.isPending } };
 }
 
@@ -67,6 +69,7 @@ export function DiscordOAuthForm() {
 
     return (
         <>
+            {h.confirmDialog}
             <SetupInstructions />
             <form onSubmit={h.handleSave} className="space-y-4">
                 <FormTextField id="clientId" label="Client ID" value={h.clientId} onChange={h.setClientId}

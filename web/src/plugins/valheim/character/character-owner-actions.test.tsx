@@ -72,6 +72,11 @@ describe('owner actions — visibility', () => {
         expect(claimButton()).not.toBeInTheDocument();
     });
 
+    it('hides Claim when a non-member is told the character is claimed without the claimer (ROK-2394)', () => {
+        renderActions({ ...valheimCharacterClaimed, claimedBy: null, claimed: true }, member);
+        expect(claimButton()).not.toBeInTheDocument();
+    });
+
     it('shows a signed-out visitor no claim or owner control', () => {
         renderActions(valheimCharacterUnclaimed, null);
         expect(claimButton()).not.toBeInTheDocument();

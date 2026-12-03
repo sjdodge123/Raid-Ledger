@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { IgdbForm } from './IgdbForm';
 import { expectIntegrationActionTriad } from './integration-form-actions.test-utils';
 
@@ -171,12 +171,11 @@ describe('IgdbForm — Sync Now button', () => {
     it('Clear button is loading and swallows clicks when clearIgdb is pending', () => {
         mockIgdbStatus.data = { configured: true };
         mockClearIgdb.isPending = true;
-        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
         render(<IgdbForm />);
         const btn = screen.getByRole('button', { name: 'Clear' });
         expectLoading(btn);
         fireEvent.click(btn);
-        expect(confirmSpy).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
         expect(mockClearIgdb.mutateAsync).not.toHaveBeenCalled();
     });
 
@@ -258,11 +257,12 @@ describe('IgdbForm — Password visibility toggle', () => {
 
     // ── Confirm dialog on Clear ──────────────────────────────────
 
-    it('does not call clearIgdb when confirm is cancelled', () => {
+    it('does not call clearIgdb when confirm is cancelled', async () => {
         mockIgdbStatus.data = { configured: true };
-        vi.spyOn(window, 'confirm').mockReturnValue(false);
         render(<IgdbForm />);
         fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(await screen.findByTestId('confirm-dialog-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
         expect(mockClearIgdb.mutateAsync).not.toHaveBeenCalled();
     });
 
