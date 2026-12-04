@@ -7,7 +7,7 @@
  */
 import { test, expect } from './base';
 import type { Page } from '@playwright/test';
-import { getAdminToken, apiGet, apiPost, pollForCondition } from './api-helpers';
+import { API_BASE, getAdminToken, apiGet, apiPost, pollForCondition } from './api-helpers';
 import { isMobile, isPhoneLayout } from './helpers';
 
 const NO_GAMES_REASON = 'GET /games/discover returned no games';
@@ -324,5 +324,74 @@ test.describe('Game detail — Co-Optimus co-op section (ROK-1398)', () => {
         const section = page.locator(COOP_SECTION);
         await expect(section).toBeVisible({ timeout: 15_000 });
         await expect(section).toHaveText(/no co-op support reported/i);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Signed-in only: price and Twitch streams (ROK-2398) — every viewport project
+//
+// `/games/:id` sits behind AuthGuard, so a signed-out visitor is sent to the
+// login view and the game page never mounts. The browser test therefore pins
+// that a deep link fires no pricing/streams request on the way there, with a
+// signed-in positive control proving the request matcher sees those calls.
+// The API test is the part this story changed: anonymous calls answer 401.
+// ---------------------------------------------------------------------------
+
+/** `/games/:id/pricing`, `/games/:id/streams` and `/games/pricing/batch`. */
+const PRICE_OR_STREAM_REQUEST = /\/games\/(\d+\/(pricing|streams)|pricing\/batch)(\?|$)/;
+const ANON_STATE = { cookies: [], origins: [] };
+
+/** First game id `GET /games/discover` lists, or null when there is none. */
+async function firstGameId(): Promise<number | null> {
+    const token = await getAdminToken();
+    const res = (await apiGet(token, '/games/discover')) as {
+        rows?: Array<{ games?: Array<{ id?: number }> }>;
+    } | null;
+    expect(res, 'GET /games/discover must answer 2xx with a body').not.toBeNull();
+    const ids = (res?.rows ?? []).flatMap((row) => (row.games ?? []).map((g) => g.id));
+    return ids.find((id): id is number => typeof id === 'number') ?? null;
+}
+
+test.describe('Game detail — price and streams are signed-in only (ROK-2398)', () => {
+    let gameId: number;
+
+    test.beforeAll(async () => {
+        const id = await firstGameId();
+        test.skip(id === null, NO_GAMES_REASON);
+        gameId = id ?? 0;
+    });
+
+    test('anonymous pricing and streams API calls answer 401', async () => {
+        for (const path of [`/games/${gameId}/pricing`, `/games/${gameId}/streams`, `/games/pricing/batch?ids=${gameId}`]) {
+            const res = await fetch(`${API_BASE}${path}`);
+            expect(res.status, `anonymous GET ${path} must be refused`).toBe(401);
+        }
+    });
+
+    test('a signed-in viewer on the game page requests its streams (control)', async ({ page }) => {
+        const streams = page.waitForRequest((req) => PRICE_OR_STREAM_REQUEST.test(req.url()), { timeout: 15_000 });
+        await page.goto(`/games/${gameId}`);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+        expect((await streams).url(), 'the matcher must see the signed-in streams call').toMatch(PRICE_OR_STREAM_REQUEST);
+    });
+
+    test.describe('signed out', () => {
+        test.use({ storageState: ANON_STATE });
+
+        test('a deep link fires no pricing or streams request and shows no price or stream block', async ({ page }) => {
+            const fired: string[] = [];
+            page.on('request', (req) => {
+                if (PRICE_OR_STREAM_REQUEST.test(req.url())) fired.push(req.url());
+            });
+            await page.goto(`/games/${gameId}`);
+            await expect(
+                page.getByRole('button', { name: /sign in|continue with/i }).first(),
+                'a signed-out visitor lands on the login view',
+            ).toBeVisible({ timeout: 15_000 });
+            await page.waitForLoadState('networkidle');
+            expect(fired, 'a signed-out visitor must fire no pricing/streams request').toEqual([]);
+            await expect(page.getByText('Live on Twitch')).toHaveCount(0);
+            await expect(page.getByTestId('player-stats-row')).toHaveCount(0);
+        });
     });
 });
