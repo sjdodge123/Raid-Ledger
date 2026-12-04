@@ -80,10 +80,15 @@ function toFeedEntry(row: FeedRow): FeedEntry {
   };
 }
 
-/** F11: the sign-up sits on the bench (a roster role, not a signup status). */
+/**
+ * F11: the sign-up sits on the bench (a roster role, not a signup status).
+ * Scoped to the sign-up's own event, like the ROK-2321 roster paths, so an
+ * inconsistent assignment row on another event never benches this one.
+ */
 const benchedSql = () => {
   const ra = schema.rosterAssignments;
-  return sql<boolean>`exists (select 1 from ${ra} where ${ra.signupId} = ${schema.eventSignups.id} and ${ra.role} = 'bench')`;
+  const s = schema.eventSignups;
+  return sql<boolean>`exists (select 1 from ${ra} where ${ra.signupId} = ${s.id} and ${ra.eventId} = ${s.eventId} and ${ra.role} = 'bench')`;
 };
 
 /** Which sign-ups make the feed: status, live event, inside the window. */
