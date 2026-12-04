@@ -72,7 +72,9 @@ export async function loadSchedulePollInputs<
     findFollowupSourceEventId(db, matchId),
     // ROK-2372: the LFG group this poll came from (drives the lock-in
     // pre-fill). Independent of the rows above, so it joins the same round.
-    lfg ? loadMatchLfgGroup({ ...lfg, db }, matchId, match.linkedEventId) : null,
+    lfg
+      ? loadMatchLfgGroup({ ...lfg, db }, matchId, match.linkedEventId)
+      : null,
   ]);
   const pollMatch = {
     ...match,
