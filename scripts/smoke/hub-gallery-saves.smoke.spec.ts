@@ -2,7 +2,11 @@
  * ROK-1959 D-7 — the hub Gallery's "Saves" chip, desktop AND mobile projects.
  *
  * Seed: the ROK-1930 `POST /admin/test/valheim/deaths-fixture { worker }` gives
- * THIS worker its own server hub + member; `POST /admin/test/hub-media/seed
+ * THIS worker its own server hub + member, on a slot of its own
+ * (`SAVES_SLOT_BASE + parallelIndex`): the saves below are owned by the
+ * fixture member, and on the shared `parallelIndex` hub they would sit among
+ * the pictures hub-gallery(-zoom) read as that member, drawing "Remove" there.
+ * `POST /admin/test/hub-media/seed
  * { guildId, count: 3 }` adds Discord pictures (death · screenshot · image) and
  * `{ guildId, source: 'bg3-save', uploadedBy, count: 2 }` (DEMO_MODE, ROK-1959
  * L4) adds two game-save pictures owned by the member. Save pictures list only
@@ -31,9 +35,22 @@ async function ensurePluginActive(token: string, pluginId: string): Promise<void
   if (!activate.ok) throw new Error(`failed to enable ${pluginId}: install ${install.status}, activate ${activate.status}`);
 }
 
+/**
+ * Deaths-fixture slots are 0..15 (`VALHEIM_LINK_FIXTURE_SLOTS`); the other
+ * specs take `parallelIndex` (0..7), this one the upper half.
+ */
+const SAVES_SLOT_BASE = 8;
+
+function savesSlot(testInfo: TestInfo): number {
+  if (testInfo.parallelIndex >= SAVES_SLOT_BASE) {
+    throw new Error(`hub-gallery-saves: parallelIndex ${testInfo.parallelIndex} has no free deaths-fixture slot (max ${SAVES_SLOT_BASE} workers)`);
+  }
+  return SAVES_SLOT_BASE + testInfo.parallelIndex;
+}
+
 /** Server hub + Discord pictures + two save pictures, the saves confirmed through `?kind=save`. */
 async function seed(testInfo: TestInfo): Promise<{ f: Fixture; saves: number }> {
-  const f = await seedDeathsFixture(testInfo.parallelIndex);
+  const f = await seedDeathsFixture(savesSlot(testInfo));
   const token = await getAdminToken();
   await ensurePluginActive(token, "bg3");
   const discord = (await apiPost(token, "/admin/test/hub-media/seed", { guildId: f.guildId, count: 3 })) as { ids?: number[] };

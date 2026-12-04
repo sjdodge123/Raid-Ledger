@@ -1,15 +1,15 @@
 import { Test } from '@nestjs/testing';
-import type { OnModuleInit } from '@nestjs/common';
 import { OllamaSetupService } from './ollama-setup.service';
 import { OllamaDockerService } from './ollama-docker.service';
 import { OllamaModelService } from './ollama-model.service';
 import { OllamaNativeService } from './ollama-native.service';
 import { SettingsService } from '../../settings/settings.service';
+import { PluginRegistryService } from '../../plugins/plugin-host/plugin-registry.service';
 import { AI_DEFAULTS, AI_SETTING_KEYS } from '../llm.constants';
 
-/** Helper to call onModuleInit safely on a service that may or may not implement it. */
-function callOnModuleInit(svc: OllamaSetupService): Promise<void> {
-  return (svc as unknown as OnModuleInit).onModuleInit() as Promise<void>;
+/** Run the boot-time auto-recovery hook (onApplicationBootstrap since ROK-2354). */
+function callBootHook(svc: OllamaSetupService): Promise<void> {
+  return svc.onApplicationBootstrap();
 }
 
 jest.mock('./ollama.helpers', () => ({
@@ -66,6 +66,10 @@ async function buildRecoveryModule(
       { provide: OllamaDockerService, useValue: mocks.docker },
       { provide: OllamaModelService, useValue: mocks.ollamaModel },
       { provide: OllamaNativeService, useValue: mocks.native },
+      {
+        provide: PluginRegistryService,
+        useValue: { isActive: jest.fn().mockReturnValue(true) },
+      },
     ],
   }).compile();
   return module.get(OllamaSetupService);
@@ -99,7 +103,7 @@ function configureBinaryExistsStopped(
   });
 }
 
-describe('ROK-1000: onModuleInit auto-recovery', () => {
+describe('ROK-1000: boot-time auto-recovery', () => {
   let service: OllamaSetupService;
   let mocks: ReturnType<typeof createRecoveryMocks>;
 
@@ -116,18 +120,13 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
 
   // --- AC1: After container rebuild, Ollama auto-recovers ---
 
-  it('AC1: implements OnModuleInit (has onModuleInit method)', () => {
-    const hook = service as unknown as OnModuleInit;
-    expect(typeof hook.onModuleInit).toBe('function');
-  });
-
   it('AC1: triggers runSetup when binary is missing and DB says ready', async () => {
     configureContainerRebuild(mocks);
     service = await buildRecoveryModule(mocks);
 
     const runSetupSpy = jest.spyOn(service, 'runSetup').mockResolvedValue();
 
-    await callOnModuleInit(service);
+    await callBootHook(service);
     // Allow fire-and-forget to dispatch
     await new Promise((r) => setImmediate(r));
 
@@ -136,7 +135,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
 
   // --- AC2: Recovery runs in background, does not block startup ---
 
-  it('AC2: onModuleInit returns immediately without awaiting runSetup', async () => {
+  it('AC2: the boot hook returns immediately without awaiting runSetup', async () => {
     configureContainerRebuild(mocks);
     service = await buildRecoveryModule(mocks);
 
@@ -149,7 +148,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     jest.spyOn(service, 'runSetup').mockReturnValue(hangPromise);
 
     const start = Date.now();
-    await callOnModuleInit(service);
+    await callBootHook(service);
     const elapsed = Date.now() - start;
 
     // Should complete in well under 1s — it fires and forgets
@@ -170,7 +169,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     const logSpy = jest.spyOn(logger, 'log');
     jest.spyOn(service, 'runSetup').mockResolvedValue();
 
-    await callOnModuleInit(service);
+    await callBootHook(service);
     await new Promise((r) => setImmediate(r));
 
     const logMessages = logSpy.mock.calls.map((c) => String(c[0]));
@@ -188,7 +187,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     configureBinaryExistsStopped(mocks);
     service = await buildRecoveryModule(mocks);
 
-    await callOnModuleInit(service);
+    await callBootHook(service);
     // Allow background work to run
     await new Promise((r) => setTimeout(r, 100));
 
@@ -209,7 +208,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     service = await buildRecoveryModule(mocks);
 
     const runSetupSpy = jest.spyOn(service, 'runSetup').mockResolvedValue();
-    await callOnModuleInit(service);
+    await callBootHook(service);
     await new Promise((r) => setImmediate(r));
 
     expect(runSetupSpy).not.toHaveBeenCalled();
@@ -226,7 +225,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     service = await buildRecoveryModule(mocks);
 
     const runSetupSpy = jest.spyOn(service, 'runSetup').mockResolvedValue();
-    await callOnModuleInit(service);
+    await callBootHook(service);
     await new Promise((r) => setImmediate(r));
 
     expect(runSetupSpy).not.toHaveBeenCalled();
@@ -242,7 +241,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     service = await buildRecoveryModule(mocks);
 
     const runSetupSpy = jest.spyOn(service, 'runSetup').mockResolvedValue();
-    await callOnModuleInit(service);
+    await callBootHook(service);
     await new Promise((r) => setImmediate(r));
 
     expect(runSetupSpy).not.toHaveBeenCalled();
@@ -258,7 +257,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     service = await buildRecoveryModule(mocks);
 
     const runSetupSpy = jest.spyOn(service, 'runSetup').mockResolvedValue();
-    await callOnModuleInit(service);
+    await callBootHook(service);
     await new Promise((r) => setImmediate(r));
 
     expect(runSetupSpy).not.toHaveBeenCalled();
@@ -274,7 +273,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     service = await buildRecoveryModule(mocks);
 
     const runSetupSpy = jest.spyOn(service, 'runSetup').mockResolvedValue();
-    await callOnModuleInit(service);
+    await callBootHook(service);
     await new Promise((r) => setImmediate(r));
 
     expect(runSetupSpy).not.toHaveBeenCalled();
@@ -294,7 +293,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     service = await buildRecoveryModule(mocks);
 
     const runSetupSpy = jest.spyOn(service, 'runSetup').mockResolvedValue();
-    await callOnModuleInit(service);
+    await callBootHook(service);
     await new Promise((r) => setImmediate(r));
 
     expect(runSetupSpy).not.toHaveBeenCalled();
@@ -308,7 +307,7 @@ describe('ROK-1000: onModuleInit auto-recovery', () => {
     configureContainerRebuild(mocks);
     service = await buildRecoveryModule(mocks);
 
-    await callOnModuleInit(service);
+    await callBootHook(service);
     // Allow background runSetup to complete
     await new Promise((r) => setTimeout(r, 200));
 
@@ -329,7 +328,7 @@ describe('ROK-1700: RL_FLAVOUR=cloud never auto-recovers (downloads) Ollama', ()
     const runSetupSpy = jest.spyOn(service, 'runSetup').mockResolvedValue();
     process.env.RL_FLAVOUR = 'cloud';
 
-    await callOnModuleInit(service);
+    await callBootHook(service);
     await new Promise((r) => setImmediate(r));
 
     expect(runSetupSpy).not.toHaveBeenCalled();

@@ -15,7 +15,7 @@
  * (so the Gallery draws its kind chips); "+N" on a bar opens the Gallery
  * scoped to that player, and Remove on the chip returns to every death.
  *
- * The worker's hub is shared with hub-gallery(-saves).smoke.spec.ts, whose
+ * The worker's hub is shared with hub-gallery(-zoom).smoke.spec.ts, whose
  * `/admin/test/hub-media/seed` batches (death · screenshot · image) accumulate
  * and are not cleared by this seed, so the hub-wide Deaths total is read from
  * the API after seeding, never assumed to be only this spec's pictures.
