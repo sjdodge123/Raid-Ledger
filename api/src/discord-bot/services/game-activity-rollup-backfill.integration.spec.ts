@@ -17,21 +17,19 @@
  * Dates are fixed absolute values. 2026-01-26, 2026-02-02, 2026-03-09 and
  * 2026-04-13 are Mondays (date_trunc('week') starts weeks on Monday).
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { inArray, sql } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../../common/testing/test-app';
 import { truncateAllTables } from '../../common/testing/integration-helpers';
-import { nonEmpty } from '../../common/testing/narrow';
 import * as schema from '../../drizzle/schema';
 import { aggregateRollups } from './game-activity-rollup.helpers';
-
-const MIGRATION = join(
-  __dirname,
-  '../../drizzle/migrations/0328_game_activity_rollup_backfill.sql',
-);
-const BACKFILL = readFileSync(MIGRATION, 'utf8');
+import {
+  BACKFILL_SQL as BACKFILL,
+  insertGame,
+  insertSession,
+  insertUser,
+  runBackfill,
+} from './game-activity-rollup-backfill.integration.spec-helpers';
 
 const H = 3600;
 const logger = new Logger('rollup-backfill-spec');
@@ -40,45 +38,15 @@ let testApp: TestApp;
 /** Fixture ids by tag, so row labels are stable across runs. */
 const ids = { u1: 0, u2: 0, g1: 0, g2: 0, g3: 0 };
 
-async function insertUser(tag: string): Promise<number> {
-  const [u] = nonEmpty(
-    await testApp.db
-      .insert(schema.users)
-      .values({ discordId: `d:2396-${tag}`, username: `u2396-${tag}` })
-      .returning({ id: schema.users.id }),
-    tag,
-  );
-  return u.id;
-}
-
-async function insertGame(tag: string): Promise<number> {
-  const [g] = nonEmpty(
-    await testApp.db
-      .insert(schema.games)
-      .values({ name: `ROK-2396 ${tag}`, slug: `rok-2396-${tag}` })
-      .returning({ id: schema.games.id }),
-    tag,
-  );
-  return g.id;
-}
-
-/** A closed session, or an open one (no end, no duration) when `open`. */
-async function session(
+/** A session for the shared test db (see the spec-helpers). */
+function session(
   userId: number,
   gameId: number | null,
   iso: string,
   seconds: number,
   open = false,
 ): Promise<void> {
-  const startedAt = new Date(iso);
-  await testApp.db.insert(schema.gameActivitySessions).values({
-    userId,
-    gameId,
-    discordActivityName: 'rok-2396 activity',
-    startedAt,
-    endedAt: open ? null : new Date(startedAt.getTime() + seconds * 1000),
-    durationSeconds: open ? null : seconds,
-  });
+  return insertSession(testApp.db, userId, gameId, iso, seconds, open);
 }
 
 /**
@@ -168,8 +136,8 @@ async function xmins(): Promise<Record<string, string>> {
   return Object.fromEntries(rows.map((r) => [r.k, r.xmin]));
 }
 
-async function runMigration(): Promise<void> {
-  await testApp.db.execute(sql.raw(BACKFILL));
+function runMigration(): Promise<void> {
+  return runBackfill(testApp.db);
 }
 
 const DEMO = ['u1/g3 day 2025-12-01 = 4000', 'u1/g3 week 2025-12-01 = 4000'];
@@ -202,11 +170,11 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  ids.u1 = await insertUser('u1');
-  ids.u2 = await insertUser('u2');
-  ids.g1 = await insertGame('g1');
-  ids.g2 = await insertGame('g2');
-  ids.g3 = await insertGame('g3');
+  ids.u1 = await insertUser(testApp.db, 'u1');
+  ids.u2 = await insertUser(testApp.db, 'u2');
+  ids.g1 = await insertGame(testApp.db, 'g1');
+  ids.g2 = await insertGame(testApp.db, 'g2');
+  ids.g3 = await insertGame(testApp.db, 'g3');
   await seedSessions();
 });
 
