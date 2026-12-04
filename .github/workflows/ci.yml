@@ -1815,6 +1815,11 @@ jobs:
           echo "PR image boot 1: migrations=$migrations (was $PREV_MIGRATIONS) users=$users (was $PREV_USERS)"
           case "$migrations" in ''|*[!0-9]*) echo "❌ Could not count applied migrations"; exit 1 ;; esac
           case "$users" in ''|*[!0-9]*) echo "❌ Could not count users"; exit 1 ;; esac
+          # Every migration this PR ships must have run on the upgraded volume.
+          journal=$(jq '.entries | length' api/src/drizzle/migrations/meta/_journal.json)
+          if [ "$migrations" -lt "$journal" ]; then
+            echo "❌ $migrations migrations applied, but the PR's journal has $journal entries"; exit 1
+          fi
           if [ "$users" -lt 1 ]; then
             echo "❌ No users after the upgrade (the bootstrap admin is gone)"
             exit 1
