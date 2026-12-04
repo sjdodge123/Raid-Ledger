@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { OnboardingWizardPage } from './onboarding-wizard-page';
+import { saveAuthRedirect } from '../lib/auth-redirect';
 
 // Mock the hooks
 const mockNavigate = vi.fn();
@@ -431,6 +432,21 @@ describe('OnboardingWizardPage — part 3', () => {
         await waitFor(() => {
             expect(mockNavigate).toHaveBeenCalledWith('/calendar', { replace: true });
         });
+    });
+
+    it('Skip All resumes the deep link AuthGuard saved (TDB L4594)', async () => {
+        mockUseAuth.mockReturnValue({
+            user: { id: 1, username: 'newuser', role: 'member', discordId: '123', onboardingCompletedAt: null },
+        });
+        saveAuthRedirect('/profile/gaming/characters?game=5');
+
+        renderWithRouter(<OnboardingWizardPage />);
+        fireEvent.click(screen.getByText(/skip all/i));
+
+        await waitFor(() => {
+            expect(mockNavigate).toHaveBeenCalledWith('/profile/gaming/characters?game=5', { replace: true });
+        });
+        sessionStorage.clear();
     });
 
 });

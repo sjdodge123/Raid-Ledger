@@ -20,7 +20,7 @@ import type { StepDef } from './onboarding-wizard/onboarding-types';
 import { OnboardingBreadcrumbs } from './onboarding-wizard/OnboardingBreadcrumbs';
 import { useConditionalStepFlags, type ConditionalStepFlags } from './onboarding-wizard/use-conditional-step-flags';
 import { useResumeCalendar, useStepResume } from './onboarding-wizard/use-step-resume';
-import { consumePendingPollShare } from '../lib/poll-share-redirect';
+import { getPostOnboardingRedirect } from './onboarding-wizard/post-onboarding-redirect';
 import { useEscapeLayer } from '../hooks/use-escape-layer';
 import { useFocusTrap } from '../hooks/use-focus-trap';
 import { useBodyScrollLock } from '../hooks/use-body-scroll-lock';
@@ -137,17 +137,6 @@ function useCharacterStepActions(
     }, [setExtraCharCounts, setCurrentStep]);
 
     return { addCharacterStep, removeCharacterStep };
-}
-
-/** Returns the post-onboarding redirect path (pending invite or calendar) */
-function getPostOnboardingRedirect(): string {
-    const pendingInvite = sessionStorage.getItem('invite_code');
-    if (pendingInvite) {
-        sessionStorage.removeItem('invite_code');
-        return `/i/${pendingInvite}?claim=1`;
-    }
-    // ROK-1750 (D5): resume a private poll's share link after onboarding.
-    return consumePendingPollShare() ?? '/calendar';
 }
 
 /**
