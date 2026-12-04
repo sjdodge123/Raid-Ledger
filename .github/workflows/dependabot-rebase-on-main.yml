@@ -227,7 +227,7 @@ jobs:
               out=$(union_merge_backlog "$gd" "$head" "$main_now" "Merge branch 'main' into $branch") || rc=$?
               case $rc in
                 0)
-                  if push_out=$(git --git-dir="$gd" push -q origin "$out:refs/heads/$branch" 2>&1); then
+                  if push_out=$(git --git-dir="$gd" push -q origin "${out}:refs/heads/${branch}" 2>&1); then
                     echo "Union-merged main into DIRTY PR #$n ($UNION_BACKLOG_PATH was the only conflict): pushed $out"
                     exit 0
                   fi
