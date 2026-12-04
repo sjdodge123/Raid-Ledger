@@ -248,7 +248,9 @@ describe('unscoped convert — distinct players, not rows', () => {
     const jaina = await member('jaina');
     await seedLiveHand(thrall, game.id, 'dungeon:36', 30);
     await seedLiveHand(thrall, game.id, 'raid:409', 20);
-    await seedLiveHand(jaina, game.id, 'dungeon:36', 10);
+    // jaina joins BETWEEN thrall's two hands: keeping thrall's oldest row
+    // orders him first; keeping his newest would put jaina first.
+    await seedLiveHand(jaina, game.id, 'dungeon:36', 25);
 
     const converted = await convertGroup(testApp.db, game.id, { eventId });
     const members = await listConvertedGroupMembers(testApp.db, game.id, {

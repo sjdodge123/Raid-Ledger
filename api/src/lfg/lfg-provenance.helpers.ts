@@ -84,7 +84,12 @@ export async function listConvertedGroupMembers(
   // A player whose hands in two keyed groups converted together owns two
   // rows; list them once, at their oldest intent (TDB A2).
   const seen = new Set<number>();
-  const unique = rows.filter((r) => !seen.has(r.userId) && seen.add(r.userId));
+  const unique: typeof rows = [];
+  for (const row of rows) {
+    if (seen.has(row.userId)) continue;
+    seen.add(row.userId);
+    unique.push(row);
+  }
   return unique.map(toMemberDto);
 }
 
