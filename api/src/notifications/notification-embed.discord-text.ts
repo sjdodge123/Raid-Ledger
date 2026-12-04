@@ -12,6 +12,7 @@
  * {@link DISCORD_MESSAGE_KEY}, which the DM uses instead of blanket-escaping —
  * so its links stay clickable and the web never shows a backslash.
  */
+import { escapeMarkdown } from 'discord.js';
 import type { NotificationType } from '../drizzle/schema/notification-preferences';
 import {
   hubProposalDiscordText,
@@ -111,6 +112,15 @@ export function fitDiscordText(text: string, max: number): string {
 export function neutraliseMaskedLinks(text: string): string {
   if (!text.includes('](')) return text;
   return escapeLinkOpeners(text);
+}
+
+/**
+ * A user-chosen name (display name, character name) for DM text (ROK-2409):
+ * Discord markdown escaped so `**bold**` stays literal, then every masked link
+ * broken so `[x](https://evil.example)` cannot pose as a bot link.
+ */
+export function escapeDmName(name: string): string {
+  return neutraliseMaskedLinks(escapeMarkdown(name));
 }
 
 /**

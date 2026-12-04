@@ -15,6 +15,10 @@ import {
   type DmEmbed,
 } from '../discord-bot/embeds/embed-chrome.helpers';
 import { NOTIFICATION_EMBED_AUTHORS } from './notification-embed.helpers';
+import {
+  escapeDmName,
+  neutraliseMaskedLinks,
+} from './notification-embed.discord-text';
 import { isDiscordDmMuted } from './discord-dm-mute.helpers';
 
 /**
@@ -198,8 +202,10 @@ export class PostEventReminderService {
     clientUrl: string | null,
     communityName: string,
   ): Promise<DmEmbed> {
+    // ROK-2409: the name and title are user text; the links are the bot's.
+    const name = pug.username ? escapeDmName(pug.username) : 'there';
     const lines = [
-      `Hey **${pug.username || 'there'}**! Thanks for joining **${pug.event_title}**`,
+      `Hey **${name}**! Thanks for joining **${neutraliseMaskedLinks(pug.event_title)}**`,
       '',
     ];
     if (clientUrl)

@@ -484,8 +484,8 @@ describe('PostEventReminderService', () => {
    * This is an operator-visible colour change, pinned here deliberately.
    */
   describe('post-event DM chrome (ROK-1477)', () => {
-    async function sentEmbed(): Promise<EmbedBuilder> {
-      mockDb.execute.mockResolvedValue([makePugRow()]);
+    async function sentEmbed(pug = makePugRow()): Promise<EmbedBuilder> {
+      mockDb.execute.mockResolvedValue([pug]);
       mockDb.insert.mockReturnValue({
         values: jest.fn().mockReturnValue({
           onConflictDoNothing: jest.fn().mockReturnValue({
@@ -504,6 +504,16 @@ describe('PostEventReminderService', () => {
     it('carries the post-event author line', async () => {
       expect((await sentEmbed()).data.author?.name).toBe(
         NOTIFICATION_EMBED_AUTHORS.POST_EVENT_THANKS,
+      );
+    });
+
+    it('neutralises a masked link and bold in the name and title (ROK-2409)', async () => {
+      const link = '[x](https://evil.example)';
+      const embed = await sentEmbed(
+        makePugRow({ username: `**${link}**`, event_title: link }),
+      );
+      expect(embed.data.description).toContain(
+        'Hey **\\*\\*\\[x](https://evil.example)\\*\\***! Thanks for joining **\\[x](https://evil.example)**',
       );
     });
   });
