@@ -100,6 +100,7 @@ MISSING="$(ad::missing_env_keys "$TREE" | paste -sd, -)"
 [[ -z "$MISSING" ]] || held "env_missing:$MISSING"
 ad::compose_check "$TREE" || fail_precheck "precheck_compose"
 
+# shellcheck disable=SC2034  # read by ad::write_status
 AD_FOLLOWUPS="$(ad::followups "$AD_DEPLOYED" "$AD_TARGET")"
 ad::write_status deploying "" 1
 ad::audit started
