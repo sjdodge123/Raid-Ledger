@@ -2,8 +2,10 @@
  * ROK-2352 AC7 — an LFG group converted into a poll (`POST /lfg/:gameId/convert
  * ?group` + `pollId`), then locked in: voters AND the poll creator sign up
  * with their hand's roles from the grouping adapter's `buildCarryover`; a
- * follow-up source-event signup (ROK-2320) wins on a clash; the event gets no
- * instance (v1 — the poll schema has no `contentInstances`).
+ * follow-up source-event signup (ROK-2320) wins on a clash. ROK-2372: the
+ * form lock-in keeps the body's roster/title/instances (D6, operator Q3 — the
+ * web pre-fills, the body wins), and the poll page's match detail names the
+ * group (`lfgGroup`) only for exactly one keyed group.
  *
  * A stub `lfg-grouping` adapter owned by `blizzard` is registered on this
  * spec's own game slug; every carried hand is a healer.
@@ -28,6 +30,9 @@ import { LineupNotificationService } from '../lineup-notification.service';
 const OWNER = 'blizzard';
 const SLUG = 'rok2352-poll-carryover-spec';
 const KEY = 'dungeon:1';
+const KEY2 = 'dungeon:2';
+/** ROK-2372: the stub's lock-in patch — differs from the body on purpose. */
+const PATCH_ROSTER = { type: 'mmo' as const, tank: 2, healer: 2, dps: 6, flex: 0 };
 const SLOT = new Date('2099-11-12T20:00:00.000Z');
 const SLOT_END = new Date('2099-11-12T22:00:00.000Z');
 const MMO = { type: 'mmo', tank: 1, healer: 1, dps: 3, flex: 0 };
@@ -39,11 +44,23 @@ const stubAdapter: LfgGroupingAdapter = {
   listGroups: () => Promise.resolve([]),
   describeGroup: (_ctx, key) =>
     Promise.resolve(
-      key === KEY ? { key, label: key, kind: 'dungeon', size: 5 } : null,
+      key === KEY || key === KEY2
+        ? { key, label: `Dungeon ${key}`, kind: 'dungeon', size: 5 }
+        : null,
     ),
   saveHandDetail: () => Promise.resolve(),
   readMemberDetails: () => Promise.resolve(new Map()),
-  buildLockInPatch: () => Promise.resolve({ carryover: new Map() }),
+  buildLockInPatch: (_tx, ctx) =>
+    Promise.resolve(
+      ctx.groupKey === KEY
+        ? {
+            title: 'Patched Dungeon',
+            slotConfig: PATCH_ROSTER,
+            contentInstances: [{ id: 1, name: 'Patched Dungeon' }],
+            carryover: new Map(),
+          }
+        : { carryover: new Map() },
+    ),
   buildCarryover: async ({ intentIds }) => {
     const ids = intentIds.length > 0 ? intentIds : [-1];
     const rows = await testApp.db
@@ -96,13 +113,19 @@ async function raiseHand(token: string, gameId: number): Promise<void> {
   expect(res.status).toBe(201);
 }
 
-async function openPoll(gameId: number): Promise<number> {
+async function openPollWithLineup(
+  gameId: number,
+): Promise<{ id: number; lineupId: number }> {
   const res = await testApp.request
     .post('/scheduling-polls')
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ gameId });
   expect(res.status).toBe(201);
-  return (res.body as { id: number }).id;
+  return res.body as { id: number; lineupId: number };
+}
+
+async function openPoll(gameId: number): Promise<number> {
+  return (await openPollWithLineup(gameId)).id;
 }
 
 async function convertToPoll(gameId: number, pollId: number): Promise<void> {
@@ -181,7 +204,7 @@ async function seedLfgPoll() {
 }
 
 describe('LFG → poll → lock-in carries hand roles (ROK-2352 AC7)', () => {
-  it('signs the creator and the LFG voters up with their hand roles; a plain voter stays blank; no instance', async () => {
+  it('signs the creator and the LFG voters up with their hand roles; a plain voter stays blank; the body roster/title win (D6)', async () => {
     const { game, matchId, adminId, a, b, voter } = await seedLfgPoll();
 
     const eventId = await lockIn(matchId, game.id);
@@ -193,10 +216,17 @@ describe('LFG → poll → lock-in carries hand roles (ROK-2352 AC7)', () => {
       [voter.userId]: null,
     });
     const [event] = await testApp.db
-      .select({ contentInstances: schema.events.contentInstances })
+      .select({
+        title: schema.events.title,
+        slotConfig: schema.events.slotConfig,
+        contentInstances: schema.events.contentInstances,
+      })
       .from(schema.events)
       .where(eq(schema.events.id, eventId));
+    // ROK-2372 D6: the server does not override the form's body.
     expect(event?.contentInstances ?? []).toEqual([]);
+    expect(event?.slotConfig).toEqual(MMO);
+    expect(event?.title).toBe(TITLE);
   });
 
   it('a follow-up source-event signup wins over the LFG hand on a clash', async () => {
@@ -231,5 +261,64 @@ describe('LFG → poll → lock-in carries hand roles (ROK-2352 AC7)', () => {
     const roles = await rolesByUser(await lockIn(matchId, game.id));
 
     expect(roles[a.userId]).toEqual(['tank']);
+  });
+});
+
+/** GET the poll page and return its match detail's `lfgGroup`. */
+async function lfgGroupOf(lineupId: number, matchId: number) {
+  const res = await testApp.request
+    .get(`/lineups/${lineupId}/schedule/${matchId}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  expect(res.status).toBe(200);
+  return (res.body as { match: { lfgGroup?: unknown } }).match.lfgGroup ?? null;
+}
+
+/** Admin + a hold KEY hands converted into a fresh poll. */
+async function seedConvertedPoll() {
+  const [a] = await createMembers(testApp, 'lg-a');
+  const game = await createGame(testApp, 'Poll Group', { slug: SLUG });
+  for (const token of [adminToken, a.token]) await raiseHand(token, game.id);
+  const poll = await openPollWithLineup(game.id);
+  await convertToPoll(game.id, poll.id);
+  return { game, poll, a };
+}
+
+describe('match detail lfgGroup (ROK-2372 D7)', () => {
+  it('names the one keyed group an open poll was converted from', async () => {
+    const { poll } = await seedConvertedPoll();
+
+    expect(await lfgGroupOf(poll.lineupId, poll.id)).toEqual({
+      key: KEY,
+      label: `Dungeon ${KEY}`,
+      kind: 'dungeon',
+      contentInstanceIds: [1],
+    });
+  });
+
+  it('is null for a plain poll', async () => {
+    const game = await createGame(testApp, 'Plain Poll', { slug: SLUG });
+    const poll = await openPollWithLineup(game.id);
+
+    expect(await lfgGroupOf(poll.lineupId, poll.id)).toBeNull();
+  });
+
+  it('is null when the converted hands are the Any group', async () => {
+    const { poll } = await seedConvertedPoll();
+    await testApp.db
+      .update(schema.lfgIntents)
+      .set({ groupKey: '' })
+      .where(eq(schema.lfgIntents.convertedToPollId, poll.id));
+
+    expect(await lfgGroupOf(poll.lineupId, poll.id)).toBeNull();
+  });
+
+  it('is null when two keyed groups converted into the poll', async () => {
+    const { poll, a } = await seedConvertedPoll();
+    await testApp.db
+      .update(schema.lfgIntents)
+      .set({ groupKey: KEY2 })
+      .where(eq(schema.lfgIntents.userId, a.userId));
+
+    expect(await lfgGroupOf(poll.lineupId, poll.id)).toBeNull();
   });
 });
