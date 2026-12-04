@@ -11,10 +11,13 @@ import { consumePendingPollShare } from '../../lib/poll-share-redirect';
  * finally `/calendar`.
  */
 export function getPostOnboardingRedirect(): string {
+    // Always consumed, so a deep link that loses to an invite or a poll share
+    // cannot linger and hijack a later sign-in in this tab.
+    const savedDeepLink = consumeAuthRedirect();
     const pendingInvite = sessionStorage.getItem('invite_code');
     if (pendingInvite) {
         sessionStorage.removeItem('invite_code');
         return `/i/${pendingInvite}?claim=1`;
     }
-    return consumePendingPollShare() ?? consumeAuthRedirect() ?? '/calendar';
+    return consumePendingPollShare() ?? savedDeepLink ?? '/calendar';
 }

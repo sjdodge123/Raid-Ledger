@@ -32,12 +32,17 @@ describe('getPostOnboardingRedirect', () => {
         saveAuthRedirect(DEEP_LINK);
         sessionStorage.setItem('invite_code', 'abc123');
         expect(getPostOnboardingRedirect()).toBe('/i/abc123?claim=1');
+        expect(
+            consumeAuthRedirect(),
+            'the losing deep link is cleared, not left to hijack a later sign-in',
+        ).toBeNull();
     });
 
     it('still prefers a pending poll share over the saved deep link', () => {
         saveAuthRedirect(DEEP_LINK);
         savePendingPollShare('tok');
         expect(getPostOnboardingRedirect()).toBe('/p/poll/tok');
+        expect(consumeAuthRedirect()).toBeNull();
     });
 
     it('never returns an off-site saved redirect (safeReturnPath)', () => {
