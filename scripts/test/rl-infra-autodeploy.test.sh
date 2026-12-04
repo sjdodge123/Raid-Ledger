@@ -34,6 +34,13 @@ cat > "$SHIMS/docker" <<'EOF'
 #!/usr/bin/env bash
 echo "docker $*" >> "$AD_TEST_TMP/docker.log"
 [[ "$1" == exec && -e "$AD_TEST_TMP/dashboard-down" ]] && exit 1
+# gc-sweeper probe: missing container → exit 1; a restart loop bumps
+# RestartCount on every look; otherwise running with a stable count.
+if [[ "$1" == inspect ]]; then
+    [[ -e "$AD_TEST_TMP/sweeper-down" ]] && exit 1
+    n=0; [[ -e "$AD_TEST_TMP/sweeper-looping" ]] && n="$(( $(cat "$AD_TEST_TMP/sweeper-looping") + 1 ))" && echo "$n" > "$AD_TEST_TMP/sweeper-looping"
+    echo "running $n"; exit 0
+fi
 if [[ "$1 $2" == "compose -f" ]]; then
     [[ -e "$AD_TEST_TMP/compose-bad" ]] && exit 1
     # Real compose resolves `env_file: .env` against --project-directory, and
@@ -105,7 +112,7 @@ publish() { git -C "$W" push -q -f "$ORIGIN" "$1:refs/heads/main" 2>/dev/null; }
 # A fresh VM root deployed at <sha>, plus fresh autodeploy state.
 reset_vm() { # <deployed sha>
     rm -rf "$TMP/srv" "$TMP/src" "$TMP/proc" "$TMP"/apply.log "$TMP"/docker.log "$TMP"/fail-apply-* \
-        "$TMP"/flock-busy-* "$TMP/dashboard-down" "$TMP/compose-bad" "$TMP"/timeout.log "$TMP"/flock.log
+        "$TMP"/flock-busy-* "$TMP/dashboard-down" "$TMP"/sweeper-* "$TMP/compose-bad" "$TMP"/timeout.log "$TMP"/flock.log
     mkdir -p "$TMP/srv/state/tasks" "$TMP/proc"
     git -C "$W" archive --format=tar "$1" rl-infra | tar -x -C "$TMP" && cp -R "$TMP/rl-infra/." "$TMP/srv/" && rm -rf "$TMP/rl-infra"
     echo "$1" > "$TMP/srv/.deployed_sha"
@@ -185,6 +192,15 @@ check "rollback failure creates the pause switch" "$([[ -e "$TMP/srv/state/autod
 publish "$C4"
 check "paused: next tick does nothing" "$(run_cycle; st .state; applied)" "$(printf '0\npaused\nv2 v1')"
 
+# 5b. Codex P2: a dead or restart-looping gc-sweeper is a failed deploy too.
+reset_vm "$C1"; publish "$C3"; touch "$TMP/sweeper-down"
+check "sweeper dead after apply: exit 1" "$(run_cycle)" "1"
+check "sweeper dead after apply: rolled back, not stamped" "$(st .state); $(deployed)" "failed_rollback_failed; $C1"
+check "sweeper dead after apply: rollback ran" "$(applied)" "v2 v1"
+reset_vm "$C1"; publish "$C3"; echo 0 > "$TMP/sweeper-looping"
+check "sweeper restart-looping after apply: exit 1" "$(run_cycle)" "1"
+check "sweeper restart-looping after apply: not stamped" "$(st .state); $(deployed)" "failed_rollback_failed; $C1"
+
 # 6. locks. Another cycle running → silent exit; a manual deploy holding the
 # infra deploy lock → held lock_busy (so the 6 h banner can fire), nothing applied.
 reset_vm "$C1"; publish "$C3"; touch "$TMP/flock-busy-8"
@@ -214,7 +230,7 @@ leaks="$(cat "$TMP/out.log" "$TMP/srv/state/autodeploy/status.json" "$TMP/srv/st
 check "env values never reach output, status or audit" "$leaks" "0"
 printf 'KEY_A=\n' > "$TMP/srv/.env"; run_cycle >/dev/null
 check "empty value counts as missing" "$(st .held_reason)" "env_missing:KEY_A"
-for v in '""' "''" '  ""  # note' ' '; do
+for v in '""' "''" '  ""  # note' ' ' ' # configure me' '# configure me' $'\t# configure me'; do
     printf 'KEY_A=%s\n' "$v" > "$TMP/srv/.env"; run_cycle >/dev/null
     check "quoted-empty value [$v] counts as missing" "$(st .held_reason)" "env_missing:KEY_A"
 done

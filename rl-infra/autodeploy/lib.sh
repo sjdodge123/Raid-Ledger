@@ -227,7 +227,8 @@ ad::compose_check() { # <tree>
 }
 
 # 0 when <key> has a non-empty value in .env (last definition wins; quotes,
-# surrounding blanks and a trailing comment do not count). The value stays
+# surrounding blanks and a trailing comment do not count, and neither does a
+# comment-only value like `KEY= # configure me` — Codex P2). The value stays
 # in a local — never printed.
 ad::env_has_value() { # <key>
     local line val
@@ -238,6 +239,7 @@ ad::env_has_value() { # <key>
     case "$val" in
         \"*) val="${val#\"}"; val="${val%%\"*}" ;;   # "…" → inside
         \'*) val="${val#\'}"; val="${val%%\'*}" ;;   # '…' → inside
+        \#*) val="" ;;                               # comment only → empty
         *) val="${val%%[[:space:]]#*}" ;;           # unquoted: drop " # comment"
     esac
     val="${val//[[:space:]]/}"
@@ -295,11 +297,26 @@ ad::dashboard_healthy() {
         >/dev/null 2>&1
 }
 
+# "<status> <restart count>" of the gc-sweeper container; fails when absent.
+ad::sweeper_state() {
+    docker inspect -f '{{.State.Status}} {{.RestartCount}}' rl-gc-sweeper 2>/dev/null
+}
+
+# 0 when the gc-sweeper is running and has not restarted since <baseline>
+# (its "<status> <count>" sampled at the start of the health check), so a
+# dead or restart-looping sweeper fails the deploy (Codex P2).
+ad::sweeper_healthy() { # <baseline state>
+    local now
+    now="$(ad::sweeper_state)" || return 1
+    [[ "$now" == "running "* && "${now#* }" == "${1#* }" ]]
+}
+
 ad::health() {
-    local i
+    local i base
+    base="$(ad::sweeper_state)"
     for ((i = 1; i <= AD_HEALTH_TRIES; i++)); do
         if bash "$AD_ROOT/orchestrator/bin/status" 2>/dev/null | jq -e '.ok == true' >/dev/null 2>&1 \
-            && ad::dashboard_healthy; then
+            && ad::dashboard_healthy && ad::sweeper_healthy "$base"; then
             return 0
         fi
         (( i < AD_HEALTH_TRIES )) && sleep "$AD_HEALTH_SLEEP"
