@@ -249,6 +249,12 @@
 .user-profile-header .archetype-pill {
     margin-left: 0.5rem;
     vertical-align: middle;
+    /* A long label ("Regular Socialite & Companion") truncates instead of
+       overflowing the phone viewport; the full text is in the pill's title. */
+    display: inline-block;
+    max-width: calc(100% - 0.5rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* Light theme overrides ------------------------------------------- */

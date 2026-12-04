@@ -26,6 +26,8 @@
 .user-profile-avatar {
     width: 96px;
     height: 96px;
+    /* Keep the avatar round on a 375px phone: the flex row must not squeeze it. */
+    flex-shrink: 0;
     border-radius: 50%;
     object-fit: cover;
     border: 3px solid rgba(139, 92, 246, 0.5);
@@ -49,6 +51,8 @@
 
 .user-profile-info {
     flex: 1;
+    /* Let the name column shrink below its content so the archetype pill truncates. */
+    min-width: 0;
 }
 
 .user-profile-name {

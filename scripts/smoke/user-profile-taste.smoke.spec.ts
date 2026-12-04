@@ -181,6 +181,59 @@ test.describe('User profile taste section', () => {
         await expect(dialog).toBeVisible({ timeout: 5_000 });
     });
 
+    test('header keeps the avatar round and the archetype pill inside the viewport', async ({
+        page,
+    }) => {
+        // A long archetype label ("Regular Socialite & Companion") used to
+        // squeeze the avatar into an oval and push the pill off a 375px
+        // phone. Runs on both projects; the mobile one is the regression,
+        // pinned to the 375px width it was reported at (Pixel 5 is 393px).
+        if (test.info().project.name === 'mobile') {
+            await page.setViewportSize({ width: 375, height: 812 });
+        }
+        await navigateToUserProfile(page);
+        await expect(
+            page.getByRole('heading', { name: 'Taste Profile' }),
+        ).toBeVisible({ timeout: 15_000 });
+        const emptyState = page.getByText(
+            'Not enough data yet — play more games!',
+            { exact: false },
+        );
+        const tierRegex = new RegExp(
+            `\\b(${INTENSITY_TIER_NAMES.join('|')})\\b`,
+        );
+        await expect(
+            emptyState.or(page.getByText(tierRegex).first()),
+        ).toBeVisible({ timeout: 15_000 });
+
+        const viewport = page.viewportSize();
+        if (!viewport) throw new Error('Playwright page has no viewport size');
+        const header = page.locator('.user-profile-header').first();
+        const avatarBox = await header
+            .locator('.user-profile-avatar')
+            .boundingBox();
+        if (!avatarBox) throw new Error('profile avatar has no bounding box');
+        expect(
+            Math.round(avatarBox.width),
+            `avatar is ${avatarBox.width}x${avatarBox.height} — it must stay round`,
+        ).toBe(Math.round(avatarBox.height));
+
+        const pill = header.locator('.archetype-pill');
+        if ((await pill.count()) === 0) {
+            test.info().annotations.push({
+                type: 'skip-reason',
+                description: 'Profile has no archetype pill — pill-edge check skipped.',
+            });
+            return;
+        }
+        const pillBox = await pill.first().boundingBox();
+        if (!pillBox) throw new Error('archetype pill has no bounding box');
+        expect(
+            pillBox.x + pillBox.width,
+            `pill right edge ${pillBox.x + pillBox.width}px must be within the ${viewport.width}px viewport`,
+        ).toBeLessThanOrEqual(viewport.width);
+    });
+
     test('page loads without the error boundary (AC7)', async ({ page }) => {
         await navigateToUserProfile(page);
 
