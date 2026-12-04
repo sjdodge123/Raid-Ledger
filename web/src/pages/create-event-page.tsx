@@ -101,11 +101,20 @@ function usePlanPrefill(params: URLSearchParams, gameSlug: string | null, guildI
     const rawInvites = params.get('inviteCharacterIds');
     const instanceIds = useMemo(() => parsePositiveIntList(rawInstances), [rawInstances]);
     const inviteCharacterIds = useMemo(() => parseUuidList(rawInvites), [rawInvites]);
-    const request = useMemo(() => ({ gameSlug, guildId, instanceIds, inviteCharacterIds }), [gameSlug, guildId, instanceIds, inviteCharacterIds]);
+    const instanceKind = parseInstanceKind(params.get('contentKind'));
+    const request = useMemo(
+        () => ({ gameSlug, guildId, instanceIds, inviteCharacterIds, ...(instanceKind ? { instanceKind } : {}) }),
+        [gameSlug, guildId, instanceIds, inviteCharacterIds, instanceKind],
+    );
     const plan = useEventPlanPrefill(request);
     const hydrated = usePluginsHydrated();
     const hasPlan = params.has('contentInstanceIds') || params.has('inviteCharacterIds');
     return { ...plan, isLoading: (hasPlan && !hydrated) || plan.isLoading };
+}
+
+/** ROK-2372 — `contentKind=raid|dungeon` (an LFG-born poll's catalogue), else null. */
+function parseInstanceKind(raw: string | null): 'dungeon' | 'raid' | null {
+    return raw === 'raid' || raw === 'dungeon' ? raw : null;
 }
 
 /** A positive integer query param, else null. */

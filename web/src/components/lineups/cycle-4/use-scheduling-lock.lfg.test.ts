@@ -10,7 +10,8 @@ const matchWith = (extra: Partial<MatchDetailResponseDto>) =>
     ({ gameId: 5, followupForEventId: null, ...extra }) as unknown as MatchDetailResponseDto;
 type LfgGroup = NonNullable<MatchDetailResponseDto['lfgGroup']>;
 const DEADMINES: LfgGroup = { key: 'dungeon:63', label: 'The Deadmines', kind: 'dungeon', contentInstanceIds: [63] };
-const PREFILL_KEYS = ['contentInstanceIds', 'title', 'slotTank', 'slotHealer', 'slotDps'];
+const MOLTEN_CORE: LfgGroup = { key: 'raid:409', label: 'Molten Core', kind: 'raid', contentInstanceIds: [409] };
+const PREFILL_KEYS = ['contentInstanceIds', 'contentKind', 'title', 'slotTank', 'slotHealer', 'slotDps'];
 
 describe('createEventUrl — LFG group pre-fill (ROK-2372)', () => {
     it('adds the instance, its roster shape and its name as the title', () => {
@@ -25,6 +26,13 @@ describe('createEventUrl — LFG group pre-fill (ROK-2372)', () => {
         expect(p.get('contentInstanceIds')).toBe('63');
         expect(p.get('title')).toBe('The Deadmines');
         expect(p.has('slotTank')).toBe(false);
+    });
+
+    it('names the catalogue the instance comes from: a raid group sends contentKind=raid', () => {
+        const p = params(createEventUrl(matchWith({ lfgGroup: { ...MOLTEN_CORE } }), ids, slot));
+        expect(p.get('contentInstanceIds')).toBe('409');
+        expect(p.get('contentKind')).toBe('raid');
+        expect(params(createEventUrl(matchWith({ lfgGroup: { ...DEADMINES } }), ids, slot)).get('contentKind')).toBe('dungeon');
     });
 
     it.each([

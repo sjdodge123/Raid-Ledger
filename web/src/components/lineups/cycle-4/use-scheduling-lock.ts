@@ -134,6 +134,8 @@ export function createEventUrl(
  * ROK-2372 (D6, Q3/Q4): a poll converted from a WoW dungeon/raid LFG group
  * pre-fills the form with its instance (ROK-2215 seam), roster shape and
  * title. The organizer may change any of them; the submitted body wins.
+ * `contentKind` names the catalogue the ids come from, so a raid resolves too
+ * (the plan resolver reads the dungeon list unless told otherwise).
  */
 function setLfgGroupParams(
   params: URLSearchParams,
@@ -141,6 +143,7 @@ function setLfgGroupParams(
 ): void {
   if (!group || group.contentInstanceIds.length === 0) return;
   params.set('contentInstanceIds', group.contentInstanceIds.join(','));
+  if (group.kind !== 'any') params.set('contentKind', group.kind);
   if (group.label) params.set('title', group.label);
   if (group.rosterShape) {
     params.set('slotTank', String(group.rosterShape.tank));
