@@ -56,6 +56,12 @@ export function AuthGuard() {
         !user.onboardingCompletedAt &&
         location.pathname !== '/onboarding'
     ) {
+        // TDB L4594: keep the deep link so onboarding resumes it when done.
+        saveAuthRedirect(
+            withCapturedLinkCode(
+                location.pathname + location.search + location.hash,
+            ),
+        );
         return <Navigate to="/onboarding" replace />;
     }
 

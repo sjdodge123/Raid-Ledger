@@ -208,7 +208,17 @@ export class HubPostsService {
       this.logger.warn(`Hub post relay rejected: ${String(err)}`);
       return 'failed' as const;
     });
-    return withTimeout(send, HUB_POST_RELAY_TIMEOUT_MS, 'failed');
+    const out = await withTimeout<HubPostRelayOutcome | 'timeout'>(
+      send,
+      HUB_POST_RELAY_TIMEOUT_MS,
+      'timeout',
+    );
+    if (out !== 'timeout') return out;
+    // TDB L4822: a hung relay used to fail with no trace in the logs.
+    this.logger.warn(
+      `Hub post relay timed out after ${HUB_POST_RELAY_TIMEOUT_MS} ms (post ${record.post.id}, channel ${channel.channelId})`,
+    );
+    return 'failed';
   }
 
   private async channelFor(guildId: number): Promise<HubPostRelayChannel> {
