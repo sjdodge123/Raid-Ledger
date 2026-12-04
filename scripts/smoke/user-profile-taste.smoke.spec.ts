@@ -87,10 +87,14 @@ async function stubLongArchetype(
         TASTE_PROFILE_AXIS_POOL.map((axis, i) => [axis, i === 0 ? 80 : 0]),
     );
     await page.route(/\/users\/(\d+)\/taste-profile(\?.*)?$/, (route) => {
-        const match = /\/users\/(\d+)\/taste-profile/.exec(route.request().url());
+        const url = route.request().url();
+        const userIdText = /\/users\/(\d+)\/taste-profile/.exec(url)?.[1];
+        if (userIdText === undefined) {
+            throw new Error(`taste-profile stub: no user id in ${url}`);
+        }
         return route.fulfill({
             json: {
-                userId: Number(match?.[1] ?? 0),
+                userId: Number(userIdText),
                 dimensions,
                 intensityMetrics: { intensity: 60, focus: 50, breadth: 50, consistency: 50 },
                 archetype: LONG_ARCHETYPE,
