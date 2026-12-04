@@ -4,6 +4,7 @@ import { OllamaDockerService } from './ollama-docker.service';
 import { OllamaModelService } from './ollama-model.service';
 import { OllamaNativeService } from './ollama-native.service';
 import { SettingsService } from '../../settings/settings.service';
+import { PluginRegistryService } from '../../plugins/plugin-host/plugin-registry.service';
 import { AI_DEFAULTS, AI_SETTING_KEYS } from '../llm.constants';
 
 jest.mock('./ollama.helpers', () => ({
@@ -66,6 +67,10 @@ describe('Regression: ROK-840', () => {
           { provide: OllamaDockerService, useValue: mockDocker },
           { provide: OllamaModelService, useValue: mockModelService },
           { provide: OllamaNativeService, useValue: mockNative },
+          {
+            provide: PluginRegistryService,
+            useValue: { isActive: jest.fn().mockReturnValue(true) },
+          },
         ],
       }).compile();
 
@@ -338,6 +343,10 @@ describe('ROK-882: Native Ollama Install', () => {
           { provide: OllamaDockerService, useValue: mockDocker },
           { provide: OllamaModelService, useValue: mockModelService },
           { provide: OllamaNativeService, useValue: mockNative },
+          {
+            provide: PluginRegistryService,
+            useValue: { isActive: jest.fn().mockReturnValue(true) },
+          },
         ],
       }).compile();
 
@@ -557,6 +566,10 @@ describe('ROK-882: Docker available but allinone mode — native path wins', () 
           { provide: OllamaDockerService, useValue: mockDocker },
           { provide: OllamaModelService, useValue: mockModelService },
           { provide: OllamaNativeService, useValue: mockNative },
+          {
+            provide: PluginRegistryService,
+            useValue: { isActive: jest.fn().mockReturnValue(true) },
+          },
         ],
       }).compile();
 

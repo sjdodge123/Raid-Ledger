@@ -11,6 +11,7 @@ import { Z_INDEX } from '../../lib/z-index';
 import { PluginSlot } from '../../plugins';
 import { navClass } from './nav-class';
 import { HubsNavItem } from './hub-nav/hubs-nav-menu';
+import { IconButton } from '../ui/icon-button';
 
 interface HeaderProps {
     /** Called when the mobile hamburger button is tapped. */
@@ -91,9 +92,9 @@ function HeaderNavRow({ pathname, user, onMenuClick }: { pathname: string; user:
             <div className="flex items-center gap-4">
                 <DesktopActions user={user} />
                 {user && <div className="md:hidden"><NotificationBell /></div>}
-                <button onClick={onMenuClick} className="md:hidden p-2 text-muted hover:text-foreground transition-colors rounded-lg hover:bg-panel" aria-label="Open menu">
+                <IconButton onClick={onMenuClick} className="md:hidden" aria-label="Open menu">
                     <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
-                </button>
+                </IconButton>
             </div>
         </>
     );

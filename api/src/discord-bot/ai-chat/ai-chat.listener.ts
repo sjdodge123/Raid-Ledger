@@ -9,12 +9,13 @@ import type {
 import { DiscordBotClientService } from '../discord-bot-client.service';
 import { DISCORD_BOT_EVENTS } from '../discord-bot.constants';
 import { AiChatService, AiChatResponse } from './ai-chat.service';
-import { AI_CHAT_PREFIX, parseAiCustomId } from './ai-chat.constants';
+import {
+  AI_CHAT_DISABLED_COPY,
+  AI_CHAT_PREFIX,
+  parseAiCustomId,
+} from './ai-chat.constants';
 import { PluginRegistryService } from '../../plugins/plugin-host/plugin-registry.service';
 import { AI_MANIFEST } from '../../ai/ai-manifest';
-
-/** Ephemeral answer to an `ai:*` button while chat or the AI plugin is off. */
-export const AI_CHAT_DISABLED_COPY = 'AI chat is currently disabled.';
 
 /**
  * Listens for Discord DMs and AI chat button interactions.
