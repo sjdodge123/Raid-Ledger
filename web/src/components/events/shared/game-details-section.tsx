@@ -30,6 +30,8 @@ export interface GameDetailsSectionProps {
     onEventTypeDefaults?: (defaults: Partial<SlotState>) => void;
     /** ROK-2215: a fresh plan prefill — the auto-matched type also applies its defaults, like a manual pick. */
     autoMatchAppliesDefaults?: boolean;
+    /** ROK-2372: overrides `onEventTypeDefaults` for the auto-match only (a lock-in's roster outranks the type's). */
+    onAutoMatchDefaults?: (defaults: Partial<SlotState>) => void;
     interestCount?: number;
     interestLoading?: boolean;
     slotBetween?: React.ReactNode;
@@ -233,7 +235,7 @@ export function GameDetailsSection(props: GameDetailsSectionProps) {
         interestCount, interestLoading, slotBetween,
     } = props;
     const d = useGameDetailsData(props);
-    useAutoMatchEventType(eventTypeId, props.selectedInstances, d.eventTypes, onEventTypeIdChange, props.autoMatchAppliesDefaults ? onEventTypeDefaults : undefined);
+    useAutoMatchEventType(eventTypeId, props.selectedInstances, d.eventTypes, onEventTypeIdChange, props.autoMatchAppliesDefaults ? (props.onAutoMatchDefaults ?? onEventTypeDefaults) : undefined);
 
     return (
         <>
