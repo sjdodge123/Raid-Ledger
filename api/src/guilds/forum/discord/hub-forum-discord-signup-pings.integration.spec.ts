@@ -537,7 +537,7 @@ async function statusOf(eventId: number, who: Pingable): Promise<string> {
 }
 
 describe('review MAJOR-1 — a reschedule reset posts nothing misleading', () => {
-  it('tentative + roached-out members: reschedule ⇒ no message, no mention; a real change still posts', async () => {
+  it('reschedule ⇒ tentative flips silently, roached-out stays out unannounced; a real change still posts', async () => {
     const s = await bareScene(ctx);
     await bindHub(ctx, s.guildId);
     await startsIn(s.eventId, 3 * HOUR + 10 * 60_000);
@@ -560,8 +560,10 @@ describe('review MAJOR-1 — a reschedule reset posts nothing misleading', () =>
       // Fix round 2: the LANDED flag (pending → landed:<token>).
       expect(await redis.get(lineResyncKey(s.eventId))).toMatch(/^landed:/);
     }, 10_000);
-    // The reset really flipped both (the false-line precondition).
-    expect(await statusOf(s.eventId, 'signed')).toBe('signed_up');
+    // The reset flipped the tentative member (the false-line precondition)
+    // and left the roach-out alone (ROK-2406): no "confirmed" line for the
+    // one, no second "roached out" line (new hours) for the other.
+    expect(await statusOf(s.eventId, 'signed')).toBe('roached_out');
     expect(await statusOf(s.eventId, 'tentative')).toBe('signed_up');
     expect(await flush(s.eventId)).toBe('unchanged');
     expect(out.spies.mention).toHaveBeenCalledTimes(2);
@@ -570,5 +572,7 @@ describe('review MAJOR-1 — a reschedule reset posts nothing misleading', () =>
     expect(await flush(s.eventId)).toBe('pinged');
     expect(mentioned()).toEqual([[did.signed, did.tentative].sort(), [], []]);
     expect(message(2)).toMatch(/tentative/);
+    // Only the tentative member's line — nothing about the roach-out.
+    expect(message(2).split('\n')).toHaveLength(1);
   });
 });
