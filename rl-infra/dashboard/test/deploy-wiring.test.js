@@ -60,7 +60,10 @@ test('deploy-apply.sh rebuilds and restarts the dashboard, and deploy.sh runs it
   assert.match(await applyCode(), /docker compose up -d --build --force-recreate dashboard/);
   const deploy = await readFile(resolve(INFRA, 'deploy.sh'), 'utf8');
   const code = deploy.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
-  assert.match(code, /ssh "\$VM" bash \/srv\/rl-infra\/deploy-apply\.sh/);
+  // Codex P1: the apply runs under the VM's infra deploy lock (shared with the
+  // autodeploy), and the sha is stamped only after it succeeds.
+  assert.match(code, /LOCK="\$LOCK_DIR\/infra-deploy\.lock"/, 'the infra deploy lock');
+  assert.match(code, /ssh "\$VM" "flock -E \$LOCK_BUSY_RC -w \$LOCK_WAIT \$LOCK bash \/srv\/rl-infra\/deploy-apply\.sh && echo '\$DEPLOYED_SHA' > \/srv\/rl-infra\/\.deployed_sha/);
 });
 
 // ROK-1900 AC7 — approvals live on their own RW mount, and deploy.sh creates
