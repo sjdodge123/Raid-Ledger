@@ -10,7 +10,10 @@ import { BadRequestException } from '@nestjs/common';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../drizzle/schema';
 import { createDrizzleMock, type MockDb } from '../common/testing/drizzle-mock';
-import { advanceMatch, executeBandwagonJoin } from './lineups-bandwagon.helpers';
+import {
+  advanceMatch,
+  executeBandwagonJoin,
+} from './lineups-bandwagon.helpers';
 import * as query from './lineups-query.helpers';
 import * as matchQuery from './lineups-match-query.helpers';
 
@@ -44,10 +47,12 @@ beforeEach(() => {
       votePercentage: '100',
     },
   ] as never);
-  jest.mocked(matchQuery.findExistingMatchMember).mockResolvedValue([] as never);
-  jest.mocked(matchQuery.countMatchMembers).mockResolvedValue([
-    { count: 2 },
-  ] as never);
+  jest
+    .mocked(matchQuery.findExistingMatchMember)
+    .mockResolvedValue([] as never);
+  jest
+    .mocked(matchQuery.countMatchMembers)
+    .mockResolvedValue([{ count: 2 }] as never);
 });
 
 describe('advanceMatch — lost race (ROK-2404)', () => {
