@@ -15,29 +15,20 @@ import {
   ParseIntPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { InjectQueue } from '@nestjs/bullmq';
-import type { Queue } from 'bullmq';
 import { AdminGuard } from '../auth/admin.guard';
 import { IgdbService } from './igdb.service';
-import { ItadPriceService } from '../itad/itad-price.service';
 import { ItadService } from '../itad/itad.service';
-import { ITAD_PRICE_SYNC_QUEUE } from '../itad/itad-price-sync.constants';
 import { SettingsService } from '../settings/settings.service';
-import { handleBatchPricing } from './igdb-pricing-batch.handler';
 import {
   GameSearchQuerySchema,
   GameSearchResponseDto,
   GameDetailDto,
   GameDiscoverResponseDto,
-  GameStreamsResponseDto,
   GameInterestResponseDto,
   EventTypesResponseDto,
-  type ItadGamePricingDto,
-  type ItadBatchPricingResponseDto,
   type UserRole,
 } from '@raid-ledger/contract';
 import { RateLimit } from '../throttler/rate-limit.decorator';
-import { redisSwr } from '../common/swr-cache';
 import {
   handleSearchError,
   resolveSteamAppIdForViewer,
@@ -51,8 +42,6 @@ import {
   removeInterest,
   fetchGameInterestResponse,
 } from './igdb-interest.helpers';
-import { fetchTwitchStreams } from './igdb-streams.helpers';
-import { fetchGamePricing } from './igdb-pricing.helpers';
 import { OptionalJwtGuard } from '../auth/optional-jwt.guard';
 import {
   personalizeGames,
@@ -80,11 +69,8 @@ export class IgdbController {
   private readonly logger = new Logger(IgdbController.name);
   constructor(
     private readonly igdbService: IgdbService,
-    private readonly itadPriceService: ItadPriceService,
     private readonly itadService: ItadService,
     private readonly settingsService: SettingsService,
-    @InjectQueue(ITAD_PRICE_SYNC_QUEUE)
-    private readonly priceSyncQueue: Queue,
   ) {}
 
   /** GET /games/search -- Search for games by name. */
@@ -158,26 +144,6 @@ export class IgdbController {
   }
 
   /**
-   * GET /games/pricing/batch?ids=1,2,3 -- Batch pricing (ROK-800).
-   * Rate-limit review (ROK-807): 'search' tier (30 req/min) is adequate here.
-   * parseBatchIds caps at 100 IDs, and each ID resolves via Redis-cached ITAD
-   * lookups (SWR). Combined with the per-IP throttle, abuse potential is low.
-   */
-  @RateLimit('search')
-  @Get('pricing/batch')
-  async batchPricing(
-    @Query('ids') idsParam: string,
-  ): Promise<ItadBatchPricingResponseDto> {
-    return handleBatchPricing({
-      db: this.igdbService.database,
-      itadPriceService: this.itadPriceService,
-      priceSyncQueue: this.priceSyncQueue,
-      logger: this.logger,
-      gameIds: parseBatchIds(idsParam),
-    });
-  }
-
-  /**
    * GET /games/by-steam-id/:steamAppId -- Lookup or discover game (ROK-945).
    * ROK-2325: anonymous callers get the local-DB lookup only; ITAD discovery
    * (a games insert + IGDB re-enrich job) is for signed-in viewers.
@@ -228,20 +194,6 @@ export class IgdbController {
     return nowPlayingForViewer(this.igdbService, id, req);
   }
 
-  /** GET /games/:id/pricing -- ITAD price overview for a game (ROK-419). */
-  @RateLimit('search')
-  @Get(':id/pricing')
-  async getGamePricing(
-    @Param('id', ParseIntPipe) id: number,
-  ): Promise<{ data: ItadGamePricingDto | null }> {
-    const data = await fetchGamePricing(
-      this.igdbService.database,
-      this.itadPriceService,
-      id,
-    );
-    return { data };
-  }
-
   /** GET /games/:id -- Full game detail. */
   @Get(':id')
   @UseGuards(OptionalJwtGuard)
@@ -259,28 +211,6 @@ export class IgdbController {
       [game],
     );
     return defined(personalized, 'personalized game detail');
-  }
-
-  /** GET /games/:id/streams -- Live Twitch streams for a game (SWR cached). */
-  @Get(':id/streams')
-  async getGameStreams(
-    @Param('id', ParseIntPipe) id: number,
-  ): Promise<GameStreamsResponseDto> {
-    const redis = this.igdbService.redisClient;
-    const config = this.igdbService.config;
-    const result = await redisSwr<GameStreamsResponseDto>({
-      redis,
-      key: `games:streams:${id}`,
-      ttlSec: config.STREAMS_CACHE_TTL,
-      fetcher: () =>
-        fetchTwitchStreams(
-          this.igdbService.database,
-          id,
-          () => this.igdbService['resolveCredentials'](),
-          () => this.igdbService['getAccessToken'](),
-        ),
-    });
-    return result ?? { streams: [], totalLive: 0 };
   }
 
   /** GET /games/:id/interest -- Get interest status for a game. */
