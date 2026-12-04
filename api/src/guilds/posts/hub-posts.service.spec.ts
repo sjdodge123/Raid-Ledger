@@ -2,7 +2,7 @@
  * ROK-1868 L3a — HubPostsService: access, body pipeline, the A4 remembered
  * default, the create-only LEADER_POST emit and the relay outcome mapping.
  */
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Logger, NotFoundException } from '@nestjs/common';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   HUB_POST_MARKDOWN_MESSAGES,
@@ -24,6 +24,7 @@ import {
 } from './hub-posts.queries';
 import type { HubPostRelayService } from './hub-post-relay.service';
 import { HubPostsService } from './hub-posts.service';
+import { HUB_POST_RELAY_TIMEOUT_MS } from './hub-posts.service.helpers';
 
 jest.mock('../guild-core.queries', () => ({
   findGuild: jest.fn().mockResolvedValue({ id: 7, name: 'Keepers' }),
@@ -170,6 +171,38 @@ describe('HubPostsService.create — relay', () => {
     });
     expect(out.relayOutcome).toBe('failed');
     expect(out.post.id).toBe(11);
+  });
+
+  it('logs a warning when the relay times out, and reports failed (TDB L4822)', async () => {
+    jest.useFakeTimers();
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    try {
+      const { service, relay } = build(OK);
+      let markCalled = (): void => undefined;
+      const called = new Promise<void>((resolve) => {
+        markCalled = () => resolve();
+      });
+      relay.relay.mockImplementation(() => {
+        markCalled();
+        return new Promise<never>(() => undefined);
+      });
+      const pending = service.create(actor, 7, {
+        body: 'Hi',
+        relayToDiscord: true,
+      });
+      await called;
+      await jest.advanceTimersByTimeAsync(HUB_POST_RELAY_TIMEOUT_MS);
+      const out = await pending;
+      expect(out.relayOutcome).toBe('failed');
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('Hub post relay timed out'),
+      );
+    } finally {
+      warn.mockRestore();
+      jest.useRealTimers();
+    }
   });
 });
 

@@ -15,6 +15,7 @@ import {
   type MockDb,
 } from '../../common/testing/drizzle-mock';
 import { isEventOver } from '../../events/event-ended.helpers';
+import { RESCHEDULE_DECLINE_DEPARTED_REPLY } from './reschedule-reactivation.helpers';
 
 /** Test-friendly interface exposing private members needed by specs */
 interface TestableRescheduleResponseListener {
@@ -438,6 +439,25 @@ function declineEdgeCaseTests() {
       content: "You're not signed up for this event.",
     });
     expect(mockDb.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses Decline on a departed row, keeping its attended credit (ROK-2406)', async () => {
+    mockDb.limit.mockResolvedValueOnce([mockEvent]);
+    mockSignupsService.findByDiscordUser.mockResolvedValue({
+      ...mockSignup,
+      status: 'departed',
+    });
+    const interaction = makeButtonInteraction(
+      `${RESCHEDULE_BUTTON_IDS.DECLINE}:42`,
+    );
+    await listener['handleButtonInteraction'](interaction);
+    expect(mockDb.update).not.toHaveBeenCalled();
+    expect(mockDb.delete).not.toHaveBeenCalled();
+    expect(mockEmitter.emit).not.toHaveBeenCalled();
+    expect(mockEmbedSyncQueue.enqueue).not.toHaveBeenCalled();
+    expect(interaction.editReply).toHaveBeenCalledWith({
+      content: RESCHEDULE_DECLINE_DEPARTED_REPLY,
+    });
   });
 }
 
