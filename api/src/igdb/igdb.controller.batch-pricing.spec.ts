@@ -89,7 +89,10 @@ async function createController(
       { provide: getQueueToken(ITAD_PRICE_SYNC_QUEUE), useValue: mockQueue },
     ],
   }).compile();
-  return { ctrl: module.get<IgdbPricingController>(IgdbPricingController), queue: mockQueue };
+  return {
+    ctrl: module.get<IgdbPricingController>(IgdbPricingController),
+    queue: mockQueue,
+  };
 }
 
 // ─── batchPricing — empty / short-circuit paths ──────────────────────────────

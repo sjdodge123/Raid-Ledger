@@ -50,15 +50,13 @@ describe('ROK-2398 RefreshTokenService.issue — deleted user', () => {
     await testApp.db.delete(schema.users).where(eq(schema.users.id, userId));
     const service = testApp.app.get(RefreshTokenService);
 
-    const outcome = await service
-      .issue(userId, { authMethod: 'local' })
-      .then(
-        () => 'issued',
-        (err: unknown) =>
-          err instanceof UnauthorizedException
-            ? 'unauthorized'
-            : `other error: ${String(err)}`,
-      );
+    const outcome = await service.issue(userId, { authMethod: 'local' }).then(
+      () => 'issued',
+      (err: unknown) =>
+        err instanceof UnauthorizedException
+          ? 'unauthorized'
+          : `other error: ${String(err)}`,
+    );
 
     expect(outcome).toBe('unauthorized');
     expect(await refreshRowsFor(userId)).toBe(0);
