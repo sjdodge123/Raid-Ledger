@@ -5,6 +5,7 @@
  */
 import { eq, and, sql } from 'drizzle-orm';
 import * as schema from '../drizzle/schema';
+import { rosterJoinOnSignupInEvent } from './roster-assignment-scope.helpers';
 import { defined } from '../common/defined.helpers';
 import type {
   CreateSignupDto,
@@ -84,10 +85,7 @@ export async function isEventAtCapacity(
   const [countRow] = await tx
     .select({ count: sql<number>`count(*)` })
     .from(schema.eventSignups)
-    .innerJoin(
-      schema.rosterAssignments,
-      eq(schema.eventSignups.id, schema.rosterAssignments.signupId),
-    )
+    .innerJoin(schema.rosterAssignments, rosterJoinOnSignupInEvent())
     .where(
       and(
         eq(schema.eventSignups.eventId, eventId),

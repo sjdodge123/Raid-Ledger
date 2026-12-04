@@ -136,4 +136,20 @@ describe('after-press copy (ROK-1933 L3)', () => {
       "Got it — we won't ask you about Brindlemoss again.",
     );
   });
+
+  it('escapes a masked link and bold in the character name (ROK-2409)', () => {
+    const evil = '**a](https://evil.example) [b**';
+    expect(
+      CLAIM_REPLY_COPY.claimed(evil, 'https://rl.test/valheim/characters/9'),
+    ).toBe(
+      'Claimed — \\*\\*a](https://evil.example) \\[b\\*\\* is yours. [View \\*\\*a(https://evil.example) b\\*\\*](https://rl.test/valheim/characters/9)',
+    );
+    const link = '[click](https://evil.example)';
+    expect(CLAIM_REPLY_COPY.takenByOther(link)).toContain(
+      'claimed \\[click](https://evil.example).',
+    );
+    expect(CLAIM_REPLY_COPY.declined(link)).toContain(
+      'about \\[click](https://evil.example) again',
+    );
+  });
 });

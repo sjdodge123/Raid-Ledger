@@ -37,3 +37,21 @@ export async function hasAssignmentInEvent(
     .limit(1);
   return !!row;
 }
+
+/**
+ * Join condition for `event_signups` ⋈ `roster_assignments` that keeps the
+ * roster row inside the signup's own event (ROK-2409). Joining on signup id
+ * alone would pull in a legacy row another event holds for the same signup:
+ * a foreign slot counted toward this event's capacity, a signup with no slot
+ * here hidden from an unassigned-candidate anti-join, or a foreign role shown
+ * in the response embed.
+ */
+export function rosterJoinOnSignupInEvent(): SQL {
+  const clause = and(
+    eq(schema.rosterAssignments.signupId, schema.eventSignups.id),
+    eq(schema.rosterAssignments.eventId, schema.eventSignups.eventId),
+  );
+  // and() of two defined conditions is always defined; the guard narrows it.
+  if (!clause) throw new Error('rosterJoinOnSignupInEvent: empty clause');
+  return clause;
+}

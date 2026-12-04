@@ -4,6 +4,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
+import { rosterJoinOnSignupInEvent } from './roster-assignment-scope.helpers';
 import type { EventResponseDto } from '@raid-ledger/contract';
 import type { ModuleRef } from '@nestjs/core';
 import type { EmbedEventData } from '../discord-bot/services/discord-embed.factory';
@@ -77,10 +78,7 @@ async function querySignupRows(
     })
     .from(schema.eventSignups)
     .leftJoin(schema.users, eq(schema.eventSignups.userId, schema.users.id))
-    .leftJoin(
-      schema.rosterAssignments,
-      eq(schema.eventSignups.id, schema.rosterAssignments.signupId),
-    )
+    .leftJoin(schema.rosterAssignments, rosterJoinOnSignupInEvent())
     .leftJoin(
       schema.characters,
       eq(schema.eventSignups.characterId, schema.characters.id),
