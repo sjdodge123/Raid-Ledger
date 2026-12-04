@@ -8,9 +8,13 @@
  *  - the read is the rollups, not the sessions (sessions with no rollups give
  *    no hearts; month rollups with no sessions do);
  *  - demo-style day/week rollups never heart (decision D1);
- *  - a later rollup run plus a second check changes nothing.
+ *  - a later rollup run plus a second check changes nothing;
+ *  - a session closed within the last day, with no rollup yet, is rolled up
+ *    by the cron's own order (aggregateRollups, then autoHeartCheck) and
+ *    hearted; one a second short of the threshold is rolled up, not hearted.
  *
- * Fixed absolute dates; every pair is named in `seedPairs`.
+ * Fixed absolute dates for `seedPairs`; the recent-session cases use
+ * timestamps relative to now (ISO / UTC, so tz-independent).
  */
 import { Logger } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -113,6 +117,38 @@ async function discordHearts(): Promise<string[]> {
   return rows.map((r) => tag(r.userId, r.gameId)).sort();
 }
 
+/** Start a closed session `hoursAgo` before now, lasting `seconds`. */
+function recentSession(
+  userId: number,
+  gameId: number,
+  hoursAgo: number,
+  seconds: number,
+): Promise<void> {
+  const start = new Date(Date.now() - hoursAgo * H * 1000).toISOString();
+  return session(userId, gameId, start, seconds);
+}
+
+/** Month rollup totals for one pair (the bucket the heart read sums). */
+async function monthTotals(userId: number, gameId: number): Promise<number[]> {
+  const rows = await testApp.db
+    .select({ total: schema.gameActivityRollups.totalSeconds })
+    .from(schema.gameActivityRollups)
+    .where(
+      and(
+        eq(schema.gameActivityRollups.userId, userId),
+        eq(schema.gameActivityRollups.gameId, gameId),
+        eq(schema.gameActivityRollups.period, 'month'),
+      ),
+    );
+  return rows.map((r) => r.total);
+}
+
+/** What the daily cron does, in its order (GameActivityService.dailyRollup). */
+async function runDailyCron(): Promise<void> {
+  await aggregateRollups(testApp.db, logger);
+  await autoHeartCheck(testApp.db, logger);
+}
+
 async function rollup(
   userId: number,
   gameId: number,
@@ -187,5 +223,27 @@ describe('ROK-2396 autoHeartCheck — month rollup read', () => {
     await autoHeartCheck(testApp.db, logger);
 
     expect(await discordHearts()).toEqual(first);
+  });
+
+  it('a session closed in the last day is rolled up and hearted by the daily cron, no backfill', async () => {
+    // u1/g3 is unused by seedPairs: 6h, started 7h ago, closed 1h ago.
+    await recentSession(ids.u1, ids.g3, 7, 6 * H);
+    await autoHeartCheck(testApp.db, logger);
+    expect(await discordHearts()).toEqual([]);
+
+    await runDailyCron();
+
+    expect(await monthTotals(ids.u1, ids.g3)).toEqual([6 * H]);
+    expect(await discordHearts()).toEqual(['u1/g3']);
+  });
+
+  it('a recent session one second short is rolled up but not hearted', async () => {
+    // u2/g2 is unused by seedPairs: 17 999 s, closed about 2h ago.
+    await recentSession(ids.u2, ids.g2, 7, 17_999);
+
+    await runDailyCron();
+
+    expect(await monthTotals(ids.u2, ids.g2)).toEqual([17_999]);
+    expect(await discordHearts()).toEqual([]);
   });
 });
