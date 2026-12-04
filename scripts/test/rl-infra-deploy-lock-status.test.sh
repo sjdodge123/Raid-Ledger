@@ -70,6 +70,11 @@ TS="$BIN/task-start"
 check "task-start: the supervisor sources _deploy_lock.sh" "$(grep -c '^source "\$BIN/_deploy_lock.sh"$' "$TS")" 1
 check "task-start: the supervisor waits on the lock" "$(grep -c '^deploy_lock::run true 2>>"\$LOG_PATH"$' "$TS")" 1
 check "task-start: the ack stamps the json without the lock" "$(grep -c '^echo "\$INITIAL_JSON" > "\$JSON_PATH"$' "$TS")" 1
+# Review N2: a task cancelled during the wait (no pid yet) never runs — light
+# tasks skip the admission gate's own terminal re-check.
+check "task-start: the terminal re-check directly follows the lock wait" \
+    "$(awk '/^deploy_lock::run true/{l=NR} /^if admission::json_status_terminal "\$JSON_PATH"; then$/ && l && !t{t=NR} /^ADM_KIND=/{a=NR}
+            END{print (l && t && a && l < t && t < a) ? "yes" : "no"}' "$TS")" yes
 check "task-start: the wait comes before the admission gate" \
     "$(awk '/^deploy_lock::run true/{l=NR} /^ADM_KIND=/{a=NR} END{print (l && a && l < a) ? "before" : "after"}' "$TS")" before
 check "default lock wait outlasts the unit's TimeoutStartSec (20 min)" \
@@ -89,7 +94,7 @@ jq -n --arg h "$(autodeploy::deployer_sha256 "$RL_INFRA_ROOT/autodeploy")" '{dep
 OUT="$(autodeploy::status_json)"
 check "installed, no run yet" "$(jq -c '[.enabled, .installed, .state, .deployer_outdated]' <<<"$OUT")" '[true,true,null,false]'
 check "shape: keys" "$(jq -c 'keys' <<<"$OUT")" \
-    '["behind","behind_since","deployed_sha","deployer_outdated","enabled","failure_open","held_reason","installed","last_attempt_at","last_check_at","last_failed_sha","last_failure","last_success_at","manual_followups","paused","state","state_since","target_sha"]'
+    '["behind","behind_since","deployed_sha","deployer_outdated","enabled","failure_open","held_reason","installed","last_attempt_at","last_check_at","last_error","last_failed_sha","last_failure","last_success_at","manual_followups","paused","state","state_since","target_sha"]'
 
 cat > "$AD/status.json" <<'J'
 {"state":"rolled_back","held_reason":"deploy_failed","target_sha":"bbb","deployed_sha":"aaa","behind":true,
@@ -128,6 +133,9 @@ check "same hold: state_since kept" "$(jq -r .state_since "$AD_STATUS")" "$S1"
 check "behind: behind_since set" "$(jq -r '.behind_since != null' "$AD_STATUS")" true
 echo bbb >> "$AD_FAILED"; ad::write_status rolled_back deploy_failed 1
 check "failure recorded" "$(jq -c '[.last_failure.state, .last_failure.sha, .last_failure.reason]' "$AD_STATUS")" '["rolled_back","bbb","deploy_failed"]'
+ad::write_status error fetch_failed 0
+check "error tick: last_failure + failure_open kept, error recorded apart (N1)" \
+    "$(jq -c '[.last_failure.state, .failure_open, .last_error.reason]' "$AD_STATUS")" '["rolled_back",true,"fetch_failed"]'
 AD_DEPLOYED=bbb; ad::write_status up_to_date "" 0
 check "later success keeps last_failure" "$(jq -r .last_failure.state "$AD_STATUS")" rolled_back
 check "up to date: behind_since cleared" "$(jq -r .behind_since "$AD_STATUS")" null

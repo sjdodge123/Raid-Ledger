@@ -50,6 +50,7 @@ autodeploy::status_json() {
          behind: ($s.behind // false), behind_since: ($s.behind_since // null),
          last_failed_sha: ($s.last_failed_sha // null),
          last_failure: ($s.last_failure // null),
+         last_error: ($s.last_error // null),
          failure_open: ($s.failure_open // false),
          manual_followups: ($s.manual_followups // []),
          deployer_outdated: (if $i == null or $cur == "" or ($i.deployer_sha256 // "") == "" then null

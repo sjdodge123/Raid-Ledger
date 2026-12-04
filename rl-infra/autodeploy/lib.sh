@@ -21,8 +21,10 @@ AD_STATUS="$AD_DIR/status.json"
 AD_FAILED="$AD_DIR/failed-shas"
 AD_PAUSED="$AD_DIR/paused"
 # Infra deploy lock. NOT state/locks: that dir is bind-mounted rw into every
-# runner (untrusted branch code). state/deploy-lock is 0755 rl, mounted by no
-# container; rl-agent (task-start) only opens it read-only (review M1).
+# runner (untrusted branch code). state/deploy-lock is 0755 rl and no RUNNER
+# mounts it; rl-agent (task-start) only opens it read-only (review M1). The
+# dashboard (state/ ro) and gc-sweeper (state/ rw) see all of state/, so they
+# could open it too — both run trusted main code, so M1 stays closed (review N4).
 AD_LOCK="${RL_DEPLOY_LOCK_FILE:-$AD_STATE/deploy-lock/infra-deploy.lock}"
 # Serialises autodeploy cycles with each other (fetch/export run under it,
 # outside the infra deploy lock — review M2).
@@ -37,6 +39,15 @@ AD_FAILURE_ACK="$AD_DIR/failure-ack"
 AD_MANUAL_MARK="$AD_ROOT/.deploy_in_progress"
 # Network git (fetch + lazy blob fetches by archive) is bounded.
 AD_NET_TIMEOUT="${RL_AUTODEPLOY_NET_TIMEOUT_SECONDS:-120}"
+# The partial clone fetches each missing blob lazily during `git archive`, so
+# the first export of a fresh clone fetches every rl-infra/ blob one by one
+# (review N3). Until one export has succeeded (marker in the clone's .git, so
+# a re-created clone is cold again) exports get this longer budget, and that
+# cycle ends after warming (held export_warmed) so fetch + 2 cold exports +
+# apply never outrun the unit's TimeoutStartSec=20min.
+AD_EXPORT_TIMEOUT="${RL_AUTODEPLOY_EXPORT_TIMEOUT_SECONDS:-$AD_NET_TIMEOUT}"
+AD_FIRST_EXPORT_TIMEOUT="${RL_AUTODEPLOY_FIRST_EXPORT_TIMEOUT_SECONDS:-480}"
+AD_EXPORT_WARM="$AD_SRC/.git/rl-autodeploy-export-warm"
 AD_PROC="${RL_PROC_DIR:-/proc}"
 AD_RSYNC="${RL_AUTODEPLOY_RSYNC:-rsync}"
 # A running task with no pid yet is parked in admission (≤ 5400 s); treat it
@@ -60,10 +71,14 @@ ad::timeout() { # <seconds> <cmd...>
     if command -v timeout >/dev/null 2>&1; then timeout "$@"; else shift; "$@"; fi
 }
 # Network git: bounded overall and aborted when the transfer stalls.
-ad::net_git() {
-    ad::timeout "$AD_NET_TIMEOUT" git -C "$AD_SRC" \
+ad::net_git() { ad::net_git_within "$AD_NET_TIMEOUT" "$@"; }
+ad::net_git_within() { # <seconds> <git args...>
+    local secs="$1"; shift
+    ad::timeout "$secs" git -C "$AD_SRC" \
         -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 "$@"
 }
+# 0 once an export from this clone has succeeded (review N3).
+ad::export_warm() { [[ -e "$AD_EXPORT_WARM" ]]; }
 # Outstanding follow-ups as a JSON array.
 ad::followups_json() {
     { cat "$AD_FOLLOWUPS_FILE" 2>/dev/null || true; } | jq -Rsc 'split("\n") | map(select(length > 0))'
@@ -112,15 +127,20 @@ ad::write_status() { # <state> <reason|""> <attempted 0|1>
         | .state_since = (if ($prev.state // null) == $s and ($prev.held_reason // null) == .held_reason
                           then ($prev.state_since // $now) else $now end)
         | .behind_since = (if .behind then ($prev.behind_since // $now) else null end)
-        | .last_failure = (if ($s | IN("failed", "rolled_back", "failed_rollback_failed", "error"))
-                           then {at: $now, state: $s, reason: .held_reason,
-                                 sha: (if $s == "error" then null else .last_failed_sha end)}
+        # Real failures only: a transient error tick (fetch/export blip) goes
+        # to last_error and never closes an open failure (review N1).
+        | .last_failure = (if ($s | IN("failed", "rolled_back", "failed_rollback_failed"))
+                           then {at: $now, state: $s, reason: .held_reason, sha: .last_failed_sha}
                            else ($prev.last_failure // null) end)
-        # Open until a later good deploy or an ack naming the sha (review M3).
+        | .last_error = (if $s == "error" then {at: $now, reason: .held_reason}
+                         else ($prev.last_error // null) end)
+        # Open until a later good deploy or an ack naming the sha — the full
+        # sha or a prefix of 7+ chars, as the banner shows it (review M3, N5).
         | .failure_open = (.last_failure != null
                            and (.last_failure.state | IN("failed", "rolled_back", "failed_rollback_failed"))
                            and (.last_success_at == null or .last_success_at < .last_failure.at)
-                           and (.last_failure.sha // "") != $ack)' > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
+                           and (($ack | length) < 7
+                                or ((.last_failure.sha // "") | startswith($ack) | not)))' > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
     mv -f "$tmp" "$AD_STATUS" || rm -f "$tmp"
 }
 
@@ -181,7 +201,9 @@ ad::busy_reason() {
 # blobs lazily here, so it is network I/O: bounded, and run before the infra
 # deploy lock is taken.
 ad::export_tree() { # <sha> <dest>
-    mkdir -p "$2" && ad::net_git archive --format=tar "$1" rl-infra | tar -x -C "$2"
+    local secs="$AD_EXPORT_TIMEOUT"
+    ad::export_warm || secs="$AD_FIRST_EXPORT_TIMEOUT"
+    mkdir -p "$2" && ad::net_git_within "$secs" archive --format=tar "$1" rl-infra | tar -x -C "$2"
 }
 
 # bash -n every shell entry point in <tree>; prints the broken ones.

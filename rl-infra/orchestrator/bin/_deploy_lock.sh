@@ -8,7 +8,9 @@
 # the task's detached SUPERVISOR then waits for a SHARED lock on the same file
 # before it runs anything. A deploy's idle check (under its exclusive lock)
 # therefore either sees the task json, or the task waits for the deploy.
-# The lock lives outside state/locks, which runners mount rw (review M1).
+# The lock lives outside state/locks, which runners mount rw (review M1). No
+# runner mounts it; the dashboard (state/ ro) and gc-sweeper (state/ rw) see
+# all of state/ and could open it, but both run trusted main code (review N4).
 #
 # Never a deadlock:
 #   - lock file absent/unreadable (autodeploy not installed) or no flock(1)

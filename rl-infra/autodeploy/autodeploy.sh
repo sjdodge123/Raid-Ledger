@@ -113,9 +113,16 @@ fail_precheck() { # <reason> — nothing was applied, so there is nothing to rol
 # Export failures are network/transient: reported, never recorded as failed.
 export_error() { ad::write_status error "$1" 0; ad::audit error "$1"; exit 1; }
 
+WAS_WARM=0; ad::export_warm && WAS_WARM=1
 ad::export_tree "$AD_TARGET" "$WORK/t" || export_error "export_failed"
 if (( ROLLBACK_OK )); then
     ad::export_tree "$AD_DEPLOYED" "$WORK/d" || export_error "export_rollback_failed"
+fi
+if (( ! WAS_WARM )); then
+    # A cold clone's exports may have used most of the unit's time budget:
+    # mark it warm and deploy on the next tick (review N3).
+    : > "$AD_EXPORT_WARM" 2>/dev/null || true
+    held "export_warmed"
 fi
 TREE="$WORK/t/rl-infra"
 if BAD="$(ad::syntax_check "$TREE")"; then :; else

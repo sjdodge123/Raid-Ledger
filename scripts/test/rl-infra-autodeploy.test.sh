@@ -70,6 +70,7 @@ cat > "$SHIMS/ssh" <<'EOF'
 #!/usr/bin/env bash
 shift  # the VM target
 echo "$*" >> "$AD_TEST_TMP/ssh.log"
+[[ -e "$AD_TEST_TMP/ssh-lock-busy" && "$*" == *"flock -E 75 "* ]] && exit 75
 [[ "$*" == *"bash /srv/rl-infra/deploy-apply.sh"* ]] && printf 'docker-socket-proxy up (unix socket ready)\ngc-sweeper rebuilt + restarted\ndashboard rebuilt + restarted\n'
 exit 0
 EOF
@@ -109,6 +110,8 @@ reset_vm() { # <deployed sha>
     git -C "$W" archive --format=tar "$1" rl-infra | tar -x -C "$TMP" && cp -R "$TMP/rl-infra/." "$TMP/srv/" && rm -rf "$TMP/rl-infra"
     echo "$1" > "$TMP/srv/.deployed_sha"
     printf 'KEY_A=%s\n' "$SECRET" > "$TMP/srv/.env"
+    # A warm staging clone (one export already done); section 9e covers cold.
+    git init -q "$TMP/src" && : > "$TMP/src/.git/rl-autodeploy-export-warm"
 }
 run_cycle() {
     RL_INFRA_ROOT="$TMP/srv" RL_AUTODEPLOY_SRC="$TMP/src" RL_AUTODEPLOY_REMOTE="$ORIGIN" \
@@ -192,7 +195,12 @@ check "deploy lock busy: held lock_busy, nothing applied" "$(st .held_reason)$(a
 check "deploy lock busy: fetch + export happened before the lock" "$(grep -c 'archive' "$TMP/timeout.log")" "2"
 check "deploy lock is outside the runner-mounted state/locks" \
     "$(grep -c "deploy-lock/infra-deploy.lock" "$REPO_ROOT/rl-infra/autodeploy/lib.sh" "$REPO_ROOT/rl-infra/orchestrator/bin/_deploy_lock.sh" | grep -vc ':0$')" "2"
-check "no container mounts the deploy-lock dir" "$(grep -c 'deploy-lock' "$REPO_ROOT/rl-infra/docker-compose.yml")" "0"
+# Review N4: only the trusted dashboard (ro) and gc-sweeper (rw) mount state/
+# itself (and so can see deploy-lock/); no runner or other service does.
+check "only dashboard + gc-sweeper mount state/ (so its deploy-lock dir)" \
+    "$(awk '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ {svc=$1; sub(":", "", svc)}
+            /- (\.\/state|\/srv\/rl-infra\/state)(\/deploy-lock[^:]*)?\/?:/ {print svc}' \
+        "$REPO_ROOT/rl-infra/docker-compose.yml" | sort -u | paste -sd' ' -)" "dashboard gc-sweeper"
 reset_vm "$C1"; publish "$C3"; date > "$TMP/srv/.deploy_in_progress"
 run_cycle >/dev/null
 check "manual deploy in progress: held" "$(st .held_reason)$(applied)" "manual_deploy_in_progress"
@@ -263,8 +271,25 @@ check "followups: cleared once acknowledged" "$(st '.manual_followups | length')
 reset_vm "$C6"; publish "$C7"; touch "$TMP/fail-apply-v4"; run_cycle >/dev/null; rm -f "$TMP/fail-apply-v4"; run_cycle >/dev/null
 check "rolled back, next tick: failure still open" "$(st '.state + ":" + (.failure_open | tostring)')" "held:true"
 check "rolled-back sha adds no followups" "$(st '.manual_followups | length')" "0"
-echo "$C7" > "$TMP/srv/state/autodeploy/failure-ack"; run_cycle >/dev/null
-check "failure acknowledged by sha: closed" "$(st '.failure_open')" "false"
+# Review N1: a transient error tick (GitHub unreachable) keeps the failure open.
+mv "$ORIGIN" "$ORIGIN.off"; run_cycle >/dev/null; mv "$ORIGIN.off" "$ORIGIN"
+check "rolled back, then a fetch blip: failure still open, error kept apart" \
+    "$(st '[.state, .failure_open, .last_failure.state, .last_error.reason] | map(tostring) | join(":")')" \
+    "error:true:rolled_back:fetch_failed"
+# Review N5: the banner shows a short sha; a 7+ char prefix acks it.
+echo "${C7:0:6}" > "$TMP/srv/state/autodeploy/failure-ack"; run_cycle >/dev/null
+check "6-char ack prefix: still open" "$(st '.failure_open')" "true"
+echo "${C7:0:7}" > "$TMP/srv/state/autodeploy/failure-ack"; run_cycle >/dev/null
+check "failure acknowledged by a 7-char sha prefix: closed" "$(st '.failure_open')" "false"
+
+# 9e. review N3: a cold staging clone exports with the first-run budget, then
+# ends the tick (held export_warmed); the next tick deploys on the normal one.
+reset_vm "$C1"; publish "$C3"; rm -f "$TMP/src/.git/rl-autodeploy-export-warm"
+check "cold clone: exports warm up, nothing applied" "$(run_cycle; st .held_reason; applied)" "$(printf '0\nexport_warmed\n')"
+check "cold clone: exports use the first-run budget" "$(grep archive "$TMP/timeout.log" | awk '{print $2}' | sort -u)" "480"
+rm -f "$TMP/timeout.log"
+check "warm clone: next tick deploys on the normal budget" \
+    "$(run_cycle; st .state; grep archive "$TMP/timeout.log" | awk '{print $2}' | sort -u)" "$(printf '0\ndeployed\n120')"
 
 # 10. delete-list path guard.
 # shellcheck source=../../rl-infra/autodeploy/lib.sh
@@ -298,16 +323,20 @@ check "deploy.sh: operator output unchanged" "$(cat "$TMP/d.out")" "$EXPECTED"
 check "deploy.sh: clean main prints no WARN" "$(cat "$TMP/d.err")" ""
 check "deploy.sh: first marks a manual deploy in progress, under the deploy lock" \
     "$(sed -n 1p "$TMP/ssh.log")" \
-    "mkdir -p /srv/rl-infra/state/deploy-lock && flock -w 600 /srv/rl-infra/state/deploy-lock/infra-deploy.lock sh -c 'date -u > /srv/rl-infra/.deploy_in_progress'"
+    "mkdir -p /srv/rl-infra/state/deploy-lock && flock -E 75 -w 1300 /srv/rl-infra/state/deploy-lock/infra-deploy.lock sh -c 'date -u > /srv/rl-infra/.deploy_in_progress'"
 check "deploy.sh: applies under the deploy lock, then stamps + clears the marker" \
     "$(sed -n 2p "$TMP/ssh.log")" \
-    "flock -w 600 /srv/rl-infra/state/deploy-lock/infra-deploy.lock bash /srv/rl-infra/deploy-apply.sh && echo '$LSHA' > /srv/rl-infra/.deployed_sha && echo 'laptop:main' > /srv/rl-infra/.deployed_source && rm -f /srv/rl-infra/.deploy_in_progress"
+    "flock -E 75 -w 1300 /srv/rl-infra/state/deploy-lock/infra-deploy.lock bash /srv/rl-infra/deploy-apply.sh && echo '$LSHA' > /srv/rl-infra/.deployed_sha && echo 'laptop:main' > /srv/rl-infra/.deployed_source && rm -f /srv/rl-infra/.deploy_in_progress"
 git -C "$L" checkout -q -b feat-x; echo x >> "$L/rl-infra/deploy-apply.sh"; rm -f "$TMP/ssh.log"
 bash "$L/rl-infra/deploy.sh" > "$TMP/d.out" 2> "$TMP/d.err"; rc=$?
 check "deploy.sh: branch + dirty still deploys (warn, never refuse)" "$rc" "0"
 check "deploy.sh: warns on a non-main branch" "$(grep -c "WARN: deploying from branch 'feat-x'" "$TMP/d.err")" "1"
 check "deploy.sh: warns on a dirty rl-infra/" "$(grep -c 'WARN: rl-infra/ has uncommitted changes' "$TMP/d.err")" "1"
 check "deploy.sh: source marks branch + dirty" "$(sed -n 2p "$TMP/ssh.log" | grep -o "'laptop:[^']*'")" "'laptop:feat-x+dirty'"
+# Review N6: a lock wait that times out is reported, never a silent abort.
+touch "$TMP/ssh-lock-busy"; bash "$L/rl-infra/deploy.sh" > "$TMP/d.out" 2> "$TMP/d.err"; rc=$?; rm -f "$TMP/ssh-lock-busy"
+check "deploy.sh: busy deploy lock fails loudly, nothing synced" \
+    "$rc:$(grep -c 'infra deploy lock stayed busy for 1300s' "$TMP/d.err"):$(grep -c 'rsync' "$TMP/d.out")" "1:1:0"
 
 echo "--- $CURRENT_TEST_FILE: $PASS pass, $FAIL fail ---"
 if (( FAIL > 0 )); then printf '  - %s\n' "${FAILED[@]}"; exit 1; fi

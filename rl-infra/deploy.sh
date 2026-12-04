@@ -52,8 +52,17 @@ fi
 # apply under the same lock, then stamp and clear the marker.
 LOCK_DIR=/srv/rl-infra/state/deploy-lock
 LOCK="$LOCK_DIR/infra-deploy.lock"
+# Longer than an autodeploy can hold the lock (its unit's TimeoutStartSec is
+# 20 min); a timeout exits LOCK_BUSY_RC and is reported, never silent (N6).
+LOCK_WAIT=1300
+LOCK_BUSY_RC=75
+lock_busy() { # <what happened>
+    echo "ERROR: the VM's infra deploy lock stayed busy for ${LOCK_WAIT}s (an autodeploy applying?). $1 Re-run deploy.sh." >&2
+    exit 1
+}
 # shellcheck disable=SC2029  # client-side expansion of fixed paths is intended
-ssh "$VM" "mkdir -p $LOCK_DIR && flock -w 600 $LOCK sh -c 'date -u > /srv/rl-infra/.deploy_in_progress'"
+ssh "$VM" "mkdir -p $LOCK_DIR && flock -E $LOCK_BUSY_RC -w $LOCK_WAIT $LOCK sh -c 'date -u > /srv/rl-infra/.deploy_in_progress'" \
+    || { rc=$?; (( rc == LOCK_BUSY_RC )) && lock_busy "Nothing was changed."; exit "$rc"; }
 
 echo "==> rsync rl-infra/ → ${VM}:/srv/rl-infra/ (content-only, no perms/owner)"
 rsync -rltvh --no-perms --no-owner --no-group --omit-dir-times \
@@ -70,6 +79,7 @@ echo "==> VM-side: exec bits, canonical perms, gc-sweeper + dashboard rebuild"
 # overwriting it on the next tick).
 DEPLOYED_SHA=$(git -C "$REPO_ROOT" rev-parse HEAD)
 # shellcheck disable=SC2029  # client-side expansion is intended (sanitised values)
-ssh "$VM" "flock -w 600 $LOCK bash /srv/rl-infra/deploy-apply.sh && echo '$DEPLOYED_SHA' > /srv/rl-infra/.deployed_sha && echo '$DEPLOYED_SOURCE' > /srv/rl-infra/.deployed_source && rm -f /srv/rl-infra/.deploy_in_progress"
+ssh "$VM" "flock -E $LOCK_BUSY_RC -w $LOCK_WAIT $LOCK bash /srv/rl-infra/deploy-apply.sh && echo '$DEPLOYED_SHA' > /srv/rl-infra/.deployed_sha && echo '$DEPLOYED_SOURCE' > /srv/rl-infra/.deployed_source && rm -f /srv/rl-infra/.deploy_in_progress" \
+    || { rc=$?; (( rc == LOCK_BUSY_RC )) && lock_busy "Files were synced but NOT applied; the autodeploy holds while /srv/rl-infra/.deploy_in_progress exists."; exit "$rc"; }
 echo "==> deployed_sha: $DEPLOYED_SHA"
 echo "==> done"
