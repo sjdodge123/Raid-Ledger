@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LfgPollGroupSchema } from './lfg-groups.schema.js';
 
 // ============================================================
 // Match & Scheduling Enums (ROK-964)
@@ -140,6 +141,13 @@ export const MatchDetailResponseSchema = LineupMatchSchema.extend({
      * Null/absent for every ordinary scheduling poll.
      */
     followupForEventId: z.number().int().positive().nullable().optional(),
+    /**
+     * ROK-2372: the LFG group this poll was converted from, when exactly one
+     * keyed group converted into it and its plugin is active. Drives the
+     * create-event pre-fill on lock-in. Null/absent otherwise (plain polls,
+     * the whole-game group, two groups, a locked poll).
+     */
+    lfgGroup: LfgPollGroupSchema.nullable().optional(),
     members: z.array(
         LineupMatchMemberSchema.extend({
             displayName: z.string(),

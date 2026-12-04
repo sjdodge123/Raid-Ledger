@@ -27,10 +27,10 @@ function serveLists(): void {
     }));
 }
 
-function run(slug: string | null, ids: number[]) {
+function run(slug: string | null, ids: number[], kind?: 'dungeon' | 'raid') {
     const qc = createTestQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: qc }, children);
-    return renderHook(() => useInstancePrefill(slug, ids), { wrapper });
+    return renderHook(() => (kind ? useInstancePrefill(slug, ids, kind) : useInstancePrefill(slug, ids)), { wrapper });
 }
 
 describe('useInstancePrefill (W4)', () => {
@@ -43,7 +43,23 @@ describe('useInstancePrefill (W4)', () => {
         expect(result.current.isLoading).toBe(false);
     });
 
-    it('drops a raid id (only the dungeon list is read)', async () => {
+    it('ROK-2372: resolves a raid id against the RAID list when the request names it (a raid-born poll)', async () => {
+        serveLists();
+        const { result } = run(WOW_FOREVER_GAME_SLUG, [RAID.id], 'raid');
+        await waitFor(() => expect(result.current.instances).toHaveLength(1));
+        expect(result.current.instances).toEqual([buildBasicInstanceDetail(RAID, 'raid')]);
+        expect(result.current.instances[0]?.category).toBe('raid');
+        expect(result.current.isLoading).toBe(false);
+    });
+
+    it('ROK-2372: a raid request drops a dungeon id (only the raid list is read)', async () => {
+        serveLists();
+        const { result } = run(WOW_FOREVER_GAME_SLUG, [DUNGEON.id], 'raid');
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        expect(result.current.instances).toEqual([]);
+    });
+
+    it('drops a raid id by default (only the dungeon list is read — the dungeon planner link)', async () => {
         serveLists();
         const { result } = run(WOW_FOREVER_GAME_SLUG, [RAID.id]);
         await waitFor(() => expect(result.current.isLoading).toBe(false));

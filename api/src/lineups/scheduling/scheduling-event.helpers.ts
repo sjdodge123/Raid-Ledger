@@ -34,6 +34,11 @@ import type { EventsService } from '../../events/events.service';
 import type { SignupsService } from '../../events/signups.service';
 import type { LineupNotificationService } from '../lineup-notification.service';
 import { withDefaultRosterSlots } from '../../events/event-roster-slots.helpers';
+import type { LfgGroupingRegistry } from '../../lfg/lfg-grouping.helpers';
+import {
+  lfgPollVoterCarryover,
+  withLfgPollPatch,
+} from './scheduling-event-lfg.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
@@ -142,6 +147,8 @@ export interface LockInEventDeps {
   logger: Logger;
   /** ROK-2272 S6: lifecycle bus for `POLL_LOCKED_IN`. */
   events?: EventEmitter2 | undefined;
+  /** ROK-2372: plugin registry for the LFG-born poll patch; absent → none. */
+  lfgGrouping?: LfgGroupingRegistry | undefined;
 }
 
 /** Create the event; on a throw, release the claim before re-throwing. */
@@ -254,12 +261,16 @@ export async function createLockedInEvent(
   const { db, logger } = deps;
   const matchId = match.id;
   const { gameName, playerCap } = await resolveGameInfo(db, match.gameId);
-  const dto = buildCreateEventDto(
-    gameName,
-    match.gameId,
-    slot.proposedTime,
-    recurring,
-    playerCap,
+  const dto = await withLfgPollPatch(
+    deps,
+    matchId,
+    buildCreateEventDto(
+      gameName,
+      match.gameId,
+      slot.proposedTime,
+      recurring,
+      playerCap,
+    ),
   );
   const eventId = await claimAndCreateEvent(deps, matchId, userId, dto);
   // ROK-2272 S6: the claim + link committed (claimAndCreateEvent threw
@@ -277,6 +288,8 @@ export async function createLockedInEvent(
     creatorId: null,
     voters,
     signupsService: deps.signupsService,
+    // ROK-2372 (D9): an LFG-born poll's voters keep their hand's roles.
+    carryover: await lfgPollVoterCarryover(deps, matchId, voters),
   });
   fireAutoHeartForVoters(db, match.gameId, voters, logger);
   // ROK-1461: the match is locked in now — re-render the poll embed so it

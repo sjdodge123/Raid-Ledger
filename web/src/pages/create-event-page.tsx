@@ -6,7 +6,7 @@ import { useEvent } from '../hooks/use-events';
 import { CreateEventForm } from '../components/events/create-event-form';
 import { usePluginsHydrated } from '../hooks/use-plugins';
 import { useEventPlanPrefill, type EventPlanPrefill } from '../plugins/event-plan-prefill';
-import { parsePositiveIntList, parseUuidList } from './create-event-prefill';
+import { parsePositiveIntList, parseRosterPrefill, parseTitlePrefill, parseUuidList } from './create-event-prefill';
 
 /**
  * Page for creating a new event.
@@ -43,6 +43,9 @@ export function CreateEventPage() {
     const { data: copyFromEvent, isLoading: copyLoading, isError: copyFailed } = useEvent(copyFromEventId ?? 0);
 
     const plan = usePlanPrefill(searchParams, initialGame?.slug ?? null, initialGuildId);
+    // ROK-2372: an LFG-born poll's lock-in pre-fills the instance name and roster shape (editable).
+    const initialTitle = parseTitlePrefill(searchParams);
+    const initialRoster = useMemo(() => parseRosterPrefill(searchParams), [searchParams]);
 
     const hasGameParam = !!searchParams.get('gameId');
     // The form seeds its state once, in a useState initializer — render it only
@@ -65,7 +68,8 @@ export function CreateEventPage() {
                 </div>
                 <div className="bg-surface border border-edge-subtle rounded-xl p-6">
                     <CreateEventForm initialGame={initialGame} initialStartTime={initialStartTime} schedulingMatchId={schedulingMatchId} schedulingLineupId={schedulingLineupId} followupForEventId={followupForEventId} copyFromEvent={copyFromEvent ?? null} initialGuildId={initialGuildId}
-                        initialInstances={plan.initialInstances} inviteCharacterIds={plan.inviteCharacterIds} inviteNames={plan.inviteNames} />
+                        initialInstances={plan.initialInstances} inviteCharacterIds={plan.inviteCharacterIds} inviteNames={plan.inviteNames}
+                        initialTitle={initialTitle} initialRoster={initialRoster} />
                 </div>
             </div>
         </div>
@@ -97,11 +101,20 @@ function usePlanPrefill(params: URLSearchParams, gameSlug: string | null, guildI
     const rawInvites = params.get('inviteCharacterIds');
     const instanceIds = useMemo(() => parsePositiveIntList(rawInstances), [rawInstances]);
     const inviteCharacterIds = useMemo(() => parseUuidList(rawInvites), [rawInvites]);
-    const request = useMemo(() => ({ gameSlug, guildId, instanceIds, inviteCharacterIds }), [gameSlug, guildId, instanceIds, inviteCharacterIds]);
+    const instanceKind = parseInstanceKind(params.get('contentKind'));
+    const request = useMemo(
+        () => ({ gameSlug, guildId, instanceIds, inviteCharacterIds, ...(instanceKind ? { instanceKind } : {}) }),
+        [gameSlug, guildId, instanceIds, inviteCharacterIds, instanceKind],
+    );
     const plan = useEventPlanPrefill(request);
     const hydrated = usePluginsHydrated();
     const hasPlan = params.has('contentInstanceIds') || params.has('inviteCharacterIds');
     return { ...plan, isLoading: (hasPlan && !hydrated) || plan.isLoading };
+}
+
+/** ROK-2372 — `contentKind=raid|dungeon` (an LFG-born poll's catalogue), else null. */
+function parseInstanceKind(raw: string | null): 'dungeon' | 'raid' | null {
+    return raw === 'raid' || raw === 'dungeon' ? raw : null;
 }
 
 /** A positive integer query param, else null. */
