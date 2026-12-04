@@ -13,6 +13,8 @@ export interface EventPlanPrefillRequest {
     gameSlug: string | null;
     guildId: number | null;
     instanceIds: number[];
+    /** ROK-2372 — the catalogue `instanceIds` come from (`contentKind` param); absent → the provider's default. */
+    instanceKind?: 'dungeon' | 'raid';
     inviteCharacterIds: string[];
 }
 
