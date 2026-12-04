@@ -116,6 +116,16 @@ describe('FactsCell Armory spec + item level (ROK-2133)', () => {
     });
 });
 
+describe('FactsCell phone-card overflow (TDB L4807)', () => {
+    it('truncates the facts text inside a clipping cell instead of overflowing onto the rank', () => {
+        renderWithProviders(<FactsCell row={row({ class: 'Warrior' })} />);
+        const facts = screen.getByText('Lv 60 Warrior');
+        expect(facts, 'a shrink-0 facts span overflows its cell on a 375px card').not.toHaveClass('shrink-0');
+        expect(facts).toHaveClass('min-w-0', 'truncate');
+        expect(facts.parentElement, 'the FactsCell must clip its own content').toHaveClass('overflow-hidden', 'min-w-0');
+    });
+});
+
 describe('professions join (ROK-1173 AC8)', () => {
     it('indexes each linked character professions by characterId', () => {
         const found = rowProfessions(professionIndex(INSIGHTS), rowProfessionKey(row({ characterId: LINKED })));
