@@ -16,5 +16,7 @@ describe('ArchetypePill', () => {
         const pill = screen.getByText('Newcomer Player');
         expect(pill).toHaveClass('archetype-pill--tier-newcomer');
         expect(pill).toHaveAttribute('data-tier', 'Newcomer');
+        // W4: the profile header truncates a long label, so the full text rides in the title.
+        expect(pill).toHaveAttribute('title', 'Newcomer Player');
     });
 });
