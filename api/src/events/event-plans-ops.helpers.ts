@@ -153,7 +153,12 @@ async function fetchResultsOrExpire(
   plan: PlanRow,
 ): Promise<Map<number, PollAnswerResult> | null> {
   const ref = pollMessageRef(plan);
-  if (!ref) return new Map();
+  if (!ref) {
+    logger.warn(
+      `Plan ${plan.id} has no Discord poll message; closing it as no votes`,
+    );
+    return new Map();
+  }
   try {
     return await fetchPollResults(
       db,
