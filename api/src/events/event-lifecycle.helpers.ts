@@ -181,6 +181,8 @@ async function writeConfirmationReset(
     eq(schema.eventSignups.eventId, eventId),
     ne(schema.eventSignups.status, 'declined'),
     ne(schema.eventSignups.status, 'departed'),
+    // ROK-2406: a roach-out stays put; Confirm re-signs it into a slot.
+    ne(schema.eventSignups.status, 'roached_out'),
   ];
   if (reschedulerId !== null) {
     conditions.push(ne(schema.eventSignups.userId, reschedulerId));
