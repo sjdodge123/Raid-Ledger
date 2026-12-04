@@ -20,7 +20,23 @@ AD_DIR="$AD_STATE/autodeploy"
 AD_STATUS="$AD_DIR/status.json"
 AD_FAILED="$AD_DIR/failed-shas"
 AD_PAUSED="$AD_DIR/paused"
-AD_LOCK="$AD_STATE/locks/infra-deploy.lock"
+# Infra deploy lock. NOT state/locks: that dir is bind-mounted rw into every
+# runner (untrusted branch code). state/deploy-lock is 0755 rl, mounted by no
+# container; rl-agent (task-start) only opens it read-only (review M1).
+AD_LOCK="${RL_DEPLOY_LOCK_FILE:-$AD_STATE/deploy-lock/infra-deploy.lock}"
+# Serialises autodeploy cycles with each other (fetch/export run under it,
+# outside the infra deploy lock — review M2).
+AD_CYCLE_LOCK="$AD_DIR/cycle.lock"
+# Outstanding operator follow-ups, one per line; the operator deletes the file
+# (or a line) once done (review M3).
+AD_FOLLOWUPS_FILE="$AD_DIR/followups"
+# `echo <sha> > failure-ack` closes the open-failure banner for that sha.
+AD_FAILURE_ACK="$AD_DIR/failure-ack"
+# deploy.sh writes this under the deploy lock before its rsync and removes it
+# after its stamp: an in-flight manual deploy is never overwritten.
+AD_MANUAL_MARK="$AD_ROOT/.deploy_in_progress"
+# Network git (fetch + lazy blob fetches by archive) is bounded.
+AD_NET_TIMEOUT="${RL_AUTODEPLOY_NET_TIMEOUT_SECONDS:-120}"
 AD_PROC="${RL_PROC_DIR:-/proc}"
 AD_RSYNC="${RL_AUTODEPLOY_RSYNC:-rsync}"
 # A running task with no pid yet is parked in admission (≤ 5400 s); treat it
@@ -30,16 +46,34 @@ AD_BRANCH_HOLD_HOURS="${RL_AUTODEPLOY_BRANCH_HOLD_HOURS:-24}"
 AD_HEALTH_TRIES="${RL_AUTODEPLOY_HEALTH_TRIES:-15}"
 AD_HEALTH_SLEEP="${RL_AUTODEPLOY_HEALTH_SLEEP:-2}"
 # Top-level entries of /srv/rl-infra that git never owns: never deleted.
-AD_PROTECTED_TOP="state settings runners run .env .deployed_sha .deployed_source"
+AD_PROTECTED_TOP="state settings runners run .env .deployed_sha .deployed_source .deploy_in_progress"
 
 # Globals the cycle fills in; ad::write_status reads them.
 AD_TARGET=""
 AD_DEPLOYED=""
-AD_FOLLOWUPS='[]'
 
 ad::now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 ad::log() { echo "autodeploy: $*" >&2; }
 ad::git() { git -C "$AD_SRC" "$@"; }
+# timeout(1) when present (the VM has coreutils); plain run otherwise.
+ad::timeout() { # <seconds> <cmd...>
+    if command -v timeout >/dev/null 2>&1; then timeout "$@"; else shift; "$@"; fi
+}
+# Network git: bounded overall and aborted when the transfer stalls.
+ad::net_git() {
+    ad::timeout "$AD_NET_TIMEOUT" git -C "$AD_SRC" \
+        -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 "$@"
+}
+# Outstanding follow-ups as a JSON array.
+ad::followups_json() {
+    { cat "$AD_FOLLOWUPS_FILE" 2>/dev/null || true; } | jq -Rsc 'split("\n") | map(select(length > 0))'
+}
+# Add <json array> to the outstanding follow-ups (union, sorted).
+ad::followups_add() {
+    local tmp="$AD_FOLLOWUPS_FILE.tmp.$$"
+    { cat "$AD_FOLLOWUPS_FILE" 2>/dev/null; jq -r '.[]' <<<"$1"; } | sed '/^$/d' | sort -u > "$tmp" \
+        && { if [[ -s "$tmp" ]]; then mv -f "$tmp" "$AD_FOLLOWUPS_FILE"; else rm -f "$tmp"; fi; }
+}
 
 # One line per outcome in the orchestrator's audit log (same shape as
 # _state.sh's audit::log, cmd = infra.autodeploy).
@@ -65,7 +99,8 @@ ad::write_status() { # <state> <reason|""> <attempted 0|1>
     tmp="$AD_STATUS.tmp.$$"
     jq -n --argjson prev "$prev" --arg s "$1" --arg r "$2" --arg att "$3" \
         --arg now "$(ad::now)" --arg t "$AD_TARGET" --arg d "$AD_DEPLOYED" \
-        --arg lf "$(tail -n 1 "$AD_FAILED" 2>/dev/null)" --argjson fu "$AD_FOLLOWUPS" \
+        --arg lf "$(tail -n 1 "$AD_FAILED" 2>/dev/null)" --argjson fu "$(ad::followups_json)" \
+        --arg ack "$(tr -d '[:space:]' 2>/dev/null < "$AD_FAILURE_ACK")" \
         '{state: $s, held_reason: (if $r == "" then null else $r end),
           target_sha: (if $t == "" then null else $t end),
           deployed_sha: (if $d == "" then null else $d end),
@@ -80,7 +115,12 @@ ad::write_status() { # <state> <reason|""> <attempted 0|1>
         | .last_failure = (if ($s | IN("failed", "rolled_back", "failed_rollback_failed", "error"))
                            then {at: $now, state: $s, reason: .held_reason,
                                  sha: (if $s == "error" then null else .last_failed_sha end)}
-                           else ($prev.last_failure // null) end)' > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
+                           else ($prev.last_failure // null) end)
+        # Open until a later good deploy or an ack naming the sha (review M3).
+        | .failure_open = (.last_failure != null
+                           and (.last_failure.state | IN("failed", "rolled_back", "failed_rollback_failed"))
+                           and (.last_success_at == null or .last_success_at < .last_failure.at)
+                           and (.last_failure.sha // "") != $ack)' > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
     mv -f "$tmp" "$AD_STATUS" || rm -f "$tmp"
 }
 
@@ -94,8 +134,13 @@ ad::fetch() {
     else
         ad::git remote add origin "$AD_REMOTE" || return 1
     fi
-    ad::git fetch --quiet --filter=blob:none origin \
-        "+refs/heads/$AD_BRANCH:refs/remotes/origin/$AD_BRANCH" >/dev/null 2>&1 || return 1
+    local err
+    if ! err="$(ad::net_git fetch --quiet --filter=blob:none origin \
+        "+refs/heads/$AD_BRANCH:refs/remotes/origin/$AD_BRANCH" 2>&1 >/dev/null)"; then
+        # Anonymous fetch: stderr carries no secret (review n6).
+        ad::log "fetch failed: $(tail -n 1 <<<"$err")"
+        return 1
+    fi
     ad::git rev-parse --verify -q "refs/remotes/origin/$AD_BRANCH^{commit}"
 }
 
@@ -132,9 +177,11 @@ ad::busy_reason() {
     return 1
 }
 
-# Export <sha>'s rl-infra/ into <dest>/rl-infra.
+# Export <sha>'s rl-infra/ into <dest>/rl-infra. The partial clone fetches
+# blobs lazily here, so it is network I/O: bounded, and run before the infra
+# deploy lock is taken.
 ad::export_tree() { # <sha> <dest>
-    mkdir -p "$2" && ad::git archive --format=tar "$1" rl-infra | tar -x -C "$2"
+    mkdir -p "$2" && ad::net_git archive --format=tar "$1" rl-infra | tar -x -C "$2"
 }
 
 # bash -n every shell entry point in <tree>; prints the broken ones.
@@ -149,9 +196,31 @@ ad::syntax_check() { # <tree>
     return "$bad"
 }
 
+# The project directory is the LIVE root: `env_file: .env` resolves against
+# it, and the exported tree never has .env (review B1). `config -q` stats no
+# build context or bind source, so the live root does not mask tree errors.
 ad::compose_check() { # <tree>
-    docker compose -f "$1/docker-compose.yml" --project-directory "$1" \
+    docker compose -f "$1/docker-compose.yml" --project-directory "$AD_ROOT" \
         --env-file "$AD_ROOT/.env" config -q >/dev/null 2>&1
+}
+
+# 0 when <key> has a non-empty value in .env (last definition wins; quotes,
+# surrounding blanks and a trailing comment do not count). The value stays
+# in a local — never printed.
+ad::env_has_value() { # <key>
+    local line val
+    line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$AD_ROOT/.env" 2>/dev/null | tail -n 1)"
+    [[ -n "$line" ]] || return 1
+    val="${line#*=}"
+    val="${val#"${val%%[![:space:]]*}"}"          # leading blanks
+    case "$val" in
+        \"*) val="${val#\"}"; val="${val%%\"*}" ;;   # "…" → inside
+        \'*) val="${val#\'}"; val="${val%%\'*}" ;;   # '…' → inside
+        *) val="${val%%[[:space:]]#*}" ;;           # unquoted: drop " # comment"
+    esac
+    val="${val//[[:space:]]/}"
+    [[ -n "$val" ]] || return 1
+    return 0
 }
 
 # Names (never values) of keys required-env.txt lists that .env lacks.
@@ -162,8 +231,7 @@ ad::missing_env_keys() { # <tree>
         key="${key%%#*}"; key="$(printf '%s' "$key" | tr -d '[:space:]')"
         [[ -n "$key" ]] || continue
         [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "$key"; continue; }
-        grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}=[^[:space:]]" \
-            "$AD_ROOT/.env" 2>/dev/null || echo "$key"
+        ad::env_has_value "$key" || echo "$key"
     done < "$req"
 }
 
@@ -181,14 +249,17 @@ ad::safe_rel() { # <repo path>
 # <from> and <to> (path-guarded; untracked VM state is never touched).
 ad::sync_tree() { # <tree> <from-sha> <to-sha>
     local p
+    local ex=() top
+    for top in $AD_PROTECTED_TOP; do ex+=("--exclude=/$top"); done
     "$AD_RSYNC" -rlt --no-perms --no-owner --no-group --omit-dir-times \
-        --exclude='.git' "$1/" "$AD_ROOT/" >/dev/null || return 1
+        --exclude='.git' "${ex[@]}" "$1/" "$AD_ROOT/" >/dev/null || return 1
     ad::has_commit "$2" || return 0
     while IFS= read -r p; do
         [[ -n "$p" ]] || continue
         if ad::safe_rel "$p"; then rm -f "$AD_ROOT/${p#rl-infra/}"
         else ad::log "refusing to delete unsafe path: $p"; fi
-    done < <(ad::git diff --name-only --diff-filter=D "$2" "$3" -- rl-infra/)
+    # --no-renames: a rename is a delete + add, so the old path goes too.
+    done < <(ad::git diff --no-renames --name-only --diff-filter=D "$2" "$3" -- rl-infra/)
 }
 
 ad::apply() { # <tree> <from-sha> <to-sha>
@@ -222,7 +293,7 @@ ad::stamp() { # <sha> <source>
 # runner/docker-guard rebuilds), as a JSON array of strings.
 ad::followups() { # <from> <to>
     ad::has_commit "$1" || { echo '[]'; return 0; }
-    ad::git diff --name-only "$1" "$2" -- rl-infra/ 2>/dev/null | sed 's#^rl-infra/##' | while IFS= read -r p; do
+    ad::git diff --no-renames --name-only "$1" "$2" -- rl-infra/ 2>/dev/null | sed 's#^rl-infra/##' | while IFS= read -r p; do
         case "$p" in
             runner/Dockerfile|runner/entrypoint.sh) echo "rebuild runner image" ;;
             docker-guard/*) echo "rebuild docker-guard" ;;

@@ -21,6 +21,7 @@
 #      until the node process restarts, and the image must carry every module
 #      server.js imports).
 #   5. Stamps /srv/rl-infra/.deployed_sha (+ .deployed_source) for rl_status.
+#   Steps 2-5 run under the infra deploy lock, like the VM's autodeploy.
 # Steps 2-4 live in deploy-apply.sh, which autodeploy/autodeploy.sh also runs.
 #
 # Usage: ./rl-infra/deploy.sh            (target from RL_DEPLOY_TARGET or default)
@@ -45,6 +46,15 @@ if [[ -n "$(git -C "$REPO_ROOT" status --porcelain -- rl-infra 2>/dev/null)" ]];
     echo "WARN: rl-infra/ has uncommitted changes — they ship to the VM, but .deployed_sha names HEAD only." >&2
 fi
 
+# Serialise with the VM's autodeploy (Codex P2 / review m4): mark a manual
+# deploy in progress under the infra deploy lock BEFORE the rsync (an
+# in-flight autodeploy finishes first; a later one sees the marker and holds),
+# apply under the same lock, then stamp and clear the marker.
+LOCK_DIR=/srv/rl-infra/state/deploy-lock
+LOCK="$LOCK_DIR/infra-deploy.lock"
+# shellcheck disable=SC2029  # client-side expansion of fixed paths is intended
+ssh "$VM" "mkdir -p $LOCK_DIR && flock -w 600 $LOCK sh -c 'date -u > /srv/rl-infra/.deploy_in_progress'"
+
 echo "==> rsync rl-infra/ → ${VM}:/srv/rl-infra/ (content-only, no perms/owner)"
 rsync -rltvh --no-perms --no-owner --no-group --omit-dir-times \
     --exclude='.git' \
@@ -53,13 +63,13 @@ rsync -rltvh --no-perms --no-owner --no-group --omit-dir-times \
 echo "==> VM-side: exec bits, canonical perms, gc-sweeper + dashboard rebuild"
 # The VM-side steps live in deploy-apply.sh (just rsynced above) so the manual
 # path and autodeploy/autodeploy.sh run the exact same apply. Same output as
-# the former `ssh bash -s` heredoc.
-ssh "$VM" bash /srv/rl-infra/deploy-apply.sh
-
-DEPLOYED_SHA=$(git -C "$REPO_ROOT" rev-parse HEAD)
+# the former `ssh bash -s` heredoc. A failed apply leaves the marker: the
+# autodeploy then holds for 24 h instead of deploying over a broken manual run.
 # .deployed_source tells the autodeploy a deliberate operator deploy apart
 # from its own (it holds off a laptop branch/dirty deploy instead of
 # overwriting it on the next tick).
-ssh "$VM" "echo '$DEPLOYED_SHA' > /srv/rl-infra/.deployed_sha && echo '$DEPLOYED_SOURCE' > /srv/rl-infra/.deployed_source"
+DEPLOYED_SHA=$(git -C "$REPO_ROOT" rev-parse HEAD)
+# shellcheck disable=SC2029  # client-side expansion is intended (sanitised values)
+ssh "$VM" "flock -w 600 $LOCK bash /srv/rl-infra/deploy-apply.sh && echo '$DEPLOYED_SHA' > /srv/rl-infra/.deployed_sha && echo '$DEPLOYED_SOURCE' > /srv/rl-infra/.deployed_source && rm -f /srv/rl-infra/.deploy_in_progress"
 echo "==> deployed_sha: $DEPLOYED_SHA"
 echo "==> done"
