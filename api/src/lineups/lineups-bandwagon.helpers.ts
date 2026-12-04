@@ -7,7 +7,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type { BandwagonJoinResponseDto } from '@raid-ledger/contract';
 import * as schema from '../drizzle/schema';
@@ -94,19 +94,29 @@ async function checkAutoPromote(
   const shouldPromote =
     canSchedule && pct >= threshold && match.status === 'suggested';
 
-  if (shouldPromote) {
-    await promoteMatch(db, match.id);
-  }
-
-  return { promoted: shouldPromote, newMemberCount };
+  const promoted = shouldPromote && (await promoteMatch(db, match.id));
+  return { promoted, newMemberCount };
 }
 
-/** Promote a match to scheduling status. */
-async function promoteMatch(db: Db, matchId: number) {
-  await db
+/**
+ * Promote a match to scheduling status.
+ *
+ * ROK-2404: both callers checked `status === 'suggested'` on an earlier
+ * read; the UPDATE re-checks it, so a match ended or archived in between is
+ * not dragged back into scheduling. Returns whether a row was promoted.
+ */
+async function promoteMatch(db: Db, matchId: number): Promise<boolean> {
+  const rows = await db
     .update(schema.communityLineupMatches)
     .set({ status: 'scheduling', thresholdMet: true })
-    .where(eq(schema.communityLineupMatches.id, matchId));
+    .where(
+      and(
+        eq(schema.communityLineupMatches.id, matchId),
+        eq(schema.communityLineupMatches.status, 'suggested'),
+      ),
+    )
+    .returning({ id: schema.communityLineupMatches.id });
+  return rows.length > 0;
 }
 
 /** Execute a bandwagon join for a match. */
@@ -161,6 +171,8 @@ export async function advanceMatch(
     throw new BadRequestException('Match must be in suggested status');
   }
 
-  await promoteMatch(db, matchId);
+  if (!(await promoteMatch(db, matchId))) {
+    throw new BadRequestException('Match must be in suggested status');
+  }
   return { promoted: true };
 }

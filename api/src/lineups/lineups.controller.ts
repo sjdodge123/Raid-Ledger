@@ -12,7 +12,6 @@ import {
   HttpCode,
   HttpStatus,
   ParseIntPipe,
-  BadRequestException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
@@ -39,6 +38,7 @@ import {
   type BandwagonJoinResponseDto,
 } from '@raid-ledger/contract';
 import { LineupsService } from './lineups.service';
+import { zodBadRequest } from './lineups-zod.helpers';
 import { LineupInviteePermissionsService } from './lineup-invitee-permissions.service';
 import { ActivityLogService } from '../activity-log/activity-log.service';
 
@@ -66,7 +66,7 @@ export class LineupsController {
   ): Promise<LineupDetailResponseDto> {
     const parsed = CreateLineupSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors);
+      throw zodBadRequest(parsed.error);
     }
     return this.lineupsService.create(parsed.data, req.user.id);
   }
@@ -100,7 +100,7 @@ export class LineupsController {
   ): Promise<CommonGroundResponseDto> {
     const parsed = CommonGroundQuerySchema.safeParse(query);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors);
+      throw zodBadRequest(parsed.error);
     }
     return this.lineupsService.getCommonGround(
       parsed.data,
@@ -177,7 +177,7 @@ export class LineupsController {
   ): Promise<LineupDetailResponseDto> {
     const parsed = CastVoteSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors);
+      throw zodBadRequest(parsed.error);
     }
     return this.lineupsService.toggleVote(
       id,
@@ -198,7 +198,7 @@ export class LineupsController {
   ): Promise<LineupDetailResponseDto> {
     const parsed = NominateGameSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors);
+      throw zodBadRequest(parsed.error);
     }
     return this.lineupsService.nominate(
       id,
@@ -235,7 +235,7 @@ export class LineupsController {
   ): Promise<LineupDetailResponseDto> {
     const parsed = AbortLineupSchema.safeParse(body ?? {});
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors);
+      throw zodBadRequest(parsed.error);
     }
     return this.lineupsService.abort(id, parsed.data, { id: req.user.id });
   }
@@ -251,7 +251,7 @@ export class LineupsController {
   ): Promise<LineupDetailResponseDto> {
     const parsed = UpdateLineupStatusSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors);
+      throw zodBadRequest(parsed.error);
     }
     return this.lineupsService.transitionStatus(id, parsed.data, req.user.id);
   }
@@ -269,7 +269,7 @@ export class LineupsController {
   ): Promise<LineupDetailResponseDto> {
     const parsed = UpdateLineupMetadataSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors);
+      throw zodBadRequest(parsed.error);
     }
     return this.lineupsService.updateMetadata(id, parsed.data, {
       id: req.user.id,
@@ -338,7 +338,7 @@ export class LineupsController {
   ): Promise<LineupDetailResponseDto> {
     const parsed = AddInviteesSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors);
+      throw zodBadRequest(parsed.error);
     }
     await this.inviteePerms.assertCanManage(id, req.user);
     return this.lineupsService.addInvitees(
@@ -362,7 +362,7 @@ export class LineupsController {
   ): Promise<LineupDetailResponseDto> {
     const parsed = TogglePublicShareSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors);
+      throw zodBadRequest(parsed.error);
     }
     return this.lineupsService.togglePublicShare(
       id,

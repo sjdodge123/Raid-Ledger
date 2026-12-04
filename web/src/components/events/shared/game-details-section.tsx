@@ -30,6 +30,10 @@ export interface GameDetailsSectionProps {
     onEventTypeDefaults?: (defaults: Partial<SlotState>) => void;
     /** ROK-2215: a fresh plan prefill — the auto-matched type also applies its defaults, like a manual pick. */
     autoMatchAppliesDefaults?: boolean;
+    /** ROK-2372: overrides `onEventTypeDefaults` for the auto-match only (a lock-in's roster outranks the type's). */
+    onAutoMatchDefaults?: (defaults: Partial<SlotState>) => void;
+    /** ROK-2372: the pre-fill's group size — picks the same-size type when the instance carries no `maxPlayers`. */
+    autoMatchPlayerCount?: number | null;
     interestCount?: number;
     interestLoading?: boolean;
     slotBetween?: React.ReactNode;
@@ -173,6 +177,20 @@ function inferContentType(
 }
 
 /**
+ * ROK-2372: the event type for a pre-selected instance — of the instance's category,
+ * the one whose cap matches its size (instance `maxPlayers`, else the pre-fill's group
+ * size), so a 40-player raid gets "40-Man Raid", not the first raid type; else the first.
+ */
+function pickAutoMatchType(eventTypes: EventTypeDto[], instance: Record<string, unknown> | undefined, playerCount: number | null): EventTypeDto | undefined {
+    const category = instance?.category;
+    if (typeof category !== 'string') return undefined;
+    const candidates = eventTypes.filter((et) => getContentType(et.slug) === category);
+    const maxPlayers = instance?.maxPlayers;
+    const size = typeof maxPlayers === 'number' ? maxPlayers : playerCount;
+    return candidates.find((et) => size != null && et.defaultPlayerCap === size) ?? candidates[0];
+}
+
+/**
  * Auto-set eventTypeId from existing content instances (edit mode, plan prefill).
  * `onDefaults` (fresh plan prefill only) also applies the matched type's defaults.
  */
@@ -182,16 +200,15 @@ function useAutoMatchEventType(
     eventTypes: EventTypeDto[],
     onEventTypeIdChange: (id: number | null) => void,
     onDefaults?: (defaults: Partial<SlotState>) => void,
+    playerCount: number | null = null,
 ) {
     useEffect(() => {
         if (eventTypeId !== null || selectedInstances.length === 0 || eventTypes.length === 0) return;
-        const category = selectedInstances[0]?.category as string | undefined;
-        if (!category) return;
-        const match = eventTypes.find(et => getContentType(et.slug) === category);
+        const match = pickAutoMatchType(eventTypes, selectedInstances[0], playerCount);
         if (!match) return;
         onEventTypeIdChange(match.id);
         if (onDefaults) onDefaults(applyEventTypeDefaults(match));
-    }, [eventTypes, eventTypeId, selectedInstances, onEventTypeIdChange, onDefaults]);
+    }, [eventTypes, eventTypeId, selectedInstances, onEventTypeIdChange, onDefaults, playerCount]);
 }
 
 function useGameDetailsData(props: GameDetailsSectionProps) {
@@ -233,7 +250,7 @@ export function GameDetailsSection(props: GameDetailsSectionProps) {
         interestCount, interestLoading, slotBetween,
     } = props;
     const d = useGameDetailsData(props);
-    useAutoMatchEventType(eventTypeId, props.selectedInstances, d.eventTypes, onEventTypeIdChange, props.autoMatchAppliesDefaults ? onEventTypeDefaults : undefined);
+    useAutoMatchEventType(eventTypeId, props.selectedInstances, d.eventTypes, onEventTypeIdChange, props.autoMatchAppliesDefaults ? (props.onAutoMatchDefaults ?? onEventTypeDefaults) : undefined, props.autoMatchPlayerCount ?? null);
 
     return (
         <>

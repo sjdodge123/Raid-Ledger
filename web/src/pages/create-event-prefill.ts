@@ -2,6 +2,7 @@
  * ROK-2215 — pure helpers for the Create Event plan deep-link
  * (`contentInstanceIds`, `inviteCharacterIds`) and the "Will invite" copy.
  */
+import type { RosterPrefill } from '../components/events/create-event-form.types';
 
 /** Most characters a plan can invite (matches the invite endpoint's cap). */
 export const MAX_INVITE_CHARACTERS = 5;
@@ -34,6 +35,33 @@ export function parseUuidList(raw: string | null, max: number = MAX_INVITE_CHARA
         if (UUID_RE.test(id) && !out.includes(id)) out.push(id);
     }
     return out;
+}
+
+/** Longest title the form accepts (mirrors `validateForm`). */
+const MAX_TITLE = 200;
+
+/** A non-negative integer param, else null. */
+function parseCount(raw: string | null): number | null {
+    if (raw === null || !/^\d{1,3}$/.test(raw.trim())) return null;
+    return Number(raw.trim());
+}
+
+/**
+ * ROK-2372: `slotTank` + `slotHealer` + `slotDps` → a roster pre-fill. All
+ * three must be valid counts with at least one slot, else none (null).
+ */
+export function parseRosterPrefill(params: URLSearchParams): RosterPrefill | null {
+    const tank = parseCount(params.get('slotTank'));
+    const healer = parseCount(params.get('slotHealer'));
+    const dps = parseCount(params.get('slotDps'));
+    if (tank === null || healer === null || dps === null || tank + healer + dps === 0) return null;
+    return { tank, healer, dps };
+}
+
+/** ROK-2372 (Q4): `?title=` trimmed and capped to the form's limit, else null. */
+export function parseTitlePrefill(params: URLSearchParams): string | null {
+    const title = params.get('title')?.trim() ?? '';
+    return title.length > 0 ? title.slice(0, MAX_TITLE) : null;
 }
 
 /** "N character(s)" with the right plural. */
