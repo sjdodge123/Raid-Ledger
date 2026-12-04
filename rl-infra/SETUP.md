@@ -148,10 +148,12 @@ Either (a) make a DHCP reservation in your router for the VM's MAC address (run
 `ipconfig0`:
 
 ```bash
-qm set 200 --ipconfig0 ip=192.168.1.50/24,gw=192.168.1.1
+# The live fleet VM (DHCP-reserved today as 192.168.0.132; Pi-hole DNS at .9):
+qm set 200 --ipconfig0 ip=192.168.0.132/24,gw=192.168.0.1 --nameserver 192.168.0.9
 ```
 
-(Adjust subnet + gateway to your LAN.)
+(Adjust address, gateway and DNS to your LAN. A static `ipconfig0` has no lease
+to expire — see "Memory + network resilience (ROK-2400)" for why that matters.)
 
 ### 1.5  Boot
 
@@ -735,6 +737,72 @@ rl release                                       # end of session
 ```
 
 That's it.
+
+---
+
+## Memory + network resilience (ROK-2400)
+
+Why: on 2026-12-01 a guest OOM storm (16 GiB, **no swap**) stalled
+`systemd-networkd`; eth0 went to `Failed`, its DHCP client stopped, the lease
+ran out ~16 h later and the VM sat `running` with no IPv4 for 21 h until a
+`qm reset`. The fix has two halves: stop the OOM storm (zram + earlyoom +
+control-plane OOM protection) and make eth0 unable to lose its address
+(netplan `critical: true` + `accept-ra: false`, plus a watchdog that re-heals
+it). New VMs get all of it from `proxmox/cloud-init.yaml`; the live VM gets it
+from `guest/apply-resilience.sh` (a test keeps the two identical).
+
+What it installs: `systemd-zram-generator` (zram0 = RAM/4, zstd, priority
+100), `vm.swappiness=100` + `vm.min_free_kbytes=131072`, `earlyoom` (prefers
+node/jest/vitest/playwright/chrome, avoids sshd/dockerd/containerd/systemd*/
+postgres/traefik/mutagen), `OOMScoreAdjust=-900` + `MemoryMin` drop-ins for
+ssh, docker, containerd and systemd-networkd, persistent journald (4 GiB, 30
+days), sar history 28 days, `qemu-guest-agent`, and `rl-net-watchdog.timer`.
+
+**Apply on the live VM** (once, from the laptop, after `./rl-infra/deploy.sh`):
+
+```bash
+ssh rl@192.168.0.132 'sudo bash /srv/rl-infra/guest/apply-resilience.sh --dry-run'
+ssh rl@192.168.0.132 'sudo bash /srv/rl-infra/guest/apply-resilience.sh'
+```
+
+- It never restarts docker or containerd (it sets `oom_score_adj` on their
+  running PIDs instead). Only the eth0 step touches networking (`networkctl
+  reload` + `reconfigure eth0`, a few seconds), and it is **deferred with exit
+  code 3** while any fleet task is running or an admission hold exists. Re-run
+  when the fleet is idle, or pass `--force` in a quiet window.
+- A second run prints `nothing to do — already applied`.
+
+**Verify:**
+
+```bash
+ssh rl@192.168.0.132 'swapon --show; systemctl is-active earlyoom qemu-guest-agent rl-net-watchdog.timer; \
+  cat /proc/$(pgrep -o sshd)/oom_score_adj; networkctl status eth0 | grep -i state; \
+  journalctl -u rl-net-watchdog -n 5 --no-pager'
+qm guest cmd 200 ping && echo agent-ok      # on proxmox32
+```
+
+The watchdog logs `net-watchdog: eth0 lost address, reconfiguring` (or `lost
+default route` / `networkd link state failed`) when it acts; it waits 5 min
+between actions, restarts `systemd-networkd` after 3 failed reconfigures and
+never reboots. Search for it with `journalctl -t net-watchdog`.
+
+**Operator choices on proxmox32** (not done by the script; each needs a cold
+restart of VM 200 in a quiet window, wrapped in an uptime-kuma maintenance):
+
+- Pin the address so no lease exists at all:
+  `qm set 200 --ipconfig0 ip=192.168.0.132/24,gw=192.168.0.1 --nameserver 192.168.0.9`.
+  Keep the UniFi DHCP reservation. Revert: `qm set 200 --ipconfig0 ip=dhcp`.
+- Stop auto-ballooning: `qm set 200 --balloon 0` (VM 200 currently has
+  `--balloon 8192`, below the 15360 floor in "Optional — Proxmox memory
+  ballooning" above). This moves pressure to the host, which already swaps the
+  pelican VM — check `free -m` on proxmox32 first.
+- `qm set 200 --agent enabled=1` is already set; the guest agent now exists to
+  answer it.
+
+Revert in the guest: `sudo systemctl disable --now rl-net-watchdog.timer earlyoom`,
+`sudo rm /etc/netplan/90-rl-eth0-resilience.yaml /etc/systemd/zram-generator.conf
+/etc/sysctl.d/99-rl-resilience.conf /etc/systemd/system/*.service.d/50-rl-oom-protect.conf`,
+then `sudo systemctl daemon-reload && sudo netplan apply` in a quiet window.
 
 ---
 
