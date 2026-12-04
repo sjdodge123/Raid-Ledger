@@ -103,7 +103,7 @@ function PlayerCharacterInfo({ player, raised }: { player: ViewerRosterAssignmen
         // Raised, the line hugs its text (w-fit) so the card action keeps the rest of the row.
         <p className={`flex items-center gap-1 truncate text-xs text-muted${raised ? ' relative w-fit max-w-full cursor-default' : ''}`}
             title={[player.character.name, player.character.className].filter(Boolean).join(' \u2022 ')}>
-            <PluginSlot name="character-card:class-icon" context={{ characterClass: player.character.className, iconClassName: 'w-3.5 h-3.5 rounded-sm flex-shrink-0' }} />
+            <PluginSlot name="character-card:class-icon" context={{ characterClass: player.character.className, iconClassName: 'w-3.5 h-3.5 rounded-sm flex-shrink-0', gameId: player.character.gameId ?? null }} />
             <span className="truncate">
                 {player.character.name}
                 {player.character.className && ` \u2022 ${player.character.className}`}
