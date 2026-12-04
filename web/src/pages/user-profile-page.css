@@ -200,7 +200,7 @@
 /* Guest profile (ROK-381) */
 .user-profile-guest-note {
     font-size: 0.8125rem;
-    color: var(--color-dim);
+    color: var(--color-muted);
     margin: 0.25rem 0 0;
     font-style: italic;
 }

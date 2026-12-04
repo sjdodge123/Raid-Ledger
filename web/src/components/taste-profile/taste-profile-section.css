@@ -40,7 +40,7 @@
 }
 
 .taste-radar__title-prefix {
-    color: var(--color-dim);
+    color: var(--color-muted);
 }
 
 .taste-radar__chart-wrap {
@@ -135,7 +135,7 @@
 }
 
 .intensity-badge__sep {
-    color: var(--color-dim);
+    color: var(--color-muted);
     padding: 0 0.125rem;
 }
 
