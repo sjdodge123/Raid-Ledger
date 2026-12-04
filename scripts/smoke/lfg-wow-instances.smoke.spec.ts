@@ -494,6 +494,10 @@ test('W9: locking a poll found from a dungeon group pre-fills the dungeon, its t
     await withWowLfg(page, browser, testInfo, async (w) => {
         const { a } = await raiseBaseHands(w);
         const label = must(a.groupLabel, 'dungeon A label');
+        // A fresh seeded gm has never confirmed game time → the poll page's
+        // game-time check (desktop modal / phone sheet) auto-opens over the
+        // leader card. Confirm it up front, as poll-share-link does.
+        await apiPatch(w.tokens.gm, '/users/me/game-time/confirm', {});
         const poll = await findATime(page, w, a.groupKey);
         await suggestVotedSlot(w, poll);
         await page.reload();
