@@ -32,6 +32,7 @@ import {
 } from './lfg.integration.spec-helpers';
 import { listGroupMembers } from './lfg-query.helpers';
 import { listConvertedGroupMembers } from './lfg-provenance.helpers';
+import { convertGroup } from './lfg-write.helpers';
 
 let testApp: TestApp;
 let adminToken: string;
@@ -216,5 +217,47 @@ describe('listConvertedGroupMembers — poll provenance', () => {
     });
 
     expect(members.map((m) => m.username)).toEqual(['employee-a']);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TDB A2 — one player holding hands in two keyed groups is ONE player
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** A live hand in one keyed group, the state a convert flips. */
+async function seedLiveHand(
+  userId: number,
+  gameId: number,
+  groupKey: string,
+  joinedMinutesAgo: number,
+): Promise<void> {
+  await testApp.db.insert(schema.lfgIntents).values({
+    userId,
+    gameId,
+    groupKey,
+    createdAt: new Date(Date.now() - joinedMinutesAgo * 60_000),
+    expiresAt: new Date(Date.now() + DAY_MS),
+  });
+}
+
+describe('unscoped convert — distinct players, not rows', () => {
+  it('counts and lists a player with hands in two keyed groups once', async () => {
+    const game = await createGame(testApp, 'World of Warcraft');
+    const eventId = await createFutureEvent(testApp, adminToken);
+    const thrall = await member('thrall');
+    const jaina = await member('jaina');
+    await seedLiveHand(thrall, game.id, 'dungeon:36', 30);
+    await seedLiveHand(thrall, game.id, 'raid:409', 20);
+    // jaina joins BETWEEN thrall's two hands: keeping thrall's oldest row
+    // orders him first; keeping his newest would put jaina first.
+    await seedLiveHand(jaina, game.id, 'dungeon:36', 25);
+
+    const converted = await convertGroup(testApp.db, game.id, { eventId });
+    const members = await listConvertedGroupMembers(testApp.db, game.id, {
+      eventId,
+    });
+
+    expect(converted).toBe(2);
+    expect(members.map((m) => m.username)).toEqual(['thrall', 'jaina']);
   });
 });

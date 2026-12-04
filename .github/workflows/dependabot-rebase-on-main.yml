@@ -22,34 +22,30 @@ name: Rebase open PRs after main update
 # `gh workflow run` invocations continue to work.
 #
 # Triggers:
-#   - push to main and pull_request_target closed (merged): a merge moved main.
-#     In practice BOTH fire for the same merge (run history shows pairs in the
-#     same second); the `concurrency` group serialises them and the second run
-#     sees the first run's PR in flight and exits.
-#   - pull_request_target auto_merge_enabled / ready_for_review: a BEHIND PR
-#     just became merge-ready, so it should not wait for the next merge.
-#   - schedule (every 15 min): safety net. Catches a rebased PR that went red
-#     (no event fires, so the next PR in line would otherwise wait for an
-#     unrelated merge) and any event GitHub dropped.
+#   - push to main: a merge moved main.
+#   - schedule (every 15 min): catches a BEHIND PR that just became
+#     merge-ready (auto-merge enabled, ready for review) and a rebased PR that
+#     went red (no event fires, so the next PR in line would otherwise wait for
+#     an unrelated merge), plus any event GitHub dropped.
 #   - workflow_dispatch: manual kickstart from the Actions UI or CLI.
 #
-# Security: pull_request_target runs with this repo's secrets, so this job must
-# NEVER check out or execute PR code. It only calls the GitHub API; PR event
-# fields are read in the job `if:` and nowhere else. The jq plan is fetched
-# from GITHUB_SHA (the base branch for pull_request_target), never the PR head.
+# No pull_request_target trigger (removed 2026-12-03): GitHub restricts it on
+# public repositories by default from 2026-12-02, and every such run ended
+# startup_failure ("configure an Actions policy"). The schedule covers what it
+# did, up to 15 minutes later. This job must still NEVER check out or execute
+# PR code: it only calls the GitHub API, and the jq plan is fetched from
+# GITHUB_SHA (main), never a PR head.
 
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [closed, auto_merge_enabled, ready_for_review]
   schedule:
     - cron: '*/15 * * * *'
   # Run via `gh workflow run dependabot-rebase-on-main.yml` or the Actions UI.
   workflow_dispatch:
 
-# One run at a time, and never cancel a run mid-PUT: a merge fires push AND
-# pull_request_target together, and two parallel runs would rebase two PRs.
+# One run at a time, and never cancel a run mid-PUT: a push run and a
+# scheduled run can overlap, and two parallel runs would rebase two PRs.
 concurrency:
   group: rebase-bot
   cancel-in-progress: false
@@ -70,11 +66,6 @@ env:
 
 jobs:
   rebase:
-    # Skip non-merged closes (they don't change main) and PRs not targeting main.
-    if: |
-      github.event_name != 'pull_request_target' ||
-      (github.event.pull_request.base.ref == 'main' &&
-       (github.event.action != 'closed' || github.event.pull_request.merged == true))
     runs-on: ubuntu-latest
     steps:
       - name: Update branch on the lowest-numbered merge-ready BEHIND open PR
@@ -165,9 +156,8 @@ jobs:
 
           # The plan lives in .github/scripts/rebase-plan.jq (offline test:
           # scripts/test/rebase-plan.test.sh). Fetched through the contents
-          # API at GITHUB_SHA — main's commit for push/schedule, the BASE
-          # branch tip for pull_request_target, the dispatched ref for
-          # workflow_dispatch (whose YAML runs too, so keep the two from the
+          # API at GITHUB_SHA — main's commit for push/schedule, the
+          # dispatched ref for workflow_dispatch (whose YAML runs too, so keep the two from the
           # same ref; never pin ref=main) — never from the PR head.
           plan_jq="$tmp/rebase-plan.jq"
           gh api -H 'Accept: application/vnd.github.raw+json' \

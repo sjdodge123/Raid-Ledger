@@ -33,7 +33,10 @@ export interface LfgConvertCaller {
 
 /** What a locked convert changed. */
 export interface LfgConvertOutcome {
-  /** Live hands flipped — the `{ converted }` the endpoint answers. */
+  /**
+   * Distinct players whose live hands flipped — the `{ converted }` the
+   * endpoint answers.
+   */
   converted: number;
   /** The caller's cleared hand was claimed (f2331b P2-3: still a change). */
   claimed: boolean;
@@ -61,7 +64,7 @@ const NOTHING: LfgConvertOutcome = { converted: 0, claimed: false };
  * @param target - The poll or event the group became.
  * @param scope - The group (null = every live hand of the game, the fold).
  * @param caller - The converting user (null = claim nothing).
- * @returns Live hands converted, and whether the caller's hand was claimed
+ * @returns Distinct players converted, and whether the caller's hand was claimed
  *   (`{0, false}` = an idempotent retry that changed nothing).
  */
 export function convertGroupLocked(
