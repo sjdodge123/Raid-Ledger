@@ -24,7 +24,9 @@ FLEET_GROUP="${RL_AUTODEPLOY_GROUP:-rl-fleet}"
 NO_CHOWN="${RL_AUTODEPLOY_NO_CHOWN:-0}"   # tests only: skip chown + the root check
 UNITS="rl-infra-autodeploy.service rl-infra-autodeploy.timer rl-infra-autodeploy.path"
 AD_DIR="$STATE/autodeploy"
-LOCK="$STATE/locks/infra-deploy.lock"
+# Outside state/locks (bind-mounted rw into runners — review M1); the dir is
+# 0755 so only rl can create/unlink/replace the lock file (rl-agent reads it).
+LOCK="$STATE/deploy-lock/infra-deploy.lock"
 
 MODE=install RUN_CYCLE=1
 for arg in "$@"; do
@@ -65,15 +67,21 @@ do_install() {
     put_file "$SRC_DIR/lib.sh" "$LIBEXEC/lib.sh" 0644 root:root
     mkdir -p "$UNIT_DIR"
     for u in $UNITS; do put_file "$SRC_DIR/systemd/$u" "$UNIT_DIR/$u" 0644 root:root; done
-    ensure_dir "$AD_DIR" 2775 "$RUN_USER:$FLEET_GROUP"
-    ensure_dir "$(dirname "$LOCK")" 2775 "$RUN_USER:$FLEET_GROUP"
+    # 3775: group members may create (request) but never delete or rename
+    # rl's files (paused, failed-shas, status.json) — review m2.
+    ensure_dir "$AD_DIR" 3775 "$RUN_USER:$FLEET_GROUP"
+    # Never re-owns state/locks (ensure-runner-dirs owns it — review m1).
+    ensure_dir "$(dirname "$LOCK")" 0755 "$RUN_USER:$FLEET_GROUP"
     if [[ -e "$LOCK" ]]; then say exists "$LOCK"; else : > "$LOCK"; say created "$LOCK"; fi
-    chmod 0664 "$LOCK"; own "$RUN_USER:$FLEET_GROUP" "$LOCK"
+    chmod 0644 "$LOCK"; own "$RUN_USER:$FLEET_GROUP" "$LOCK"
     # ad::fetch inits the clone itself; it only needs a directory rl owns.
     ensure_dir "$STAGING" 0755 "$RUN_USER:"
 
     local hash prev
-    hash="$(cat "$SRC_DIR/autodeploy.sh" "$SRC_DIR/lib.sh" | sha256)"
+    # Same files, same order as orchestrator/bin/_autodeploy_status.sh's
+    # autodeploy::deployer_files (units included — Codex P2).
+    hash="$(cat "$SRC_DIR/autodeploy.sh" "$SRC_DIR/lib.sh" "$SRC_DIR/systemd/rl-infra-autodeploy.service" \
+        "$SRC_DIR/systemd/rl-infra-autodeploy.timer" "$SRC_DIR/systemd/rl-infra-autodeploy.path" | sha256)"
     prev="$(jq -r '.deployer_sha256 // ""' "$AD_DIR/installed.json" 2>/dev/null || true)"
     if [[ "$prev" == "$hash" ]]; then say unchanged "$AD_DIR/installed.json"
     else

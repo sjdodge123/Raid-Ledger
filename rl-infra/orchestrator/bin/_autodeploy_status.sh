@@ -9,10 +9,19 @@ autodeploy::_sha256() {
     else shasum -a 256 | cut -d' ' -f1; fi
 }
 
-# Hash of the deployer as shipped in the deployed tree; install.sh records the
-# same hash for what it installed root-owned, so a mismatch = re-run install.sh.
-autodeploy::deployer_sha256() { # <dir holding autodeploy.sh + lib.sh>
-    cat "$1/autodeploy.sh" "$1/lib.sh" 2>/dev/null | autodeploy::_sha256
+# Hash of the deployer as shipped in the deployed tree — the scripts AND the
+# systemd units; install.sh records the same hash (same file list, same
+# order) for what it installed root-owned, so a mismatch = re-run install.sh.
+autodeploy::deployer_files() { # <autodeploy dir>
+    local f
+    for f in autodeploy.sh lib.sh systemd/rl-infra-autodeploy.service \
+        systemd/rl-infra-autodeploy.timer systemd/rl-infra-autodeploy.path; do
+        echo "$1/$f"
+    done
+}
+autodeploy::deployer_sha256() { # <dir holding autodeploy.sh, lib.sh, systemd/>
+    local f
+    autodeploy::deployer_files "$1" | while IFS= read -r f; do cat "$f" 2>/dev/null; done | autodeploy::_sha256
 }
 
 autodeploy::status_json() {
@@ -41,6 +50,7 @@ autodeploy::status_json() {
          behind: ($s.behind // false), behind_since: ($s.behind_since // null),
          last_failed_sha: ($s.last_failed_sha // null),
          last_failure: ($s.last_failure // null),
+         failure_open: ($s.failure_open // false),
          manual_followups: ($s.manual_followups // []),
          deployer_outdated: (if $i == null or $cur == "" or ($i.deployer_sha256 // "") == "" then null
                              else ($i.deployer_sha256 != $cur) end)}' 2>/dev/null || echo null

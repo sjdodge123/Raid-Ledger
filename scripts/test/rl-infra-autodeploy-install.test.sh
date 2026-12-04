@@ -44,7 +44,8 @@ check "first install: autodeploy.sh executable" "$([[ -x "$TMP/libexec/autodeplo
 for u in $UNITS; do
     check "first install: $u installed" "$(cmp -s "$SRC/systemd/$u" "$TMP/units/$u" && echo same)" same
 done
-check "first install: lock file" "$([[ -f "$TMP/root/state/locks/infra-deploy.lock" ]] && echo yes)" yes
+check "first install: lock file" "$([[ -f "$TMP/root/state/deploy-lock/infra-deploy.lock" ]] && echo yes)" yes
+check "first install: state/locks untouched (runner-mounted)" "$([[ -e "$TMP/root/state/locks" ]] && echo touched)" ""
 check "first install: state/autodeploy dir" "$([[ -d "$TMP/root/state/autodeploy" ]] && echo yes)" yes
 check "first install: staging dir" "$([[ -d "$TMP/src" ]] && echo yes)" yes
 check "first install: daemon-reload" "$(grep -cx 'daemon-reload' "$TMP/systemctl.log")" 1

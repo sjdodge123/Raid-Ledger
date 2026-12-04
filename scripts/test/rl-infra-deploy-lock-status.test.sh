@@ -65,9 +65,17 @@ else
     echo "SKIP [$CURRENT_TEST_FILE] flock(1) not installed — lock wait cases run in CI"
 fi
 TS="$BIN/task-start"
-check "task-start sources _deploy_lock.sh" "$(grep -c '_deploy_lock.sh"$' "$TS")" 1
-check "task-start stamps running under the lock" "$(grep -c '^deploy_lock::run write_initial_json$' "$TS")" 1
-check "task-start has no unlocked initial stamp" "$(grep -c '^echo "\$INITIAL_JSON" > "\$JSON_PATH"' "$TS")" 0
+# Codex P1 / review M2: the dispatch ack never waits on the lock (MCP ssh
+# timeout 60 s); the detached supervisor waits before admission + run.
+check "task-start: the supervisor sources _deploy_lock.sh" "$(grep -c '^source "\$BIN/_deploy_lock.sh"$' "$TS")" 1
+check "task-start: the supervisor waits on the lock" "$(grep -c '^deploy_lock::run true 2>>"\$LOG_PATH"$' "$TS")" 1
+check "task-start: the ack stamps the json without the lock" "$(grep -c '^echo "\$INITIAL_JSON" > "\$JSON_PATH"$' "$TS")" 1
+check "task-start: the wait comes before the admission gate" \
+    "$(awk '/^deploy_lock::run true/{l=NR} /^ADM_KIND=/{a=NR} END{print (l && a && l < a) ? "before" : "after"}' "$TS")" before
+check "default lock wait outlasts the unit's TimeoutStartSec (20 min)" \
+    "$(env -u RL_DEPLOY_LOCK_WAIT_SECONDS bash -c 'source "$1"; echo "$DEPLOY_LOCK_WAIT"' _ "$BIN/_deploy_lock.sh")" 1500
+check "default lock file is outside the runner-mounted state/locks" \
+    "$(env -u RL_DEPLOY_LOCK_FILE RL_STATE_DIR=/s bash -c 'source "$1"; echo "$DEPLOY_LOCK_FILE"' _ "$BIN/_deploy_lock.sh")" /s/deploy-lock/infra-deploy.lock
 
 # ---- (b) rl status `autodeploy` -----------------------------------------------
 export RL_INFRA_ROOT="$TMP/root" RL_STATE_DIR="$TMP/root/state"
@@ -81,7 +89,7 @@ jq -n --arg h "$(autodeploy::deployer_sha256 "$RL_INFRA_ROOT/autodeploy")" '{dep
 OUT="$(autodeploy::status_json)"
 check "installed, no run yet" "$(jq -c '[.enabled, .installed, .state, .deployer_outdated]' <<<"$OUT")" '[true,true,null,false]'
 check "shape: keys" "$(jq -c 'keys' <<<"$OUT")" \
-    '["behind","behind_since","deployed_sha","deployer_outdated","enabled","held_reason","installed","last_attempt_at","last_check_at","last_failed_sha","last_failure","last_success_at","manual_followups","paused","state","state_since","target_sha"]'
+    '["behind","behind_since","deployed_sha","deployer_outdated","enabled","failure_open","held_reason","installed","last_attempt_at","last_check_at","last_failed_sha","last_failure","last_success_at","manual_followups","paused","state","state_since","target_sha"]'
 
 cat > "$AD/status.json" <<'J'
 {"state":"rolled_back","held_reason":"deploy_failed","target_sha":"bbb","deployed_sha":"aaa","behind":true,
@@ -98,6 +106,11 @@ check "paused: disabled" "$(autodeploy::status_json | jq -c '[.enabled, .paused]
 rm -f "$AD/paused"
 echo "# changed on main" >> "$RL_INFRA_ROOT/autodeploy/lib.sh"
 check "deployer changed on main: outdated" "$(autodeploy::status_json | jq .deployer_outdated)" true
+# Codex P2 / review n4: a unit-only change also marks the deployer outdated.
+mkdir -p "$RL_INFRA_ROOT/autodeploy/systemd"
+jq -n --arg h "$(autodeploy::deployer_sha256 "$RL_INFRA_ROOT/autodeploy")" '{deployer_sha256: $h}' > "$AD/installed.json"
+echo "[Timer]" > "$RL_INFRA_ROOT/autodeploy/systemd/rl-infra-autodeploy.timer"
+check "unit changed on main: outdated" "$(autodeploy::status_json | jq .deployer_outdated)" true
 echo '{not json' > "$AD/status.json"
 OUT="$(autodeploy::status_json)"; RC=$?
 check "malformed status.json: exit 0, state null" "$RC:$(jq -c '[.state, .installed]' <<<"$OUT")" '0:[null,true]'
