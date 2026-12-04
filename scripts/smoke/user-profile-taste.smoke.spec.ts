@@ -105,6 +105,70 @@ async function stubLongArchetype(
     });
 }
 
+/**
+ * A single-word username far wider than the ~157px name column of a 375px
+ * profile card. A word cannot wrap, so it either truncates or overflows.
+ */
+const LONG_USERNAME = 'ThunderBreakerOfTheEmeraldDream';
+
+/**
+ * Rewrite the username of every `/users/:id/profile` read to LONG_USERNAME
+ * (real response otherwise), so the header name is deterministic.
+ */
+async function stubLongUsername(
+    page: import('@playwright/test').Page,
+): Promise<void> {
+    await page.route(/\/users\/\d+\/profile(\?.*)?$/, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { data: Record<string, unknown> };
+        await route.fulfill({
+            response,
+            json: { ...body, data: { ...body.data, username: LONG_USERNAME } },
+        });
+    });
+}
+
+interface ClipState {
+    clipped: boolean;
+    textOverflow: string;
+    title: string | null;
+    text: string;
+}
+
+/** Whether the username's box is narrower than its text, and how that is shown. */
+async function readNameClip(
+    page: import('@playwright/test').Page,
+): Promise<ClipState> {
+    return page
+        .locator('.user-profile-header .user-profile-name')
+        .first()
+        .evaluate((h1) => {
+            const el = h1.querySelector('.user-profile-name__text') ?? h1;
+            return {
+                clipped: el.scrollWidth > el.clientWidth,
+                textOverflow: getComputedStyle(el).textOverflow,
+                title: el.getAttribute('title'),
+                text: (el.textContent ?? '').trim(),
+            };
+        });
+}
+
+/** Right edge of the radar's archetype pill and of the profile card holding it. */
+async function readRadarPillEdges(
+    page: import('@playwright/test').Page,
+): Promise<{ pillRight: number; cardRight: number }> {
+    const pill = page.locator('.taste-radar__title .archetype-pill').first();
+    await expect(pill).toBeVisible({ timeout: 15_000 });
+    return pill.evaluate((el) => {
+        const card = el.closest('.user-profile-card');
+        if (!card) throw new Error('radar pill is not inside .user-profile-card');
+        return {
+            pillRight: el.getBoundingClientRect().right,
+            cardRight: card.getBoundingClientRect().right,
+        };
+    });
+}
+
 test.describe('User profile taste section', () => {
     test('renders the "Taste Profile" heading (AC2)', async ({ page }) => {
         await navigateToUserProfile(page);
@@ -224,7 +288,7 @@ test.describe('User profile taste section', () => {
         await expect(dialog).toBeVisible({ timeout: 5_000 });
     });
 
-    test('header keeps the avatar round and the archetype pill inside the viewport', async ({
+    test('header keeps the avatar round, the name truncated and both archetype pills inside the card', async ({
         page,
     }) => {
         // A long archetype label used to squeeze the avatar into an oval and
@@ -237,6 +301,7 @@ test.describe('User profile taste section', () => {
             await page.setViewportSize({ width: 375, height: 812 });
         }
         await stubLongArchetype(page);
+        await stubLongUsername(page);
         const href = await navigateToUserProfile(page);
 
         const header = page.locator('.user-profile-header').first();
@@ -262,6 +327,22 @@ test.describe('User profile taste section', () => {
             Math.round(avatarBox.width),
             `avatar is ${avatarBox.width}x${avatarBox.height} — it must stay round`,
         ).toBe(Math.round(avatarBox.height));
+
+        // A name wider than its column must not be cut off silently: either it
+        // fits, or it ends in an ellipsis and carries the full name in `title`.
+        const name = await readNameClip(page);
+        expect(name.text).toBe(LONG_USERNAME);
+        if (name.clipped) {
+            expect(name.textOverflow, 'clipped username must end in an ellipsis').toBe('ellipsis');
+            expect(name.title, 'clipped username must carry the full name').toBe(LONG_USERNAME);
+        }
+
+        // The radar title's large pill must stay inside the profile card.
+        const edges = await readRadarPillEdges(page);
+        expect(
+            edges.pillRight,
+            `radar pill right edge ${edges.pillRight}px must be within the card's ${edges.cardRight}px`,
+        ).toBeLessThanOrEqual(edges.cardRight);
     });
 
     test('page loads without the error boundary (AC7)', async ({ page }) => {
