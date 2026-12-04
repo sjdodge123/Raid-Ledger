@@ -44,7 +44,7 @@ export type PluginSlotName =
     | 'admin-settings:plugin-content'
     | 'profile:character-actions'
     | 'character-card:badges'
-    /** WoW class icon on core character/roster cards (ROK-2359); context `{ characterClass, iconClassName }`. */
+    /** WoW class icon on core character/roster cards (ROK-2359); context `{ characterClass, iconClassName, gameId }` — no icon unless `gameId` is a WoW game (ROK-2407). */
     | 'character-card:class-icon'
     /** Profession pills in a core card's meta row (ROK-2359); context `{ professions, separator? }`. */
     | 'character-card:professions'

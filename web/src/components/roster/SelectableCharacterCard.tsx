@@ -51,7 +51,7 @@ function CharacterInfo({ character, isMain }: { character: CharacterDto; isMain?
                 {character.level && character.class && <span>·</span>}
                 {character.class && (
                     <span className="inline-flex items-center gap-1">
-                        <PluginSlot name="character-card:class-icon" context={{ characterClass: character.class, iconClassName: 'w-4 h-4 rounded-sm' }} />
+                        <PluginSlot name="character-card:class-icon" context={{ characterClass: character.class, iconClassName: 'w-4 h-4 rounded-sm', gameId: character.gameId }} />
                         {character.class}
                     </span>
                 )}
