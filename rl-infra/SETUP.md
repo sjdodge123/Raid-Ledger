@@ -117,10 +117,19 @@ Rules of thumb:
   heavy runs; lower it only if heavy tasks queue more than you like AND you
   have verified the host tolerates the overlap.
 
-### 1.3  Stage the cloud-init file
+### 1.3  Stage the cloud-init file (NEW VMs ONLY)
+
+> **NEVER run this section against the running VM 200.**
+> `/var/lib/vz/snippets/rl-infra.cloud-init.yaml` is the file VM 200 reads.
+> Copying anything over it, or pointing `qm set 200 --cicustom` anywhere, gives
+> VM 200 a new cloud-init instance-id, and cloud-init re-provisions it at its
+> next boot (see the warning in 1.4). **The existing VM gets new settings only
+> in-guest:** `sudo bash /srv/rl-infra/guest/apply-resilience.sh` — see
+> "Memory + network resilience (ROK-2400)" → "Apply on the live VM".
 
 The cloud-init in this repo lives at `rl-infra/proxmox/cloud-init.yaml`.
-Before you upload it:
+Before you upload it for a NEW VM (`<new-vmid>` = the id you created in 1.2,
+never `200`):
 
 1. Open it locally and replace the placeholder SSH key line:
    ```yaml
@@ -130,15 +139,16 @@ Before you upload it:
    with the contents of `~/.ssh/id_ed25519.pub` from your laptop.
 
 2. SCP it to the Proxmox host's snippets storage (Datacenter → Storage → pick
-   one that supports "Snippets" content, usually `local`):
+   one that supports "Snippets" content, usually `local`) under a **per-VM
+   name** — never over `rl-infra.cloud-init.yaml`:
    ```bash
    scp rl-infra/proxmox/cloud-init.yaml \
-       root@proxmox-host:/var/lib/vz/snippets/rl-infra.cloud-init.yaml
+       root@proxmox-host:/var/lib/vz/snippets/rl-infra-<new-vmid>.cloud-init.yaml
    ```
 
-3. Tell the VM to use it:
+3. Tell the NEW VM to use it, before its first boot:
    ```bash
-   qm set 200 --cicustom "user=local:snippets/rl-infra.cloud-init.yaml"
+   qm set <new-vmid> --cicustom "user=local:snippets/rl-infra-<new-vmid>.cloud-init.yaml"
    ```
 
 ### 1.4  Network — static IP + hostname
@@ -827,6 +837,17 @@ ssh rl@192.168.0.132 'sudo bash /srv/rl-infra/guest/apply-resilience.sh'
   cancels the timer only once eth0 holds its IPv4 address with
   `KeepConfiguration` for 3 s. Otherwise it restores the previous file at once
   (or the timer does), so a bad file is never left for the next boot.
+- Verified means: eth0 holds its IPv4 address and a default route, networkd
+  reports it `routable` + `configured`, and its file has `KeepConfiguration`,
+  for 3 s in a row.
+- The generate/arm/reconfigure/verify/cancel part runs **detached from your SSH
+  session**, so the reconfigure blip dropping the session cannot stop it from
+  cancelling the timer. **If your SSH session drops, wait ~2 min, reconnect and
+  read `/var/lib/rl-resilience/netplan-confirm.log`** (it ends with "revert
+  timer cancelled" or a `FAILED:` line), then re-run the script; a re-run on an
+  applied VM prints "already applied".
+- A reboot inside the 120 s window keeps the new file unverified (the timer
+  lives in `/run`); that is safe, because `netplan generate` already accepted it.
 
 **Verify:**
 
