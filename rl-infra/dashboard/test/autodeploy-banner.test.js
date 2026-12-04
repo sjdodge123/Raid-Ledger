@@ -64,3 +64,22 @@ test('wiring: /api/state carries the banner; compose mounts the module; page has
   const app = await readFile(join(DASH, 'public', 'app.js'), 'utf-8');
   assert.ok(app.includes('renderAutodeployBanner(data.autodeploy_banner)'));
 });
+
+test('an open failure keeps its banner after the state moves on (review M3)', () => {
+  const lf = (state) => ({ at: ago(60 * 60 * 1000), state, reason: 'deploy_failed', sha: 'bbbbbbbbbbbb' });
+  const rb = autodeployBanner({ state: 'held', held_reason: 'previous_attempt_failed', state_since: ago(0), failure_open: true, last_failure: lf('rolled_back') }, NOW);
+  assert.equal(rb.level, 'danger');
+  assert.match(rb.text, /rolled back/);
+  const rf = autodeployBanner({ state: 'paused', paused: true, failure_open: true, last_failure: lf('failed_rollback_failed') }, NOW);
+  assert.equal(rf.level, 'danger');
+  assert.match(rf.text, /rollback failed too/);
+  // closed by a later good deploy or an ack → back to the normal rules
+  assert.equal(autodeployBanner({ state: 'held', held_reason: 'previous_attempt_failed', state_since: ago(0), failure_open: false, last_failure: lf('rolled_back') }, NOW), null);
+});
+
+test('outstanding manual follow-ups are shown until acknowledged (review M3)', () => {
+  const b = autodeployBanner({ state: 'up_to_date', behind: false, manual_followups: ['rebuild runner image'] }, NOW);
+  assert.equal(b.level, 'warn');
+  assert.match(b.text, /rebuild runner image/);
+  assert.equal(autodeployBanner({ state: 'up_to_date', behind: false, manual_followups: [] }, NOW), null);
+});

@@ -29,6 +29,34 @@ export const readAutodeployStatus = async (stateDir) => {
   return { ...(status ?? {}), paused };
 };
 
+const ACK_HINT = 'To dismiss: echo <sha> > state/autodeploy/failure-ack.';
+
+// A failure that is still open (no good deploy since, not acknowledged)
+// keeps its banner on later ticks, when `state` has moved on to held/paused
+// (review M3). Uses the persisted last_failure, not the current state.
+const openFailureBanner = (s) => {
+  const f = s.last_failure;
+  if (s.failure_open !== true || !f || typeof f !== 'object') return null;
+  if (f.state === 'failed_rollback_failed') {
+    return { level: 'danger', text: `Autodeploy of ${short(f.sha)} failed and the rollback failed too. The fleet may be broken; autodeploy is paused. Fix it on the VM, then delete state/autodeploy/paused. ${ACK_HINT}` };
+  }
+  if (f.state === 'rolled_back') {
+    return { level: 'danger', text: `Autodeploy of ${short(f.sha)} failed its health check and was rolled back. That commit will not be retried; merge a fix to main. ${ACK_HINT}` };
+  }
+  if (f.state === 'failed') {
+    return { level: 'warn', text: `Autodeploy of ${short(f.sha)} failed a pre-check${f.reason ? ` (${f.reason})` : ''}. Nothing was changed; that commit will not be retried. ${ACK_HINT}` };
+  }
+  return null;
+};
+
+// Follow-ups the autodeploy never runs itself; listed until the operator
+// deletes state/autodeploy/followups (or the line).
+const followupsBanner = (s) => {
+  const list = Array.isArray(s.manual_followups) ? s.manual_followups.filter((x) => typeof x === 'string' && x) : [];
+  if (list.length === 0) return null;
+  return { level: 'warn', text: `Autodeploy follow-ups to do by hand: ${list.join('; ')}. When done, delete state/autodeploy/followups.` };
+};
+
 // → { level: 'danger' | 'warn', text } or null.
 export const autodeployBanner = (s, nowMs = Date.now()) => {
   if (!s || typeof s !== 'object') return null;
@@ -42,6 +70,8 @@ export const autodeployBanner = (s, nowMs = Date.now()) => {
   if (s.state === 'failed') {
     return { level: 'warn', text: `Autodeploy of ${short(s.last_failed_sha)} failed a pre-check${reason}. Nothing was changed; that commit will not be retried.` };
   }
+  const open = openFailureBanner(s);
+  if (open) return open;
   if (s.paused) {
     return { level: 'warn', text: 'Autodeploy is paused (state/autodeploy/paused exists). The fleet will not pick up rl-infra changes from main.' };
   }
@@ -53,5 +83,5 @@ export const autodeployBanner = (s, nowMs = Date.now()) => {
   if (s.behind === true && behind > BEHIND_WARN_MS) {
     return { level: 'warn', text: `The fleet has been behind main for ${hours(behind)}h (deployed ${short(s.deployed_sha)}, main ${short(s.target_sha)}).` };
   }
-  return null;
+  return followupsBanner(s);
 };
