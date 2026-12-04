@@ -31,6 +31,12 @@ packages:
   - unzip
   - inotify-tools
   - software-properties-common
+  # ROK-2400 — zram swap, early OOM killer, Proxmox guest agent (VM has
+  # agent: enabled=1 but the agent was never installed), sar history.
+  - systemd-zram-generator
+  - earlyoom
+  - qemu-guest-agent
+  - sysstat
 
 write_files:
   - path: /etc/docker/daemon.json
@@ -56,6 +62,7 @@ write_files:
       # tuning" section for rationale + measured-impact summary.
       vm.dirty_background_ratio=5
       vm.dirty_ratio=10
+      # ROK-2400: overridden to 100 by 99-rl-resilience.conf (zram swap).
       vm.swappiness=10
       fs.file-max=2097152
       net.core.somaxconn=4096
@@ -65,6 +72,211 @@ write_files:
       # multiple concurrent postgres processes don't hit the 1024 default fd cap.
       * soft nofile 65536
       * hard nofile 65536
+  # ROK-2400 — memory + network resilience. GENERATED from
+  # rl-infra/guest/apply-resilience.sh (the live-VM path); keep in sync —
+  # scripts/test/rl-infra-cloud-init.test.sh fails on drift.
+  - path: /etc/systemd/zram-generator.conf
+    permissions: '0644'
+    content: |
+      # ROK-2400 — compressed swap in RAM (zstd, ~2-3:1 for Node heaps). The guest
+      # had no swap at all, so a memory spike went straight to a global OOM storm.
+      [zram0]
+      zram-size = ram / 4
+      compression-algorithm = zstd
+      swap-priority = 100
+  - path: /etc/sysctl.d/99-rl-resilience.conf
+    permissions: '0644'
+    content: |
+      # ROK-2400 — sorts after 99-rl-infra.conf, so these win.
+      # With zram as the only swap, swap early: compressed RAM is cheaper than
+      # evicting sshd/dockerd code pages and thrashing them back in.
+      vm.swappiness=100
+      # Keep 128 MiB free so networkd/sshd can still allocate under pressure.
+      vm.min_free_kbytes=131072
+  - path: /etc/default/earlyoom
+    permissions: '0644'
+    content: |
+      # ROK-2400 — kill a runaway test process in seconds instead of letting the VM
+      # thrash for 15-40 min. Regexes match the process name (comm, 15 chars).
+      # No quotes or `$` here: systemd splits $EARLYOOM_ARGS on spaces verbatim.
+      EARLYOOM_ARGS="-m 6,3 -s 15,5 -r 3600 --prefer ^(node|jest|vitest|eslint|tsc|playwright|chrome|chromium|npm|npx) --avoid ^(sshd|dockerd|containerd|systemd|postgres|traefik|mutagen|earlyoom)"
+  - path: /etc/systemd/system/ssh.service.d/50-rl-oom-protect.conf
+    permissions: '0644'
+    content: |
+      # ROK-2400 — the fleet control plane must survive memory pressure: never the
+      # OOM killer's pick, and its pages are never the reclaim target.
+      [Service]
+      OOMScoreAdjust=-900
+      MemoryMin=128M
+  - path: /etc/systemd/system/docker.service.d/50-rl-oom-protect.conf
+    permissions: '0644'
+    content: |
+      # ROK-2400 — the fleet control plane must survive memory pressure: never the
+      # OOM killer's pick, and its pages are never the reclaim target.
+      [Service]
+      OOMScoreAdjust=-900
+      MemoryMin=256M
+  - path: /etc/systemd/system/containerd.service.d/50-rl-oom-protect.conf
+    permissions: '0644'
+    content: |
+      # ROK-2400 — the fleet control plane must survive memory pressure: never the
+      # OOM killer's pick, and its pages are never the reclaim target.
+      [Service]
+      OOMScoreAdjust=-900
+      MemoryMin=256M
+  - path: /etc/systemd/system/systemd-networkd.service.d/50-rl-oom-protect.conf
+    permissions: '0644'
+    content: |
+      # ROK-2400 — the fleet control plane must survive memory pressure: never the
+      # OOM killer's pick, and its pages are never the reclaim target.
+      [Service]
+      OOMScoreAdjust=-900
+      MemoryMin=64M
+  - path: /etc/systemd/journald.conf.d/50-rl-retention.conf
+    permissions: '0644'
+    content: |
+      # ROK-2400 — the journal held ~3 days / 2 boots, so two hang incidents were
+      # unreadable by the time anyone looked. Keep it on disk and keep it longer.
+      [Journal]
+      Storage=persistent
+      SystemMaxUse=4G
+      MaxRetentionSec=30day
+  - path: /usr/local/sbin/rl-net-watchdog
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # ROK-2400 — self-healing network watchdog for the rl-infra VM.
+      #
+      # Why: on 2026-12-01 a guest OOM storm stalled systemd-networkd; one netlink
+      # request timed out and networkd put eth0 in the `failed` state. A failed link
+      # is no longer managed, so its DHCPv4 client stopped. The lease ran out ~16 h
+      # later and the VM sat "running" with no IPv4 for 21 h until a manual
+      # `qm reset`. See planning-artifacts/story-notes/overnight-2026-12-04/RC-FLEET-HANGS.md.
+      #
+      # Run by rl-net-watchdog.timer every minute. Healthy = eth0 has an IPv4
+      # address, a default route exists, and networkd does not report the link as
+      # `failed`. Otherwise: `networkctl reconfigure eth0`, rate-limited. After
+      # RL_NETWD_ESCALATE_AFTER consecutive unhealthy reconfigures it restarts
+      # systemd-networkd instead. It NEVER reboots the VM.
+      #
+      # Env knobs (tests point the commands at stubs):
+      #   RL_NETWD_IFACE              eth0
+      #   RL_NETWD_STATE_DIR          /var/lib/rl-net-watchdog (systemd StateDirectory)
+      #   RL_NETWD_MIN_INTERVAL       300   seconds between two recovery actions
+      #   RL_NETWD_ESCALATE_AFTER     3     reconfigures before a networkd restart
+      #   RL_NETWD_NOW                (epoch override, tests only)
+      #   RL_NETWD_IP / RL_NETWD_NETWORKCTL / RL_NETWD_SYSTEMCTL   command paths
+      set -uo pipefail
+
+      IFACE="${RL_NETWD_IFACE:-eth0}"
+      STATE_DIR="${RL_NETWD_STATE_DIR:-/var/lib/rl-net-watchdog}"
+      MIN_INTERVAL="${RL_NETWD_MIN_INTERVAL:-300}"
+      ESCALATE_AFTER="${RL_NETWD_ESCALATE_AFTER:-3}"
+      IP_CMD="${RL_NETWD_IP:-ip}"
+      NETWORKCTL="${RL_NETWD_NETWORKCTL:-networkctl}"
+      SYSTEMCTL="${RL_NETWD_SYSTEMCTL:-systemctl}"
+      NOW="${RL_NETWD_NOW:-$(date +%s)}"
+
+      LAST_FILE="$STATE_DIR/last-action"
+      COUNT_FILE="$STATE_DIR/attempts"
+
+      log() { echo "net-watchdog: $*"; }
+
+      read_num() { # read_num <file> -> integer or 0
+          local v=""
+          [[ -r "$1" ]] && v="$(head -n1 "$1" 2>/dev/null)"
+          [[ "$v" =~ ^[0-9]+$ ]] && echo "$v" || echo 0
+      }
+
+      # Prints the problem (empty when healthy).
+      diagnose() {
+          if ! "$IP_CMD" -4 -o addr show dev "$IFACE" 2>/dev/null | grep -q ' inet '; then
+              echo "lost address"; return
+          fi
+          if [[ -z "$("$IP_CMD" -4 route show default 2>/dev/null)" ]]; then
+              echo "lost default route"; return
+          fi
+          # `networkctl list --no-legend eth0` → IDX LINK TYPE OPERATIONAL SETUP
+          local setup
+          setup="$("$NETWORKCTL" list --no-pager --no-legend "$IFACE" 2>/dev/null | awk 'NR==1{print $5}')"
+          if [[ "$setup" == "failed" ]]; then
+              echo "networkd link state failed"; return
+          fi
+      }
+
+      mkdir -p "$STATE_DIR" 2>/dev/null || true
+      PROBLEM="$(diagnose)"
+
+      if [[ -z "$PROBLEM" ]]; then
+          if [[ "$(read_num "$COUNT_FILE")" -gt 0 ]]; then
+              log "$IFACE healthy again, clearing attempt counter"
+              echo 0 > "$COUNT_FILE"
+          fi
+          exit 0
+      fi
+
+      LAST="$(read_num "$LAST_FILE")"
+      if (( LAST > 0 && NOW - LAST < MIN_INTERVAL )); then
+          log "$IFACE $PROBLEM, recovery suppressed (rate limit: last action $((NOW - LAST))s ago, min ${MIN_INTERVAL}s)"
+          exit 0
+      fi
+
+      ATTEMPTS=$(( $(read_num "$COUNT_FILE") + 1 ))
+      echo "$NOW" > "$LAST_FILE"
+      echo "$ATTEMPTS" > "$COUNT_FILE"
+
+      if (( ATTEMPTS > ESCALATE_AFTER )); then
+          log "$IFACE $PROBLEM after $((ATTEMPTS - 1)) reconfigures, restarting systemd-networkd"
+          "$SYSTEMCTL" restart systemd-networkd.service || log "systemd-networkd restart failed (rc=$?)"
+          echo 0 > "$COUNT_FILE"
+          exit 0
+      fi
+
+      log "$IFACE $PROBLEM, reconfiguring (attempt $ATTEMPTS)"
+      "$NETWORKCTL" reconfigure "$IFACE" || log "networkctl reconfigure $IFACE failed (rc=$?)"
+      exit 0
+  - path: /etc/systemd/system/rl-net-watchdog.service
+    permissions: '0644'
+    content: |
+      # ROK-2400 — see /usr/local/sbin/rl-net-watchdog. Started by rl-net-watchdog.timer.
+      [Unit]
+      Description=rl-infra network watchdog (re-heal eth0 if it lost its address)
+      After=systemd-networkd.service
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/rl-net-watchdog
+      StateDirectory=rl-net-watchdog
+      SyslogIdentifier=net-watchdog
+      OOMScoreAdjust=-900
+      TimeoutStartSec=60
+  - path: /etc/systemd/system/rl-net-watchdog.timer
+    permissions: '0644'
+    content: |
+      # ROK-2400 — run the network watchdog every minute.
+      [Unit]
+      Description=rl-infra network watchdog, every minute
+
+      [Timer]
+      OnBootSec=2min
+      OnUnitActiveSec=1min
+      AccuracySec=10s
+
+      [Install]
+      WantedBy=timers.target
+  - path: /etc/netplan/90-rl-eth0-resilience.yaml
+    permissions: '0600'
+    content: |
+      # ROK-2400 — merged over cloud-init's 50-cloud-init.yaml.
+      # critical: networkd KeepConfiguration — a DHCP address is never dropped, even
+      #   if networkd stops managing the link (the 2026-12-01 `eth0: Failed`).
+      # accept-ra: false — removes the RA/NDisc path whose netlink timeout failed it.
+      network:
+        version: 2
+        ethernets:
+          eth0:
+            critical: true
+            accept-ra: false
   - path: /srv/rl-infra/.env.example
     content: |
       # Copy to /srv/rl-infra/.env and edit.
@@ -136,5 +348,23 @@ runcmd:
         create 0664 rl rl-fleet
     }
     EOF
+
+  # ROK-2400 — activate the resilience files written above. Same follow-up
+  # steps as rl-infra/guest/apply-resilience.sh (the live-VM path).
+  - systemctl daemon-reload
+  - systemctl start systemd-zram-setup@zram0.service
+  - sysctl -p /etc/sysctl.d/99-rl-resilience.conf
+  - systemctl enable --now earlyoom.service
+  - systemctl restart earlyoom.service
+  - systemctl enable --now qemu-guest-agent.service
+  - mkdir -p /var/log/journal
+  - systemd-tmpfiles --create --prefix /var/log/journal
+  - systemctl restart systemd-journald.service
+  - sed -i 's/^HISTORY=.*/HISTORY=28/' /etc/sysstat/sysstat
+  - sed -i 's/^ENABLED=.*/ENABLED="true"/' /etc/default/sysstat
+  - systemctl enable --now sysstat.service
+  - systemctl enable --now rl-net-watchdog.timer
+  - netplan generate
+  - netplan apply
 
 final_message: "rl-infra VM ready. SCP rl-infra/* to /srv/rl-infra/, then `docker compose up -d`."
