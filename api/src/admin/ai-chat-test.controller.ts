@@ -12,11 +12,9 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { AdminGuard } from '../auth/admin.guard';
 import { DemoModeGuard } from './demo-mode.guard';
-import {
-  AiChatService,
-  AI_CHAT_DISABLED_COPY,
-  AI_MANIFEST,
-} from '../plugins/ai';
+import { AiChatService } from '../plugins/ai/ai-chat/ai-chat.service';
+import { AI_CHAT_DISABLED_COPY } from '../plugins/ai/ai-chat/ai-chat.constants';
+import { AI_MANIFEST } from '../plugins/ai/ai-manifest';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { SettingsService } from '../settings/settings.service';
 import { SETTING_KEYS } from '../drizzle/schema';

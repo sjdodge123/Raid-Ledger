@@ -28,7 +28,7 @@ import { TieReadinessController } from './tiebreaker/tie-readiness.controller';
 import { LineupStarController } from './lineup-star.controller';
 import { LineupStarService } from './lineup-star.service';
 import { TasteProfileModule } from '../taste-profile/taste-profile.module';
-import { AiSuggestionsModule } from '../plugins/ai';
+import { AiSuggestionsModule } from '../plugins/ai/ai-suggestions/ai-suggestions.module';
 import { CronJobModule } from '../cron-jobs/cron-job.module';
 
 @Module({
@@ -42,9 +42,7 @@ import { CronJobModule } from '../cron-jobs/cron-job.module';
     BullModule.registerQueue({ name: LINEUP_PHASE_QUEUE }),
     forwardRef(() => TiebreakerModule),
     TasteProfileModule,
-    // ROK-2399: lazy — ai-chat.module (in the AI barrel) imports this module,
-    // so when the barrel loads first AiSuggestionsModule is not defined yet.
-    forwardRef(() => AiSuggestionsModule),
+    AiSuggestionsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {

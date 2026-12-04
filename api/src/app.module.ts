@@ -41,11 +41,9 @@ import { VersionModule } from './version/version.module';
 import { DiscordBotModule } from './discord-bot/discord-bot.module';
 import { OwnerDiscordNamesModule } from './discord-bot/member-names/owner-discord-names.module';
 import { AdHocServerPresenceModule } from './discord-bot/ad-hoc-server-presence.module';
-import {
-  AiChatModule,
-  AiModule,
-  DiscoveryCategoriesModule,
-} from './plugins/ai';
+import { AiChatModule } from './plugins/ai/ai-chat/ai-chat.module';
+import { AiModule } from './plugins/ai/ai.module';
+import { DiscoveryCategoriesModule } from './plugins/ai/discovery-categories/discovery-categories.module';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { SentryEnvModule } from './sentry/sentry-env.module';
 import { CronJobModule } from './cron-jobs/cron-job.module';
