@@ -113,7 +113,10 @@ export type ConvertLfgIntentsDto = z.infer<typeof ConvertLfgIntentsSchema>;
 
 /** Response from `POST /lfg/:gameId/convert`. */
 export const LfgConvertResponseSchema = z.object({
-    /** How many active intents flipped to `converted`. Zero is not an error. */
+    /**
+     * How many distinct players' live intents flipped to `converted`. Zero is
+     * not an error.
+     */
     converted: z.number().int().nonnegative(),
 });
 export type LfgConvertResponseDto = z.infer<typeof LfgConvertResponseSchema>;
