@@ -1,0 +1,6 @@
+# Keys /srv/rl-infra/.env must define (non-empty) before the autodeploy will
+# apply a tree. Checked by NAME only — values are never read into output.
+# A PR that makes the fleet need a new VM secret appends its name here, so the
+# autodeploy holds (`env_missing:<KEY>`) instead of breaking the fleet.
+RL_AGENT_TOKEN
+RL_APPROVAL_TOKEN_SHA256
