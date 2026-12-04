@@ -14,6 +14,7 @@
  * expected to fail until ROK-949 implementation lands.
  */
 import { test, expect } from './base';
+import { apiGet, apiPost, getAdminToken } from './api-helpers';
 
 const INTENSITY_TIER_NAMES = [
     'Hardcore',
@@ -60,6 +61,47 @@ async function navigateToUserProfile(
         timeout: 15_000,
     });
     return targetHref;
+}
+
+interface ArchetypeProbe {
+    archetype?: unknown;
+}
+
+/** First seeded user whose taste profile carries an archetype. */
+async function firstUserWithArchetype(token: string): Promise<number | null> {
+    const list = (await apiGet(token, '/users?limit=100')) as
+        | { data?: Array<{ id: number }> }
+        | Array<{ id: number }>
+        | null;
+    const users = Array.isArray(list) ? list : (list?.data ?? []);
+    for (const user of users) {
+        const taste = (await apiGet(
+            token,
+            `/users/${user.id}/taste-profile`,
+        )) as ArchetypeProbe | null;
+        if (taste?.archetype) return user.id;
+    }
+    return null;
+}
+
+/**
+ * A user guaranteed to render the header archetype pill. When the seed has
+ * none yet, the DEMO_MODE fixture endpoint seeds taste signals (additive —
+ * it never deletes) and rebuilds archetypes, then we look again. No pill
+ * user after that is a hard failure, never a skip.
+ */
+async function findUserWithArchetype(): Promise<number> {
+    const token = await getAdminToken();
+    const existing = await firstUserWithArchetype(token);
+    if (existing !== null) return existing;
+    await apiPost(token, '/admin/test/reseed-taste-profiles');
+    const seeded = await firstUserWithArchetype(token);
+    if (seeded === null) {
+        throw new Error(
+            'No user has a taste archetype even after POST /admin/test/reseed-taste-profiles',
+        );
+    }
+    return seeded;
 }
 
 test.describe('User profile taste section', () => {
@@ -191,24 +233,24 @@ test.describe('User profile taste section', () => {
         if (test.info().project.name === 'mobile') {
             await page.setViewportSize({ width: 375, height: 812 });
         }
-        await navigateToUserProfile(page);
-        await expect(
-            page.getByRole('heading', { name: 'Taste Profile' }),
-        ).toBeVisible({ timeout: 15_000 });
-        const emptyState = page.getByText(
-            'Not enough data yet — play more games!',
-            { exact: false },
-        );
-        const tierRegex = new RegExp(
-            `\\b(${INTENSITY_TIER_NAMES.join('|')})\\b`,
-        );
-        await expect(
-            emptyState.or(page.getByText(tierRegex).first()),
-        ).toBeVisible({ timeout: 15_000 });
+        const userId = await findUserWithArchetype();
+        await page.goto(`/users/${userId}`);
+
+        const header = page.locator('.user-profile-header').first();
+        const pill = header.locator('.archetype-pill');
+        await expect(pill, `user ${userId} has an archetype, so the header must show its pill`).toBeVisible({
+            timeout: 15_000,
+        });
 
         const viewport = page.viewportSize();
         if (!viewport) throw new Error('Playwright page has no viewport size');
-        const header = page.locator('.user-profile-header').first();
+        const pillBox = await pill.boundingBox();
+        if (!pillBox) throw new Error('archetype pill has no bounding box');
+        expect(
+            pillBox.x + pillBox.width,
+            `pill right edge ${pillBox.x + pillBox.width}px must be within the ${viewport.width}px viewport`,
+        ).toBeLessThanOrEqual(viewport.width);
+
         const avatarBox = await header
             .locator('.user-profile-avatar')
             .boundingBox();
@@ -217,21 +259,6 @@ test.describe('User profile taste section', () => {
             Math.round(avatarBox.width),
             `avatar is ${avatarBox.width}x${avatarBox.height} — it must stay round`,
         ).toBe(Math.round(avatarBox.height));
-
-        const pill = header.locator('.archetype-pill');
-        if ((await pill.count()) === 0) {
-            test.info().annotations.push({
-                type: 'skip-reason',
-                description: 'Profile has no archetype pill — pill-edge check skipped.',
-            });
-            return;
-        }
-        const pillBox = await pill.first().boundingBox();
-        if (!pillBox) throw new Error('archetype pill has no bounding box');
-        expect(
-            pillBox.x + pillBox.width,
-            `pill right edge ${pillBox.x + pillBox.width}px must be within the ${viewport.width}px viewport`,
-        ).toBeLessThanOrEqual(viewport.width);
     });
 
     test('page loads without the error boundary (AC7)', async ({ page }) => {
