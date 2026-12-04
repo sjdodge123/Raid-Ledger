@@ -45,6 +45,7 @@ import { VALHEIM_MANIFEST } from '../valheim/valheim.manifest';
 import { PELICAN_MANIFEST } from '../pelican/pelican.manifest';
 import { BG3_MANIFEST } from '../bg3/bg3.manifest';
 import { MINECRAFT_MANIFEST } from '../minecraft/minecraft.manifest';
+import { AI_MANIFEST } from '../ai/ai-manifest';
 import { PluginRegistryService } from './plugin-registry.service';
 
 const SRC = path.resolve(__dirname, '../..');
@@ -97,6 +98,7 @@ const CTX: ScanContext = {
     pelican: PELICAN_PLUGIN_ID,
     'wow-common': WOW_COMMON_MANIFEST.id,
     bg3: BG3_PLUGIN_ID,
+    ai: AI_MANIFEST.id,
   },
 };
 
@@ -175,6 +177,7 @@ describe('ROK-1969 A3 — declared ↔ registered, exact (source scan)', () => {
         'bg3/ingest-source/bg3-save.gallery',
         'bg3/scheduled-job/Bg3GalleryCron_sync',
         'bg3/media-gate/bg3-save',
+        'ai/scheduled-job/DiscoveryCategoriesService_weeklyGenerate',
       ]),
     );
   });
@@ -267,6 +270,7 @@ describe('ROK-1969 A2 — every live owner is a real plugin manifest', () => {
     WOW_COMMON_MANIFEST.id,
     BG3_MANIFEST.id,
     MINECRAFT_MANIFEST.id,
+    AI_MANIFEST.id,
   ];
 
   it('every HUB_PLUGIN_MANIFESTS key is an api manifest id', () => {

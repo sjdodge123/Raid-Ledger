@@ -77,10 +77,24 @@ export class OllamaSetupService implements OnApplicationBootstrap {
     await this.onPluginActivated(payload);
   }
 
+  /**
+   * ROK-2399: the recovery in flight. Set before the first await, so a second
+   * trigger (boot + activation ms apart) joins it instead of installing twice.
+   */
+  private recovery: Promise<void> | undefined;
+
   /** Best-effort recovery of a configured allinone Ollama; never throws. */
-  private async autoRecover(): Promise<void> {
+  private autoRecover(): Promise<void> {
     // ROK-1700: cloud never downloads or starts a local Ollama.
-    if (isCloudFlavour()) return;
+    if (isCloudFlavour()) return Promise.resolve();
+    this.recovery ??= this.runRecovery().finally(() => {
+      this.recovery = undefined;
+    });
+    return this.recovery;
+  }
+
+  /** One recovery pass: only a `ready` Ollama provider is recovered. */
+  private async runRecovery(): Promise<void> {
     await bestEffortInit('OllamaAutoRecovery', this.logger, async () => {
       if (!this.native.isAllinoneMode()) return;
       const provider = await this.getSetting(AI_SETTING_KEYS.PROVIDER);
@@ -96,6 +110,9 @@ export class OllamaSetupService implements OnApplicationBootstrap {
       this.logger.log(
         'Ollama binary missing after container rebuild — auto-recovering',
       );
+      // ROK-2399: leave `ready` before the install starts, so a later
+      // trigger sees the setup running instead of starting a second one.
+      await this.setStep('downloading_binary');
       this.fireAndForgetSetup();
       return;
     }

@@ -1,3 +1,4 @@
+import { HUB_PLUGIN_MANIFESTS } from '@raid-ledger/contract';
 import type { PluginManifest } from '../plugin-host/plugin-manifest.interface';
 import { AI_SETTING_KEYS } from './llm.constants';
 
@@ -10,6 +11,7 @@ export const AI_MANIFEST: PluginManifest = {
     'Provider-agnostic LLM infrastructure for AI-powered features like chat and dynamic categories.',
   author: { name: 'Raid Ledger' },
   gameSlugs: [],
+  hub: HUB_PLUGIN_MANIFESTS.ai,
   capabilities: ['ai-chat', 'ai-categories'],
   settingKeys: [
     AI_SETTING_KEYS.PROVIDER,

@@ -23,6 +23,7 @@ import {
   BG3_RETENTION_JOB_NAME,
 } from './bg3-hub.schema.js';
 import {
+  AI_SETUP,
   BG3_SETUP,
   BLIZZARD_SETUP,
   CORE_SETUP,
@@ -230,6 +231,19 @@ export const BG3_HUB_MANIFEST = {
   setup: BG3_SETUP,
 } satisfies PluginHubManifest;
 
+/**
+ * ROK-2399 — AI Features: no hub widgets or tabs; it owns the weekly
+ * discovery-category generation (`plugins/ai/discovery-categories/`).
+ */
+const ai = {
+  widgets: [],
+  tabs: [],
+  behaviours: [
+    { id: 'DiscoveryCategoriesService_weeklyGenerate', kind: 'scheduled-job', label: 'Suggests new discovery categories with AI every week' },
+  ],
+  setup: AI_SETUP,
+} satisfies PluginHubManifest;
+
 /** Every plugin's hub declaration, keyed by plugin slug. */
 export const HUB_PLUGIN_MANIFESTS = {
   [CORE_PLUGIN_ID]: core,
@@ -238,6 +252,7 @@ export const HUB_PLUGIN_MANIFESTS = {
   blizzard,
   [BG3_PLUGIN_ID]: BG3_HUB_MANIFEST,
   [MINECRAFT_PLUGIN_ID]: minecraft,
+  ai,
 } as const satisfies Readonly<Record<string, PluginHubManifest>>;
 
 /** A plugin slug that has a hub declaration. */
