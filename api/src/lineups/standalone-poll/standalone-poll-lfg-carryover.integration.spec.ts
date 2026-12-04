@@ -32,7 +32,13 @@ const SLUG = 'rok2352-poll-carryover-spec';
 const KEY = 'dungeon:1';
 const KEY2 = 'dungeon:2';
 /** ROK-2372: the stub's lock-in patch — differs from the body on purpose. */
-const PATCH_ROSTER = { type: 'mmo' as const, tank: 2, healer: 2, dps: 6, flex: 0 };
+const PATCH_ROSTER = {
+  type: 'mmo' as const,
+  tank: 2,
+  healer: 2,
+  dps: 6,
+  flex: 0,
+};
 const SLOT = new Date('2099-11-12T20:00:00.000Z');
 const SLOT_END = new Date('2099-11-12T22:00:00.000Z');
 const MMO = { type: 'mmo', tank: 1, healer: 1, dps: 3, flex: 0 };

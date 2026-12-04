@@ -59,7 +59,9 @@ function makeDeps(
 ): LfgPollCarryoverDeps & { logger: { warn: jest.Mock } } {
   return {
     db: db as unknown as LfgPollCarryoverDeps['db'],
-    lfgGrouping: { getAdapter: jest.fn().mockReturnValue(adapter ?? undefined) },
+    lfgGrouping: {
+      getAdapter: jest.fn().mockReturnValue(adapter ?? undefined),
+    },
     logger: { warn: jest.fn() },
   };
 }
@@ -143,7 +145,10 @@ describe('loadLfgPollLockInPatch', () => {
   it('no registry at all → null without touching the db', async () => {
     const db = createDrizzleMock();
     const result = await loadLfgPollLockInPatch(
-      { db: db as unknown as LfgPollCarryoverDeps['db'], logger: { warn: jest.fn() } },
+      {
+        db: db as unknown as LfgPollCarryoverDeps['db'],
+        logger: { warn: jest.fn() },
+      },
       99,
     );
 
@@ -171,7 +176,9 @@ describe('loadLfgPollLockInPatch', () => {
 
   it('the adapter throws → null and a warn, never a throw', async () => {
     const adapter = makeAdapter({
-      buildLockInPatch: jest.fn().mockRejectedValue(new Error('catalogue down')),
+      buildLockInPatch: jest
+        .fn()
+        .mockRejectedValue(new Error('catalogue down')),
     });
     const deps = makeDeps(seedDb([{ intentId: 1, groupKey: KEY }]), adapter);
 

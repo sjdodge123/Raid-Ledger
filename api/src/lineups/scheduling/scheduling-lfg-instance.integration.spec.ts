@@ -55,7 +55,12 @@ const stubAdapter: LfgGroupingAdapter = {
   describeGroup: (_ctx, key) =>
     Promise.resolve(
       isKey(key)
-        ? { key, label: CATALOGUE[key].label, kind: CATALOGUE[key].kind, size: CATALOGUE[key].size }
+        ? {
+            key,
+            label: CATALOGUE[key].label,
+            kind: CATALOGUE[key].kind,
+            size: CATALOGUE[key].size,
+          }
         : null,
     ),
   saveHandDetail: () => Promise.resolve(),
@@ -75,7 +80,9 @@ const stubAdapter: LfgGroupingAdapter = {
     const rows = await testApp.db
       .select({ userId: schema.lfgIntents.userId })
       .from(schema.lfgIntents)
-      .where(inArray(schema.lfgIntents.id, intentIds.length ? intentIds : [-1]));
+      .where(
+        inArray(schema.lfgIntents.id, intentIds.length ? intentIds : [-1]),
+      );
     return new Map(
       rows.map((r) => [r.userId, { preferredRoles: ['healer' as const] }]),
     );
@@ -134,7 +141,10 @@ async function seedPoll(key: CatalogueKey | null) {
   }
   const poll = await post('/scheduling-polls', adminToken, { gameId: game.id });
   expect(poll.status).toBe(201);
-  const { id: matchId, lineupId } = poll.body as { id: number; lineupId: number };
+  const { id: matchId, lineupId } = poll.body as {
+    id: number;
+    lineupId: number;
+  };
   if (key) {
     const conv = await post(
       `/lfg/${game.id}/convert?group=${encodeURIComponent(key)}`,
@@ -159,7 +169,11 @@ async function seedPoll(key: CatalogueKey | null) {
   return { matchId, lineupId, slotId: slot.id, voters };
 }
 
-async function lockInFromSlot(seed: { matchId: number; lineupId: number; slotId: number }) {
+async function lockInFromSlot(seed: {
+  matchId: number;
+  lineupId: number;
+  slotId: number;
+}) {
   const res = await post(
     `/lineups/${seed.lineupId}/schedule/${seed.matchId}/create-event`,
     adminToken,
@@ -216,7 +230,9 @@ describe('expired-path lock-in of an LFG-born poll (ROK-2372)', () => {
 
     expect(event.title).toBe(GAME_NAME);
     expect(event.contentInstances ?? []).toEqual([]);
-    expect((event.slotConfig as { type?: string } | null)?.type).toBe('generic');
+    expect((event.slotConfig as { type?: string } | null)?.type).toBe(
+      'generic',
+    );
     expect(signups.every((s) => s.preferredRoles === null)).toBe(true);
   });
 
@@ -227,7 +243,9 @@ describe('expired-path lock-in of an LFG-born poll (ROK-2372)', () => {
 
     expect(event.title).toBe(GAME_NAME);
     expect(event.contentInstances ?? []).toEqual([]);
-    expect((event.slotConfig as { type?: string } | null)?.type).toBe('generic');
+    expect((event.slotConfig as { type?: string } | null)?.type).toBe(
+      'generic',
+    );
     expect(signups).toHaveLength(seed.voters.length);
   });
 });
