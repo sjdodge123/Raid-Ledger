@@ -272,7 +272,7 @@ export async function reviveIntent(
  * @param target - Exactly one of `pollId` / `eventId`.
  * @param scope - ROK-2352: one group key, or null (default) = every live hand
  *   of the game (the fold, and callers that predate groups).
- * @returns How many rows converted.
+ * @returns How many distinct players converted (not rows).
  */
 export async function convertGroup(
   db: LfgDb,
@@ -289,8 +289,10 @@ export async function convertGroup(
       convertedAt: sql`statement_timestamp()`, // TDB:953 — DB clock at the UPDATE, not tx start
     })
     .where(and(liveGroupRow(db, gameId, new Date()), groupScopeFilter(scope)))
-    .returning({ id: schema.lfgIntents.id });
-  return rows.length;
+    .returning({ userId: schema.lfgIntents.userId });
+  // An unscoped convert flips one row per keyed-group hand, so a player with
+  // hands in two groups owns two rows: count players, not rows (TDB A2).
+  return new Set(rows.map((r) => r.userId)).size;
 }
 
 /**

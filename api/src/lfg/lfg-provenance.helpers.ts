@@ -61,7 +61,7 @@ export function convertedToTarget(target: LfgConversionTarget): SQL {
  * @param db - Drizzle handle.
  * @param gameId - Game whose converted group to read.
  * @param target - The conversion target the group was converted into.
- * @returns The eligible members, ordered by when they joined.
+ * @returns The eligible members, each once, ordered by when they joined.
  */
 export async function listConvertedGroupMembers(
   db: LfgDb,
@@ -81,7 +81,16 @@ export async function listConvertedGroupMembers(
       ),
     )
     .orderBy(asc(schema.lfgIntents.createdAt), asc(schema.lfgIntents.id));
-  return rows.map(toMemberDto);
+  // A player whose hands in two keyed groups converted together owns two
+  // rows; list them once, at their oldest intent (TDB A2).
+  const seen = new Set<number>();
+  const unique: typeof rows = [];
+  for (const row of rows) {
+    if (seen.has(row.userId)) continue;
+    seen.add(row.userId);
+    unique.push(row);
+  }
+  return unique.map(toMemberDto);
 }
 
 /** The DTO's one supplied provenance id, without the absent one's key. */

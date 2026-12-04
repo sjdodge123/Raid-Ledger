@@ -23,7 +23,7 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
       order.push('update');
       return db;
     });
-    db.returning.mockResolvedValue([{ id: 1 }, { id: 2 }]);
+    db.returning.mockResolvedValue([{ userId: 1 }, { userId: 2 }]);
   });
 
   it('locks the game group, then converts only the scoped group', async () => {
@@ -77,7 +77,7 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
   // still claimed, AFTER the group flip and under the same lock.
   it("a 'member' caller's hand cleared by a race is claimed under the lock", async () => {
     db.returning
-      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }]) // convertGroup
+      .mockResolvedValueOnce([{ userId: 1 }, { userId: 2 }]) // convertGroup
       .mockResolvedValueOnce([{ id: 9 }]); // claimClearedHand
     const result = await convertGroupLocked(
       db as never,
@@ -114,7 +114,7 @@ describe('convertGroupLocked (ROK-2352 P2-8)', () => {
   it('a live hand that appears before the lock takes the member path, no claim', async () => {
     db.limit.mockResolvedValueOnce([{ id: 11 }]); // live hand under the lock
     db.returning
-      .mockResolvedValueOnce([{ id: 1 }, { id: 11 }]) // convertGroup
+      .mockResolvedValueOnce([{ userId: 1 }, { userId: 11 }]) // convertGroup
       .mockResolvedValueOnce([]); // claimClearedHand: blocked
     const result = await convertGroupLocked(
       db as never,
