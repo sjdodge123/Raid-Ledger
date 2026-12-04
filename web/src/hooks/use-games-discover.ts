@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { GameDiscoverResponseDto, GameDetailDto, GameStreamsResponseDto, ActivityPeriod, GameActivityResponseDto, GameNowPlayingResponseDto, PublicGameActivityResponseDto, PublicGameNowPlayingResponseDto, ItadGamePricingDto } from '@raid-ledger/contract';
 import { API_BASE_URL } from '../lib/config';
-import { getAuthToken, useViewerCacheScope } from './use-auth';
+import { getAuthToken, useAuth, useViewerCacheScope } from './use-auth';
 import { getGameActivity, getGameNowPlaying, getGamePricing } from '../lib/api-client';
 import { nativeFetch } from '../lib/api/native-fetch';
 
@@ -57,8 +57,10 @@ export function useGameDetail(id: number | undefined) {
 
 /**
  * Hook for fetching live Twitch streams for a game.
+ * ROK-2398: signed-in viewers only (the route 401s anonymous callers).
  */
 export function useGameStreams(id: number | undefined) {
+    const { isAuthenticated } = useAuth();
     return useQuery<GameStreamsResponseDto>({
         queryKey: ['games', 'streams', id],
         queryFn: async () => {
@@ -68,7 +70,7 @@ export function useGameStreams(id: number | undefined) {
             if (!response.ok) throw new Error('Failed to load streams');
             return response.json();
         },
-        enabled: !!id,
+        enabled: isAuthenticated && !!id,
         staleTime: 1000 * 60, // 1 minute
         refetchInterval: 60_000, // Refresh every 60 seconds
     });
@@ -111,16 +113,18 @@ export function useGameNowPlaying(gameId: number | undefined) {
 
 /**
  * ROK-419: Hook for fetching ITAD pricing data for a game.
- * Only enabled when the game has an ITAD game ID.
+ * Only enabled when the game has an ITAD game ID and the viewer is signed in
+ * (ROK-2398: the route 401s anonymous callers).
  */
 export function useGamePricing(gameId: number | undefined, hasItadId: boolean) {
+    const { isAuthenticated } = useAuth();
     return useQuery<{ data: ItadGamePricingDto | null }>({
         queryKey: ['games', 'pricing', gameId],
         queryFn: async () => {
             if (!gameId) throw new Error('Game ID required');
             return getGamePricing(gameId);
         },
-        enabled: !!gameId && hasItadId,
+        enabled: isAuthenticated && !!gameId && hasItadId,
         staleTime: 1000 * 60 * 30, // 30 minutes (data is cached server-side)
     });
 }

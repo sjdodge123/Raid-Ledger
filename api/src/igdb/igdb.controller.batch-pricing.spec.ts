@@ -1,5 +1,5 @@
 /**
- * Adversarial unit tests for IgdbController.batchPricing.
+ * Adversarial unit tests for IgdbPricingController.batchPricing.
  * ROK-800: original wrapping/parsing semantics.
  * ROK-1047: cached-immediate + async-fetch behavior — no synchronous
  *   ITAD calls; uncached IDs come back null and are enqueued for
@@ -7,11 +7,9 @@
  */
 import { Test, TestingModule } from '@nestjs/testing';
 import { getQueueToken } from '@nestjs/bullmq';
-import { IgdbController } from './igdb.controller';
+import { IgdbPricingController } from './igdb-pricing.controller';
 import { IgdbService } from './igdb.service';
 import { ItadPriceService } from '../itad/itad-price.service';
-import { ItadService } from '../itad/itad.service';
-import { SettingsService } from '../settings/settings.service';
 import { ITAD_PRICE_SYNC_QUEUE } from '../itad/itad-price-sync.constants';
 
 // ─── Shared helpers ──────────────────────────────────────────────────────────
@@ -82,23 +80,21 @@ async function createController(
   mockService: Partial<IgdbService>,
   mockItadService: Partial<ItadPriceService>,
   mockQueue: MockQueue = buildMockQueue(),
-): Promise<{ ctrl: IgdbController; queue: MockQueue }> {
+): Promise<{ ctrl: IgdbPricingController; queue: MockQueue }> {
   const module: TestingModule = await Test.createTestingModule({
-    controllers: [IgdbController],
+    controllers: [IgdbPricingController],
     providers: [
       { provide: IgdbService, useValue: mockService },
       { provide: ItadPriceService, useValue: mockItadService },
-      { provide: ItadService, useValue: {} },
-      { provide: SettingsService, useValue: {} },
       { provide: getQueueToken(ITAD_PRICE_SYNC_QUEUE), useValue: mockQueue },
     ],
   }).compile();
-  return { ctrl: module.get<IgdbController>(IgdbController), queue: mockQueue };
+  return { ctrl: module.get<IgdbPricingController>(IgdbPricingController), queue: mockQueue };
 }
 
 // ─── batchPricing — empty / short-circuit paths ──────────────────────────────
 
-describe('IgdbController.batchPricing — empty/null paths', () => {
+describe('IgdbPricingController.batchPricing — empty/null paths', () => {
   it('returns empty data object when idsParam is undefined', async () => {
     const { ctrl, queue } = await createController(
       buildMockService(buildDb()),
@@ -136,7 +132,7 @@ describe('IgdbController.batchPricing — empty/null paths', () => {
 
 // ─── batchPricing — ROK-1047 async-fetch behavior ───────────────────────────
 
-describe('IgdbController.batchPricing — ROK-1047 async fetch', () => {
+describe('IgdbPricingController.batchPricing — ROK-1047 async fetch', () => {
   it('returns null for uncached games and enqueues a sync per id', async () => {
     const db = buildDb({
       idRows: [
@@ -257,7 +253,7 @@ describe('IgdbController.batchPricing — ROK-1047 async fetch', () => {
 
 // ─── batchPricing — ID parsing edge cases (ROK-800) ─────────────────────────
 
-describe('IgdbController.batchPricing — ID parsing edge cases', () => {
+describe('IgdbPricingController.batchPricing — ID parsing edge cases', () => {
   it('strips whitespace and parses valid IDs from query string', async () => {
     const { ctrl } = await createController(buildMockService(buildDb()), {
       getOverviewBatch: jest.fn(),
@@ -293,7 +289,7 @@ describe('IgdbController.batchPricing — ID parsing edge cases', () => {
 
 // ─── Individual pricing endpoint still works (AC: unchanged behavior) ─────────
 
-describe('IgdbController.getGamePricing — individual pricing unchanged', () => {
+describe('IgdbPricingController.getGamePricing — individual pricing unchanged', () => {
   it('returns wrapped data from fetchGamePricing', async () => {
     const db: Record<string, jest.Mock> = {
       select: jest.fn().mockReturnThis(),
