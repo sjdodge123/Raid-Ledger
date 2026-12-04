@@ -2,7 +2,7 @@ import { useContext } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useGameRegistry } from '../../../hooks/use-game-registry';
 import { getClassIconUrl } from '../lib/class-icons';
-import { isWowSlug } from '../utils';
+import { isAnyWowGameSlug } from '../lib/wow-era';
 
 interface CharacterClassIconProps {
     characterClass?: string | null | undefined;
@@ -21,7 +21,7 @@ function ClassIconImg({ characterClass, iconClassName }: CharacterClassIconProps
 function RegistryClassIcon({ gameId, ...rest }: CharacterClassIconProps & { gameId: number }) {
     const { games } = useGameRegistry();
     const slug = games.find((g) => g.id === gameId)?.slug;
-    if (!slug || !isWowSlug(slug)) return null;
+    if (!slug || !isAnyWowGameSlug(slug)) return null;
     return <ClassIconImg {...rest} />;
 }
 

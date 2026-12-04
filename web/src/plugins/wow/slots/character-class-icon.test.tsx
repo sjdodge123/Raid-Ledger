@@ -9,6 +9,7 @@ vi.mock('../../../hooks/use-game-registry', () => ({
         games: [
             { id: 1, slug: 'world-of-warcraft' },
             { id: 7, slug: 'world-of-warcraft-forever' },
+            { id: 8, slug: 'world-of-warcraft-cataclysm-classic' },
             { id: 9, slug: 'baldurs-gate-3' },
         ],
         isLoading: false,
@@ -35,6 +36,11 @@ describe('CharacterClassIcon slot — only for WoW games (ROK-2407)', () => {
     it('renders the icon for a WoW: Forever character', () => {
         const { container } = renderWithProviders(<CharacterClassIcon characterClass="Paladin" gameId={7} />);
         expect(container.querySelector('img')?.getAttribute('src'), 'Forever is a WoW game').toMatch(/classicon_paladin\.jpg$/);
+    });
+
+    it('renders the icon for a Classic game with no Blizzard variant (Cata Classic)', () => {
+        const { container } = renderWithProviders(<CharacterClassIcon characterClass="Paladin" gameId={8} />);
+        expect(container.querySelector('img')?.getAttribute('src'), 'Cata Classic is a WoW game').toMatch(/classicon_paladin\.jpg$/);
     });
 
     it('renders nothing for a non-WoW game whose class shares a WoW name', () => {
