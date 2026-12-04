@@ -373,6 +373,8 @@ If any are unreachable, jump to **Troubleshooting → DNS / Traefik**.
 
 From the laptop's main checkout, deploy once by hand. That ships `autodeploy/` and stamps `.deployed_sha`. Then install the timer on the VM:
 
+**Wait before installing (review B2, 2026-12-04):** do not run this until the operator has ruled on design Open Question 1 (CODEOWNERS plus required review for `rl-infra/**`, or an explicit acceptance that green CI on main goes live within ~10 min). See README → Automatic deploy.
+
 ```bash
 ./rl-infra/deploy.sh
 ssh rl@192.168.0.132 'sudo bash /srv/rl-infra/autodeploy/install.sh'
