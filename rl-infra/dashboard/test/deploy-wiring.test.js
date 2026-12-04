@@ -49,10 +49,18 @@ test('every local module server.js imports is COPYd into the image', async () =>
   }
 });
 
-test('deploy.sh rebuilds and restarts the dashboard', async () => {
+// The VM-side steps moved from deploy.sh's heredoc into deploy-apply.sh, which
+// both the manual deploy and the autodeploy run.
+const applyCode = async () => {
+  const apply = await readFile(resolve(INFRA, 'deploy-apply.sh'), 'utf8');
+  return apply.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
+};
+
+test('deploy-apply.sh rebuilds and restarts the dashboard, and deploy.sh runs it', async () => {
+  assert.match(await applyCode(), /docker compose up -d --build --force-recreate dashboard/);
   const deploy = await readFile(resolve(INFRA, 'deploy.sh'), 'utf8');
   const code = deploy.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
-  assert.match(code, /docker compose up -d --build --force-recreate dashboard/);
+  assert.match(code, /ssh "\$VM" bash \/srv\/rl-infra\/deploy-apply\.sh/);
 });
 
 // ROK-1900 AC7 — approvals live on their own RW mount, and deploy.sh creates
@@ -60,11 +68,10 @@ test('deploy.sh rebuilds and restarts the dashboard', async () => {
 // mkdirs it as root and every submit EACCESs. Q8: it is uid 1000 (the
 // container user) mode 0700 so no agent can write a ruling, and a wrong dir
 // stops the deploy — no WARN-and-continue.
-test('approvals have their own RW mount, created by deploy.sh before the dashboard restart', async () => {
+test('approvals have their own RW mount, created by deploy-apply.sh before the dashboard restart', async () => {
   const compose = await readFile(resolve(INFRA, 'docker-compose.yml'), 'utf8');
   assert.ok(compose.includes('- ./state/approvals:/state/approvals:rw'), 'approvals RW mount');
-  const deploy = await readFile(resolve(INFRA, 'deploy.sh'), 'utf8');
-  const code = deploy.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
+  const code = await applyCode();
   const mk = code.search(/install -d -o "\$APPROVALS_UID" -g "\$APPROVALS_GID" -m 0700 state\/approvals/);
   const gate = code.search(/"\$APPROVALS_UID 700"/);
   const up = code.search(/docker compose up -d --build --force-recreate dashboard/);
