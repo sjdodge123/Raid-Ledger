@@ -85,7 +85,9 @@ function GuestProfileHeader({
         <div className="user-profile-avatar user-profile-avatar--initials">{username.charAt(0).toUpperCase()}</div>
       )}
       <div className="user-profile-info">
-        <h1 className="user-profile-name">{username}</h1>
+        <h1 className="user-profile-name">
+          <span className="user-profile-name__text" title={username}>{username}</span>
+        </h1>
         <p className="user-profile-meta">{username} is not currently a member of {communityName}</p>
         <p className="user-profile-guest-note">This player was added as a guest via Discord</p>
       </div>
