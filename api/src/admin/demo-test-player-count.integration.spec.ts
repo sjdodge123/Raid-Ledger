@@ -13,7 +13,7 @@
 import { eq } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
 import { truncateAllTables } from '../common/testing/integration-helpers';
-import { loadApprovedDynamicRows } from '../discovery-categories/discovery-categories.discover.helpers';
+import { loadApprovedDynamicRows } from '../plugins/ai/discovery-categories/discovery-categories.discover.helpers';
 import * as schema from '../drizzle/schema';
 import { seedPlayerCountFixtures } from './demo-test-player-count.helpers';
 

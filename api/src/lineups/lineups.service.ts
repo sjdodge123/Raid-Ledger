@@ -36,7 +36,7 @@ import {
   runRemoveInvitee,
 } from './lineups-invitees-actions.helpers';
 import { TasteProfileService } from '../taste-profile/taste-profile.service';
-import { AiSuggestionsCacheInvalidator } from './ai-suggestions/cache.helpers';
+import { AiSuggestionsCacheInvalidator } from '../plugins/ai';
 import { runCommonGroundForBuildingLineup } from './common-ground-context.helpers';
 import { buildDetailResponse } from './lineups-response.helpers';
 import { getParticipantsResponse } from './lineups-participants.helpers';

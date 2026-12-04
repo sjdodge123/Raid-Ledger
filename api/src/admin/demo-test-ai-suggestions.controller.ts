@@ -36,8 +36,7 @@ import { DemoModeGuard } from './demo-mode.guard';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
 import { SettingsService } from '../settings/settings.service';
-import { resolveVoterScope } from '../lineups/ai-suggestions/voter-scope.helpers';
-import { upsertSuggestion } from '../lineups/ai-suggestions/cache.helpers';
+import { resolveVoterScope, upsertSuggestion } from '../plugins/ai';
 import {
   SeedAiSuggestionsSchema,
   ClearAiSuggestionsSchema,

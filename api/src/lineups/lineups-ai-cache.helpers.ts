@@ -1,5 +1,5 @@
 import type { Logger } from '@nestjs/common';
-import type { AiSuggestionsCacheInvalidator } from './ai-suggestions/cache.helpers';
+import type { AiSuggestionsCacheInvalidator } from '../plugins/ai';
 
 /**
  * Defensive wrapper around `AiSuggestionsCacheInvalidator` calls (ROK-931

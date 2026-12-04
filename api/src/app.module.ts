@@ -41,7 +41,11 @@ import { VersionModule } from './version/version.module';
 import { DiscordBotModule } from './discord-bot/discord-bot.module';
 import { OwnerDiscordNamesModule } from './discord-bot/member-names/owner-discord-names.module';
 import { AdHocServerPresenceModule } from './discord-bot/ad-hoc-server-presence.module';
-import { AiChatModule } from './discord-bot/ai-chat/ai-chat.module';
+import {
+  AiChatModule,
+  AiModule,
+  DiscoveryCategoriesModule,
+} from './plugins/ai';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { SentryEnvModule } from './sentry/sentry-env.module';
 import { CronJobModule } from './cron-jobs/cron-job.module';
@@ -51,7 +55,6 @@ import { SteamModule } from './steam/steam.module';
 import { ItadModule } from './itad/itad.module';
 import { CooptimusModule } from './cooptimus/cooptimus.module';
 import { LogsModule } from './logs/logs.module';
-import { AiModule } from './ai/ai.module';
 import { LineupsModule } from './lineups/lineups.module';
 import { SchedulingModule } from './lineups/scheduling/scheduling.module';
 import { StandalonePollModule } from './lineups/standalone-poll/standalone-poll.module';
@@ -61,7 +64,6 @@ import { LfgBoardModule } from './discord-bot/lfg-board/lfg-board.module';
 import { ThreadMirrorModule } from './discord-bot/thread-mirror/thread-mirror.module';
 import { TasteProfileModule } from './taste-profile/taste-profile.module';
 import { GameTasteModule } from './game-taste/game-taste.module';
-import { DiscoveryCategoriesModule } from './discovery-categories/discovery-categories.module';
 import { CommunityInsightsModule } from './community-insights/community-insights.module';
 import { SlowQueriesModule } from './slow-queries/slow-queries.module';
 import { CspReportModule } from './csp-report/csp-report.module';
