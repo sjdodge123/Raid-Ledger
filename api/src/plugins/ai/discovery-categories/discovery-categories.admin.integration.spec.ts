@@ -1,7 +1,8 @@
 /**
  * Integration tests for the Discovery Categories admin controller (ROK-567).
  * Covers auth (admin-only), validation, list/patch/approve/reject flows, the
- * 409 conflict on re-review, and the 503 regenerate guard.
+ * 409 conflict on re-review, the 503 regenerate guard, and the 403 the
+ * plugin-scope guard returns while the `ai` plugin is off (ROK-2399).
  */
 import { getTestApp, type TestApp } from '../../../common/testing/test-app';
 import {
@@ -11,6 +12,7 @@ import {
 import * as schema from '../../../drizzle/schema';
 import { SETTING_KEYS } from '../../../drizzle/schema';
 import { SettingsService } from '../../../settings/settings.service';
+import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import { nonEmpty } from '../../../common/testing/narrow';
 
 describe('DiscoveryCategoriesAdminController (ROK-567)', () => {
@@ -22,9 +24,28 @@ describe('DiscoveryCategoriesAdminController (ROK-567)', () => {
     adminToken = await loginAsAdmin(testApp.request, testApp.seed);
   });
 
+  beforeEach(async () => {
+    // ROK-2399: the controller sits behind PluginActiveGuard +
+    // @RequirePlugin('ai'), and truncateAllTables may wipe `plugins`;
+    // re-install, then activate.
+    const plugins = testApp.app.get(PluginRegistryService);
+    await plugins.ensureInstalled('ai');
+    await plugins.activate('ai');
+  });
+
   afterEach(async () => {
     testApp.seed = await truncateAllTables(testApp.db);
     adminToken = await loginAsAdmin(testApp.request, testApp.seed);
+  });
+
+  // Leave `ai` inactive for later files. truncateAllTables deletes the
+  // plugins row but never refreshes the registry's in-memory cache, so
+  // re-install, deactivate (refreshes the cache), then truncate.
+  afterAll(async () => {
+    const plugins = testApp.app.get(PluginRegistryService);
+    await plugins.ensureInstalled('ai');
+    await plugins.deactivate('ai');
+    testApp.seed = await truncateAllTables(testApp.db);
   });
 
   async function insertSuggestion(opts: {
@@ -53,6 +74,14 @@ describe('DiscoveryCategoriesAdminController (ROK-567)', () => {
   it('rejects unauthenticated GET with 401', async () => {
     const res = await testApp.request.get('/admin/discovery-categories');
     expect(res.status).toBe(401);
+  });
+
+  it('returns 403 to an admin while the ai plugin is off (ROK-2399)', async () => {
+    await testApp.app.get(PluginRegistryService).deactivate('ai');
+    const res = await testApp.request
+      .get('/admin/discovery-categories')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(403);
   });
 
   it('lists all suggestions when no status filter is provided', async () => {
