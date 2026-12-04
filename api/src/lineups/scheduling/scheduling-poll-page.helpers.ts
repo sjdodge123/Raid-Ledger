@@ -55,19 +55,25 @@ export async function loadSchedulePollInputs<
   matchId: number,
   lfg: Omit<LfgPollCarryoverDeps, 'db'> | null = null,
 ) {
-  const [gameInfo, [lineup], members, slots, voterCount, followupForEventId] =
-    await Promise.all([
-      resolveGameInfo(db, match.gameId),
-      findLineupPollMeta(db, match.lineupId),
-      findMatchMembers(db, [matchId]),
-      findScheduleSlots(db, matchId),
-      countUniqueVoters(db, matchId),
-      findFollowupSourceEventId(db, matchId),
-    ]);
-  // ROK-2372: the LFG group this poll came from (drives the lock-in pre-fill).
-  const lfgGroup = lfg
-    ? await loadMatchLfgGroup({ ...lfg, db }, matchId, match.linkedEventId)
-    : null;
+  const [
+    gameInfo,
+    [lineup],
+    members,
+    slots,
+    voterCount,
+    followupForEventId,
+    lfgGroup,
+  ] = await Promise.all([
+    resolveGameInfo(db, match.gameId),
+    findLineupPollMeta(db, match.lineupId),
+    findMatchMembers(db, [matchId]),
+    findScheduleSlots(db, matchId),
+    countUniqueVoters(db, matchId),
+    findFollowupSourceEventId(db, matchId),
+    // ROK-2372: the LFG group this poll came from (drives the lock-in
+    // pre-fill). Independent of the rows above, so it joins the same round.
+    lfg ? loadMatchLfgGroup({ ...lfg, db }, matchId, match.linkedEventId) : null,
+  ]);
   const pollMatch = {
     ...match,
     ...gameInfo,

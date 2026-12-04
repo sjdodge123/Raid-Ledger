@@ -3,7 +3,9 @@
  * server-built path (`POST /lineups/:id/schedule/:matchId/create-event`,
  * `createLockedInEvent`): the adapter's instance, roster and title win (D5,
  * Q4) and the voters keep their hand roles (D9, Q1). Plugin off → generic
- * roster, no instance (D3). A plain poll is unchanged.
+ * roster, no instance (D3). A plain poll is unchanged. The match detail's
+ * `lfgGroup` is null for a locked poll, with the plugin off, and for hands on
+ * another game than the poll's (D8).
  *
  * A stub `lfg-grouping` adapter owned by `blizzard` is registered on this
  * spec's own game slug (CI has no Blizzard catalogue). It carries roles only,
@@ -247,5 +249,54 @@ describe('expired-path lock-in of an LFG-born poll (ROK-2372)', () => {
       'generic',
     );
     expect(signups).toHaveLength(seed.voters.length);
+  });
+});
+
+/** GET the poll page and return its match detail's `lfgGroup`. */
+async function lfgGroupOf(seed: { lineupId: number; matchId: number }) {
+  const res = await testApp.request
+    .get(`/lineups/${seed.lineupId}/schedule/${seed.matchId}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  expect(res.status).toBe(200);
+  const body = res.body as { match: { lfgGroup?: { key: string } | null } };
+  return body.match.lfgGroup ?? null;
+}
+
+/**
+ * Review m4 (ROK-2372). Each case first proves the poll HAS a group, so the
+ * null after the change is the guard under test, not a broken seed.
+ */
+describe('match detail lfgGroup edge cases (ROK-2372 D7/D8)', () => {
+  it('a locked poll gives null: the event is the record now', async () => {
+    const seed = await seedPoll('dungeon:36');
+    expect((await lfgGroupOf(seed))?.key).toBe('dungeon:36');
+
+    await lockInFromSlot(seed);
+
+    expect(await lfgGroupOf(seed)).toBeNull();
+  });
+
+  it('gives null once the owning plugin is deactivated (D3)', async () => {
+    const seed = await seedPoll('dungeon:36');
+    expect((await lfgGroupOf(seed))?.key).toBe('dungeon:36');
+
+    await registry.deactivate(OWNER);
+
+    expect(await lfgGroupOf(seed)).toBeNull();
+  });
+
+  it("ignores converted hands on another game than the poll's (D8)", async () => {
+    const seed = await seedPoll('dungeon:36');
+    expect((await lfgGroupOf(seed))?.key).toBe('dungeon:36');
+    const other = await createGame(testApp, 'Other Game', {
+      slug: `${SLUG}-other`,
+    });
+
+    await testApp.db
+      .update(schema.lfgIntents)
+      .set({ gameId: other.id })
+      .where(eq(schema.lfgIntents.convertedToPollId, seed.matchId));
+
+    expect(await lfgGroupOf(seed)).toBeNull();
   });
 });

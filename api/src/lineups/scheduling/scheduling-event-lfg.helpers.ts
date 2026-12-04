@@ -28,10 +28,9 @@ export async function withLfgPollPatch(
   dto: CreateEventDto,
 ): Promise<CreateEventDto> {
   const found = await loadLfgPollLockInPatch(deps, matchId);
-  if (found === null) return dto;
-  const { carryover: _carryover, ...patch } = found.patch;
-  void _carryover;
-  return withLfgLockInPatch(dto, patch);
+  // `withLfgLockInPatch` reads title/slotConfig/contentInstances only; the
+  // patch's carryover is ignored here (the voters' come from the carryover read).
+  return found === null ? dto : withLfgLockInPatch(dto, found.patch);
 }
 
 /**

@@ -19,13 +19,13 @@
  *      event carries `slotConfig` mmo 1/1/3 and the dungeon in
  *      `contentInstances` (spec §3.4 / §6.2).
  * W7 — a non-WoW `/lfg/<slug>` renders no WoW grouping UI (regression).
+ * W8 — a lock-in on dungeon A withdraws the locker's `now` hand in dungeon B
+ *      (§3.2): `/lfg/<forever>` shows the cleared-hand notice once, the view
+ *      acks it, and a reload shows nothing.
  * W9 — ROK-2372: Find a time on a dungeon group → suggest + vote → Lock this
  *      time → the create form opens pre-filled with the dungeon's name as the
  *      title and its 1/1/3 roster → Create Event → the event carries the
  *      dungeon, the title and mmo 1/1/3.
- * W8 — a lock-in on dungeon A withdraws the locker's `now` hand in dungeon B
- *      (§3.2): `/lfg/<forever>` shows the cleared-hand notice once, the view
- *      acks it, and a reload shows nothing.
  *
  * Isolation: since b9b7422e6 both the spawn/attach guard and the group
  * page's `playingNow` read are per GROUP (`readPlayingNow` takes the group
