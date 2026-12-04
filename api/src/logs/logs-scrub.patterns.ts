@@ -57,18 +57,25 @@ const SHAPED_SCRUB_RULES: ShapedScrubRule[] = [
   },
   // `?key=` / `&key=` / `?api_key=` / `&apikey=` API keys. The value stops at
   // the next parameter AND at a quote/`,`/`}`/`]`/`)`, so a URL inside a JSON
-  // string keeps its closing quote and the fields after it. It also stops at
-  // `[`, so an already-scrubbed `?key=[REDACTED]` (a second pass, or a JWT the
-  // rule above just replaced) is left alone instead of becoming `[REDACTED]]`.
+  // string keeps its closing quote and the fields after it. The lookahead
+  // skips ONLY an already-scrubbed `?key=[REDACTED]` (a second pass, or a JWT
+  // the rule above just replaced), so it is not turned into `[REDACTED]]`; any
+  // other value, one starting with `[` included, is still redacted.
   {
-    pattern: /([?&](?:api_?)?key=)[^\s"'&#,}[\])]+/gi,
+    pattern: /([?&](?:api_?)?key=)(?!\[REDACTED\])[^\s"'&#,}\])]+/gi,
     replacement: '$1[REDACTED]',
   },
   // OAuth `?code=` / `&code=` — prose "code" with no `=` is left alone.
-  { pattern: /([?&]code=)[^\s"'&#,}[\])]+/gi, replacement: '$1[REDACTED]' },
+  {
+    pattern: /([?&]code=)(?!\[REDACTED\])[^\s"'&#,}\])]+/gi,
+    replacement: '$1[REDACTED]',
+  },
   // ROK-2341: the event invite code on `/auth/success?invite=` and
   // `/auth/first-time?invite=` — the same code `/i/<code>` carries.
-  { pattern: /([?&]invite=)[^\s"'&#,}[\])]+/gi, replacement: '$1[REDACTED]' },
+  {
+    pattern: /([?&]invite=)(?!\[REDACTED\])[^\s"'&#,}\])]+/gi,
+    replacement: '$1[REDACTED]',
+  },
   // `Cookie:` / `Set-Cookie:` header values carrying a `name=value` pair.
   // The name excludes `:` (never valid in a cookie name), so a failed match
   // stops at the next `Cookie:` — `"Cookie:".repeat(28571)` was quadratic.

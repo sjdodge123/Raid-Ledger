@@ -30,4 +30,14 @@ describe('scrubLogContent — idempotent query-parameter rules', () => {
       expect(scrubLogContent(once)).toBe(once);
     },
   );
+
+  it.each(['key', 'code', 'invite'])(
+    'a ?%s= value that starts with `[` is still redacted, once',
+    (param) => {
+      const line = `GET /api/x?${param}=[abc123secret HTTP/1.1`;
+      const once = scrubLogContent(line);
+      expect(once).toBe(`GET /api/x?${param}=[REDACTED] HTTP/1.1`);
+      expect(scrubLogContent(once)).toBe(once);
+    },
+  );
 });
