@@ -263,7 +263,7 @@ function ProfileHeader({
       )}
       <div className="user-profile-info">
         <h1 className="user-profile-name">
-          {profile.username}
+          <span className="user-profile-name__text" title={profile.username}>{profile.username}</span>
           {archetype && <ArchetypePill archetype={archetype} />}
         </h1>
         <p className="user-profile-meta">Member {memberSince}</p>

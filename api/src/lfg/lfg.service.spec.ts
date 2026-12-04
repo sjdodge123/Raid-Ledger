@@ -195,7 +195,10 @@ function arrangeConvert(
   }
   mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // resolveConvertRole (live intent)
   mockDb.returning.mockResolvedValueOnce(
-    Array.from({ length: converted }, (_, i) => ({ id: 100 + i })),
+    Array.from({ length: converted }, (_, i) => ({
+      id: 100 + i,
+      userId: 100 + i,
+    })),
   );
   mockDb.returning.mockResolvedValueOnce([]); // claimClearedHand: nothing to claim
 }
@@ -767,7 +770,7 @@ describe('LfgService lifecycle events', () => {
       mockDb.limit.mockResolvedValueOnce([{ id: 11 }]); // cleared event member
       mockDb.limit.mockResolvedValueOnce([]); // f2331c: no live hand under the lock
       const ids = (n: number) =>
-        Array.from({ length: n }, (_, i) => ({ id: i }));
+        Array.from({ length: n }, (_, i) => ({ id: i, userId: i }));
       mockDb.returning.mockResolvedValueOnce(ids(claimed)); // claimClearedHand
       mockDb.returning.mockResolvedValueOnce(ids(converted)); // convertGroup
     }
