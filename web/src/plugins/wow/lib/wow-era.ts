@@ -79,6 +79,15 @@ const WOW_SLUG_TABLE: Record<string, WowSlugEntry> = {
 };
 
 /**
+ * True for every WoW game slug in `WOW_SLUG_TABLE` — including the entries
+ * with an era but no Blizzard variant (Season of Discovery, Wrath / Cata /
+ * MoP Classic), which `isWowSlug` (variant-keyed) leaves out. ROK-2407.
+ */
+export function isAnyWowGameSlug(slug: string): boolean {
+    return Object.hasOwn(WOW_SLUG_TABLE, slug);
+}
+
+/**
  * Picker label for WoW: Forever. Single export so the two import pickers can
  * never drift — the "(API pending)" suffix goes away with ROK-1562.
  */
