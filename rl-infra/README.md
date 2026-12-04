@@ -1055,6 +1055,20 @@ reserved **98** when the mount is missing inside a fleet runner. It keys on
 `RL_SLOT`, so the operator's laptop — which has no `/state-locks` by design —
 keeps running unsynchronized and says so.
 
+## Automatic deploy
+
+The VM deploys `rl-infra/` from `origin/main` by itself (design: option A of the 2026-12-04 autodeploy design). A systemd timer runs `autodeploy.sh` as `rl` every ~10 min. It runs from `/usr/local/libexec/rl-infra-autodeploy`, where it is installed root-owned. Each run fetches main anonymously over HTTPS into `/srv/rl-infra-src`. If `rl-infra/` changed and the fleet is idle, it runs the same `deploy-apply.sh` as `deploy.sh`, health-checks, and rolls back to the previous sha on failure. A failed sha is never retried.
+
+- **When:** any time the fleet is idle. A running task (live pid, or pending < 120 min) or an admission holder/waiter holds the deploy. Claims alone do not. There is no deploy window.
+- **Never mid-task:** the deploy holds `state/locks/infra-deploy.lock` exclusively. `task-start` stamps a task `running` under a shared lock on the same file (`orchestrator/bin/_deploy_lock.sh`), so a task that arrives mid-deploy waits. The wait is bounded (`RL_DEPLOY_LOCK_WAIT_SECONDS`, 300) and never deadlocks. A deploy that dies releases the lock with its process. A hung deploy is killed by systemd after 20 min, and after its wait the task starts anyway with a `task-deploy_lock_timeout` audit line.
+- **Not automated (listed in `manual_followups`):** runner image / docker-guard rebuilds, traefik/loki/grafana service changes, `proxmox/**`.
+- **Held, not failed:** `no_deployed_sha` (run `deploy.sh` once), `manual_branch_deploy:*` (a laptop branch deploy is respected for 24 h), `busy:*`, `env_missing:<KEYS>` (a key named in `autodeploy/required-env.txt` is missing from `/srv/rl-infra/.env`; this replaces the manual pre-deploy check), `previous_attempt_failed`.
+- **Status:** `rl_status` → `autodeploy` `{enabled, installed, paused, state, held_reason, state_since, last_check_at, last_attempt_at, last_success_at, deployed_sha, target_sha, behind, behind_since, last_failed_sha, last_failure{at,state,reason,sha}, manual_followups[], deployer_outdated}` (`null` = never installed). The dashboard shows a banner for rolled back, rollback failed, a pre-check failure, paused, held > 6 h, or behind main > 24 h.
+- **Controls (on the VM):** pause with `touch /srv/rl-infra/state/autodeploy/paused` and resume by deleting it. Check now with `date > /srv/rl-infra/state/autodeploy/request` (path unit) or `sudo systemctl start rl-infra-autodeploy.service`. Logs: `journalctl -u rl-infra-autodeploy -n 50`, plus `infra.autodeploy` lines in `state/audit.log`.
+- **Changing the deployer itself:** a merged change to `rl-infra/autodeploy/**` is NOT applied automatically. `deployer_outdated: true` means: re-run `sudo bash /srv/rl-infra/autodeploy/install.sh`.
+- **Manual deploys still work:** `./rl-infra/deploy.sh` (warns on a dirty tree or a non-main branch).
+- **Not built yet:** commit-signature provenance (`git verify-commit` against GitHub's web-flow key). Trust rests on `main` branch protection.
+
 ## Settings bundle — deploying without the laptop (ROK-1469)
 
 `sync_settings` pg_dumps `app_settings` out of the operator's local

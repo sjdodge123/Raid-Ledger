@@ -369,6 +369,21 @@ From the laptop, hit a few URLs:
 
 If any are unreachable, jump to **Troubleshooting → DNS / Traefik**.
 
+### 3.7  Automatic deploy (one-time, after the autodeploy PR merges)
+
+From the laptop's main checkout, deploy once by hand. That ships `autodeploy/` and stamps `.deployed_sha`. Then install the timer on the VM:
+
+```bash
+./rl-infra/deploy.sh
+ssh rl@192.168.0.132 'sudo bash /srv/rl-infra/autodeploy/install.sh'
+```
+
+`install.sh` is idempotent and prints each action. It installs the deployer root-owned in `/usr/local/libexec/rl-infra-autodeploy`, puts the three units in `/etc/systemd/system`, creates `state/autodeploy/`, the deploy lock and `/srv/rl-infra-src`, enables the timer and path units, then runs one cycle and prints `status.json`. Pass `--no-run` to skip the cycle.
+
+Verify: `journalctl -u rl-infra-autodeploy -n 50`, then check that `rl_status` shows `autodeploy.enabled: true` and `deployed_sha` equals origin/main.
+
+If the first run fails on unit hardening, which only the VM can show (for example docker or git needing a path that `ProtectSystem=strict` hides), add a drop-in with `sudo systemctl edit rl-infra-autodeploy.service` rather than editing the unit file. Re-run `install.sh` whenever `rl_status.autodeploy.deployer_outdated` is `true`. To remove it: `sudo bash /srv/rl-infra/autodeploy/install.sh --uninstall`. That keeps the state and the staging clone, and manual `deploy.sh` keeps working.
+
 ---
 
 ## Phase 4 — Build & publish the allinone image
