@@ -41,6 +41,17 @@
 
 .taste-radar__title-prefix {
     color: var(--color-muted);
+    flex-shrink: 0;
+}
+
+/* The lg pill shrinks inside the title row and truncates (full label in its title)
+   so a long archetype never crosses the card edge on a 375px phone. */
+.taste-radar__title .archetype-pill {
+    display: inline-block;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .taste-radar__chart-wrap {
@@ -140,7 +151,9 @@
 }
 
 .intensity-badge__archetype {
-    color: #c4b5fd;
+    /* Violet accent as a token mixed toward the foreground (design-system.md §2.2):
+       lighter on dark, darker on light, so it clears 4.5:1 in both families. */
+    color: color-mix(in srgb, var(--color-busy) 70%, var(--color-foreground));
 }
 
 .intensity-badge__focus {
