@@ -126,7 +126,7 @@ jobs:
           #      at its merge base (its own failure), or whose merge base
           #      could not be read, is skipped.
           #   3. If no BEHIND PR was updated, try merge-ready same-repo DIRTY
-          #      PRs (lowest number first) whose ONLY conflict with main is
+          #      PRs based on main (lowest number first) whose ONLY conflict with main is
           #      TECH-DEBT-BACKLOG.md: union-merge main in and push. Check state
           #      is ignored (CI does not run on a conflicting PR).
           # Otherwise not BEHIND (CLEAN/BLOCKED/other DIRTY/...) means no
@@ -145,7 +145,7 @@ jobs:
           # can read UNKNOWN. Re-query a bounded number of times.
           for attempt in 1 2 3 4; do
             prs=$(gh pr list --state open --limit 200 \
-              --json number,headRefOid,headRefName,isCrossRepository,mergeStateStatus,autoMergeRequest,isDraft,updatedAt,statusCheckRollup)
+              --json number,headRefOid,headRefName,baseRefName,isCrossRepository,mergeStateStatus,autoMergeRequest,isDraft,updatedAt,statusCheckRollup)
             unknown=$(jq '[.[] | select(.mergeStateStatus == "UNKNOWN")] | length' <<<"$prs")
             if [ "$unknown" -eq 0 ]; then break; fi
             echo "$unknown open PR(s) have mergeStateStatus UNKNOWN — re-querying in 15s (attempt $attempt/4)"
@@ -227,16 +227,26 @@ jobs:
               out=$(union_merge_backlog "$gd" "$head" "$main_now" "Merge branch 'main' into $branch") || rc=$?
               case $rc in
                 0)
-                  if push_out=$(git --git-dir="$gd" push -q origin "${out}:refs/heads/${branch}" 2>&1); then
+                  # The lease pins the remote branch to the verified head: a
+                  # branch that moved or was deleted is rejected, never
+                  # overwritten or re-created.
+                  if push_out=$(git --git-dir="$gd" push -q --force-with-lease="refs/heads/${branch}:${head}" \
+                                  origin "${out}:refs/heads/${branch}" 2>&1); then
                     echo "Union-merged main into DIRTY PR #$n ($UNION_BACKLOG_PATH was the only conflict): pushed $out"
                     exit 0
                   fi
                   case "$push_out" in
-                    *"403"*|*"Authentication failed"*|*"Permission"*" denied"*)
+                    # The merge brings main's .github/workflows changes into the
+                    # branch; GitHub refuses that from a token without the
+                    # Workflows: write permission (REBASE_PAT has none).
+                    *"refusing to allow"*"workflow"*)
+                      echo "::warning::Skip DIRTY PR #$n — the merge brings in main's .github/workflows changes and GitHub refuses that push: REBASE_PAT lacks the Workflows: write permission (operator's call to grant it). Merge main into the branch by hand."
+                      continue ;;
+                    *"error: 403"*|*"Authentication failed"*|*"Permission to "*" denied"*)
                       echo "::error::push to PR #$n was refused — check REBASE_PAT: $push_out"
                       exit 1 ;;
                   esac
-                  echo "::warning::Skip DIRTY PR #$n — push failed (branch moved?): $push_out" ;;
+                  echo "::warning::Skip DIRTY PR #$n — push rejected (branch moved or deleted since the PR list?): $push_out" ;;
                 1) echo "Leave DIRTY PR #$n alone — conflicts beyond $UNION_BACKLOG_PATH: $(paste -sd, <<<"$out")" ;;
                 2) echo "Leave DIRTY PR #$n alone — git finds no conflict with main (stale DIRTY?)" ;;
                 *) echo "::warning::Skip DIRTY PR #$n — git error during the union merge" ;;
