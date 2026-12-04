@@ -47,7 +47,9 @@ export function NameCell({ row, stretched = false }: { row: HubMemberRow; stretc
  * ROK-2133: the Armory spec + item level follow when the row has them, and
  * truncate first so a narrow row never overflows.
  * TDB L4807: the facts text truncates too and the cell clips, so on a phone
- * card "Lv 60 Warrior" never paints over the rank cell beside it.
+ * card "Lv 60 Warrior" never paints over the rank cell beside it. The Armory
+ * span's `shrink-[999]` keeps ROK-2133's order: it collapses before the facts
+ * text gives up any width.
  */
 export function FactsCell({ row }: { row: HubMemberRow }): JSX.Element {
     const dot = classDotClass(row.class);
@@ -56,7 +58,7 @@ export function FactsCell({ row }: { row: HubMemberRow }): JSX.Element {
         <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-muted">
             {dot && <span aria-hidden="true" data-testid="guild-member-class-dot" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />}
             <span className="min-w-0 truncate">{memberFacts(row)}</span>
-            {armory && <span data-testid="guild-member-armory" className="min-w-0 truncate">· {armory}</span>}
+            {armory && <span data-testid="guild-member-armory" className="min-w-0 shrink-[999] truncate">· {armory}</span>}
         </span>
     );
 }

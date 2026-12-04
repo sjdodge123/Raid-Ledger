@@ -124,6 +124,12 @@ describe('FactsCell phone-card overflow (TDB L4807)', () => {
         expect(facts).toHaveClass('min-w-0', 'truncate');
         expect(facts.parentElement, 'the FactsCell must clip its own content').toHaveClass('overflow-hidden', 'min-w-0');
     });
+
+    it('lets the Armory text truncate before the facts text (ROK-2133 order)', () => {
+        renderWithProviders(<FactsCell row={row({ class: 'Hunter', spec: 'Beast Mastery', itemLevel: 118 })} />);
+        expect(screen.getByTestId('guild-member-armory'), 'the Armory span must shrink first').toHaveClass('shrink-[999]', 'min-w-0', 'truncate');
+        expect(screen.getByText('Lv 60 Hunter'), 'the facts span keeps the default shrink factor').not.toHaveClass('shrink-[999]');
+    });
 });
 
 describe('professions join (ROK-1173 AC8)', () => {
