@@ -1,4 +1,9 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as crypto from 'crypto';
@@ -99,12 +104,30 @@ export class RefreshTokenService {
     private readonly impersonation: ImpersonationSessionService,
   ) {}
 
-  /** Mint a brand-new refresh family for a fresh login. */
+  /**
+   * Mint a brand-new refresh family for a fresh login. ROK-2398: the user row
+   * is read FOR SHARE in the insert's transaction (as `issueAtTokenVersion`
+   * does), so a login racing a user delete answers 401 instead of failing the
+   * `refresh_tokens_user_id_fkey` check (23503 → 500). Pre-check, then insert:
+   * no catch-and-retry inside the transaction. Lock order vs the delete
+   * (`users-delete-lock.helpers.ts`): this takes the users row FIRST and
+   * holds nothing else, so it can only wait on the delete, never form a cycle.
+   */
   async issue(userId: number, opts: IssueOptions): Promise<IssuedRefreshToken> {
     const maxAgeMs = await this.sessionMaxAgeMs();
     const family = newFamily(userId, opts, maxAgeMs);
-    await this.db.insert(schema.refreshTokens).values(family.row);
-    return family.issued;
+    const issued = await this.db.transaction(async (tx) => {
+      const [user] = await tx
+        .select({ id: schema.users.id })
+        .from(schema.users)
+        .where(eq(schema.users.id, userId))
+        .for('share');
+      if (!user) return null;
+      await tx.insert(schema.refreshTokens).values(family.row);
+      return family.issued;
+    });
+    if (!issued) throw new UnauthorizedException();
+    return issued;
   }
 
   /**
