@@ -57,12 +57,15 @@ export function useGameDetail(id: number | undefined) {
 
 /**
  * Hook for fetching live Twitch streams for a game.
- * ROK-2398: signed-in viewers only (the route 401s anonymous callers).
+ * ROK-2398: signed-in viewers only (the route 401s anonymous callers). The key
+ * is viewer-scoped because a disabled query still serves cached data: a viewer
+ * who signs out must stop seeing the streams fetched while signed in.
  */
 export function useGameStreams(id: number | undefined) {
     const { isAuthenticated } = useAuth();
+    const viewer = useViewerCacheScope();
     return useQuery<GameStreamsResponseDto>({
-        queryKey: ['games', 'streams', id],
+        queryKey: ['games', 'streams', id, viewer],
         queryFn: async () => {
             const response = await nativeFetch(`${API_BASE_URL}/games/${id}/streams`, {
                 headers: getHeaders(),
@@ -114,12 +117,14 @@ export function useGameNowPlaying(gameId: number | undefined) {
 /**
  * ROK-419: Hook for fetching ITAD pricing data for a game.
  * Only enabled when the game has an ITAD game ID and the viewer is signed in
- * (ROK-2398: the route 401s anonymous callers).
+ * (ROK-2398: the route 401s anonymous callers). Viewer-scoped key, as in
+ * `useGameStreams`: a signed-out viewer never reads the signed-in price.
  */
 export function useGamePricing(gameId: number | undefined, hasItadId: boolean) {
     const { isAuthenticated } = useAuth();
+    const viewer = useViewerCacheScope();
     return useQuery<{ data: ItadGamePricingDto | null }>({
-        queryKey: ['games', 'pricing', gameId],
+        queryKey: ['games', 'pricing', gameId, viewer],
         queryFn: async () => {
             if (!gameId) throw new Error('Game ID required');
             return getGamePricing(gameId);
