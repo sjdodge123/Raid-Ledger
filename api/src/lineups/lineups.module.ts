@@ -42,7 +42,9 @@ import { CronJobModule } from '../cron-jobs/cron-job.module';
     BullModule.registerQueue({ name: LINEUP_PHASE_QUEUE }),
     forwardRef(() => TiebreakerModule),
     TasteProfileModule,
-    AiSuggestionsModule,
+    // ROK-2399: lazy — ai-chat.module (in the AI barrel) imports this module,
+    // so when the barrel loads first AiSuggestionsModule is not defined yet.
+    forwardRef(() => AiSuggestionsModule),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
