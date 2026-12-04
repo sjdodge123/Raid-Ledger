@@ -101,8 +101,14 @@ X
 #   them earlyoom still picks the largest RSS: a multi-GiB test process goes
 #   before a few-hundred-MB browser renderer.
 # --avoid: the control plane and the env databases/proxy.
+# -m 6,3 -s 100,100: earlyoom signals only when available RAM is under -m AND
+#   free swap is under -s. The runners' memswap_limit keeps their pages out of
+#   zram, so swap can stay mostly free while RAM runs out; -s 100,100 makes the
+#   swap condition always true, so RAM alone decides (SIGTERM at 6 %, SIGKILL
+#   at 3 %). Both values are explicit: a lone `-s 100` sets the kill stage to
+#   half of it (50 %), which would gate SIGKILL on swap again.
 # No quotes or `$` here: systemd splits $EARLYOOM_ARGS on spaces verbatim.
-EARLYOOM_ARGS="-m 6,3 -s 15,5 -r 3600 --prefer ^(MainThread|node|jest|vitest|tsc|esbuild|playwright|chrome|chromium|headless_shell|npm|npx) --avoid ^(sshd|dockerd|containerd|systemd|postgres|traefik|mutagen|earlyoom|qemu-ga)"
+EARLYOOM_ARGS="-m 6,3 -s 100,100 -r 3600 --prefer ^(MainThread|node|jest|vitest|tsc|esbuild|playwright|chrome|chromium|headless_shell|npm|npx) --avoid ^(sshd|dockerd|containerd|systemd|postgres|traefik|mutagen|earlyoom|qemu-ga)"
 X
     ;;
     /etc/systemd/system/docker.service.d/50-rl-oom-protect.conf|\
@@ -264,6 +270,23 @@ if [[ -f "$SYSSTAT" ]] && ! grep -q '^HISTORY=28$' "$SYSSTAT"; then
     else fail_step "sysstat HISTORY edit"; fi
 fi
 
+# qemu-guest-agent is Proxmox's recovery channel. Judged by runtime state, not
+# by "package just installed", so a failed start or an installed-but-inactive
+# agent is retried on every run and a still-inactive one is a FAILED step.
+# Start only: the unit is static (udev pulls it in once the virtio port exists).
+guest_agent_step() {
+    live || return 0
+    if systemctl is-active --quiet qemu-guest-agent.service 2>/dev/null; then
+        say "ok: qemu-guest-agent active"; return 0
+    fi
+    CHANGES=$((CHANGES + 1))
+    if (( DRY_RUN )); then say "would start qemu-guest-agent.service (inactive)"; return 0; fi
+    say "PENDING: qemu-guest-agent is installed but not active — starting it"
+    sys systemctl start qemu-guest-agent.service || return 0
+    systemctl is-active --quiet qemu-guest-agent.service 2>/dev/null || fail_step \
+        "qemu-guest-agent.service still inactive after start (VM 'agent' option on? virtio port present?)"
+}
+
 # ---- follow-up actions, only for groups that changed or are not live ----------
 has() { [[ "$ACT" == *" $1 "* ]]; }
 if has zram || has oom || has watchdog || has journald || has earlyoom; then sys systemctl daemon-reload; fi
@@ -276,7 +299,7 @@ if has zram; then
 fi
 has sysctl && sys sysctl -p /etc/sysctl.d/99-rl-resilience.conf
 if has packages || has earlyoom; then sys systemctl enable earlyoom.service && sys systemctl restart earlyoom.service; fi
-has packages && sys systemctl start qemu-guest-agent.service
+guest_agent_step
 if has oom; then
     # No restart: OOMScoreAdjust takes effect at the next start, so lower the
     # running main PIDs now. Never raise a score that is already lower.

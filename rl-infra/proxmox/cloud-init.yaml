@@ -111,8 +111,14 @@ write_files:
       #   them earlyoom still picks the largest RSS: a multi-GiB test process goes
       #   before a few-hundred-MB browser renderer.
       # --avoid: the control plane and the env databases/proxy.
+      # -m 6,3 -s 100,100: earlyoom signals only when available RAM is under -m AND
+      #   free swap is under -s. The runners' memswap_limit keeps their pages out of
+      #   zram, so swap can stay mostly free while RAM runs out; -s 100,100 makes the
+      #   swap condition always true, so RAM alone decides (SIGTERM at 6 %, SIGKILL
+      #   at 3 %). Both values are explicit: a lone `-s 100` sets the kill stage to
+      #   half of it (50 %), which would gate SIGKILL on swap again.
       # No quotes or `$` here: systemd splits $EARLYOOM_ARGS on spaces verbatim.
-      EARLYOOM_ARGS="-m 6,3 -s 15,5 -r 3600 --prefer ^(MainThread|node|jest|vitest|tsc|esbuild|playwright|chrome|chromium|headless_shell|npm|npx) --avoid ^(sshd|dockerd|containerd|systemd|postgres|traefik|mutagen|earlyoom|qemu-ga)"
+      EARLYOOM_ARGS="-m 6,3 -s 100,100 -r 3600 --prefer ^(MainThread|node|jest|vitest|tsc|esbuild|playwright|chrome|chromium|headless_shell|npm|npx) --avoid ^(sshd|dockerd|containerd|systemd|postgres|traefik|mutagen|earlyoom|qemu-ga)"
   - path: /etc/systemd/system/docker.service.d/50-rl-oom-protect.conf
     permissions: '0644'
     content: |

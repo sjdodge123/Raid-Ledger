@@ -33,7 +33,9 @@ n="$(basename "$0")"; echo "$n $*" >> "$STUB_LOG"
 if [[ -n "${STUB_FAIL:-}" && "$n $*" =~ $STUB_FAIL ]]; then exit 1; fi
 case "$n" in
   systemctl) case "$1" in
-      is-enabled|is-active) [[ " ${STUB_LIVE_UNITS:-} " == *" ${3:-} "* ]]; exit ;;
+      is-enabled|is-active) [[ " ${STUB_LIVE_UNITS:-} " == *" ${3:-} "* ]] && exit 0
+          grep -qxF -- "${3:-}" "$STUB_LOG.started" 2>/dev/null; exit ;;
+      start) [[ "${STUB_START_ACTIVATES:-0}" == 1 ]] && echo "${2:-}" >> "$STUB_LOG.started" ;;
       show) [[ "$*" == *ExecMainStartTimestampMonotonic* ]] && { echo "${STUB_REVERT_STARTED:-0}"; exit 0; }; echo 0 ;;
     esac ;;
   swapon) [[ "${STUB_SWAP:-1}" == 1 ]] && echo /dev/zram0 ;;
@@ -59,9 +61,9 @@ S
 chmod +x "$BIN/stub"
 for c in systemctl swapon sysctl ip netplan networkctl systemd-run systemd-tmpfiles apt-get logger sleep; do ln -s stub "$BIN/$c"; done
 
-LIVE_ALL="earlyoom.service rl-net-watchdog.timer"
+LIVE_ALL="earlyoom.service rl-net-watchdog.timer qemu-guest-agent.service"
 run() { # run [args] — env STUB_* set by the caller
-    : > "$LOG"
+    : > "$LOG"; : > "$LOG.started"
     PATH="$BIN:$PATH" STUB_LOG="$LOG" STUB_ROOT="$ROOT" RL_APPLY_RUN_SYSTEM=1 RL_NET_VERIFY_SECS=5 \
         RL_TASKS_DIR="$TMP/tasks" RL_ADMISSION_FILE="$TMP/none.json" bash "$APPLY" --root "$ROOT" "$@"
 }
@@ -88,7 +90,7 @@ check "second run: already applied" "$(tail -n1 <<<"$OUT")" "apply-resilience: n
 check "second run: nothing mutating" "$(grep -cE '^(systemctl (restart|enable|stop|daemon-reload)|networkctl|systemd-run)' "$LOG")" "0"
 
 # 3. files match but earlyoom inactive + zram0 absent → NOT applied; activations re-run
-OUT="$(STUB_LIVE_UNITS="rl-net-watchdog.timer" STUB_SWAP=0 run)"; RC=$?
+OUT="$(STUB_LIVE_UNITS="rl-net-watchdog.timer qemu-guest-agent.service" STUB_SWAP=0 run)"; RC=$?
 check "state: exit 0" "$RC" "0"
 check "state: earlyoom pending" "$(has "$OUT" 'PENDING: /etc/default/earlyoom')" "yes"
 check "state: zram pending" "$(has "$OUT" 'PENDING: /etc/systemd/zram-generator.conf')" "yes"
@@ -165,6 +167,31 @@ printf '%s\n' "$OLD" > "$NETPLAN"
 OUT="$(STUB_LIVE_UNITS="$LIVE_ALL" RL_NET_REVERT_AFTER=30 run 2>&1)"; RC=$?
 check "timer margin: exit 2" "$RC" "2"
 check "timer margin: nothing armed" "$(grep -c '^systemd-run' "$LOG")" "0"
+
+# 13. qemu-guest-agent is checked by runtime state, not by "package just
+#     installed": packages present + agent inactive → started, reported pending
+NOAGENT="earlyoom.service rl-net-watchdog.timer"
+OUT="$(STUB_LIVE_UNITS="$NOAGENT" STUB_START_ACTIVATES=1 run)"; RC=$?
+check "guest agent: exit 0 once it starts" "$RC" "0"
+check "guest agent: started" "$(grep -c '^systemctl start qemu-guest-agent.service' "$LOG")" "1"
+check "guest agent: pending reported" "$(has "$OUT" 'PENDING: qemu-guest-agent')" "yes"
+check "guest agent: not 'already applied'" "$(has "$OUT" 'already applied')" "no"
+OUT="$(STUB_LIVE_UNITS="$LIVE_ALL" run)"
+check "guest agent: active → not started" "$(grep -c 'start qemu-guest-agent' "$LOG")" "0"
+
+# 14. start exits 0 but the agent stays inactive → FAILED step, exit 1
+OUT="$(STUB_LIVE_UNITS="$NOAGENT" run)"; RC=$?
+check "guest agent inactive: exit 1" "$RC" "1"
+check "guest agent inactive: named" "$(has "$OUT" 'FAILED: qemu-guest-agent.service still inactive')" "yes"
+check "guest agent inactive: no success line" "$(has "$OUT" 'applied [0-9]+ change|already applied')" "no"
+
+# 15. start itself fails → FAILED step, exit 1; a re-run retries it
+OUT="$(STUB_LIVE_UNITS="$NOAGENT" STUB_FAIL='^systemctl start qemu-guest-agent' run)"; RC=$?
+check "guest agent start fails: exit 1" "$RC" "1"
+check "guest agent start fails: named" "$(has "$OUT" "FAILED: 'systemctl start qemu-guest-agent.service' exited 1")" "yes"
+OUT="$(STUB_LIVE_UNITS="$NOAGENT" STUB_START_ACTIVATES=1 run)"; RC=$?
+check "guest agent retry: exit 0" "$RC" "0"
+check "guest agent retry: started again" "$(grep -c '^systemctl start qemu-guest-agent.service' "$LOG")" "1"
 
 echo "$CURRENT_TEST_FILE: $PASS passed, $FAIL failed"
 (( FAIL == 0 ))

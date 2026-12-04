@@ -74,5 +74,12 @@ check "second run: files byte-identical" "$AFTER" "$BEFORE"
 # 6. installed watchdog == the repo copy
 check "watchdog copied verbatim" "$(cmp -s "$ROOT/usr/local/sbin/rl-net-watchdog" "$REPO_ROOT/rl-infra/guest/net-watchdog.sh" && echo same)" "same"
 
+# 7. earlyoom acts on RAM pressure alone: it kills only when available RAM is
+#    under -m AND free swap is under -s, so the swap gate must always be met
+#    (-s 100,100 — both stages; a lone `-s 100` leaves the kill stage at 50 %).
+EO="$(grep '^EARLYOOM_ARGS=' "$ROOT/etc/default/earlyoom")"
+check "earlyoom: swap gate always met (-s 100,100)" "$(grep -cE -- '(^|[ "])-s 100,100( |")' <<<"$EO")" "1"
+check "earlyoom: RAM thresholds -m 6,3" "$(grep -cE -- '(^|[ "])-m 6,3( |")' <<<"$EO")" "1"
+
 echo "$CURRENT_TEST_FILE: $PASS passed, $FAIL failed"
 (( FAIL == 0 ))

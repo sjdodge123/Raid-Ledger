@@ -48,6 +48,7 @@ PKGS="$(grep '^packages=' "$TMP/py.out")"
 for p in systemd-zram-generator earlyoom qemu-guest-agent sysstat; do
     check "packages include $p" "$([[ ",${PKGS#packages=}," == *",$p,"* ]] && echo yes || echo no)" "yes"
 done
+check "earlyoom swap gate always met in cloud-init (-s 100,100)" "$(grep -cE -- 'EARLYOOM_ARGS=.*[ "]-s 100,100 ' "$CLOUD_INIT")" "1"
 check "runcmd enables the watchdog timer" "$(grep -c 'systemctl enable --now rl-net-watchdog.timer' "$CLOUD_INIT")" "1"
 
 # Drift guard: every file apply-resilience writes is in write_files, verbatim.
