@@ -2,6 +2,12 @@
 # rl-infra VM provisioning.
 # Drop this into Proxmox's cloud-init pane (Datacenter → Storage → snippets, then
 # qm set <vmid> --cicustom "user=<storage>:snippets/cloud-init.yaml").
+#
+# NEW VMs ONLY. Never upload this over the snippet a running VM already uses,
+# and never change that VM's ipconfig0: either changes Proxmox's cloud-init
+# instance-id and the VM re-provisions at its next boot (new host keys, apt
+# upgrade, runcmd again). The live fleet VM gets the ROK-2400 resilience
+# settings from rl-infra/guest/apply-resilience.sh. See SETUP.md.
 
 hostname: rl-infra
 manage_etc_hosts: true
