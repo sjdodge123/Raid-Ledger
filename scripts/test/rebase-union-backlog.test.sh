@@ -61,6 +61,14 @@ out=$(union_merge_backlog "$gd" "$pr_other" "$main" "Merge main" 2>/dev/null); r
 eq "another path conflicts too -> rc 1" "1" "$rc"
 eq "... and the conflicting paths are printed" "$(printf 'TECH-DEBT-BACKLOG.md\nsrc.txt')" "$out"
 
+# Pass 2's pinned attributes give union to the backlog ONLY: run alone on a PR
+# whose other conflict (src.txt) union could resolve, src.txt still conflicts.
+# Fails if UNION_BACKLOG_PASS2_ATTRS is ever widened (e.g. '* merge=union').
+out=$(_ub_merge_tree "$gd" "${UNION_BACKLOG_PASS2_ATTRS:-}" "$pr_other" "$main" 2>/dev/null); rc=$?
+eq "pass-2 attributes alone leave src.txt conflicted -> merge-tree rc 1" "1" "$rc"
+eq "... src.txt is listed as conflicted" "src.txt" "$(sed '1d' <<<"$out" | grep -xF src.txt)"
+eq "pass-2 attributes are unset-safe (non-empty)" "1" "$([ -n "${UNION_BACKLOG_PASS2_ATTRS:-}" ] && echo 1)"
+
 # The PR's own .gitattributes must not widen union to other files, even when
 # git reads attributes from the PR tree (attr.tree).
 out=$(git --git-dir="$gd" config attr.tree "$pr_widen"; union_merge_backlog "$gd" "$pr_widen" "$main" "Merge main" 2>/dev/null); rc=$?

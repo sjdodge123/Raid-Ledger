@@ -13,9 +13,17 @@
 # outranks every in-tree .gitattributes, so a PR cannot widen union (or swap
 # in another driver) for any other path.
 #
+# Union keeps both sides of an edited line: if the PR and main both edit the
+# same entry (e.g. one strikes it through as FIXED), the result holds both
+# versions and nobody reviews it. The .gitattributes policy accepts that.
+#
 # Offline test: scripts/test/rebase-union-backlog.test.sh.
 
 UNION_BACKLOG_PATH='TECH-DEBT-BACKLOG.md'
+# Pass 2's pinned attributes: text everywhere, union for the ROOT backlog only
+# (leading `/` anchors the pattern). Widening this is caught by the test.
+UNION_BACKLOG_PASS2_ATTRS="* merge=text
+/$UNION_BACKLOG_PATH merge=union"
 
 # backlog_union_verdict: stdin = conflicted paths, one per line (duplicates
 # allowed). Prints `union` (only the backlog conflicts), `clean` (nothing
@@ -58,8 +66,7 @@ union_merge_backlog() {
     other) printf '%s\n' "$paths"; return 1 ;;
   esac
   # Pass 2, union for the backlog only. Must now merge cleanly.
-  out=$(_ub_merge_tree "$gd" "$(printf '* merge=text\n%s merge=union' "$UNION_BACKLOG_PATH")" \
-          "$head" "$main"); rc=$?
+  out=$(_ub_merge_tree "$gd" "$UNION_BACKLOG_PASS2_ATTRS" "$head" "$main"); rc=$?
   if [ "$rc" -eq 1 ]; then sed '1d' <<<"$out" | grep -v '^$' | sort -u; return 1; fi
   [ "$rc" -eq 0 ] || return 3
   tree=$(head -n1 <<<"$out")

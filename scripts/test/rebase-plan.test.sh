@@ -94,18 +94,19 @@ eq  "fresh PR with no checks reported yet is in flight" \
     '["#21 (BLOCKED, pending: no required checks reported yet)"]' "$(jq -c '.inflight' <<<"$p")"
 
 # DIRTY PRs the workflow may union-merge main into (TECH-DEBT-BACKLOG.md):
-# same-repo branch, auto-merge on, not a draft; check state is ignored (CI
+# same-repo branch based on main, auto-merge on, not a draft; check state is ignored (CI
 # does not run while a PR conflicts); lowest number first, capped at 5.
 dirty_pr() { # $1 = number, then jq assignments applied to a ready DIRTY PR
   jq -cn --argjson n "$1" "{number: \$n, headRefOid: (\"h\" + (\$n | tostring)), headRefName: (\"b\" + (\$n | tostring)),
     mergeStateStatus: \"DIRTY\", autoMergeRequest: {mergeMethod: \"SQUASH\"}, isDraft: false, isCrossRepository: false,
-    updatedAt: \"2026-01-01T00:00:00Z\", statusCheckRollup: []} | ${2:-.}"
+    baseRefName: \"main\", updatedAt: \"2026-01-01T00:00:00Z\", statusCheckRollup: []} | ${2:-.}"
 }
 dirty=$(jq -sc . <(dirty_pr 52) <(dirty_pr 51 '.isCrossRepository = true') <(dirty_pr 53 '.isDraft = true') \
   <(dirty_pr 54 '.autoMergeRequest = null') <(dirty_pr 55 '.mergeStateStatus = "BEHIND"') <(dirty_pr 56 'del(.isCrossRepository)') \
+  <(dirty_pr 57 '.baseRefName = "rok-2341-allinone-hardening"') <(dirty_pr 58 'del(.baseRefName)') \
   <(dirty_pr 50 '.statusCheckRollup = [{name: "lint", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-01-01T00:00:00Z", completedAt: "2026-01-01T00:05:00Z"}]'))
 p=$(plan "$dirty" "$runs" "$sts" '{}')
-eq  "dirty = ready same-repo DIRTY PRs by number (red checks ignored; fork, draft, no auto-merge, unknown repo out)" \
+eq  "dirty = ready same-repo DIRTY PRs by number (red checks ignored; fork, draft, no auto-merge, unknown repo, non-main or unknown base out)" \
     '[{"number":50,"branch":"b50","head":"h50"},{"number":52,"branch":"b52","head":"h52"}]' "$(jq -c '.dirty' <<<"$p")"
 eq  "a DIRTY PR is never in flight nor an update-branch candidate" "[][55]" \
     "$(jq -c '.inflight' <<<"$p")$(jq -c '[.candidates[].number]' <<<"$p")"
