@@ -70,6 +70,7 @@ import { errorStack } from '../../common/error-format.helpers';
 import { GuildAccessService } from '../../guilds/guild-access.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitPollVotedFor } from '../lineup-lifecycle-emit.helpers';
+import { PluginRegistryService } from '../../plugins/plugin-host/plugin-registry.service';
 
 @Injectable()
 export class SchedulingService {
@@ -87,6 +88,8 @@ export class SchedulingService {
     private readonly guildAccess: GuildAccessService,
     @Optional() private readonly nudge?: GameActivityNudge,
     @Optional() private readonly events?: EventEmitter2,
+    // ROK-2372: the LFG grouping adapters (global PluginHostModule).
+    @Optional() private readonly pluginRegistry?: PluginRegistryService,
   ) {}
 
   /**
@@ -106,7 +109,10 @@ export class SchedulingService {
     if (match.lineupId !== lineupId)
       throw new NotFoundException('Match not found in this lineup');
     const { pollMatch, lineup, members, slots, voterCount } =
-      await loadSchedulePollInputs(this.db, match, matchId);
+      await loadSchedulePollInputs(this.db, match, matchId, {
+        lfgGrouping: this.pluginRegistry,
+        logger: this.logger,
+      });
     const viewer = userId === null ? null : { id: userId, role: callerRole };
     if (lineup) await assertCallerMayViewPoll(this.db, lineup, viewer);
     // ROK-1302: a lineup that opted out of the scheduling phase has no poll —
@@ -343,6 +349,7 @@ export class SchedulingService {
           pollEmbed: this.pollEmbed,
           logger: this.logger,
           events: this.events,
+          lfgGrouping: this.pluginRegistry,
         },
         match,
         slot,

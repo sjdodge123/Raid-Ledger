@@ -34,6 +34,8 @@ import {
 } from './scheduling-poll-hub.helpers';
 import { shareFieldsForViewer } from '../standalone-poll/standalone-poll-share.helpers';
 import { lockInRecoverableField } from './scheduling-lockin-recovery.helpers';
+import type { LfgPollCarryoverDeps } from '../../lfg/lfg-poll-carryover.helpers';
+import { loadMatchLfgGroup } from './scheduling-poll-lfg.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
 type TerminalArgs = Parameters<typeof resolvePollTerminalState>;
@@ -46,8 +48,13 @@ type TerminalArgs = Parameters<typeof resolvePollTerminalState>;
  * create-form prefill when the organizer locks a time in.
  */
 export async function loadSchedulePollInputs<
-  M extends { gameId: number; lineupId: number },
->(db: Db, match: M, matchId: number) {
+  M extends { gameId: number; lineupId: number; linkedEventId: number | null },
+>(
+  db: Db,
+  match: M,
+  matchId: number,
+  lfg: Omit<LfgPollCarryoverDeps, 'db'> | null = null,
+) {
   const [gameInfo, [lineup], members, slots, voterCount, followupForEventId] =
     await Promise.all([
       resolveGameInfo(db, match.gameId),
@@ -57,11 +64,16 @@ export async function loadSchedulePollInputs<
       countUniqueVoters(db, matchId),
       findFollowupSourceEventId(db, matchId),
     ]);
+  // ROK-2372: the LFG group this poll came from (drives the lock-in pre-fill).
+  const lfgGroup = lfg
+    ? await loadMatchLfgGroup({ ...lfg, db }, matchId, match.linkedEventId)
+    : null;
   const pollMatch = {
     ...match,
     ...gameInfo,
     lineupCreatedById: lineup?.createdBy ?? null,
     followupForEventId,
+    lfgGroup,
   };
   return { pollMatch, lineup, members, slots, voterCount };
 }
