@@ -40,7 +40,7 @@
 }
 
 .taste-radar__title-prefix {
-    color: #71717a;
+    color: var(--color-dim);
 }
 
 .taste-radar__chart-wrap {
@@ -135,7 +135,7 @@
 }
 
 .intensity-badge__sep {
-    color: #71717a;
+    color: var(--color-dim);
     padding: 0 0.125rem;
 }
 
@@ -263,12 +263,6 @@
     [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
     .intensity-badge__intensity {
     color: #0f172a;
-}
-
-:is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
-    [data-scheme="dawn"], [data-scheme="holy"], [data-scheme="celestial"])
-    .taste-radar__title-prefix {
-    color: #64748b;
 }
 
 :is([data-scheme="light"], [data-scheme="quest-log"], [data-scheme="sky"],
