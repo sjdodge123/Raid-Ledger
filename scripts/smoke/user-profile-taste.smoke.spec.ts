@@ -14,7 +14,7 @@
  * expected to fail until ROK-949 implementation lands.
  */
 import { test, expect } from './base';
-import { apiGet, apiPost, getAdminToken } from './api-helpers';
+import { TASTE_PROFILE_AXIS_POOL } from '@raid-ledger/contract';
 
 const INTENSITY_TIER_NAMES = [
     'Hardcore',
@@ -63,53 +63,42 @@ async function navigateToUserProfile(
     return targetHref;
 }
 
-interface ArchetypeProbe {
-    archetype?: unknown;
-    dimensions?: Record<string, unknown>;
-}
+/**
+ * The longest label the archetype enum can compose (42 chars). Uppercased at
+ * the header pill's 11px with 0.06em tracking it is ~300px wide, more than the
+ * whole ~279px header row of the 375px profile card, so it cannot fit unless
+ * the pill truncates.
+ */
+const LONG_ARCHETYPE = {
+    intensityTier: 'Dedicated',
+    vectorTitles: ['Last One Standing', 'Nightcrawler'],
+    descriptions: { tier: 'Stub tier copy.', titles: ['Stub.', 'Stub.'] },
+} as const;
 
 /**
- * First seeded user whose header shows the pill. Mirrors the page's own rule
- * (`useHeaderArchetype` + `isEmptyTasteProfile`): an archetype AND at least
- * one non-zero taste dimension.
+ * Serve every `/users/:id/taste-profile` read with a non-empty profile carrying
+ * LONG_ARCHETYPE, so the header pill is deterministic for whichever user the
+ * test opens (no seed dependency, no probing).
  */
-async function firstUserWithArchetype(token: string): Promise<number | null> {
-    const list = (await apiGet(token, '/users?limit=100')) as
-        | { data?: Array<{ id: number }> }
-        | Array<{ id: number }>
-        | null;
-    const users = Array.isArray(list) ? list : (list?.data ?? []);
-    for (const user of users) {
-        const taste = (await apiGet(
-            token,
-            `/users/${user.id}/taste-profile`,
-        )) as ArchetypeProbe | null;
-        const hasSignal = Object.values(taste?.dimensions ?? {}).some(
-            (v) => typeof v === 'number' && v !== 0,
-        );
-        if (taste?.archetype && hasSignal) return user.id;
-    }
-    return null;
-}
-
-/**
- * A user guaranteed to render the header archetype pill. When the seed has
- * none yet, the DEMO_MODE fixture endpoint seeds taste signals (additive —
- * it never deletes) and rebuilds archetypes, then we look again. No pill
- * user after that is a hard failure, never a skip.
- */
-async function findUserWithArchetype(): Promise<number> {
-    const token = await getAdminToken();
-    const existing = await firstUserWithArchetype(token);
-    if (existing !== null) return existing;
-    await apiPost(token, '/admin/test/reseed-taste-profiles');
-    const seeded = await firstUserWithArchetype(token);
-    if (seeded === null) {
-        throw new Error(
-            'No user has a taste archetype even after POST /admin/test/reseed-taste-profiles',
-        );
-    }
-    return seeded;
+async function stubLongArchetype(
+    page: import('@playwright/test').Page,
+): Promise<void> {
+    const dimensions = Object.fromEntries(
+        TASTE_PROFILE_AXIS_POOL.map((axis, i) => [axis, i === 0 ? 80 : 0]),
+    );
+    await page.route(/\/users\/(\d+)\/taste-profile(\?.*)?$/, (route) => {
+        const match = /\/users\/(\d+)\/taste-profile/.exec(route.request().url());
+        return route.fulfill({
+            json: {
+                userId: Number(match?.[1] ?? 0),
+                dimensions,
+                intensityMetrics: { intensity: 60, focus: 50, breadth: 50, consistency: 50 },
+                archetype: LONG_ARCHETYPE,
+                coPlayPartners: [],
+                computedAt: new Date().toISOString(),
+            },
+        });
+    });
 }
 
 test.describe('User profile taste section', () => {
@@ -234,19 +223,21 @@ test.describe('User profile taste section', () => {
     test('header keeps the avatar round and the archetype pill inside the viewport', async ({
         page,
     }) => {
-        // A long archetype label ("Regular Socialite & Companion") used to
-        // squeeze the avatar into an oval and push the pill off a 375px
-        // phone. Runs on both projects; the mobile one is the regression,
-        // pinned to the 375px width it was reported at (Pixel 5 is 393px).
+        // A long archetype label used to squeeze the avatar into an oval and
+        // push the pill off a 375px phone. Runs on every project; the mobile
+        // one is the regression, pinned to the 375px width it was reported at
+        // (Pixel 5 is 393px). The stubbed label is too wide for the 375px row
+        // without the fix: either the avatar shrinks (not round) or it holds
+        // 96px and the pill's right edge lands past the viewport.
         if (test.info().project.name === 'mobile') {
             await page.setViewportSize({ width: 375, height: 812 });
         }
-        const userId = await findUserWithArchetype();
-        await page.goto(`/users/${userId}`);
+        await stubLongArchetype(page);
+        const href = await navigateToUserProfile(page);
 
         const header = page.locator('.user-profile-header').first();
         const pill = header.locator('.archetype-pill');
-        await expect(pill, `user ${userId} has an archetype, so the header must show its pill`).toBeVisible({
+        await expect(pill, `${href} serves a stubbed archetype, so the header must show its pill`).toBeVisible({
             timeout: 15_000,
         });
 
