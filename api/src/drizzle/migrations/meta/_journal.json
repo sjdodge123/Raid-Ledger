@@ -2290,6 +2290,13 @@
       "when": 1796090072307,
       "tag": "0327_lfg_cleared_hand_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 328,
+      "version": "7",
+      "when": 1796363743393,
+      "tag": "0328_game_activity_rollup_backfill",
+      "breakpoints": true
     }
   ]
 }
