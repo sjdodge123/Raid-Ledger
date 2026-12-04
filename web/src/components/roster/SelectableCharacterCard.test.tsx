@@ -20,6 +20,7 @@ import { render, screen } from '@testing-library/react';
 import type { CharacterDto } from '@raid-ledger/contract';
 import { SelectableCharacterCard } from './SelectableCharacterCard';
 import { activateWowPlugin } from '../../test/activate-wow-plugin';
+import { renderWithProviders } from '../../test/render-helpers';
 import { usePluginStore } from '../../stores/plugin-store';
 
 // ROK-2359: class icon + pills reach the card through the WoW plugin's slots, so it is active by default here.
@@ -34,6 +35,15 @@ vi.mock('../../plugins/wow/lib/profession-icons', () => ({
     },
     professionNameToSlug: (name: string) =>
         name.toLowerCase().replace(/\s+/g, '-'),
+}));
+
+// ROK-2407: the class-icon slot resolves the character's gameId through the registry (3 = WoW, 9 = BG3).
+vi.mock('../../hooks/use-game-registry', () => ({
+    useGameRegistry: () => ({
+        games: [{ id: 3, slug: 'world-of-warcraft' }, { id: 9, slug: 'baldurs-gate-3' }],
+        isLoading: false,
+        error: null,
+    }),
 }));
 
 vi.mock('../../plugins/wow/lib/class-icons', () => ({
@@ -262,7 +272,13 @@ describe('SelectableCharacterCard — WoW slots hide while the plugin is inactiv
     });
 
     it('renders the class icon while the WoW plugin is active', () => {
-        const { container } = render(<SelectableCharacterCard character={createMockCharacter()} isSelected={false} onSelect={vi.fn()} />);
+        const { container } = renderWithProviders(<SelectableCharacterCard character={createMockCharacter({ gameId: 3 })} isSelected={false} onSelect={vi.fn()} />);
         expect(container.querySelector('img[src="https://render.example/class.jpg"]'), 'class icon via the slot').not.toBeNull();
+    });
+
+    it('ROK-2407: renders no class icon for a non-WoW character whose class shares a WoW name', () => {
+        const { container } = renderWithProviders(<SelectableCharacterCard character={createMockCharacter({ gameId: 9, class: 'Paladin', gameVariant: null })} isSelected={false} onSelect={vi.fn()} />);
+        expect(container.querySelector('img[src="https://render.example/class.jpg"]'), 'BG3 Paladin has no WoW icon').toBeNull();
+        expect(screen.getByText('Paladin')).toBeInTheDocument();
     });
 });
