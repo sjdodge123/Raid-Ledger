@@ -34,6 +34,9 @@ vi.mock('../../hooks/use-game-registry', () => ({
     useEventTypes: vi.fn(() => ({ data: { data: [
         { id: 7, name: 'Raid', slug: 'raid', defaultPlayerCap: 10 },
         { id: 8, name: 'Dungeon', slug: 'dungeon', defaultPlayerCap: 5, requiresComposition: true, defaultDurationMinutes: 90 },
+        // ROK-2372 verify step 5: the 20-man type is listed before the 40-man one, as on a Classic game.
+        { id: 9, name: '20-Man Raid', slug: 'classic-20-raid', defaultPlayerCap: 20, requiresComposition: true, defaultDurationMinutes: 150 },
+        { id: 10, name: '40-Man Raid', slug: 'classic-40-raid', defaultPlayerCap: 40, requiresComposition: true, defaultDurationMinutes: 180 },
     ] } })),
 }));
 vi.mock('../../hooks/use-want-to-play', () => ({ useWantToPlay: vi.fn(() => ({ count: 0, isLoading: false })) }));
@@ -48,6 +51,7 @@ vi.mock('./game-search-input', () => ({ GameSearchInput: vi.fn(() => <div data-t
 
 const GAME = { id: 5, name: 'WoW Forever', slug: 'wow-forever', coverUrl: null };
 const WC = { id: 90000004, name: 'Wailing Caverns', shortName: 'WC', category: 'dungeon', minimumLevel: 15, maximumLevel: 25 };
+const BWL = { id: 90000101, name: 'Blackwing Lair', shortName: 'BWL', category: 'raid', minimumLevel: 60, maximumLevel: 60, maxPlayers: null };
 const LOCK_IN = { schedulingMatchId: 41, schedulingLineupId: 40, initialStartTime: '2030-01-08T20:00:00.000Z' };
 
 function renderForm(props: Parameters<typeof CreateEventForm>[0]) {
@@ -71,6 +75,20 @@ describe('CreateEventForm — LFG lock-in pre-fill (ROK-2372)', () => {
         expect(screen.getByRole('combobox', { name: 'Event Type' })).toHaveValue('8');
         expect(slots()).toEqual(['2', '3', '5']);
         expect(screen.getByLabelText('Max Attendees')).toHaveValue(10);
+    });
+
+    it("picks the raid's own size — 40-Man Raid and its duration — for a 40-player raid (verify step 5)", () => {
+        renderForm({ ...LOCK_IN, initialGame: GAME, initialInstances: [BWL], initialTitle: 'Blackwing Lair', initialRoster: { tank: 4, healer: 10, dps: 26 } });
+        expect(screen.getByRole('combobox', { name: 'Event Type' })).toHaveValue('10');
+        expect(screen.getByRole('radio', { name: '3h' })).toBeChecked();
+        expect(slots()).toEqual(['4', '10', '26']);
+        expect(screen.getByLabelText('Max Attendees')).toHaveValue(40);
+    });
+
+    it('lets the organizer switch the auto-picked raid type', () => {
+        renderForm({ ...LOCK_IN, initialGame: GAME, initialInstances: [BWL], initialTitle: 'Blackwing Lair', initialRoster: { tank: 4, healer: 10, dps: 26 } });
+        fireEvent.change(screen.getByRole('combobox', { name: 'Event Type' }), { target: { value: '9' } });
+        expect(screen.getByRole('combobox', { name: 'Event Type' })).toHaveValue('9');
     });
 
     it('leaves the pre-filled title editable', () => {

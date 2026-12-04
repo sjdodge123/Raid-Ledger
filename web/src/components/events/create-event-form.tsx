@@ -227,7 +227,7 @@ function GameContentSection({ form, setForm, errors, setErrors, registryGameId, 
                 onTitleChange={(title, isAuto) => { setForm((prev) => ({ ...prev, title, titleIsAutoSuggested: isAuto })); if (!isAuto && errors.title) setErrors((prev) => { const next = { ...prev }; delete next.title; return next; }); }}
                 onDescriptionChange={(description, isAuto) => setForm((prev) => ({ ...prev, description, descriptionIsAutoSuggested: isAuto }))}
                 onSelectedInstancesChange={(instances) => setForm((prev) => ({ ...prev, selectedInstances: instances }))}
-                onEventTypeDefaults={onEventTypeDefaults} autoMatchAppliesDefaults={planPrefill} onAutoMatchDefaults={onAutoMatchDefaults}
+                onEventTypeDefaults={onEventTypeDefaults} autoMatchAppliesDefaults={planPrefill} onAutoMatchDefaults={onAutoMatchDefaults} autoMatchPlayerCount={rosterPrefill ? rosterPrefill.tank + rosterPrefill.healer + rosterPrefill.dps : null}
                 interestCount={interestCount} interestLoading={interestLoading}
                 slotBetween={<><div className="border-t border-edge-subtle -mx-0" /><h3 className="text-sm font-semibold text-muted uppercase tracking-wider">Details</h3></>}
             />
