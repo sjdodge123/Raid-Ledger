@@ -366,7 +366,7 @@ runcmd:
       pid="$(systemctl show -p MainPID --value "$u.service")"
       [ "${pid:-0}" -gt 0 ] && [ "$(cat "/proc/$pid/oom_score_adj")" -gt -900 ] && echo -900 > "/proc/$pid/oom_score_adj"
     done
-  - systemctl restart systemd-zram-setup@zram0.service
+  - systemctl start systemd-zram-setup@zram0.service
   - sysctl -p /etc/sysctl.d/99-rl-resilience.conf
   - systemctl enable --now earlyoom.service
   - systemctl restart earlyoom.service

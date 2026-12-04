@@ -11,9 +11,13 @@
 #   4. arm a transient systemd timer (survives the SSH session dropping) that
 #      runs the revert script after RL_NET_REVERT_AFTER seconds;
 #   5. networkctl reload + reconfigure eth0;
-#   6. eth0 must hold an IPv4 address with KeepConfiguration for 3 s in a row
-#      within RL_NET_VERIFY_SECS — then the timer is cancelled; otherwise the
-#      previous file is restored now.
+#   6. eth0 must hold an IPv4 address and a default route, networkd must report
+#      it routable + configured, with KeepConfiguration, for 3 s in a row within
+#      RL_NET_VERIFY_SECS — then the timer is cancelled (and must not have
+#      fired); otherwise the previous file is restored now.
+# Steps 3-6 run DETACHED from the SSH session (own process, stdio to
+# $STATE_DIR/netplan-confirm.log, HUP/PIPE ignored): the reconfigure blip can
+# drop the session, and that must not kill the step that cancels the timer.
 NET_PREV="$STATE_DIR/90-rl-eth0-resilience.yaml.prev"
 NET_REVERT="$STATE_DIR/netplan-revert.sh"
 NET_UNIT=rl-netplan-revert
@@ -92,10 +96,15 @@ net_revert() { # net_revert <reason>
     else fail_step "revert script failed — check /etc/netplan, then: netplan generate && networkctl reload"; fi
 }
 
+eth0_link_ok() { # networkctl list: IDX LINK TYPE OPERATIONAL SETUP
+    [[ "$(networkctl list --no-legend eth0 2>/dev/null | awk '{print $4, $5}')" == "routable configured" ]]
+}
+eth0_has_route() { [[ -n "$(ip -4 route show default dev eth0 2>/dev/null)" ]]; }
+
 net_verify() {
     local i ok=0
     for (( i = 0; i < NET_VERIFY_SECS; i++ )); do
-        if eth0_has_addr && keepconf_live; then
+        if eth0_has_addr && eth0_has_route && eth0_link_ok && keepconf_live; then
             ok=$((ok + 1)); (( ok >= 3 )) && return 0
         else
             ok=0
@@ -113,6 +122,27 @@ net_apply_live() {
     fi
     write_revert_script || return 1
     write_file "$NET_PATH" 0600 || return 1
+    net_confirm_detached
+}
+
+# Run net_commit in its own process that outlives this shell: if the SSH
+# session drops (most likely during the reconfigure), it still verifies and
+# cancels or reverts. Its FAILED lines are carried back into FAILED_STEPS.
+net_confirm_detached() {
+    local log="$STATE_DIR/netplan-confirm.log" pid rc line
+    : > "$log" || { fail_step "write $log"; return 1; }
+    say "eth0 confirm step detached (survives an SSH drop); log: ${log#"$ROOT"}"
+    ( trap '' HUP PIPE; net_commit ) </dev/null >"$log" 2>&1 &
+    pid=$!
+    wait "$pid"; rc=$?
+    cat "$log"
+    while IFS= read -r line; do
+        [[ "$line" == "apply-resilience: FAILED: "* ]] && FAILED_STEPS+=("${line#apply-resilience: FAILED: }")
+    done < "$log"
+    return "$rc"
+}
+
+net_commit() {
     if ! sys netplan generate; then net_revert "netplan generate rejected the new file"; return 1; fi
     systemctl stop "$NET_UNIT.timer" >/dev/null 2>&1
     systemctl reset-failed "$NET_UNIT.timer" "$NET_UNIT.service" >/dev/null 2>&1
@@ -123,12 +153,24 @@ net_apply_live() {
         net_revert "networkctl failed"; return 1
     fi
     if ! net_verify; then
-        net_revert "eth0 did not hold an IPv4 address with KeepConfiguration within ${NET_VERIFY_SECS}s"
+        net_revert "eth0 did not hold an IPv4 address, a default route and a routable/configured link with KeepConfiguration within ${NET_VERIFY_SECS}s"
         return 1
     fi
-    if sys systemctl stop "$NET_UNIT.timer"; then
-        say "eth0 kept its address with KeepConfiguration; revert timer cancelled"
-    else
-        say "the revert timer is still armed and will restore the previous file in ${NET_REVERT_AFTER}s: run 'systemctl stop $NET_UNIT.timer'"
+    net_cancel_timer
+}
+
+net_cancel_timer() {
+    local started
+    if ! systemctl stop "$NET_UNIT.timer" >/dev/null 2>&1 && systemctl is-active --quiet "$NET_UNIT.timer"; then
+        fail_step "eth0 step: could not cancel the revert timer — run 'systemctl stop $NET_UNIT.timer' within ${NET_REVERT_AFTER}s"
+        return 1
     fi
+    # Fired already? Its service has a start time, or (once garbage-collected)
+    # the revert has put the previous file back.
+    started="$(systemctl show -p ExecMainStartTimestampMonotonic --value "$NET_UNIT.service" 2>/dev/null)"
+    if [[ -n "$started" && "$started" != 0 ]] || ! file_matches "$NET_PATH" || ! keepconf_live; then
+        fail_step "eth0 step: the revert timer fired before the cancel — the previous file is back; re-run"
+        return 1
+    fi
+    say "eth0 verified (address, default route, routable/configured, KeepConfiguration); revert timer cancelled"
 }

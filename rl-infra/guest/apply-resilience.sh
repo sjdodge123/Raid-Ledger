@@ -46,6 +46,9 @@ RL_TASKS_DIR="${RL_TASKS_DIR:-/srv/rl-infra/state/tasks}"
 RL_ADMISSION_FILE="${RL_ADMISSION_FILE:-/srv/rl-infra/state/admission.json}"
 NET_VERIFY_SECS="${RL_NET_VERIFY_SECS:-45}"
 NET_REVERT_AFTER="${RL_NET_REVERT_AFTER:-120}"
+if (( NET_REVERT_AFTER < NET_VERIFY_SECS + 60 )); then # margin for a slow networkctl on a wedged networkd
+    echo "apply-resilience: RL_NET_REVERT_AFTER ($NET_REVERT_AFTER) must be >= RL_NET_VERIFY_SECS ($NET_VERIFY_SECS) + 60" >&2; exit 2
+fi
 STATE_DIR="$ROOT/var/lib/rl-resilience"
 NET_PATH=/etc/netplan/90-rl-eth0-resilience.yaml
 PACKAGES=(systemd-zram-generator earlyoom qemu-guest-agent)
@@ -264,7 +267,13 @@ fi
 # ---- follow-up actions, only for groups that changed or are not live ----------
 has() { [[ "$ACT" == *" $1 "* ]]; }
 if has zram || has oom || has watchdog || has journald || has earlyoom; then sys systemctl daemon-reload; fi
-if has packages || has zram; then sys systemctl restart systemd-zram-setup@zram0.service; fi
+# Only ever START zram0: restarting it swapoffs a possibly full device under
+# memory pressure. A changed size on an active zram0 waits for the next boot.
+if has zram; then
+    if live && swapon --show=NAME --noheadings 2>/dev/null | grep -q zram0; then
+        say "zram0 already active — the new zram-generator.conf applies at the next boot"
+    else sys systemctl start systemd-zram-setup@zram0.service; fi
+fi
 has sysctl && sys sysctl -p /etc/sysctl.d/99-rl-resilience.conf
 if has packages || has earlyoom; then sys systemctl enable earlyoom.service && sys systemctl restart earlyoom.service; fi
 has packages && sys systemctl start qemu-guest-agent.service

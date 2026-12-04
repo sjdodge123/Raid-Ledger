@@ -34,11 +34,16 @@ if [[ -n "${STUB_FAIL:-}" && "$n $*" =~ $STUB_FAIL ]]; then exit 1; fi
 case "$n" in
   systemctl) case "$1" in
       is-enabled|is-active) [[ " ${STUB_LIVE_UNITS:-} " == *" ${3:-} "* ]]; exit ;;
-      show) echo 0 ;;
+      show) [[ "$*" == *ExecMainStartTimestampMonotonic* ]] && { echo "${STUB_REVERT_STARTED:-0}"; exit 0; }; echo 0 ;;
     esac ;;
   swapon) [[ "${STUB_SWAP:-1}" == 1 ]] && echo /dev/zram0 ;;
   sysctl) case "$*" in "-n vm.swappiness") echo 100 ;; "-n vm.min_free_kbytes") echo 131072 ;; esac ;;
-  ip) [[ "${STUB_ADDR:-1}" == 1 ]] && echo "2: eth0    inet 192.168.0.132/24 brd 192.168.0.255 scope global eth0" ;;
+  ip) if [[ "$*" == *route* ]]; then [[ "${STUB_ROUTE:-1}" == 1 ]] && echo "default via 192.168.0.1 dev eth0 proto dhcp"
+      else [[ "${STUB_ADDR:-1}" == 1 ]] && echo "2: eth0    inet 192.168.0.132/24 brd 192.168.0.255 scope global eth0"; fi ;;
+  networkctl) case "$1" in
+      list) echo "  2 eth0 ether ${STUB_OPER:-routable} ${STUB_SETUP:-configured}" ;;
+      reconfigure) [[ -n "${STUB_RECONF_DELAY:-}" ]] && /bin/sleep "$STUB_RECONF_DELAY" ;;
+    esac ;;
   netplan)
     [[ "$1" == get ]] && { echo "${STUB_DHCP4:-true}"; exit 0; }
     if [[ "$1" == generate ]]; then
@@ -89,7 +94,15 @@ check "state: earlyoom pending" "$(has "$OUT" 'PENDING: /etc/default/earlyoom')"
 check "state: zram pending" "$(has "$OUT" 'PENDING: /etc/systemd/zram-generator.conf')" "yes"
 check "state: not 'already applied'" "$(has "$OUT" 'already applied')" "no"
 check "state: earlyoom restarted" "$(grep -c '^systemctl restart earlyoom.service' "$LOG")" "1"
-check "state: zram0 set up again" "$(grep -c '^systemctl restart systemd-zram-setup@zram0.service' "$LOG")" "1"
+check "state: zram0 started (not restarted)" "$(grep -c '^systemctl start systemd-zram-setup@zram0.service' "$LOG")" "1"
+check "state: zram0 never restarted" "$(grep -c '^systemctl restart systemd-zram-setup' "$LOG")" "0"
+
+# 3b. zram config changed while zram0 is active → no swapoff/restart under load
+echo '# stale' > "$ROOT/etc/systemd/zram-generator.conf"
+OUT="$(STUB_LIVE_UNITS="$LIVE_ALL" run)"; RC=$?
+check "zram active: exit 0" "$RC" "0"
+check "zram active: zram0 not touched" "$(grep -c 'systemd-zram-setup' "$LOG")" "0"
+check "zram active: size applies at next boot" "$(has "$OUT" 'applies at the next boot')" "yes"
 
 # 4. a failed step → exit 1, step named, no success line
 OUT="$(STUB_LIVE_UNITS="rl-net-watchdog.timer" STUB_FAIL='^systemctl restart earlyoom' run)"; RC=$?
@@ -120,6 +133,38 @@ OUT="$(STUB_LIVE_UNITS="$LIVE_ALL" STUB_DHCP4=false run --dry-run)"; RC=$?
 check "preflight dhcp4 (dry run too): exit 1" "$RC" "1"
 check "preflight dhcp4: named" "$(has "$OUT" "dhcp4 is 'false'")" "yes"
 check "preflight dhcp4: file untouched" "$(cat "$NETPLAN")" "$OLD"
+
+# 8. networkd marks eth0 failed (address kept) → not verified, restored
+OUT="$(STUB_LIVE_UNITS="$LIVE_ALL" STUB_SETUP=failed run)"; RC=$?
+check "link failed: exit 1" "$RC" "1"
+check "link failed: reverts" "$(has "$OUT" 'did not hold an IPv4 address.*restoring the previous netplan file')" "yes"
+check "link failed: previous file restored" "$(cat "$NETPLAN")" "$OLD"
+check "link failed: reads networkd link state" "$(has "$(cat "$LOG")" '^networkctl list --no-legend eth0')" "yes"
+
+# 9. default route gone (address kept) → not verified, restored
+OUT="$(STUB_LIVE_UNITS="$LIVE_ALL" STUB_ROUTE=0 run)"; RC=$?
+check "no route: exit 1" "$RC" "1"
+check "no route: previous file restored" "$(cat "$NETPLAN")" "$OLD"
+
+# 10. the SSH session drops during the reconfigure blip → the confirm step still
+#     cancels the revert timer (it runs detached, its log survives)
+(STUB_LIVE_UNITS="$LIVE_ALL" STUB_RECONF_DELAY=1 run 2>&1) | grep -m1 -qE 'run: networkctl reconfigure eth0|confirm step detached'
+check "session drop: timer still cancelled after reconfigure" "$(order '^networkctl reconfigure eth0' '^systemctl stop rl-netplan-revert.timer')" "yes"
+check "session drop: new file kept" "$(grep -c 'critical: true' "$NETPLAN")" "1"
+check "session drop: confirm log kept" "$(grep -c 'revert timer cancelled' "$ROOT/var/lib/rl-resilience/netplan-confirm.log" 2>/dev/null)" "1"
+
+# 11. the revert timer fired before the cancel → reported, not "cancelled"
+printf '%s\n' "$OLD" > "$NETPLAN"
+OUT="$(STUB_LIVE_UNITS="$LIVE_ALL" STUB_REVERT_STARTED=987654 run)"; RC=$?
+check "timer fired: exit 1" "$RC" "1"
+check "timer fired: named" "$(has "$OUT" 'FAILED: .*revert timer fired before the cancel')" "yes"
+check "timer fired: no 'cancelled' claim" "$(has "$OUT" 'revert timer cancelled')" "no"
+
+# 12. verify window must leave a margin under the revert timer
+printf '%s\n' "$OLD" > "$NETPLAN"
+OUT="$(STUB_LIVE_UNITS="$LIVE_ALL" RL_NET_REVERT_AFTER=30 run 2>&1)"; RC=$?
+check "timer margin: exit 2" "$RC" "2"
+check "timer margin: nothing armed" "$(grep -c '^systemd-run' "$LOG")" "0"
 
 echo "$CURRENT_TEST_FILE: $PASS passed, $FAIL failed"
 (( FAIL == 0 ))
