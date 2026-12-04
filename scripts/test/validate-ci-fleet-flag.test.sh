@@ -119,6 +119,10 @@ make_stub_bin() {
 #!/usr/bin/env bash
 [[ -n "${STUB_DOCKER_ARGV_FILE:-}" ]] && echo "$*" >>"$STUB_DOCKER_ARGV_FILE"
 if [[ "$1" == "exec" && "$*" == *"redis-cli ping"* ]]; then echo "PONG"; fi
+# Answer the allinone health probe too: without it, a branch whose diff
+# carries container files sent every --fleet invoke through the full 120 s
+# _wait_for_container_health poll (TDB T1).
+if [[ "$1" == "exec" && "$*" == *"/health"* ]]; then echo '{"status":"ok"}'; fi
 exit 0
 EOF
     cat >"$stub_dir/npm" <<'EOF'
