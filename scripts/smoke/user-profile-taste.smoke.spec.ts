@@ -65,9 +65,14 @@ async function navigateToUserProfile(
 
 interface ArchetypeProbe {
     archetype?: unknown;
+    dimensions?: Record<string, unknown>;
 }
 
-/** First seeded user whose taste profile carries an archetype. */
+/**
+ * First seeded user whose header shows the pill. Mirrors the page's own rule
+ * (`useHeaderArchetype` + `isEmptyTasteProfile`): an archetype AND at least
+ * one non-zero taste dimension.
+ */
 async function firstUserWithArchetype(token: string): Promise<number | null> {
     const list = (await apiGet(token, '/users?limit=100')) as
         | { data?: Array<{ id: number }> }
@@ -79,7 +84,10 @@ async function firstUserWithArchetype(token: string): Promise<number | null> {
             token,
             `/users/${user.id}/taste-profile`,
         )) as ArchetypeProbe | null;
-        if (taste?.archetype) return user.id;
+        const hasSignal = Object.values(taste?.dimensions ?? {}).some(
+            (v) => typeof v === 'number' && v !== 0,
+        );
+        if (taste?.archetype && hasSignal) return user.id;
     }
     return null;
 }
