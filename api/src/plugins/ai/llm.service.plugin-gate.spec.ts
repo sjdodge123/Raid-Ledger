@@ -187,6 +187,7 @@ describe('LlmService refuses while the AI plugin is inactive (ROK-2368)', () => 
         service,
         {} as GameTasteService,
         cooldown as unknown as AiQuotaCooldownService,
+        plugins as unknown as PluginRegistryService,
       );
       const logSpy = jest
         .spyOn(Logger.prototype, 'log')

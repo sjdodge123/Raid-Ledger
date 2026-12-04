@@ -68,6 +68,9 @@ export class OllamaSetupService implements OnApplicationBootstrap {
   @OnEvent(PLUGIN_EVENTS.ACTIVATED)
   async onPluginActivated({ slug }: { slug: string }): Promise<void> {
     if (slug !== AI_MANIFEST.id) return;
+    // ROK-2399: the registry refreshes its cache before it emits, so this is
+    // true on a real activation and false if AI went off again meanwhile.
+    if (!this.plugins.isActive(AI_MANIFEST.id)) return;
     await this.autoRecover();
   }
 

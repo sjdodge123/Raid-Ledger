@@ -178,15 +178,30 @@ describe('ROK-2369 deactivate inventory', () => {
 
   it('pins every checked handler and how it reaches its gate', () => {
     const raw = loadRawSources(path.resolve(__dirname, '../..'));
+    const noop = (): undefined => undefined;
     const index = new Map<string, object>([
+      ['AiChatListener', { onBotConnected: noop }],
+      ['AiSuggestionsPreGenProcessor', { process: noop }],
+      [
+        'OllamaSetupService',
+        { onPluginActivated: noop, onPluginInstalled: noop },
+      ],
       ['ValheimSteamLinkListener', { handleLinked: () => undefined }],
       ['ValheimClaimSuggestListener', { onBotConnected: () => undefined }],
       ['ServerHubMembershipService', { onPresenceChanged: () => undefined }],
     ]);
     const inv = checkedHandlerTargets(raw, index);
     const dir = 'plugins/valheim/armory/identity';
+    const ai = 'plugins/ai';
     expect(inv.unresolved).toEqual([]);
     expect(inv.targets.map((t) => [t.key, t.gate])).toEqual([
+      [`${ai}/ai-chat/ai-chat.listener.ts#onBotConnected`, 'callback'],
+      [
+        `${ai}/ai-suggestions/pre-gen.processor.ts#AiSuggestionsPreGenProcessor.process`,
+        'direct',
+      ],
+      [`${ai}/providers/ollama-setup.service.ts#onPluginActivated`, 'direct'],
+      [`${ai}/providers/ollama-setup.service.ts#onPluginInstalled`, 'direct'],
       [
         'plugins/pelican/hub/server-hub-membership.service.ts#onPresenceChanged',
         'direct',
@@ -199,7 +214,10 @@ describe('ROK-2369 deactivate inventory', () => {
   it('pins the gateway callbacks the integration spec cannot fire', () => {
     const raw = loadRawSources(path.resolve(__dirname, '../..'));
     // A new gateway callback lands here: give it its own unit coverage.
+    // ai-chat's two: ai-chat.listener.spec.ts drives them through the binding.
     expect(checkedHandlerTargets(raw, new Map()).skipped).toEqual([
+      'plugins/ai/ai-chat/ai-chat.listener.ts#messageCreate[0]',
+      'plugins/ai/ai-chat/ai-chat.listener.ts#interactionCreate[1]',
       'plugins/valheim/armory/identity/valheim-claim-suggest.listener.ts#interactionCreate[0]',
     ]);
   });

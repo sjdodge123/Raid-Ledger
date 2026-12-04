@@ -9,6 +9,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import {
+  PluginActiveGuard,
+  RequirePlugin,
+} from '../../plugin-host/plugin-active.guard';
 import type { AiSuggestionsResponseDto } from '@raid-ledger/contract';
 import { AiSuggestionsService } from './ai-suggestions.service';
 import { LlmUnavailableError } from './llm-output.helpers';
@@ -29,10 +33,12 @@ import { LlmUnavailableError } from './llm-output.helpers';
  *         `pending` flags)
  *   404 — lineup missing
  *   409 — lineup not in `building` status
+ *   403 — the AI plugin is off (`PluginActiveGuard`, ROK-2399)
  *   503 — no LLM provider configured (or circuit breaker open)
  */
 @Controller('lineups/:id/suggestions')
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(AuthGuard('jwt'), PluginActiveGuard)
+@RequirePlugin('ai')
 export class AiSuggestionsController {
   constructor(private readonly aiSuggestions: AiSuggestionsService) {}
 

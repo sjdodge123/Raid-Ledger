@@ -45,6 +45,9 @@ const STRIPPED: ScanSource[] = RAW.map((s) => ({
 
 const DEMO = 'demo-only';
 const CONTROLLER_ALLOWLIST: ScopeAllowlist = {
+  // DEMO_MODE discovery-category fixture seeder (DemoModeGuard, JWT + admin), ROK-2399 move.
+  'plugins/ai/discovery-categories/demo-test-discovery-categories.controller.ts#DemoTestDiscoveryCategoriesController':
+    DEMO,
   // Withdrawal: delete my data / remove my saves runs while bg3 is off (file header says so).
   'plugins/bg3/me-data/bg3-my-data.controller.ts#Bg3MyDataController':
     'cleanup',
@@ -86,6 +89,8 @@ const CONTROLLER_ALLOWLIST: ScopeAllowlist = {
 /** Cache/token drops: state removal only, must run while off so reactivation is not stale. */
 const CACHE_DROP = 'cleanup';
 const HANDLER_ALLOWLIST: ScopeAllowlist = {
+  // Gateway-listener teardown on bot disconnect; handleDm / handleButton check isActive.
+  'plugins/ai/ai-chat/ai-chat.listener.ts#onBotDisconnected': 'cleanup',
   // Keeps the core sign-in strategy current on a settings save (operator ruling 2026-11-27).
   'plugins/discord/discord-auth.strategy.ts#handleOAuthUpdate': 'core-auth',
   // reconcile → desired → enabledPanelUrl, pelican-presence.supervisor.ts:225.

@@ -47,8 +47,10 @@ describe('OllamaSetupService — recovery on AI plugin activation', () => {
   let events: EventEmitter2;
   let settings: ReturnType<typeof readySettings>;
   let native: ReturnType<typeof stoppedNative>;
+  let isActive: jest.Mock;
 
   beforeEach(async () => {
+    isActive = jest.fn().mockReturnValue(false);
     settings = readySettings();
     native = stoppedNative();
     app = await Test.createTestingModule({
@@ -61,7 +63,7 @@ describe('OllamaSetupService — recovery on AI plugin activation', () => {
         { provide: OllamaNativeService, useValue: native },
         {
           provide: PluginRegistryService,
-          useValue: { isActive: jest.fn().mockReturnValue(false) },
+          useValue: { isActive },
         },
       ],
     }).compile();
@@ -79,7 +81,9 @@ describe('OllamaSetupService — recovery on AI plugin activation', () => {
     expect(settings.get).not.toHaveBeenCalled();
   });
 
+  // The registry refreshes its active cache before it emits ACTIVATED.
   it('restarts the stopped Ollama service when the AI plugin is activated', async () => {
+    isActive.mockReturnValue(true);
     await events.emitAsync(PLUGIN_EVENTS.ACTIVATED, { slug: AI_MANIFEST.id });
     await new Promise((r) => setImmediate(r));
     expect(native.writeSupervisorConfig).toHaveBeenCalledTimes(1);
@@ -87,9 +91,18 @@ describe('OllamaSetupService — recovery on AI plugin activation', () => {
   });
 
   it('also recovers on a runtime install (install emits only INSTALLED)', async () => {
+    isActive.mockReturnValue(true);
     await events.emitAsync(PLUGIN_EVENTS.INSTALLED, { slug: AI_MANIFEST.id });
     await new Promise((r) => setImmediate(r));
     expect(native.startService).toHaveBeenCalledTimes(1);
+  });
+
+  it('ROK-2399: does nothing when AI is already off again by the time ACTIVATED lands', async () => {
+    await events.emitAsync(PLUGIN_EVENTS.ACTIVATED, { slug: AI_MANIFEST.id });
+    await new Promise((r) => setImmediate(r));
+    expect(isActive).toHaveBeenCalledWith(AI_MANIFEST.id);
+    expect(settings.get).not.toHaveBeenCalled();
+    expect(native.startService).not.toHaveBeenCalled();
   });
 
   it('ignores the activation of any other plugin', async () => {
@@ -103,6 +116,7 @@ describe('OllamaSetupService — recovery on AI plugin activation', () => {
     const logError = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
+    isActive.mockReturnValue(true);
     native.getServiceStatus.mockRejectedValue(new Error('supervisor down'));
     await expect(
       events.emitAsync(PLUGIN_EVENTS.ACTIVATED, { slug: AI_MANIFEST.id }),

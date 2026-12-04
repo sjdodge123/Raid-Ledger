@@ -23,6 +23,8 @@ import { LlmQuotaExhaustedError } from '../llm-errors';
 import { AI_SETTING_KEYS } from '../llm.constants';
 import { GameTasteService } from '../../../game-taste/game-taste.service';
 import { AiQuotaCooldownService } from './quota-cooldown.service';
+import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
+import { AI_MANIFEST } from '../ai-manifest';
 import {
   resolveVoterScope,
   type VoterScopeLineup,
@@ -57,11 +59,20 @@ export class AiSuggestionsPreGenProcessor extends WorkerHost {
     private readonly llmService: LlmService,
     private readonly gameTaste: GameTasteService,
     private readonly quotaCooldown: AiQuotaCooldownService,
+    private readonly plugins: PluginRegistryService,
   ) {
     super();
   }
 
   async process(job: Job<AiSuggestionsPreGenJobData>): Promise<void> {
+    // ROK-2399: a job queued before the AI plugin went off does nothing.
+    // Checked before `job.data` is read, so no job shape can get past it.
+    if (!this.plugins.isActive(AI_MANIFEST.id)) {
+      this.logger.log(
+        'AI suggestions pre-gen | outcome=skipped_inactive plugin=off',
+      );
+      return;
+    }
     const { lineupId, reason = 'mutation' } = job.data;
     const start = Date.now();
     try {

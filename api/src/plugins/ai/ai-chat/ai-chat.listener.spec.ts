@@ -67,6 +67,46 @@ describe('AiChatListener — AI plugin gate (ROK-2354)', () => {
     listener = module.get(AiChatListener);
   });
 
+  /** ROK-2399: attach through the binding and return the bound callbacks. */
+  function bound(): Map<string, (arg: unknown) => void> {
+    const on = jest.fn();
+    const client = { on, removeListener: jest.fn() };
+    const clientService = { getClient: () => client };
+    Reflect.set(listener, 'clientService', clientService);
+    listener.onBotConnected();
+    return new Map(
+      on.mock.calls.map((c: unknown[]) => [
+        String(c[0]),
+        c[1] as (arg: unknown) => void,
+      ]),
+    );
+  }
+
+  it('ROK-2399: the bound messageCreate callback stays silent while the AI plugin is off', async () => {
+    plugins.isActive.mockReturnValue(false);
+    const { msg, reply } = dm();
+    Reflect.set(msg, 'channel', { isDMBased: () => true });
+    const onMessage = bound().get('messageCreate');
+    expect(onMessage).toBeDefined();
+    onMessage?.(msg);
+    await new Promise((r) => setImmediate(r));
+    expect(plugins.isActive).toHaveBeenCalledWith('ai');
+    expect(chat.handleInteraction).not.toHaveBeenCalled();
+    expect(reply).not.toHaveBeenCalled();
+  });
+
+  it('ROK-2399: the bound interactionCreate callback refuses an ai:* press while the AI plugin is off', async () => {
+    plugins.isActive.mockReturnValue(false);
+    const { interaction, editReply } = press();
+    Reflect.set(interaction, 'isButton', () => true);
+    const onInteraction = bound().get('interactionCreate');
+    expect(onInteraction).toBeDefined();
+    onInteraction?.(interaction);
+    await new Promise((r) => setImmediate(r));
+    expect(chat.handleInteraction).not.toHaveBeenCalled();
+    expect(editReply).toHaveBeenCalledWith({ content: AI_CHAT_DISABLED_COPY });
+  });
+
   it('ignores a DM (no chat call, no reply) while the AI plugin is off', async () => {
     plugins.isActive.mockReturnValue(false);
     const { msg, reply } = dm();

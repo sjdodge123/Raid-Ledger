@@ -34,6 +34,10 @@ import {
   SuggestionStatusEnum,
 } from '@raid-ledger/contract';
 import { AdminGuard } from '../../../auth/admin.guard';
+import {
+  PluginActiveGuard,
+  RequirePlugin,
+} from '../../plugin-host/plugin-active.guard';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import * as schema from '../../../drizzle/schema';
 import { SETTING_KEYS } from '../../../drizzle/schema';
@@ -74,7 +78,8 @@ function toDto(
 }
 
 @Controller('admin/discovery-categories')
-@UseGuards(AuthGuard('jwt'), AdminGuard)
+@UseGuards(AuthGuard('jwt'), AdminGuard, PluginActiveGuard)
+@RequirePlugin('ai')
 export class DiscoveryCategoriesAdminController {
   constructor(
     @Inject(DrizzleAsyncProvider) private readonly db: Db,
