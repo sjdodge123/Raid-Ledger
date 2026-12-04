@@ -19,6 +19,10 @@
  *      event carries `slotConfig` mmo 1/1/3 and the dungeon in
  *      `contentInstances` (spec §3.4 / §6.2).
  * W7 — a non-WoW `/lfg/<slug>` renders no WoW grouping UI (regression).
+ * W9 — ROK-2372: Find a time on a dungeon group → suggest + vote → Lock this
+ *      time → the create form opens pre-filled with the dungeon's name as the
+ *      title and its 1/1/3 roster → Create Event → the event carries the
+ *      dungeon, the title and mmo 1/1/3.
  * W8 — a lock-in on dungeon A withdraws the locker's `now` hand in dungeon B
  *      (§3.2): `/lfg/<forever>` shows the cleared-hand notice once, the view
  *      acks it, and a reload shows nothing.
@@ -46,7 +50,7 @@
  * unless the test already threw) and hides the seeded hub (there is no hub
  * delete endpoint; the global reset-to-seed wipes it).
  */
-import type { Browser, Page, TestInfo } from '@playwright/test';
+import type { Browser, Locator, Page, TestInfo } from '@playwright/test';
 import { test, expect } from './base';
 import { API_BASE, apiDelete, apiGet, apiPatch, apiPost, apiPut, getAdminToken, pollForCondition } from './api-helpers';
 import { signInOnboardedMember } from './browser-session';
@@ -433,6 +437,85 @@ test('W6: Lock in on a dungeon group creates an event with the 1/1/3 mmo roster 
             expect(event?.slotConfig, 'a 5-player dungeon locks in as mmo 1/1/3').toMatchObject({ type: 'mmo', tank: 1, healer: 1, dps: 3 });
             const names = (event?.contentInstances ?? []).map((c) => c.name);
             expect(names, 'the dungeon is the event content').toContain(must(a.groupLabel, 'dungeon A label'));
+        } finally {
+            if (eventId !== undefined) await apiDelete(w.admin, `/events/${eventId}`).catch(() => undefined);
+        }
+    });
+});
+
+/** Find a time on `key` as gm → the converted poll's `{ lineupId, matchId }`. */
+async function findATime(page: Page, w: World, key: string): Promise<{ lineupId: number; matchId: number }> {
+    await openAsGm(page, w, key);
+    const primary = page.getByTestId('lfg-hero-primary');
+    await expect(primary).toBeEnabled({ timeout: 20_000 });
+    await primary.click();
+    await expect(page.getByTestId('lfg-poll-confirm')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('lfg-poll-confirm-submit').click();
+    await expect(page).toHaveURL(/\/community-lineup\/\d+\/schedule\/\d+$/, { timeout: 30_000 });
+    const m = must(/\/community-lineup\/(\d+)\/schedule\/(\d+)$/.exec(new URL(page.url()).pathname), 'poll url ids');
+    return { lineupId: Number(m[1]), matchId: Number(m[2]) };
+}
+
+/** Suggest one slot ten days out as gm (suggesting auto-votes the suggester) and wait for the vote. */
+async function suggestVotedSlot(w: World, poll: { lineupId: number; matchId: number }): Promise<void> {
+    const start = new Date(Date.now() + 10 * 86_400_000);
+    start.setHours(20, 0, 0, 0);
+    const path = `/lineups/${poll.lineupId}/schedule/${poll.matchId}`;
+    const slot = (await apiPost(w.tokens.gm, `${path}/suggest`, { proposedTime: start.toISOString() })) as { id?: number } | null;
+    const slotId = must(slot?.id, 'suggested slot id');
+    await pollForCondition(
+        async () => {
+            const state = (await apiGet(w.tokens.gm, path)) as { slots?: { id: number; votes?: unknown[] }[] } | null;
+            return (state?.slots?.find((x) => x.id === slotId)?.votes?.length ?? 0) > 0 ? true : null;
+        },
+        { timeoutMs: 20_000, description: 'the suggested slot carries its auto-vote' },
+    );
+}
+
+/** Leader card ⋯ → "Lock this time" → "Create anyway" (one voter), landing on the create form. */
+async function lockLeaderSlot(page: Page, matchId: number): Promise<void> {
+    const trigger = page.getByTestId('scheduling-leader-card').getByTestId('scheduling-leader-menu');
+    await expect(trigger).toBeVisible({ timeout: 15_000 });
+    await trigger.click();
+    const sheet = page.getByTestId('scheduling-leader-menu-sheet');
+    const popover = page.getByTestId('scheduling-leader-menu-popover');
+    await expect(sheet.or(popover)).toBeVisible({ timeout: 10_000 });
+    const menu: Locator = (await sheet.isVisible()) ? sheet : popover;
+    await menu.getByTestId('scheduling-leader-lock').click();
+    const confirm = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Cancel', exact: true }) });
+    await expect(confirm).toBeVisible({ timeout: 10_000 });
+    await confirm.getByRole('button', { name: 'Create anyway', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/events/new\\?.*matchId=${matchId}(&|$)`), { timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Create Event', level: 1 })).toBeVisible({ timeout: 15_000 });
+}
+
+test('W9: locking a poll found from a dungeon group pre-fills the dungeon, its title and 1/1/3 (ROK-2372)', async ({ page, browser }, testInfo) => {
+    test.setTimeout(180_000);
+    await withWowLfg(page, browser, testInfo, async (w) => {
+        const { a } = await raiseBaseHands(w);
+        const label = must(a.groupLabel, 'dungeon A label');
+        const poll = await findATime(page, w, a.groupKey);
+        await suggestVotedSlot(w, poll);
+        await page.reload();
+        await lockLeaderSlot(page, poll.matchId);
+
+        await expect(page.getByLabel(/Event Title/), 'Q4: the title pre-fills with the dungeon name').toHaveValue(label, { timeout: 15_000 });
+        for (const [role, count] of [['Tank', '1'], ['Healer', '1'], ['DPS', '3']] as const) {
+            await expect(page.getByLabel(`${role} slots`), `D6: the ${role} count pre-fills from the dungeon's roster`).toHaveValue(count);
+        }
+        const locked = page.waitForResponse(
+            (r) => r.request().method() === 'POST' && r.url().includes(`/scheduling-polls/${poll.matchId}/lock-in`),
+            { timeout: 30_000 },
+        );
+        await page.getByRole('button', { name: 'Create Event', exact: true }).click();
+        const res = await locked;
+        const eventId = ((await res.json()) as { event?: { id?: number } }).event?.id;
+        try {
+            expect(res.ok(), 'the lock-in succeeded').toBe(true);
+            const event = (await apiGet(w.admin, `/events/${must(eventId, 'locked-in event id')}`)) as (CreatedEvent & { title?: string }) | null;
+            expect(event?.title, 'the event keeps the pre-filled title').toBe(label);
+            expect(event?.slotConfig, 'the event keeps the pre-filled 1/1/3 roster').toMatchObject({ type: 'mmo', tank: 1, healer: 1, dps: 3 });
+            expect((event?.contentInstances ?? []).map((c) => c.name), 'the dungeon is the event content').toContain(label);
         } finally {
             if (eventId !== undefined) await apiDelete(w.admin, `/events/${eventId}`).catch(() => undefined);
         }
