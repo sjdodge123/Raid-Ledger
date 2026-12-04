@@ -282,3 +282,17 @@ describe('SelectableCharacterCard — WoW slots hide while the plugin is inactiv
         expect(screen.getByText('Paladin')).toBeInTheDocument();
     });
 });
+
+describe('SelectableCharacterCard — phone layout (TDB L4753)', () => {
+    it('wraps the meta row so the professions slot is not clipped under the check badge', () => {
+        const { container } = renderCard(createMockCharacter({ professions: POPULATED_PROFESSIONS }));
+        expect(getMetaRow(container), 'a nowrap meta row runs under the check badge at 375px').toHaveClass('flex-wrap', 'gap-y-0.5');
+    });
+
+    it('keeps the selected check badge from shrinking', () => {
+        render(<SelectableCharacterCard character={createMockCharacter()} isSelected onSelect={vi.fn()} />);
+        const check = screen.getByRole('button').lastElementChild;
+        expect(check?.querySelector('svg'), 'the last child of a selected card is the check badge').not.toBeNull();
+        expect(check, 'a shrinking badge lets the meta row run under it').toHaveClass('shrink-0');
+    });
+});

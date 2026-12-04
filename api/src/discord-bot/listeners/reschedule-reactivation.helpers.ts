@@ -33,6 +33,10 @@ export type RescheduleSignupRow = typeof schema.eventSignups.$inferSelect;
 export const RESCHEDULE_DEPARTED_REPLY =
   "You've left this event, so this reschedule message can't sign you back up. Sign up again from the event itself if you'd like to rejoin.";
 
+/** Reply to a Decline on a departed row (ROK-2406: keeps the attended credit). */
+export const RESCHEDULE_DECLINE_DEPARTED_REPLY =
+  "You've already left this event, so there's nothing to decline.";
+
 /** A reschedule action the user may not take; its message is the reply. */
 export class RescheduleRefusedError extends Error {}
 
