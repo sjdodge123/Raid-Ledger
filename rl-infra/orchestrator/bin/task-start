@@ -18,6 +18,9 @@ source "$BIN_DIR_SELF/_parser.sh"
 # ROK-1470 — heavy-task admission gate (host MemAvailable floor).
 # shellcheck disable=SC1091
 source "$BIN_DIR_SELF/_admission.sh"
+# Autodeploy design §3.3 — the running-stamp waits out an in-flight deploy.
+# shellcheck disable=SC1091
+source "$BIN_DIR_SELF/_deploy_lock.sh"
 
 # ---- arg parse ----
 TASK_ID=""
@@ -173,11 +176,20 @@ INITIAL_JSON=$(jq -nc \
     }')
 
 # Create JSON + log files BEFORE returning so callers can poll immediately.
-echo "$INITIAL_JSON" > "$JSON_PATH"
+# The stamp happens under a SHARED infra-deploy lock: a task arriving while the
+# autodeploy applies waits (bounded, never a deadlock — see _deploy_lock.sh),
+# and a deploy that starts after this sees the task as running and holds.
+# shellcheck disable=SC2329  # invoked via deploy_lock::run
+write_initial_json() { echo "$INITIAL_JSON" > "$JSON_PATH"; }
+deploy_lock::run write_initial_json
 chmod 664 "$JSON_PATH" 2>/dev/null || true
 : > "$LOG_PATH"
 chmod 664 "$LOG_PATH" 2>/dev/null || true
 
+if [[ "$DEPLOY_LOCK_OUTCOME" == timeout ]]; then
+    task::audit "$TASK_ID" "deploy_lock_timeout" "warn" \
+        "$(jq -nc --arg w "$DEPLOY_LOCK_WAIT" '{waited_seconds: ($w | tonumber? // null)}')"
+fi
 task::audit "$TASK_ID" "start" "ok" "$(jq -nc \
     --argjson slot "$SLOT" --arg tool "$TOOL" --arg summary "$ARGS_SUMMARY" --arg weight "$WEIGHT" \
     '{slot: $slot, tool: $tool, args_summary: $summary, weight: $weight}')"

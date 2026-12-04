@@ -9,11 +9,10 @@
 # Exit 0 = nothing to do / held / deployed; 1 = a failure was recorded.
 # Kill switch: touch /srv/rl-infra/state/autodeploy/paused
 #
-# TODO(autodeploy part 2): systemd service/timer/path units + install.sh
-#   (installs this + lib.sh root-owned under /usr/local/libexec, creates
-#   state/autodeploy and the staging clone, enables the timer).
-# TODO(autodeploy part 2): provenance — `git verify-commit` of the target
-#   against the pinned GitHub web-flow key before anything else.
+# Installed root-owned under /usr/local/libexec/rl-infra-autodeploy by
+#   install.sh and run by systemd/rl-infra-autodeploy.{timer,path}.
+# Follow-up (not built): provenance — `git verify-commit` of the target
+#   against a pinned GitHub web-flow key (design §3.2 step 4).
 set -uo pipefail
 
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,9 +21,9 @@ source "$LIB_DIR/lib.sh"
 
 mkdir -p "$AD_DIR" "$(dirname "$AD_LOCK")" || { ad::log "cannot create $AD_DIR"; exit 1; }
 
-# Exclusive deploy lock. TODO(autodeploy part 2): orchestrator/bin/task-start
-# takes `flock -s -w 300` on this SAME file around stamping a task running, so
-# the idle check below cannot race a task that starts mid-apply.
+# Exclusive deploy lock. orchestrator/bin/task-start stamps a task running
+# under a SHARED lock on this SAME file (_deploy_lock.sh), so the idle check
+# below cannot race a task that starts mid-apply.
 exec 9>>"$AD_LOCK" || { ad::log "cannot open $AD_LOCK"; exit 1; }
 if ! flock -n 9; then
     ad::log "another deploy holds $AD_LOCK — skipping this tick"

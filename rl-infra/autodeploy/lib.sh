@@ -55,9 +55,8 @@ ad::audit() { # <outcome> [reason]
 }
 
 # Atomic status write. Keeps last_success_at / last_attempt_at across runs.
-# TODO(autodeploy part 2): orchestrator/bin/status exposes this file as
-# `autodeploy` (guarded, never takes rl status down) and the dashboard
-# renders a banner for rolled_back / failed_rollback_failed / paused.
+# orchestrator/bin/_autodeploy_status.sh exposes it as rl status `autodeploy`;
+# dashboard/autodeploy-banner.js turns it into the dashboard banner.
 ad::write_status() { # <state> <reason|""> <attempted 0|1>
     local prev tmp
     mkdir -p "$AD_DIR" 2>/dev/null || return 0
@@ -74,7 +73,14 @@ ad::write_status() { # <state> <reason|""> <attempted 0|1>
           last_attempt_at: (if $att == "1" then $now else ($prev.last_attempt_at // null) end),
           last_success_at: (if $s == "deployed" then $now else ($prev.last_success_at // null) end),
           last_failed_sha: (if $lf == "" then null else $lf end),
-          manual_followups: $fu, updated_at: $now}' > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
+          manual_followups: $fu, updated_at: $now}
+        | .state_since = (if ($prev.state // null) == $s and ($prev.held_reason // null) == .held_reason
+                          then ($prev.state_since // $now) else $now end)
+        | .behind_since = (if .behind then ($prev.behind_since // $now) else null end)
+        | .last_failure = (if ($s | IN("failed", "rolled_back", "failed_rollback_failed", "error"))
+                           then {at: $now, state: $s, reason: .held_reason,
+                                 sha: (if $s == "error" then null else .last_failed_sha end)}
+                           else ($prev.last_failure // null) end)' > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
     mv -f "$tmp" "$AD_STATUS" || rm -f "$tmp"
 }
 
