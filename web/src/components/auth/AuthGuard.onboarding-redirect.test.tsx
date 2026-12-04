@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { consumeAuthRedirect } from '../../lib/auth-redirect';
+import { partialResult } from '../../test/partial-result';
+import type { User } from '../../hooks/use-auth';
 import { AuthGuard } from './AuthGuard';
 
 vi.mock('../../hooks/use-auth', () => ({
@@ -20,17 +22,24 @@ const mockUseAuth = vi.mocked(useAuth);
 
 /** Signed-in member; `onboardingCompletedAt` null means the FTE is pending. */
 function signedIn(onboardingCompletedAt: string | null): void {
-    const user = {
+    const user: User = {
         id: 7,
+        discordId: '123',
         username: 'newbie',
+        displayName: null,
+        avatar: null,
+        customAvatarUrl: null,
         role: 'member',
+        steamId: null,
         onboardingCompletedAt,
     };
-    mockUseAuth.mockReturnValue({
-        user,
-        isAuthenticated: true,
-        isLoading: false,
-    } as unknown as ReturnType<typeof useAuth>);
+    mockUseAuth.mockReturnValue(
+        partialResult<ReturnType<typeof useAuth>>({
+            user,
+            isAuthenticated: true,
+            isLoading: false,
+        }),
+    );
 }
 
 function renderGuard(route: string): void {

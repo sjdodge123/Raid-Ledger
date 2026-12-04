@@ -8,7 +8,8 @@ import { consumePendingPollShare } from '../../lib/poll-share-redirect';
  * (ROK-1750 D5), then the deep link AuthGuard saved when it bounced the user
  * to onboarding (TDB L4594 — `consumeAuthRedirect` applies the 15-minute TTL
  * and `safeReturnPath`, so only a same-origin relative path comes back), and
- * finally `/calendar`.
+ * finally `/calendar`. Any safe saved path resumes, so a new user who arrived
+ * through a `/h/:token` hub invite lands back on that invite.
  */
 export function getPostOnboardingRedirect(): string {
     // Always consumed, so a deep link that loses to an invite or a poll share

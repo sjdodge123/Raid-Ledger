@@ -378,6 +378,9 @@ describe('OnboardingWizardPage — part 3', () => {
         mockIsAdmin.mockReturnValue(false);
     });
 
+    // A failed assertion must not leak a saved authRedirect into later cases.
+    afterEach(() => sessionStorage.clear());
+
     it('shows Skip All button on non-final steps', () => {
         mockUseAuth.mockReturnValue({
             user: {
@@ -446,7 +449,6 @@ describe('OnboardingWizardPage — part 3', () => {
         await waitFor(() => {
             expect(mockNavigate).toHaveBeenCalledWith('/profile/gaming/characters?game=5', { replace: true });
         });
-        sessionStorage.clear();
     });
 
 });
