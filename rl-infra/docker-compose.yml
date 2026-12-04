@@ -73,6 +73,11 @@ x-runner-base: &runner-base
   # (default 5120) before it launches. That replaced the manual "never two
   # full jest runs at once" rule. Light tasks are never gated.
   mem_limit: 6g
+  # ROK-2400 — the VM now has zram swap. Without memswap_limit Docker lets a
+  # container swap as much again as its mem_limit, so one runaway runner could
+  # fill the shared zram and push the whole VM into pressure instead of
+  # hitting its own clean 6 GiB cgroup OOM. Equal to mem_limit = no swap.
+  memswap_limit: 6g
   mem_reservation: 2g
   pids_limit: 4096
   init: true

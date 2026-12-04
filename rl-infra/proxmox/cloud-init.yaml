@@ -98,40 +98,41 @@ write_files:
     content: |
       # ROK-2400 — kill a runaway test process in seconds instead of letting the VM
       # thrash for 15-40 min. Regexes match the process name (comm, 15 chars).
+      # --prefer: MainThread is the comm of the multi-GiB Node test processes (the
+      #   2026-12-01 global OOM killed three, 3.7-5 GB each); node/jest/vitest/tsc/
+      #   esbuild are jest/vitest workers and builds; chrome/chromium/headless_shell
+      #   are Playwright browsers. All preferred names get the same bonus, so among
+      #   them earlyoom still picks the largest RSS: a multi-GiB test process goes
+      #   before a few-hundred-MB browser renderer.
+      # --avoid: the control plane and the env databases/proxy.
       # No quotes or `$` here: systemd splits $EARLYOOM_ARGS on spaces verbatim.
-      EARLYOOM_ARGS="-m 6,3 -s 15,5 -r 3600 --prefer ^(node|jest|vitest|eslint|tsc|playwright|chrome|chromium|npm|npx) --avoid ^(sshd|dockerd|containerd|systemd|postgres|traefik|mutagen|earlyoom)"
-  - path: /etc/systemd/system/ssh.service.d/50-rl-oom-protect.conf
-    permissions: '0644'
-    content: |
-      # ROK-2400 — the fleet control plane must survive memory pressure: never the
-      # OOM killer's pick, and its pages are never the reclaim target.
-      [Service]
-      OOMScoreAdjust=-900
-      MemoryMin=128M
+      EARLYOOM_ARGS="-m 6,3 -s 15,5 -r 3600 --prefer ^(MainThread|node|jest|vitest|tsc|esbuild|playwright|chrome|chromium|headless_shell|npm|npx) --avoid ^(sshd|dockerd|containerd|systemd|postgres|traefik|mutagen|earlyoom|qemu-ga)"
   - path: /etc/systemd/system/docker.service.d/50-rl-oom-protect.conf
     permissions: '0644'
     content: |
-      # ROK-2400 — the fleet control plane must survive memory pressure: never the
-      # OOM killer's pick, and its pages are never the reclaim target.
+      # ROK-2400 — the fleet control plane must not be the OOM killer's pick.
+      # OOMScoreAdjust only: a MemoryMin here would be inert (system.slice has no
+      # memory.min, and cgroup v2 caps protection at the ancestor's), and a slice
+      # floor would pin unreclaimable RAM on an over-subscribed VM. earlyoom's
+      # --avoid list and vm.min_free_kbytes cover the rest. No drop-in for ssh
+      # (sshd already sets its listener to -1000 and gives sessions the start value,
+      # so a unit value would leak into every SSH session) or containerd (its unit
+      # already ships -999).
       [Service]
       OOMScoreAdjust=-900
-      MemoryMin=256M
-  - path: /etc/systemd/system/containerd.service.d/50-rl-oom-protect.conf
-    permissions: '0644'
-    content: |
-      # ROK-2400 — the fleet control plane must survive memory pressure: never the
-      # OOM killer's pick, and its pages are never the reclaim target.
-      [Service]
-      OOMScoreAdjust=-900
-      MemoryMin=256M
   - path: /etc/systemd/system/systemd-networkd.service.d/50-rl-oom-protect.conf
     permissions: '0644'
     content: |
-      # ROK-2400 — the fleet control plane must survive memory pressure: never the
-      # OOM killer's pick, and its pages are never the reclaim target.
+      # ROK-2400 — the fleet control plane must not be the OOM killer's pick.
+      # OOMScoreAdjust only: a MemoryMin here would be inert (system.slice has no
+      # memory.min, and cgroup v2 caps protection at the ancestor's), and a slice
+      # floor would pin unreclaimable RAM on an over-subscribed VM. earlyoom's
+      # --avoid list and vm.min_free_kbytes cover the rest. No drop-in for ssh
+      # (sshd already sets its listener to -1000 and gives sessions the start value,
+      # so a unit value would leak into every SSH session) or containerd (its unit
+      # already ships -999).
       [Service]
       OOMScoreAdjust=-900
-      MemoryMin=64M
   - path: /etc/systemd/journald.conf.d/50-rl-retention.conf
     permissions: '0644'
     content: |
@@ -352,7 +353,14 @@ runcmd:
   # ROK-2400 — activate the resilience files written above. Same follow-up
   # steps as rl-infra/guest/apply-resilience.sh (the live-VM path).
   - systemctl daemon-reload
-  - systemctl start systemd-zram-setup@zram0.service
+  # dockerd and networkd are already running, and daemon-reload does not touch
+  # a running PID's score: lower it now (never raise one already lower).
+  - |
+    for u in docker systemd-networkd; do
+      pid="$(systemctl show -p MainPID --value "$u.service")"
+      [ "${pid:-0}" -gt 0 ] && [ "$(cat "/proc/$pid/oom_score_adj")" -gt -900 ] && echo -900 > "/proc/$pid/oom_score_adj"
+    done
+  - systemctl restart systemd-zram-setup@zram0.service
   - sysctl -p /etc/sysctl.d/99-rl-resilience.conf
   - systemctl enable --now earlyoom.service
   - systemctl restart earlyoom.service

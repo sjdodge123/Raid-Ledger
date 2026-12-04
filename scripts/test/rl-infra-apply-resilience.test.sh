@@ -40,7 +40,7 @@ OUT="$(run)"; RC=$?
 check "busy: exit 3 (deferred)" "$RC" "3"
 check "busy: netplan NOT written" "$([[ -e "$NETPLAN" ]] && echo yes || echo no)" "no"
 check "busy: says DEFERRED" "$(grep -c 'DEFERRED: /etc/netplan' <<<"$OUT")" "1"
-check "busy: other files written" "$(nfiles)" "11"
+check "busy: other files written" "$(nfiles)" "9"
 check "busy: watchdog executable" "$(mode_of "$ROOT/usr/local/sbin/rl-net-watchdog")" "755"
 check "busy: sysstat HISTORY=28" "$(grep -c '^HISTORY=28$' "$ROOT/etc/sysstat/sysstat")" "1"
 check "never restarts docker/containerd" "$(grep -cE 'restart (docker|containerd)' <<<"$OUT")" "0"
