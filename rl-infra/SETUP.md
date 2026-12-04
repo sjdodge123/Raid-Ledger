@@ -794,9 +794,14 @@ floor), persistent journald (4 GiB, 30 days), sar history 28 days,
 
 **Runner swap cap:** `docker-compose.yml` now sets `memswap_limit: 6g` (equal
 to `mem_limit`) on every runner, so a runner still hits its own clean 6 GiB
-cgroup OOM instead of swapping another 6 GiB into the shared zram. It takes
-effect at the operator's next `./rl-infra/deploy.sh` (runners are recreated).
-Run that deploy before or together with the apply below.
+cgroup OOM instead of swapping another 6 GiB into the shared zram.
+`./rl-infra/deploy.sh` syncs the file but does **not** recreate runners, so
+apply it while the fleet is idle (recreating a runner kills its in-flight
+task), before or together with the apply below:
+`ssh rl@192.168.0.132 'cd /srv/rl-infra && docker compose up -d --no-deps runner-1 runner-2'`
+(add `--profile extra-slots ... runner-3 runner-4` if slots 3-4 run). Check:
+`docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' rl-runner-1`
+prints two equal numbers.
 
 **Apply on the live VM** (once, from the laptop, after `./rl-infra/deploy.sh`):
 
