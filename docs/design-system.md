@@ -721,6 +721,10 @@ slot (context `{ userId, username, placement }`) on the profile header (inside t
 cards (under the name) and roster rows (`PlayerCard showLive`, set by `RosterCard`, at the row end); it renders
 nothing unless the viewer is signed in and the member is live — never a spinner. The profile's Twitch channel icon
 takes the same three classes while live ("&lt;name&gt; on Twitch, live now (opens in a new tab)").
+**Plugin wiring:** the badge is a slot (gone while the twitch plugin is off); the profile channel icons and the
+Integrations "Streaming" card are NOT slots — the plugin registers them with `PluginHandle.registerProfileStreamLinks`
+(host API `web/src/plugins/profile-stream-links.ts`, rendered by `profile-stream-links-slot.tsx`), and core renders
+them whatever the plugin status (links are the member's own data); only the live tint inside the icons is gated.
 **Never nest it in a card link:** the Players cards (`DesktopPlayerCard`, `MobilePlayerCard`) are a `relative` frame
 whose name link carries `PLAYER_CARD_LINK` (`components/players/player-card-link.ts`: §4.2's `STRETCHED_LINK`
 `::after` plus a focus ring drawn on the overlay), so the whole card still opens the profile; the badge comes later in
