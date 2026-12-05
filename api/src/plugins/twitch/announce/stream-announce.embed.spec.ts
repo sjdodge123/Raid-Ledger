@@ -61,7 +61,10 @@ describe('buildStreamAnnounceEmbed', () => {
 
   it('a hostile title cannot ping: no content, kept verbatim, cut at 256 (E9)', () => {
     const hostile = `@everyone <@123> **x** ${'y'.repeat(500)}`;
-    const json = build({ title: hostile, gameName: '**Raid** [x](https://evil)' });
+    const json = build({
+      title: hostile,
+      gameName: '**Raid** [x](https://evil)',
+    });
     expect(json).not.toHaveProperty('content');
     expect(json.title).toHaveLength(256);
     expect(json.title?.startsWith('@everyone <@123> **x** ')).toBe(true);
@@ -69,7 +72,8 @@ describe('buildStreamAnnounceEmbed', () => {
     const game = json.fields?.[0]?.value ?? '';
     expect(game).toContain('\\*\\*Raid\\*\\*');
     expect(game).not.toMatch(/(^|[^\\])\*\*Raid/);
-    expect(game).not.toContain('[x](');
+    expect(game).toContain('\\[x]');
+    expect(game).not.toMatch(/(^|[^\\])\[x\]\(/);
   });
 
   it('escapes markdown in the game before truncating to 1024', () => {

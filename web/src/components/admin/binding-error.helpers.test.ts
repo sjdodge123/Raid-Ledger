@@ -33,7 +33,7 @@ describe('bindingErrorMessage (ROK-1766)', () => {
 });
 
 describe('bindingErrorMessage — a refused Stream Announcements binding (ROK-2412)', () => {
-    const BINDINGS_URL = '*/admin/discord/channel-bindings';
+    const BINDINGS_URL = '*/admin/discord/bindings';
 
     /** The admin's error, built by the real `fetchApi` from the api's 400 body. */
     async function refusalFromApi(code: string, sentence: string): Promise<Error> {
@@ -42,7 +42,7 @@ describe('bindingErrorMessage — a refused Stream Announcements binding (ROK-24
             { status: 400 },
         )));
         try {
-            await fetchApi('/admin/discord/channel-bindings', { method: 'POST', body: '{}' });
+            await fetchApi('/admin/discord/bindings', { method: 'POST', body: '{}' });
         } catch (err) {
             if (err instanceof Error) return err;
         }

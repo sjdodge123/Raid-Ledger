@@ -147,7 +147,8 @@ describe('Stream Announcements — wrong channel type (ROK-2412 AC1)', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe(WRONG_TYPE);
-    expect(String(res.body.errors?.[0])).toContain('Stream Announcements');
+    const errors = Array.isArray(res.body.errors) ? res.body.errors : [];
+    expect(String(errors[0])).toContain('Stream Announcements');
     expect(await rowsOn(VOICE)).toHaveLength(0);
   });
 

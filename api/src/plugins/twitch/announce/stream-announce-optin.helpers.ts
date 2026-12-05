@@ -42,6 +42,14 @@ const twitchRowOf = (userId: number) =>
     eq(userStreamLinks.platform, 'twitch'),
   );
 
+/** The caller's Twitch row, still verified as the Twitch id that was read. */
+const verifiedAs = (userId: number, twitchUserId: string) =>
+  and(
+    twitchRowOf(userId),
+    isNotNull(userStreamLinks.verifiedAt),
+    eq(userStreamLinks.twitchUserId, twitchUserId),
+  );
+
 async function readLinkState(
   db: OptInDb,
   userId: number,
@@ -74,11 +82,7 @@ export async function writeTwitchAnnounceOptIn(
   }
   const where =
     announceOptIn && readTwitchUserId !== null
-      ? and(
-          twitchRowOf(userId),
-          isNotNull(userStreamLinks.verifiedAt),
-          eq(userStreamLinks.twitchUserId, readTwitchUserId),
-        )
+      ? verifiedAs(userId, readTwitchUserId)
       : twitchRowOf(userId);
   const [row] = await db
     .update(userStreamLinks)
