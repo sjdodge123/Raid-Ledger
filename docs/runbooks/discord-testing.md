@@ -58,6 +58,8 @@ Used by smoke fixtures for operations needing server-side coordination:
 - `POST /admin/test/flush-voice-sessions` — flush in-memory voice sessions to DB
 - `POST /admin/test/sign-in-link` — mint a magic link so an agent signs in without typing a password
 - `POST /admin/test/intent-token` — mint a **redeemable join intent token** (ROK-1841)
+- `POST /admin/test/twitch/verified-link` — body `{ userId, twitchUserId (digits), login, announceOptIn? }`; marks a seeded user's Twitch link verified (and installs + activates the twitch plugin) so a test never needs a real Twitch OAuth; 404 unknown user, 409 id held by another user (ROK-2411)
+- `POST /admin/test/twitch/went-live` — body `{ userId, twitchUserId, login, displayName, streamId, startedAt, title, gameName }` → `{ emitted: true }`; emits the same `twitch.stream.went-live` event the live poll emits and answers after the announcer finished; bypasses no eligibility check (ROK-2412, smoke `stream-announce.test.ts`)
 
 ### `POST /admin/test/intent-token`
 
