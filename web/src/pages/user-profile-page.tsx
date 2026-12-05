@@ -34,6 +34,7 @@ import { TasteProfileSection } from "./user-profile/taste-profile/TasteProfileSe
 import { ArchetypePill } from "../components/taste-profile/ArchetypePill";
 import { isEmptyTasteProfile } from "../components/taste-profile/taste-profile-helpers";
 import { buttonClass } from "../components/ui/button-classes";
+import { StreamLinkIcons } from "../plugins/twitch";
 import "./user-profile-page.css";
 
 /** Loading skeleton for user profile */
@@ -176,7 +177,7 @@ function ProfileContent({ profile, numericId, isOwnProfile, games }: ProfileCont
   return (
     <div className="user-profile-page">
       <div className="user-profile-card">
-        <ProfileHeader profile={profile} profileAvatar={profileAvatar} memberSince={memberSince} archetype={headerArchetype} />
+        <ProfileHeader userId={profile.id} profile={profile} profileAvatar={profileAvatar} memberSince={memberSince} archetype={headerArchetype} />
         <ProfileSections
           profile={profile}
           numericId={numericId}
@@ -243,11 +244,13 @@ function useAvatarWithRetry(url: string | null): { url: string | null; onError: 
 
 /** Profile header with avatar and username */
 function ProfileHeader({
+  userId,
   profile,
   profileAvatar,
   memberSince,
   archetype,
 }: {
+  userId: number;
   profile: { username: string };
   profileAvatar: { url: string | null };
   memberSince: string;
@@ -267,6 +270,7 @@ function ProfileHeader({
           {archetype && <ArchetypePill archetype={archetype} />}
         </h1>
         <p className="user-profile-meta">Member {memberSince}</p>
+        <StreamLinkIcons userId={userId} />
       </div>
     </div>
   );
