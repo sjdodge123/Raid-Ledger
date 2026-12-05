@@ -391,3 +391,5 @@ export * from './signin-reminder.schema.js';
 // Streaming links on profiles + Twitch live badge (ROK-2410).
 export * from './stream-links.schema.js';
 export * from './twitch-link.schema.js';
+// Go-live announcement opt-in (ROK-2412).
+export * from './stream-announce.schema.js';
