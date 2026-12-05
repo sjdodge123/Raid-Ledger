@@ -88,6 +88,17 @@ export const STREAM_ANNOUNCE_HELP =
   'on Twitch. Only players who verified their Twitch account are announced.';
 
 /**
+ * Refusal for editing a series-scoped binding into Stream Announcements
+ * (ROK-2412 Codex P2-2): the announcer reads only non-series rows, so the
+ * edit would leave a binding that posts nothing and no longer routes the
+ * series. Shown by the admin edit form and returned by the PATCH (400
+ * `BINDING_STREAM_FORBIDS_SERIES`).
+ */
+export const STREAM_SERIES_EDIT_ERROR =
+  'A series binding cannot become Stream Announcements. Add a separate ' +
+  'Stream Announcements binding for this channel instead.';
+
+/**
  * The consequence an operator would otherwise file as a bug (ROK-1448).
  * Intentionally states the number so it reads as a worked example.
  */

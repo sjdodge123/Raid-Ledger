@@ -6,6 +6,7 @@ import {
   isTextPurpose,
   QUICK_PLAY_ANNOUNCE_HELP,
   STREAM_ANNOUNCE_HELP,
+  STREAM_SERIES_EDIT_ERROR,
 } from "@raid-ledger/contract";
 import { purposeTakesGame } from "./binding-form.helpers";
 import {
@@ -135,6 +136,11 @@ export function BindingConfigForm({
         value={f.purpose}
         onChange={f.setPurpose}
       />
+      {f.seriesStream && (
+        <p className="text-sm text-danger" role="alert">
+          {STREAM_SERIES_EDIT_ERROR}
+        </p>
+      )}
       {showGameField && (
         <GameField
           id={gameFieldId}
@@ -151,7 +157,7 @@ export function BindingConfigForm({
         </p>
       )}
       <FormActions
-        saveDisabled={showGameError || saveLocked}
+        saveDisabled={showGameError || f.seriesStream || saveLocked}
         isSaving={isSaving}
         onCancel={onCancel}
       />
