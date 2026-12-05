@@ -5,7 +5,7 @@
  * Uses the real `register.ts` wiring, rendered through the core host components.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { TWITCH_PLUGIN_ID } from '@raid-ledger/contract';
 import { server } from '../../test/mocks/server';
@@ -36,18 +36,22 @@ describe('twitch register — profile stream links', () => {
         expect(registration?.parts.LinkIcons).toBe(ProfileStreamLinkIcons);
     });
 
-    it('the Streaming card renders on Integrations while the twitch plugin is inactive', async () => {
+    it('the Streaming card renders on Integrations while the twitch plugin is inactive', () => {
         server.use(http.get(STREAM_LINKS_ME_URL, () => HttpResponse.json({ data: [] })));
         const { container } = renderWithProviders(<ProfileStreamLinksCard />);
-        expect(await screen.findByRole('heading', { name: 'Streaming' })).toBeInTheDocument();
-        expect(container.querySelector('#streaming-links')).not.toBeNull();
+        // The card's section and heading render synchronously (even while loading).
+        expect(container.querySelector('#streaming-links'), 'Streaming card is hidden while the twitch plugin is inactive').not.toBeNull();
+        expect(screen.getByRole('heading', { name: 'Streaming' })).toBeInTheDocument();
     });
 
     it('the profile channel icons render while the twitch plugin is inactive', async () => {
         server.use(http.get(STREAM_LINKS_USER_URL, () => HttpResponse.json({ data: [buildStreamLink('twitch', 'bramble')] })));
         renderWithProviders(<ProfileStreamLinkIconsSlot userId={42} username="Bramble" />);
-        const link = await screen.findByRole('link', { name: 'Bramble on Twitch (opens in a new tab)' });
-        expect(link).toHaveAttribute('href', 'https://www.twitch.tv/bramble');
+        const name = 'Bramble on Twitch (opens in a new tab)';
+        await waitFor(() => expect(
+            screen.queryByRole('link', { name }), 'profile channel icons are hidden while the twitch plugin is inactive',
+        ).not.toBeNull());
+        expect(screen.getByRole('link', { name })).toHaveAttribute('href', 'https://www.twitch.tv/bramble');
     });
 
     it('the live badge slot stays plugin-gated: nothing renders while the plugin is inactive', () => {
