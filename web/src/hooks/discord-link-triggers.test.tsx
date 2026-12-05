@@ -42,12 +42,6 @@ vi.mock('./use-companion-devices', () => ({
     useRenameCompanionDevice: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
     useRevokeCompanionDevice: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
 }));
-// ROK-2410: the integrations panel now renders the twitch plugin's Streaming card.
-vi.mock('../plugins/twitch/use-stream-links', () => ({
-    useStreamLinks: () => ({ data: undefined, isPending: true, isError: false, error: null, refetch: vi.fn() }),
-    useUpsertStreamLink: () => ({ mutateAsync: vi.fn(), isPending: false }),
-    useDeleteStreamLink: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
 vi.mock('./use-steam-link', () => ({
     useSteamLink: () => ({
         linkSteam: vi.fn(), isLinkPending: false, steamStatus: { data: undefined },
