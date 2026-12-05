@@ -26,8 +26,11 @@ export interface LiveEntryMeta {
 export interface MappedLiveSet {
   entries: TwitchLiveSetEntry[];
   meta: Map<number, LiveEntryMeta>;
-  /** Verified rows whose Helix login differs from the stored handle. */
-  renames: { id: number; login: string }[];
+  /**
+   * Verified rows whose Helix login differs from the stored handle, with the
+   * Twitch user id matched on (the rename is applied only while it still holds).
+   */
+  renames: { id: number; login: string; twitchUserId: string }[];
 }
 
 /** Twitch rows of users who are neither deactivated nor banned. */
@@ -93,7 +96,11 @@ export function mapStreamsToEntries(
       verified: row.twitchUserId !== null,
     });
     if (row.twitchUserId && entry.login !== row.handle) {
-      out.renames.push({ id: row.id, login: entry.login });
+      out.renames.push({
+        id: row.id,
+        login: entry.login,
+        twitchUserId: row.twitchUserId,
+      });
     }
   }
   return out;

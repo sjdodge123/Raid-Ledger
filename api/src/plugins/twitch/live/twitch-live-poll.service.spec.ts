@@ -289,6 +289,27 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
     );
   });
 
+  it('a verified rename updates only the row still holding the matched Twitch id (ROK-2411)', async () => {
+    const t = setup();
+    t.db.where.mockResolvedValueOnce([{ ...rowB, handle: 'oldbravo' }]);
+    fetchSpy.mockResolvedValue(
+      new Response(
+        JSON.stringify({ data: [helixStream('222', 'bravo', 'sB')] }),
+        { status: 200 },
+      ),
+    );
+    await t.svc.runTick();
+    expect(t.db.set).toHaveBeenCalledWith(
+      expect.objectContaining({ handle: 'bravo' }),
+    );
+    const where = t.db.where.mock.calls[1]?.[0] as SQL;
+    const { sql, params } = new PgDialect().sqlToQuery(where);
+    expect({ sql, params }).toEqual({
+      sql: '("user_stream_links"."id" = $1 and "user_stream_links"."twitch_user_id" = $2)',
+      params: [12, '222'],
+    });
+  });
+
   it('deactivated and banned users are not loaded (query filters on both)', async () => {
     const t = setup();
     t.db.where.mockResolvedValueOnce([]);
