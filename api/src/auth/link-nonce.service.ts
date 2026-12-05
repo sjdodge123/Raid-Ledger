@@ -14,7 +14,8 @@ export const LINK_REQUEST_EXPIRED_MESSAGE =
   'Link request expired. Please try again.';
 
 // ROK-2371: 'google' is the signed-in Profile Google link (rl_link_google).
-export type LinkProvider = 'discord' | 'steam' | 'google';
+// ROK-2411: 'twitch' is the Profile "Verify with Twitch" (rl_link_twitch).
+export type LinkProvider = 'discord' | 'steam' | 'google' | 'twitch';
 
 /** What a consumed nonce proves: who started the link, and Steam's returnTo. */
 export interface LinkNonceClaims {
