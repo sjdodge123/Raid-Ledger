@@ -134,7 +134,9 @@ describe('Stream Announcements — create (ROK-2412 AC1)', () => {
     expect(res.body.field).toBe('gameId');
     expect(await rowsOn(CH_A)).toHaveLength(0);
   });
+});
 
+describe('Stream Announcements — wrong channel type (ROK-2412 AC1)', () => {
   it('on a voice channel → 400 wrong channel type whose copy names Stream Announcements', async () => {
     const res = await postBinding({
       channelId: VOICE,
@@ -161,7 +163,9 @@ describe('Stream Announcements — create (ROK-2412 AC1)', () => {
     expect(res.body.code).toBe(WRONG_TYPE);
     expect(await rowsOn(FORUM)).toHaveLength(0);
   });
+});
 
+describe('Stream Announcements — shares a channel (ROK-2412 E14)', () => {
   it('E14: a channel holding game-announcements may also carry stream-announcements', async () => {
     const ann = await insertBinding({
       channelId: CH_A,
@@ -225,7 +229,9 @@ describe('Stream Announcements — edit and remove (ROK-2412 AC1)', () => {
       gameId: gameId(),
     });
   });
+});
 
+describe('Stream Announcements — flip and remove (ROK-2412 AC1)', () => {
   it('PATCH game-announcements → stream with gameId: null in the same body → 200', async () => {
     const ann = await insertBinding({
       channelId: CH_B,
