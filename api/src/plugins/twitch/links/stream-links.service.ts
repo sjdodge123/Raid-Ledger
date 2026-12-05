@@ -1,8 +1,14 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import {
   StreamPlatformSchema,
+  TWITCH_LINK_LOCKED_MESSAGE,
   UpsertStreamLinkSchema,
   normalizeStreamHandle,
   type StreamLinkDto,
@@ -16,8 +22,10 @@ import {
   sortByPlatform,
   toStreamLinkDto,
   upsertConflictSet,
+  upsertConflictWhere,
   type StreamLinkRow,
 } from './stream-links.helpers';
+import { clearTwitchVerification } from './twitch-verification.helpers';
 
 const { userStreamLinks } = schema;
 
@@ -68,7 +76,11 @@ export class StreamLinksService {
     return { data: sortByPlatform(typed).map(toStreamLinkDto) };
   }
 
-  /** Insert or update the user's row for `platform` (one row per platform). */
+  /**
+   * Insert or update the user's row for `platform` (one row per platform).
+   * One statement: a verified Twitch row with a different handle is left
+   * untouched by the conflict `WHERE`, returns no row, and becomes a 409.
+   */
   async upsert(
     userId: number,
     platform: StreamPlatform,
@@ -80,10 +92,15 @@ export class StreamLinksService {
       .onConflictDoUpdate({
         target: [userStreamLinks.userId, userStreamLinks.platform],
         set: upsertConflictSet(),
+        setWhere: upsertConflictWhere(),
       })
       .returning();
-    if (row === undefined)
+    if (row === undefined) {
+      if (platform === 'twitch') {
+        throw new ConflictException(TWITCH_LINK_LOCKED_MESSAGE);
+      }
       throw new Error('Stream link upsert returned no row');
+    }
     return toStreamLinkDto({ ...row, platform });
   }
 
@@ -97,5 +114,10 @@ export class StreamLinksService {
           eq(userStreamLinks.platform, platform),
         ),
       );
+  }
+
+  /** Unlink the verified Twitch account, keeping the handle (ROK-2411 D5). */
+  async unverifyTwitch(userId: number): Promise<void> {
+    await clearTwitchVerification(this.db, userId);
   }
 }

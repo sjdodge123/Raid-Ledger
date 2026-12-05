@@ -1,9 +1,10 @@
 /**
- * ROK-2410 — the upsert reset rule (spec "API changes"): a new handle on a
- * Twitch row clears `twitch_user_id`, `verified_at` and `announce_opt_in`
- * in the same statement; the same handle keeps them. ROK-2411/2412 depend
- * on an old verification never carrying to a new channel.
+ * ROK-2410 / ROK-2411 — the upsert on a verified Twitch row. Since the
+ * ROK-2411 lock a new handle is refused (409, row untouched) instead of
+ * resetting the verification; the same handle keeps it. Either way an old
+ * verification never carries to a new channel (ROK-2411/2412 depend on it).
  */
+import { TWITCH_LINK_LOCKED_MESSAGE } from '@raid-ledger/contract';
 import { eq } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../../../common/testing/test-app';
 import { truncateAllTables } from '../../../common/testing/integration-helpers';
@@ -67,18 +68,21 @@ beforeEach(async () => {
   await seedVerifiedTwitchRow(user.id);
 });
 
-describe('PUT stream link — verification reset on a handle change', () => {
-  it('a new Twitch handle clears twitch_user_id, verified_at and announce_opt_in', async () => {
+describe('PUT stream link — a verified Twitch row on a handle change', () => {
+  it('a new Twitch handle is refused (409 LOCKED); twitch_user_id, verified_at and announce_opt_in are untouched', async () => {
     const res = await testApp.request
       .put(`${ME}/twitch`)
       .set({ Authorization: `Bearer ${user.token}` })
       .send({ handle: 'shroud' });
-    expect(res.status).toBe(200);
+    expect({
+      status: res.status,
+      message: (res.body as { message?: unknown }).message,
+    }).toEqual({ status: 409, message: TWITCH_LINK_LOCKED_MESSAGE });
     expect(await storedRow(user.id)).toEqual({
-      handle: 'shroud',
-      twitchUserId: null,
-      verifiedAt: null,
-      announceOptIn: false,
+      handle: 'ninja',
+      twitchUserId: '19571641',
+      verifiedAt: VERIFIED_AT.toISOString(),
+      announceOptIn: true,
     });
   });
 
