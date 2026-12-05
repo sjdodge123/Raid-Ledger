@@ -82,7 +82,8 @@ export class StreamLinksService {
         set: upsertConflictSet(),
       })
       .returning();
-    if (row === undefined) throw new Error('Stream link upsert returned no row');
+    if (row === undefined)
+      throw new Error('Stream link upsert returned no row');
     return toStreamLinkDto({ ...row, platform });
   }
 

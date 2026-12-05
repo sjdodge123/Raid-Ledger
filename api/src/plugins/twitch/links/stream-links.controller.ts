@@ -18,10 +18,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import type {
-  StreamLinkDto,
-  StreamLinksResponse,
-} from '@raid-ledger/contract';
+import type { StreamLinkDto, StreamLinksResponse } from '@raid-ledger/contract';
 import type { AuthenticatedRequest } from '../../../auth/types';
 import { RateLimit } from '../../../throttler/rate-limit.decorator';
 import { findVisibleUserOr404 } from '../../../users/user-visibility.helpers';
@@ -42,7 +39,9 @@ export class StreamLinksController {
 
   /** GET /plugins/twitch/stream-links/me — the caller's own links. */
   @Get('me')
-  async mine(@Request() req: AuthenticatedRequest): Promise<StreamLinksResponse> {
+  async mine(
+    @Request() req: AuthenticatedRequest,
+  ): Promise<StreamLinksResponse> {
     return this.links.list(req.user.id);
   }
 

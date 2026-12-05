@@ -13,7 +13,7 @@ export const TWITCH_MANIFEST: PluginManifest = {
   name: 'Twitch',
   version: '1.0.0',
   description:
-    "Streaming links on player profiles and a live badge while a player is live on Twitch.",
+    'Streaming links on player profiles and a live badge while a player is live on Twitch.',
   author: { name: 'Raid Ledger' },
   capabilities: [],
   settingKeys: [],
