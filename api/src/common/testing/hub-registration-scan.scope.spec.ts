@@ -79,7 +79,9 @@ describe('ROK-2365 — controller rule (each must go red)', () => {
     const bare = ctl(`@Controller('x')`, GET);
     expect(controllerScopeViolations(bare, { [KEY]: 'core-auth' })).toEqual([]);
   });
+});
 
+describe('ROK-2410 — member-profile-data reason', () => {
   it('accepts member-profile-data exactly, still rejects a free-text variant', () => {
     const bare = ctl(`@Controller('x')`, GET);
     expect(
