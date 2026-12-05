@@ -162,20 +162,25 @@ describe('pruneConfigForPurpose — quick-play-announcements (ROK-1766)', () => 
  */
 describe('classifyBindingTriple — stream-announcements (ROK-2412)', () => {
   it('accepts a text channel with no game', () => {
-    expect(classifyBindingTriple('text', 'stream-announcements', null)).toBeNull();
+    expect(
+      classifyBindingTriple('text', 'stream-announcements', null),
+    ).toBeNull();
     expect(
       classifyBindingTriple('text', 'stream-announcements', undefined),
     ).toBeNull();
   });
 
-  it.each([5, 0])('refuses a text binding with game %s (0 is a real game)', (g) => {
-    expect(classifyBindingTriple('text', 'stream-announcements', g)).toEqual({
-      code: 'BINDING_STREAM_FORBIDS_GAME',
-      field: 'gameId',
-      message:
-        'A Stream Announcements binding cannot have a game. It announces every stream of opted-in players.',
-    });
-  });
+  it.each([5, 0])(
+    'refuses a text binding with game %s (0 is a real game)',
+    (g) => {
+      expect(classifyBindingTriple('text', 'stream-announcements', g)).toEqual({
+        code: 'BINDING_STREAM_FORBIDS_GAME',
+        field: 'gameId',
+        message:
+          'A Stream Announcements binding cannot have a game. It announces every stream of opted-in players.',
+      });
+    },
+  );
 
   it.each(['voice', 'forum'] as const)('rejects it on a %s channel', (type) => {
     const violation = classifyBindingTriple(type, 'stream-announcements', null);
@@ -196,7 +201,9 @@ describe('classifyBindingTriple — stream-announcements (ROK-2412)', () => {
   it('is never derived — only an explicit choice creates it', () => {
     for (const type of ['text', 'voice', 'forum'] as const) {
       for (const game of [null, 0, 42]) {
-        expect(deriveBindingPurpose(type, game)).not.toBe('stream-announcements');
+        expect(deriveBindingPurpose(type, game)).not.toBe(
+          'stream-announcements',
+        );
       }
     }
   });
