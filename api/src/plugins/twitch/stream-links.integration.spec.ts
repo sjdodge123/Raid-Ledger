@@ -23,6 +23,8 @@ import {
 import { nonEmpty } from '../../common/testing/narrow';
 import { signTestAccessToken } from '../../common/testing/sign-test-access-token';
 import * as schema from '../../drizzle/schema';
+import { PluginRegistryService } from '../plugin-host/plugin-registry.service';
+import { TwitchAppTokenService } from './live/twitch-app-token.service';
 
 const BASE = '/plugins/twitch';
 const ME = `${BASE}/stream-links/me`;
@@ -234,6 +236,10 @@ describe('GET /plugins/twitch/live (AC2, AC4)', () => {
   });
 
   it('with no Twitch credentials configured → { enabled:false, data:[] }', async () => {
+    // Setup (lane C2): pin "no credentials" whatever keys the env carries.
+    jest
+      .spyOn(testApp.app.get(TwitchAppTokenService), 'resolveCredentials')
+      .mockResolvedValueOnce(null);
     expect(await getLinks(alice.token, `${BASE}/live`)).toEqual({
       status: 200,
       body: { enabled: false, data: [] },
@@ -243,6 +249,8 @@ describe('GET /plugins/twitch/live (AC2, AC4)', () => {
 
 describe('plugin deactivated (AC4 / AC5)', () => {
   it('link add and remove still work while the twitch plugin is inactive', async () => {
+    // Setup (lane C2): truncateAllTables wiped `plugins`; install it first.
+    await testApp.app.get(PluginRegistryService).ensureInstalled('twitch');
     const off = await testApp.request
       .post('/admin/plugins/twitch/deactivate')
       .set(auth(adminToken));
