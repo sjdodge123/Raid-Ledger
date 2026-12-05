@@ -27,6 +27,7 @@ export const BINDING_PURPOSE_LABELS: Record<BindingPurpose, string> = {
   'general-lobby': 'General Lobby',
   'lfg-board': 'LFG board',
   'quick-play-announcements': 'Quick Play Announcements',
+  'stream-announcements': 'Stream Announcements',
 };
 
 /**
@@ -43,6 +44,8 @@ export const MIN_PLAYERS_UNIT: Record<BindingPurpose, string> = {
   'lfg-board': 'per forming group',
   // Quick Play announcements never render the field (ROK-1766).
   'quick-play-announcements': 'per game',
+  // Stream announcements never render the field either (ROK-2412).
+  'stream-announcements': 'per game',
 };
 
 /** Field/label noun for the minimum-player threshold. */
@@ -71,12 +74,18 @@ export const MIN_PLAYERS_HELP: Record<BindingPurpose, string> = {
     'normally creates and manages this channel itself — bind one only to ' +
     'override that with an existing forum.',
   'quick-play-announcements': '',
+  'stream-announcements': '',
 };
 
 /** One-line description of a Quick Play Announcements binding (ROK-1766). */
 export const QUICK_PLAY_ANNOUNCE_HELP =
   'Posts a message for every Quick Play session of this game, from any lobby ' +
   "or activity-monitor channel. The lobby's live room card is unaffected.";
+
+/** One-line description of a Stream Announcements binding (ROK-2412). */
+export const STREAM_ANNOUNCE_HELP =
+  'Posts a message here when a player who opted in on their profile goes live ' +
+  'on Twitch. Only players who verified their Twitch account are announced.';
 
 /**
  * The consequence an operator would otherwise file as a bug (ROK-1448).
