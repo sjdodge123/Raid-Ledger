@@ -39,13 +39,19 @@ function useTwitchLock(links: readonly StreamLinkDto[], setSaved: SetDrafts, set
     return useMemo(() => lockedPlatforms(links), [links]);
 }
 
-export function useStreamLinksForm(links: readonly StreamLinkDto[]) {
+/** Saved + draft values, with a verified Twitch handle adopted and locked (ROK-2411). */
+function useDraftState(links: readonly StreamLinkDto[]) {
     const [saved, setSaved] = useState<Drafts>(() => draftsFrom(links));
     const [drafts, setDrafts] = useState<Drafts>(() => draftsFrom(links));
+    const locked = useTwitchLock(links, setSaved, setDrafts);
+    return { saved, setSaved, drafts, setDrafts, locked };
+}
+
+export function useStreamLinksForm(links: readonly StreamLinkDto[]) {
+    const { saved, setSaved, drafts, setDrafts, locked } = useDraftState(links);
     const [errors, setErrors] = useState<FieldErrors>({});
     const [saving, setSaving] = useState(false);
     const runOp = useRunOp();
-    const locked = useTwitchLock(links, setSaved, setDrafts);
 
     const setDraft = (platform: StreamPlatform, value: string): void => {
         setDrafts((d) => ({ ...d, [platform]: value }));
