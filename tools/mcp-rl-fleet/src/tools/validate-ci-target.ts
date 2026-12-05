@@ -151,7 +151,7 @@ export function checkE2eSpecs(
  *
  * @param opts.baseUrl - Sanitised target; omit for the default (local) gate.
  * @param opts.adminPassword - Ignored since ROK-1846 c6: the password never
- *   rides the inner `bash -c` command (see resolveSecretEnv).
+ *   rides the inner `bash -c` command (see resolveSecretStdin).
  * @param opts.e2eScope - Playwright scope for validate-ci.sh; omit for its default.
  * @param opts.e2eSpecs - ROK-1792 explicit spec list (pre-validated by
  *   checkE2eSpecs); emitted as one space-separated, shell-quoted E2E_SPECS.
@@ -176,16 +176,32 @@ export function resolveInnerEnv(opts: {
   return env;
 }
 
+/** Remote-shell prefix + ssh stdin payload that carry the env admin password. */
+export interface SecretStdin {
+  /** Prepended to the ssh remote command; never contains the password. */
+  prefix: string;
+  /** Written to the ssh session's stdin; undefined when there is no password. */
+  input: string | undefined;
+}
+
 /**
- * ROK-1846 c6 — the env admin password as an env prefix for the VM-side
- * `task-start` invocation, OUTSIDE the inner `bash -c`. The inner command
- * becomes the runner exec's Cmd, which Docker's exec_create / exec_start
- * events carry verbatim (any slot reading /events saw it);
- * run-on-runner-with-heartbeat forwards ADMIN_PASSWORD into the exec's Env
- * with `docker exec -e ADMIN_PASSWORD` instead.
+ * ROK-2339 — the env admin password reaches the VM over the ssh session's
+ * STDIN, never on any argv. ROK-1846 c6 kept it out of the inner `bash -c`
+ * (the runner exec's Cmd) but still sent it as an `ADMIN_PASSWORD='…'` prefix
+ * in the ssh remote command, which the VM's login shell runs as
+ * `bash -c '<remote>'` — visible in `ps` for the life of the dispatch.
+ * Now the remote command opens with a builtin `read` (no new process, so no
+ * argv) and exports the value; task-start and run-on-runner-with-heartbeat
+ * inherit it exactly as they inherited the old env prefix, and the latter
+ * still forwards it with `docker exec -e ADMIN_PASSWORD` (Env, not Cmd).
  *
- * @returns A trailing-space-terminated `ADMIN_PASSWORD='…' ` prefix, or ''.
+ * @returns null when the password holds CR/LF/NUL (one stdin line carries it).
  */
-export function resolveSecretEnv(adminPassword: string | null | undefined): string {
-  return adminPassword ? `ADMIN_PASSWORD=${shellQuote(adminPassword)} ` : '';
+export function resolveSecretStdin(adminPassword: string | null | undefined): SecretStdin | null {
+  if (!adminPassword) return { prefix: '', input: undefined };
+  if (/[\r\n\x00]/.test(adminPassword)) return null;
+  return {
+    prefix: 'IFS= read -r ADMIN_PASSWORD && export ADMIN_PASSWORD && ',
+    input: `${adminPassword}\n`,
+  };
 }
