@@ -239,7 +239,10 @@ export const BG3_HUB_MANIFEST = {
 const twitch = {
   widgets: [],
   tabs: [],
-  behaviours: [],
+  behaviours: [
+    // ROK-2410 — Helix live poll into Redis; emits went-live / went-offline.
+    { id: 'TwitchLivePoll_tick', kind: 'scheduled-job', label: 'Checks which players are live on Twitch every 2 minutes' },
+  ],
   setup: TWITCH_SETUP,
 } satisfies PluginHubManifest;
 
