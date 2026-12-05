@@ -8,9 +8,15 @@ description: "Contract for a spec-writing sub-agent. What it cannot reach, how m
 Invoke at the START of a `devedup-rl:spec-writer` spawn. Your brief then carries **one story and its
 context** — not the rules. Sibling contract to `fleet-dev-lane`, which governs implementers/reviewers.
 
+## Read the dev-lane rules first
+
+A spec must be implementable under **`docs/runbooks/dev-lane-rules.md`** (file/function size limits,
+strict TS flags, migration and games-table INSERT rules, test tiers, Discord smoke). Read it before
+writing; size the spec's files and tests against it. CLAUDE.md keeps one binding line per rule.
+
 ## Your budget is 30 TURNS — and the cap differs by agent type
 
-Two limits stack. The **harness cap is 50 and is NOT configurable** (CLAUDE.md:91). On top of it, the
+Two limits stack. The **harness cap is 50 and is NOT configurable** (CLAUDE.md → "Agent spawn discipline"). On top of it, the
 plugin sets a per-agent `maxTurns` that is often LOWER:
 
 | agent | maxTurns |
