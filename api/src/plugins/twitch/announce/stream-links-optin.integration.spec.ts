@@ -25,6 +25,7 @@ import { nonEmpty } from '../../../common/testing/narrow';
 import { signTestAccessToken } from '../../../common/testing/sign-test-access-token';
 import * as schema from '../../../drizzle/schema';
 import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
+import { writeTwitchAnnounceOptIn } from './stream-announce-optin.helpers';
 
 const OPT_IN = '/plugins/twitch/stream-links/me/twitch/announce';
 
@@ -226,4 +227,43 @@ describe('PUT …/me/twitch/announce — guards and validation', () => {
       expect(good.status).toBe(200);
     },
   );
+});
+
+describe('opt-in write pins the Twitch id it read (ROK-2412 review m6)', () => {
+  async function reverifyAs(userId: number, twitchUserId: string) {
+    await testApp.db
+      .update(schema.userStreamLinks)
+      .set({ twitchUserId })
+      .where(eq(schema.userStreamLinks.userId, userId));
+  }
+
+  it('a re-verify to another channel between read and write leaves the opt-in off', async () => {
+    await seedLink(alice.id, { verified: true });
+    await reverifyAs(alice.id, 'tw-alice-2');
+
+    const stale = await writeTwitchAnnounceOptIn(
+      testApp.db,
+      alice.id,
+      true,
+      'tw-alice-1',
+    );
+
+    expect(stale).toBe('TWITCH_LINK_NOT_VERIFIED');
+    expect((await linkRow(alice.id)).announceOptIn).toBe(false);
+  });
+
+  it('control: the id that is actually stored → opted in', async () => {
+    await seedLink(alice.id, { verified: true });
+    await reverifyAs(alice.id, 'tw-alice-2');
+
+    const fresh = await writeTwitchAnnounceOptIn(
+      testApp.db,
+      alice.id,
+      true,
+      'tw-alice-2',
+    );
+
+    expect(fresh).toMatchObject({ announceOptIn: true, platform: 'twitch' });
+    expect((await linkRow(alice.id)).announceOptIn).toBe(true);
+  });
 });

@@ -58,23 +58,28 @@ async function readLinkState(
 }
 
 /**
- * Set the caller's opt-in. Turning it on re-checks verification in the
- * UPDATE itself, so an Unlink racing this call cannot leave it on.
+ * The UPDATE half of the opt-in. Turning it on re-checks verification in the
+ * WHERE and pins the Twitch id that was read, so neither an Unlink nor a
+ * re-verify to another channel racing this call can leave it on. An empty
+ * result on the "on" path means the link changed under us.
  */
-export async function setTwitchAnnounceOptIn(
+export async function writeTwitchAnnounceOptIn(
   db: OptInDb,
   userId: number,
   announceOptIn: boolean,
+  readTwitchUserId: string | null,
 ): Promise<StreamLinkRow | OptInRefusal> {
-  const refusal = optInRefusal(await readLinkState(db, userId), announceOptIn);
-  if (refusal !== null) return refusal;
-  const where = announceOptIn
-    ? and(
-        twitchRowOf(userId),
-        isNotNull(userStreamLinks.verifiedAt),
-        isNotNull(userStreamLinks.twitchUserId),
-      )
-    : twitchRowOf(userId);
+  if (announceOptIn && readTwitchUserId === null) {
+    return TWITCH_LINK_NOT_VERIFIED;
+  }
+  const where =
+    announceOptIn && readTwitchUserId !== null
+      ? and(
+          twitchRowOf(userId),
+          isNotNull(userStreamLinks.verifiedAt),
+          eq(userStreamLinks.twitchUserId, readTwitchUserId),
+        )
+      : twitchRowOf(userId);
   const [row] = await db
     .update(userStreamLinks)
     .set({ announceOptIn, updatedAt: new Date() })
@@ -88,4 +93,21 @@ export async function setTwitchAnnounceOptIn(
     return announceOptIn ? TWITCH_LINK_NOT_VERIFIED : TWITCH_LINK_NOT_FOUND;
   }
   return { ...row, platform: 'twitch' };
+}
+
+/** Set the caller's opt-in (read, decide, then the pinned UPDATE). */
+export async function setTwitchAnnounceOptIn(
+  db: OptInDb,
+  userId: number,
+  announceOptIn: boolean,
+): Promise<StreamLinkRow | OptInRefusal> {
+  const state = await readLinkState(db, userId);
+  const refusal = optInRefusal(state, announceOptIn);
+  if (refusal !== null) return refusal;
+  return writeTwitchAnnounceOptIn(
+    db,
+    userId,
+    announceOptIn,
+    state?.twitchUserId ?? null,
+  );
 }
