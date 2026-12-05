@@ -1283,3 +1283,12 @@ footer {
 }
 @media (max-width: 639px) { .approval-sticky .approval-btns { width: 100%; } .approval-sticky .approval-btns > * { flex: 1; } }
 .approval-decided { margin-bottom: 12px; }
+
+/* rl-infra autodeploy banner (autodeploy-banner.js). Tokens only. */
+.autodeploy-banner {
+  margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; font-size: 14px;
+  background: rgba(255, 197, 92, 0.12); border: 1px solid rgba(255, 197, 92, 0.5); color: var(--warn);
+}
+.autodeploy-banner.danger {
+  background: rgba(255, 107, 139, 0.12); border-color: rgba(255, 107, 139, 0.5); color: var(--danger);
+}

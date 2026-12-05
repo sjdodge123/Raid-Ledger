@@ -1,0 +1,12 @@
+# Installed by rl-infra/autodeploy/install.sh. Checks origin/main every ~10 min.
+[Unit]
+Description=rl-infra autodeploy every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+Unit=rl-infra-autodeploy.service
+
+[Install]
+WantedBy=timers.target
