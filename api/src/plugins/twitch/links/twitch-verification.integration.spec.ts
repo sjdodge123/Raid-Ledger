@@ -13,6 +13,8 @@
  * `beforeEach`, no `afterAll` truncate.
  */
 import { TWITCH_LINK_LOCKED_MESSAGE } from '@raid-ledger/contract';
+import { eq } from 'drizzle-orm';
+import * as schema from '../../../drizzle/schema';
 import { getTestApp, type TestApp } from '../../../common/testing/test-app';
 import {
   loginAsAdmin,
@@ -230,6 +232,24 @@ describe('DELETE …/me/twitch while impersonating (ROK-2411 security fix)', () 
 
   it('no Twitch row → 204', async () => {
     expect((await del(await impersonate())).status).toBe(204);
+  });
+
+  it('YouTube and Kick rows → 204 each and both rows are gone (the refusal is Twitch-verified only)', async () => {
+    await seedVerified(me.id);
+    await testApp.db.insert(schema.userStreamLinks).values([
+      { userId: me.id, platform: 'youtube', handle: 'yt-chan' },
+      { userId: me.id, platform: 'kick', handle: 'kickchan' },
+    ]);
+    const token = await impersonate();
+    const yt = await testApp.request.delete(`${ME}/youtube`).set(auth(token));
+    const kick = await testApp.request.delete(`${ME}/kick`).set(auth(token));
+    expect([yt.status, kick.status]).toEqual([204, 204]);
+    const left = await testApp.db
+      .select({ platform: schema.userStreamLinks.platform })
+      .from(schema.userStreamLinks)
+      .where(eq(schema.userStreamLinks.userId, me.id));
+    expect(left.map((r) => r.platform)).toEqual(['twitch']);
+    expect(await rowOf(me.id)).toEqual(VERIFIED_ROW);
   });
 });
 
