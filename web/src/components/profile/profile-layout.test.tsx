@@ -4,7 +4,7 @@
  * and mobile title change from "My Profile" to "My Settings".
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProfileLayout } from './profile-layout';
@@ -41,7 +41,11 @@ function makeQueryClient() {
 
 function LocationDisplay() {
     const location = useLocation();
-    return <div data-testid="location-display">{location.pathname}</div>;
+    return (
+        <div data-testid="location-display" data-search={location.search} data-hash={location.hash}>
+            {location.pathname}
+        </div>
+    );
 }
 
 function renderProfileRoutes(initialPath: string) {
@@ -215,5 +219,18 @@ describe('ROK-548: ProfileLayout auth states', () => {
     it('redirects /profile/gaming to /profile/gaming/game-time', () => {
         renderProfileRoutes('/profile/gaming');
         expect(screen.getByTestId('game-time-panel')).toBeInTheDocument();
+    });
+});
+
+describe('ROK-2411: a link-result landing keeps its #hash', () => {
+    it('toasts the Twitch copy, strips the query and keeps #streaming-links', async () => {
+        const { toast } = await import('../../lib/toast');
+        vi.mocked(toast.success).mockClear();
+        renderProfileRoutes('/profile/integrations?linked=success&provider=twitch#streaming-links');
+        const probe = screen.getByTestId('location-display');
+        await waitFor(() => expect(probe).toHaveAttribute('data-search', ''));
+        expect(probe).toHaveAttribute('data-hash', '#streaming-links');
+        expect(probe).toHaveTextContent('/profile/integrations');
+        expect(toast.success).toHaveBeenCalledWith('Twitch channel verified');
     });
 });

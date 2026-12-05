@@ -19,6 +19,15 @@ export type SaveOp =
 
 export interface SavePlan { ops: SaveOp[]; errors: FieldErrors; drafts: Drafts }
 
+/** Platforms the card cannot edit (ROK-2411): a verified Twitch link changes only through Unlink. */
+export type LockedPlatforms = ReadonlySet<StreamPlatform>;
+
+const NONE_LOCKED: LockedPlatforms = new Set();
+
+export function lockedPlatforms(links: readonly StreamLinkDto[]): LockedPlatforms {
+    return new Set(links.filter((l) => l.platform === 'twitch' && l.verified).map((l) => l.platform));
+}
+
 export function draftsFrom(links: readonly StreamLinkDto[]): Drafts {
     const drafts: Drafts = { twitch: '', youtube: '', kick: '' };
     for (const link of links) drafts[link.platform] = link.handle;
@@ -32,14 +41,15 @@ export function fieldError(platform: StreamPlatform, value: string): string | un
     return result.ok ? undefined : result.message;
 }
 
-export function isDirty(drafts: Drafts, saved: Drafts): boolean {
-    return STREAM_PLATFORMS.some((p) => drafts[p].trim() !== saved[p]);
+export function isDirty(drafts: Drafts, saved: Drafts, locked: LockedPlatforms = NONE_LOCKED): boolean {
+    return STREAM_PLATFORMS.some((p) => !locked.has(p) && drafts[p].trim() !== saved[p]);
 }
 
-/** What one Save sends; `drafts` shows a valid unchanged value in its canonical form. */
-export function planSave(drafts: Drafts, saved: Drafts): SavePlan {
+/** What one Save sends; `drafts` shows a valid unchanged value in its canonical form. A locked platform is never sent. */
+export function planSave(drafts: Drafts, saved: Drafts, locked: LockedPlatforms = NONE_LOCKED): SavePlan {
     const plan: SavePlan = { ops: [], errors: {}, drafts: { ...drafts } };
     for (const platform of STREAM_PLATFORMS) {
+        if (locked.has(platform)) continue;
         const value = drafts[platform].trim();
         if (value === '') {
             if (saved[platform] !== '') plan.ops.push({ platform, kind: 'delete' });

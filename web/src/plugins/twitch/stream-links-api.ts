@@ -6,12 +6,14 @@
  */
 import {
     StreamLinkSchema,
+    TwitchVerifyAvailabilitySchema,
     StreamLinksResponseSchema,
     TwitchLiveResponseSchema,
     type StreamLinkDto,
     type StreamLinksResponse,
     type StreamPlatform,
     type TwitchLiveResponse,
+    type TwitchVerifyAvailabilityDto,
 } from '@raid-ledger/contract';
 import { fetchApi } from '../../lib/api-client';
 
@@ -41,4 +43,14 @@ export async function deleteStreamLink(platform: StreamPlatform): Promise<void> 
 /** `GET /plugins/twitch/live` (JWT) — who is live right now; `enabled:false` when live tracking is off. */
 export async function fetchTwitchLive(): Promise<TwitchLiveResponse> {
     return fetchApi('/plugins/twitch/live', {}, TwitchLiveResponseSchema);
+}
+
+/** ROK-2411 — `GET /auth/twitch/link/available` (JWT): can this instance verify a Twitch channel right now? */
+export async function fetchTwitchVerifyAvailability(): Promise<TwitchVerifyAvailabilityDto> {
+    return fetchApi('/auth/twitch/link/available', {}, TwitchVerifyAvailabilitySchema);
+}
+
+/** ROK-2411 — 204: clears the viewer's Twitch verification and keeps the handle (idempotent). */
+export async function deleteTwitchVerification(): Promise<void> {
+    await fetchApi<void>(`${BASE}/me/twitch/verification`, { method: 'DELETE' });
 }
