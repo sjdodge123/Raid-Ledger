@@ -108,7 +108,9 @@ describe('user:live-badge slot', () => {
         await settled(seen);
         expect(screen.getAllByRole('link')).toHaveLength(2);
     });
+});
 
+describe('user:live-badge slot — refetch', () => {
     it('the badge goes away at the next interval refetch once the member is no longer live', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {
