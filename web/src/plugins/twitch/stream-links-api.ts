@@ -7,9 +7,11 @@
 import {
     StreamLinkSchema,
     StreamLinksResponseSchema,
+    TwitchLiveResponseSchema,
     type StreamLinkDto,
     type StreamLinksResponse,
     type StreamPlatform,
+    type TwitchLiveResponse,
 } from '@raid-ledger/contract';
 import { fetchApi } from '../../lib/api-client';
 
@@ -34,4 +36,9 @@ export async function putStreamLink(platform: StreamPlatform, handle: string): P
 /** 204 — removes the viewer's link for that platform. */
 export async function deleteStreamLink(platform: StreamPlatform): Promise<void> {
     await fetchApi<void>(`${BASE}/me/${platform}`, { method: 'DELETE' });
+}
+
+/** `GET /plugins/twitch/live` (JWT) — who is live right now; `enabled:false` when live tracking is off. */
+export async function fetchTwitchLive(): Promise<TwitchLiveResponse> {
+    return fetchApi('/plugins/twitch/live', {}, TwitchLiveResponseSchema);
 }
