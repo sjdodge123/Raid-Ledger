@@ -388,3 +388,5 @@ export * from './gg.schema.js';
 export * from './event-invite-characters.schema.js';
 // Sign-in reminder DM settings (ROK-2284).
 export * from './signin-reminder.schema.js';
+// Streaming links on profiles + Twitch live badge (ROK-2410).
+export * from './stream-links.schema.js';
