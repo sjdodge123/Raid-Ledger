@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import { http, HttpResponse } from 'msw';
 import { classifyBindingTriple } from '@raid-ledger/contract';
 import { withErrorBody, withHttpStatus } from '../../lib/api/api-error';
+import { fetchApi } from '../../lib/api/fetch-api';
+import { server } from '../../test/mocks/server';
 import { bindingErrorMessage } from './binding-error.helpers';
 import type { BindingChannelOption } from './BindingCreateForm';
 
@@ -30,21 +33,39 @@ describe('bindingErrorMessage (ROK-1766)', () => {
 });
 
 describe('bindingErrorMessage — a refused Stream Announcements binding (ROK-2412)', () => {
-    function refusal(code: string, message: string): Error {
-        return withErrorBody(withHttpStatus(new Error(message), 400), { code, message });
+    const BINDINGS_URL = '*/admin/discord/channel-bindings';
+
+    /** The admin's error, built by the real `fetchApi` from the api's 400 body. */
+    async function refusalFromApi(code: string, sentence: string): Promise<Error> {
+        server.use(http.post(BINDINGS_URL, () => HttpResponse.json(
+            { message: 'Invalid channel binding', code, field: 'gameId', errors: [`gameId: ${sentence}`] },
+            { status: 400 },
+        )));
+        try {
+            await fetchApi('/admin/discord/channel-bindings', { method: 'POST', body: '{}' });
+        } catch (err) {
+            if (err instanceof Error) return err;
+        }
+        throw new Error('expected fetchApi to reject the 400');
     }
 
-    it('shows the rule sentence the api puts in the top-level message', () => {
+    const occurrences = (text: string, part: string): number => text.split(part).length - 1;
+
+    it('shows the generic message plus the rule sentence exactly once', async () => {
         const rule = classifyBindingTriple('text', 'stream-announcements', 42);
         expect(rule?.code).toBe('BINDING_STREAM_FORBIDS_GAME');
         const sentence = rule?.message ?? '';
         expect(sentence).toMatch(/Stream Announcements binding cannot have a game/);
-        expect(bindingErrorMessage(refusal('BINDING_STREAM_FORBIDS_GAME', sentence), CHANNELS)).toBe(sentence);
+        const shown = bindingErrorMessage(await refusalFromApi('BINDING_STREAM_FORBIDS_GAME', sentence), CHANNELS);
+        expect(shown).toBe(`Invalid channel binding: gameId: ${sentence}`);
+        expect(occurrences(shown ?? '', sentence)).toBe(1);
     });
 
-    it('shows the wrong-channel-type sentence for a voice channel', () => {
+    it('shows the wrong-channel-type sentence once for a voice channel', async () => {
         const sentence = classifyBindingTriple('voice', 'stream-announcements', null)?.message ?? '';
         expect(sentence).toMatch(/voice channel cannot use the 'stream-announcements' purpose/);
-        expect(bindingErrorMessage(refusal('BINDING_PURPOSE_WRONG_CHANNEL_TYPE', sentence), CHANNELS)).toBe(sentence);
+        const shown = bindingErrorMessage(await refusalFromApi('BINDING_PURPOSE_WRONG_CHANNEL_TYPE', sentence), CHANNELS);
+        expect(shown).toBe(`Invalid channel binding: gameId: ${sentence}`);
+        expect(occurrences(shown ?? '', sentence)).toBe(1);
     });
 });

@@ -313,9 +313,7 @@ describe('assertValidBindingTriple — throw shape + [binding-guard] WARN (ROK-1
       field: string;
       errors: string[];
     };
-    expect(body.message).toMatch(
-      /^A Game Voice Monitor binding must have a game/,
-    );
+    expect(body.message).toBe('Invalid channel binding');
     expect(body.code).toBe('BINDING_MONITOR_REQUIRES_GAME');
     expect(body.field).toBe('gameId');
     expect(Array.isArray(body.errors)).toBe(true);
