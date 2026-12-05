@@ -143,12 +143,12 @@ describe.each([
         serveLive(BRAMBLE_LIVE);
         renderWithProviders(card());
         const badge = await screen.findByRole('link', { name: BADGE });
+        const frame = screen.getByTestId(testId);
+        expect(frame.querySelectorAll('a a'), 'an <a> nested inside another <a>').toHaveLength(0);
+        expect(badge.parentElement?.closest('a')).toBeNull();
+        expect(frame.tagName).toBe('DIV');
         const profile = screen.getByRole('link', { name: 'Bramble' });
         expect(profile).toHaveAttribute('href', '/users/42');
-        const frame = screen.getByTestId(testId);
-        expect(frame.tagName).toBe('DIV');
-        expect(frame.querySelectorAll('a a')).toHaveLength(0);
-        expect(badge.parentElement?.closest('a')).toBeNull();
         expect(profile.querySelector('a')).toBeNull();
     });
 });
