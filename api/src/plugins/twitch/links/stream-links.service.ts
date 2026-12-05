@@ -1,0 +1,101 @@
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import {
+  StreamPlatformSchema,
+  UpsertStreamLinkSchema,
+  normalizeStreamHandle,
+  type StreamLinkDto,
+  type StreamLinksResponse,
+  type StreamPlatform,
+} from '@raid-ledger/contract';
+import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
+import * as schema from '../../../drizzle/schema';
+import {
+  asPlatform,
+  sortByPlatform,
+  toStreamLinkDto,
+  upsertConflictSet,
+  type StreamLinkRow,
+} from './stream-links.helpers';
+
+const { userStreamLinks } = schema;
+
+/** The `:platform` path param, or a 400. */
+export function parsePlatform(value: string): StreamPlatform {
+  const parsed = StreamPlatformSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new BadRequestException('Platform must be twitch, youtube or kick');
+  }
+  return parsed.data;
+}
+
+/** The canonical handle from a PUT body, or a 400 with the field message. */
+export function parseHandle(platform: StreamPlatform, body: unknown): string {
+  const parsed = UpsertStreamLinkSchema.safeParse(body);
+  const input = parsed.success ? parsed.data.handle : '';
+  const result = normalizeStreamHandle(platform, input);
+  if (!result.ok) throw new BadRequestException(result.message);
+  return result.handle;
+}
+
+/**
+ * Stream links CRUD (ROK-2410). Not gated by the plugin's active state:
+ * players keep editing and removing their links while it is off (spec L3).
+ */
+@Injectable()
+export class StreamLinksService {
+  constructor(
+    @Inject(DrizzleAsyncProvider)
+    private readonly db: PostgresJsDatabase<typeof schema>,
+  ) {}
+
+  /** A user's links, ordered twitch, youtube, kick. */
+  async list(userId: number): Promise<StreamLinksResponse> {
+    const rows = await this.db
+      .select({
+        platform: userStreamLinks.platform,
+        handle: userStreamLinks.handle,
+        verifiedAt: userStreamLinks.verifiedAt,
+        announceOptIn: userStreamLinks.announceOptIn,
+      })
+      .from(userStreamLinks)
+      .where(eq(userStreamLinks.userId, userId));
+    const typed = rows.flatMap((r): StreamLinkRow[] => {
+      const platform = asPlatform(r.platform);
+      return platform === null ? [] : [{ ...r, platform }];
+    });
+    return { data: sortByPlatform(typed).map(toStreamLinkDto) };
+  }
+
+  /** Insert or update the user's row for `platform` (one row per platform). */
+  async upsert(
+    userId: number,
+    platform: StreamPlatform,
+    handle: string,
+  ): Promise<StreamLinkDto> {
+    const [row] = await this.db
+      .insert(userStreamLinks)
+      .values({ userId, platform, handle })
+      .onConflictDoUpdate({
+        target: [userStreamLinks.userId, userStreamLinks.platform],
+        set: upsertConflictSet(),
+      })
+      .returning();
+    if (row === undefined)
+      throw new Error('Stream link upsert returned no row');
+    return toStreamLinkDto({ ...row, platform });
+  }
+
+  /** Remove the user's row for `platform`; a missing row is not an error. */
+  async remove(userId: number, platform: StreamPlatform): Promise<void> {
+    await this.db
+      .delete(userStreamLinks)
+      .where(
+        and(
+          eq(userStreamLinks.userId, userId),
+          eq(userStreamLinks.platform, platform),
+        ),
+      );
+  }
+}

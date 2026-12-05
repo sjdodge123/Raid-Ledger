@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import { useInfinitePlayers } from '../hooks/use-players';
 import { usePlayerFilters } from '../hooks/use-player-filters';
-import { resolveAvatar, toAvatarUser } from '../lib/avatar';
 import { PluginSlot } from '../plugins';
 import { NewMembersSection } from '../components/players/NewMembersSection';
 import { MobilePlayerCard } from '../components/players/mobile-player-card';
+import { DesktopPlayerCard } from '../components/players/desktop-player-card';
 import { PlayersMobileToolbar } from '../components/players/players-mobile-toolbar';
 import { FilterPanelTrigger, FilterPanel } from '../components/ui/filter-panel';
 import { PlayerFilters } from '../components/players/player-filters';
@@ -43,18 +42,6 @@ function PlayersLoadingSkeleton() {
                 <div key={i} className="bg-panel border border-edge rounded-lg p-4 animate-pulse"><div className="w-16 h-16 rounded-full bg-overlay mx-auto" /><div className="h-4 w-20 bg-overlay rounded mx-auto mt-3" /></div>
             ))}
         </div>
-    );
-}
-
-function DesktopPlayerCard({ player }: { player: UserPreviewDto }) {
-    const avatar = resolveAvatar(toAvatarUser(player));
-    return (
-        <Link to={`/users/${player.id}`} className="bg-panel border border-edge rounded-lg p-4 hover:bg-overlay transition-colors text-center group">
-            {avatar.url ? <img src={avatar.url} alt={player.username} className="w-16 h-16 rounded-full mx-auto bg-overlay object-cover"
-                onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }} /> : null}
-            <div className={`w-16 h-16 rounded-full mx-auto bg-overlay flex items-center justify-center text-2xl text-muted ${avatar.url ? 'hidden' : ''}`}>{player.username.charAt(0).toUpperCase()}</div>
-            <div className="mt-3 text-sm font-medium text-foreground group-hover:text-emerald-400 transition-colors truncate">{player.username}</div>
-        </Link>
     );
 }
 

@@ -34,6 +34,8 @@ import { TasteProfileSection } from "./user-profile/taste-profile/TasteProfileSe
 import { ArchetypePill } from "../components/taste-profile/ArchetypePill";
 import { isEmptyTasteProfile } from "../components/taste-profile/taste-profile-helpers";
 import { buttonClass } from "../components/ui/button-classes";
+import { ProfileStreamLinkIconsSlot } from "../plugins/profile-stream-links-slot";
+import { PluginSlot } from "../plugins";
 import "./user-profile-page.css";
 
 /** Loading skeleton for user profile */
@@ -176,7 +178,7 @@ function ProfileContent({ profile, numericId, isOwnProfile, games }: ProfileCont
   return (
     <div className="user-profile-page">
       <div className="user-profile-card">
-        <ProfileHeader profile={profile} profileAvatar={profileAvatar} memberSince={memberSince} archetype={headerArchetype} />
+        <ProfileHeader userId={profile.id} profile={profile} profileAvatar={profileAvatar} memberSince={memberSince} archetype={headerArchetype} />
         <ProfileSections
           profile={profile}
           numericId={numericId}
@@ -241,18 +243,16 @@ function useAvatarWithRetry(url: string | null): { url: string | null; onError: 
   return { url: effectiveUrl, onError: () => setErroredUrl(effectiveUrl) };
 }
 
-/** Profile header with avatar and username */
-function ProfileHeader({
-  profile,
-  profileAvatar,
-  memberSince,
-  archetype,
-}: {
+interface ProfileHeaderProps {
+  userId: number;
   profile: { username: string };
   profileAvatar: { url: string | null };
   memberSince: string;
   archetype: ArchetypeDto | null;
-}): JSX.Element {
+}
+
+/** Profile header with avatar, username and (ROK-2410) the member's channel icons */
+function ProfileHeader({ userId, profile, profileAvatar, memberSince, archetype }: ProfileHeaderProps): JSX.Element {
   const avatar = useAvatarWithRetry(profileAvatar.url);
   return (
     <div className="user-profile-header">
@@ -265,8 +265,10 @@ function ProfileHeader({
         <h1 className="user-profile-name">
           <span className="user-profile-name__text" title={profile.username}>{profile.username}</span>
           {archetype && <ArchetypePill archetype={archetype} />}
+          <PluginSlot name="user:live-badge" context={{ userId, username: profile.username, placement: 'profile' }} />
         </h1>
         <p className="user-profile-meta">Member {memberSince}</p>
+        <ProfileStreamLinkIconsSlot userId={userId} username={profile.username} />
       </div>
     </div>
   );
