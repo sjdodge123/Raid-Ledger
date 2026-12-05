@@ -76,3 +76,23 @@ describe("BindingConfigForm — Stream Announcements (ROK-2412)", () => {
     expect(PURPOSE_HINT).toContain(`${BINDING_PURPOSE_LABELS["stream-announcements"]} (no game)`);
   });
 });
+
+describe("BindingConfigForm — a series binding never becomes Stream Announcements (Codex P2-2)", () => {
+  it("choosing it on a series binding blocks Save with a series message", async () => {
+    renderForm({ bindingPurpose: "game-announcements", gameId: 5, gameName: "Valheim", recurrenceGroupId: "6f1c1f5e-0000-4000-8000-000000000001" });
+    fireEvent.change(purposeSelect(), { target: { value: "stream-announcements" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/series/i);
+    const save = screen.getByRole("button", { name: /save/i });
+    expect(save).toBeDisabled();
+    await userEvent.click(save);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("a non-series binding still switches to it and saves", async () => {
+    renderForm({ bindingPurpose: "game-announcements", gameId: null, recurrenceGroupId: null });
+    fireEvent.change(purposeSelect(), { target: { value: "stream-announcements" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    expect(onSave).toHaveBeenCalledWith("uuid-s", expect.objectContaining({ bindingPurpose: "stream-announcements" }));
+  });
+});

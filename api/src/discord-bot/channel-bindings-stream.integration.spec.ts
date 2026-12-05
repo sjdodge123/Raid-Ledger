@@ -13,7 +13,9 @@
  * (BINDING_SLOT_OCCUPIED); a PATCH flip that keeps a game is refused; DELETE
  * removes the row; E14 — the same channel may also carry game-announcements.
  */
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { ChannelType } from 'discord.js';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
 import {
   truncateAllTables,
@@ -22,6 +24,8 @@ import {
 import * as schema from '../drizzle/schema';
 import { nonEmpty } from '../common/testing/narrow';
 import { DiscordBotClientService } from './discord-bot-client.service';
+import { FakeInteraction } from '../admin/fake-interaction';
+import { BindCommand } from './commands/bind.command';
 
 const GUILD = 'rok2412-guild';
 const CH_A = 'rok2412-text-a';
@@ -30,6 +34,7 @@ const VOICE = 'rok2412-voice';
 const FORUM = 'rok2412-forum';
 const STREAM = 'stream-announcements';
 const WRONG_TYPE = 'BINDING_PURPOSE_WRONG_CHANNEL_TYPE';
+const BIND_OPERATOR = 'rok2412-operator';
 
 let testApp: TestApp;
 let token: string;
@@ -267,5 +272,114 @@ describe('Stream Announcements — flip and remove (ROK-2412 AC1)', () => {
     // As built the route answers 204 No Content (channel-bindings.controller.ts @Delete).
     expect(del.status).toBe(204);
     expect(await rowsOn(CH_A)).toHaveLength(0);
+  });
+});
+
+/** Run `/bind` through the real handler (same tier as bind-quick-play.integration.spec.ts). */
+async function runBind(o: { channelId: string; purpose?: string }) {
+  await testApp.db
+    .insert(schema.users)
+    .values({ discordId: BIND_OPERATOR, username: 'rok2412-op', role: 'operator' })
+    .onConflictDoNothing();
+  const interaction = new FakeInteraction({
+    commandName: 'bind',
+    guildId: GUILD,
+    discordUserId: BIND_OPERATOR,
+    options: {
+      channel: { id: o.channelId, type: ChannelType.GuildText },
+      ...(o.purpose !== undefined && { purpose: o.purpose }),
+    },
+  });
+  await testApp.app
+    .get(BindCommand, { strict: false })
+    .handleInteraction(interaction as never);
+}
+
+/** Purposes on the channel, sorted, plus the pre-existing row read back. */
+async function purposesWith(channelId: string, keptId: string) {
+  const rows = await rowsOn(channelId);
+  return {
+    purposes: rows.map((r) => r.bindingPurpose).sort(),
+    kept: rows.find((r) => r.id === keptId),
+  };
+}
+
+describe('Stream Announcements — never overwrites a game-less sibling (Codex P2-1)', () => {
+  it('admin POST stream on a channel holding game-less Announcements keeps BOTH rows', async () => {
+    const ann = await insertBinding({ channelId: CH_A, bindingPurpose: 'game-announcements', gameId: null });
+
+    const res = await postBinding({ channelId: CH_A, channelType: 'text', bindingPurpose: STREAM, gameId: null });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({ bindingPurpose: STREAM });
+    const after = await purposesWith(CH_A, ann.id);
+    expect(after.purposes).toEqual(['game-announcements', STREAM]);
+    expect(after.kept?.bindingPurpose).toBe('game-announcements');
+  });
+
+  it('admin POST game-less Announcements on a channel holding stream keeps BOTH rows', async () => {
+    const stream = await insertBinding({ channelId: CH_A, bindingPurpose: STREAM, gameId: null });
+
+    const res = await postBinding({ channelId: CH_A, channelType: 'text', bindingPurpose: 'game-announcements', gameId: null });
+
+    expect(res.status).toBe(201);
+    const after = await purposesWith(CH_A, stream.id);
+    expect(after.purposes).toEqual(['game-announcements', STREAM]);
+    expect(after.kept?.bindingPurpose).toBe(STREAM);
+  });
+
+  it('a second stream POST on the same channel still updates the one stream row (unchanged)', async () => {
+    const stream = await insertBinding({ channelId: CH_A, bindingPurpose: STREAM, gameId: null });
+
+    const res = await postBinding({ channelId: CH_A, channelType: 'text', bindingPurpose: STREAM, gameId: null });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({ id: stream.id });
+    expect(await rowsOn(CH_A)).toHaveLength(1);
+  });
+
+  it('/bind purpose:stream on a channel holding game-less Announcements keeps BOTH rows', async () => {
+    const ann = await insertBinding({ channelId: CH_B, bindingPurpose: 'game-announcements', gameId: null });
+
+    await runBind({ channelId: CH_B, purpose: STREAM });
+
+    const after = await purposesWith(CH_B, ann.id);
+    expect(after.purposes).toEqual(['game-announcements', STREAM]);
+    expect(after.kept?.bindingPurpose).toBe('game-announcements');
+  });
+
+  it('/bind with no game and no purpose on a channel holding stream keeps the stream row', async () => {
+    const stream = await insertBinding({ channelId: CH_B, bindingPurpose: STREAM, gameId: null });
+
+    await runBind({ channelId: CH_B });
+
+    const after = await purposesWith(CH_B, stream.id);
+    expect(after.purposes).toEqual(['game-announcements', STREAM]);
+    expect(after.kept?.bindingPurpose).toBe(STREAM);
+  });
+});
+
+describe('Stream Announcements — a series binding is never edited into one (Codex P2-2)', () => {
+  it('PATCH a series Announcements row to stream (game cleared) → 400, row unchanged', async () => {
+    const seriesId = randomUUID();
+    const [series] = nonEmpty(
+      await testApp.db
+        .insert(cb)
+        .values({
+          guildId: GUILD, channelId: CH_B, channelType: 'text', bindingPurpose: 'game-announcements',
+          gameId: gameId(), recurrenceGroupId: seriesId, config: {},
+        })
+        .returning(),
+      'series row',
+    );
+
+    const res = await patchBinding(series.id, { bindingPurpose: STREAM, gameId: null });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('BINDING_STREAM_FORBIDS_SERIES');
+    const [after] = nonEmpty(await rowsOn(CH_B), 'series read-back');
+    expect(after).toMatchObject({
+      bindingPurpose: 'game-announcements', gameId: gameId(), recurrenceGroupId: seriesId,
+    });
   });
 });
