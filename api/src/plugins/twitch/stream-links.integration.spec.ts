@@ -177,8 +177,10 @@ describe('GET /plugins/twitch/stream-links/users/:userId (AC2)', () => {
     });
   });
 
-  it('an unknown user id is a 404', async () => {
-    expect((await getLinks(bob.token, `${BASE}/stream-links/users/999999`)).status).toBe(404);
+  it('an unknown user id is a 404 (while a real user id is a 200)', async () => {
+    const known = await getLinks(bob.token, `${BASE}/stream-links/users/${alice.id}`);
+    const unknown = await getLinks(bob.token, `${BASE}/stream-links/users/999999`);
+    expect([known.status, unknown.status]).toEqual([200, 404]);
   });
 
   it('signed out → 401 on the per-user route and on GET me', async () => {
