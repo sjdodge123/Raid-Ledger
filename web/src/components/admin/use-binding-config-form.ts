@@ -10,6 +10,7 @@ import {
   pruneConfigForPurpose,
   type BindingPurpose,
 } from "@raid-ledger/contract";
+import { purposeTakesGame } from "./binding-form.helpers";
 
 function toInitialGame(binding: ChannelBindingDto): IgdbGameDto | null {
   if (binding.gameId == null) return null;
@@ -53,6 +54,14 @@ export function useBindingConfigForm(binding: ChannelBindingDto) {
       setPurpose(deriveBindingPurpose(channelType, null));
   };
 
+  // ROK-2412: Stream Announcements refuses a game, so choosing it drops the
+  // game (the picker hides). A lobby keeps it in state, as before; buildDto
+  // clears it on Save.
+  const handlePurposeChange = (next: BindingPurpose) => {
+    setPurpose(next);
+    if (next === "stream-announcements") setGame(null);
+  };
+
   const buildDto = (finalPurpose: BindingPurpose): UpdateChannelBindingDto => {
     const dto: UpdateChannelBindingDto = {
       config: pruneConfigForPurpose(
@@ -65,7 +74,7 @@ export function useBindingConfigForm(binding: ChannelBindingDto) {
     // Codex P2: saving as General Lobby CLEARS the game explicitly — the
     // field is hidden for lobbies, so a silently-kept game would be
     // uneditable and contradict the form copy ("Voice, no game = lobby").
-    const effectiveGameId = finalPurpose === "general-lobby" ? null : gameId;
+    const effectiveGameId = purposeTakesGame(finalPurpose) ? gameId : null;
     if (effectiveGameId !== (binding.gameId ?? null))
       dto.gameId = effectiveGameId;
     return dto;
@@ -73,7 +82,7 @@ export function useBindingConfigForm(binding: ChannelBindingDto) {
 
   return {
     purpose,
-    setPurpose,
+    setPurpose: handlePurposeChange,
     game,
     handleGameChange,
     gameRequired,

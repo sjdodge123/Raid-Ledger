@@ -2,7 +2,12 @@ import type {
   ChannelBindingDto,
   UpdateChannelBindingDto,
 } from "@raid-ledger/contract";
-import { QUICK_PLAY_ANNOUNCE_HELP } from "@raid-ledger/contract";
+import {
+  isTextPurpose,
+  QUICK_PLAY_ANNOUNCE_HELP,
+  STREAM_ANNOUNCE_HELP,
+} from "@raid-ledger/contract";
+import { purposeTakesGame } from "./binding-form.helpers";
 import {
   FormActions,
   GameField,
@@ -54,15 +59,19 @@ function PurposeConfigSections({ f }: { f: BindingForm }) {
   );
 }
 
-/** Announcement purposes have no config; Quick Play adds its one-line help (ROK-1766). */
+/** One-line help per announcement purpose (ROK-1766, ROK-2412); plain Announcements has none. */
+const ANNOUNCE_HELP: Partial<Record<BindingForm["purpose"], string>> = {
+  "quick-play-announcements": QUICK_PLAY_ANNOUNCE_HELP,
+  "stream-announcements": STREAM_ANNOUNCE_HELP,
+};
+
+/** Announcement purposes have no config; Quick Play and Stream add their help line. */
 function AnnouncementNotes({ purpose }: { purpose: BindingForm["purpose"] }) {
-  const isQuickPlay = purpose === "quick-play-announcements";
-  if (purpose !== "game-announcements" && !isQuickPlay) return null;
+  if (!isTextPurpose(purpose)) return null;
+  const help = ANNOUNCE_HELP[purpose];
   return (
     <>
-      {isQuickPlay && (
-        <p className="text-xs text-muted">{QUICK_PLAY_ANNOUNCE_HELP}</p>
-      )}
+      {help && <p className="text-xs text-muted">{help}</p>}
       <p className="text-sm text-muted">
         No additional configuration needed for announcement channels.
       </p>
@@ -88,7 +97,8 @@ export function BindingConfigForm({
   const f = useBindingConfigForm(binding);
   // The game maps to a purpose for a monitor / announcement channel; a General
   // Lobby auto-detects it, so the field is hidden there (wireframe B1).
-  const showGameField = f.purpose !== "general-lobby";
+  // ROK-2412: nor does Stream Announcements, which announces every stream.
+  const showGameField = purposeTakesGame(f.purpose);
   const purposeId = `binding-purpose-${binding.id}`;
   const gameFieldId = `binding-game-${binding.id}`;
   // ROK-1766: a Quick Play Announcements binding needs a game; Save waits for one.

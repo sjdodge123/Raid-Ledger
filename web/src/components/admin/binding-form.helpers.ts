@@ -8,7 +8,7 @@ import { BINDING_PURPOSE_LABELS } from '@raid-ledger/contract';
  */
 export const PURPOSE_BY_TYPE: Record<ChannelType, readonly BindingPurpose[]> = {
     voice: ['game-voice-monitor', 'general-lobby'],
-    text: ['game-announcements', 'quick-play-announcements'],
+    text: ['game-announcements', 'quick-play-announcements', 'stream-announcements'],
     forum: ['lfg-board'],
 };
 
@@ -29,4 +29,13 @@ export const PURPOSE_OPTIONS: Record<ChannelType, PurposeOption[]> = {
 
 function toOptions(purposes: readonly BindingPurpose[]): PurposeOption[] {
     return purposes.map((value) => ({ value, label: BINDING_PURPOSE_LABELS[value] }));
+}
+
+/**
+ * Whether the form shows a game picker for a purpose. A General Lobby detects
+ * its game from presence and a Stream Announcements binding announces every
+ * stream (ROK-2412), so neither carries one.
+ */
+export function purposeTakesGame(purpose: BindingPurpose): boolean {
+    return purpose !== 'general-lobby' && purpose !== 'stream-announcements';
 }
