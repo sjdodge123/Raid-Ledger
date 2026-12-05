@@ -1,9 +1,13 @@
 import { Logger, Module, OnModuleInit } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+import { AuthModule } from '../../auth/auth.module';
 import { bestEffortInit } from '../../common/lifecycle.util';
 import { CronJobModule } from '../../cron-jobs/cron-job.module';
 import { SettingsModule } from '../../settings/settings.module';
 import { UsersModule } from '../../users/users.module';
 import { PluginRegistryService } from '../plugin-host/plugin-registry.service';
+import { TwitchLinkController } from './link/twitch-link.controller';
+import { TwitchLinkService } from './link/twitch-link.service';
 import { StreamLinksController } from './links/stream-links.controller';
 import { StreamLinksService } from './links/stream-links.service';
 import { TwitchAppTokenService } from './live/twitch-app-token.service';
@@ -20,11 +24,20 @@ import { TWITCH_MANIFEST } from './twitch.manifest';
  * Live status: `TwitchLivePollCron` polls Helix every 2 minutes into Redis.
  */
 @Module({
-  imports: [UsersModule, SettingsModule, CronJobModule],
+  // AuthModule: LinkNonceService for the verify hops (ROK-2411). JwtModule
+  // with no default secret: purpose JWTs always pass their own derived one.
+  imports: [
+    UsersModule,
+    SettingsModule,
+    CronJobModule,
+    AuthModule,
+    JwtModule.register({}),
+  ],
   controllers: [
     StreamLinksController,
     TwitchLiveController,
     TwitchDemoTestController,
+    TwitchLinkController,
   ],
   providers: [
     StreamLinksService,
@@ -32,6 +45,7 @@ import { TWITCH_MANIFEST } from './twitch.manifest';
     TwitchLivePollService,
     TwitchLivePollCron,
     TwitchLiveReadService,
+    TwitchLinkService,
   ],
   exports: [StreamLinksService, TwitchAppTokenService, TwitchLivePollService],
 })
