@@ -89,6 +89,7 @@ async function assertAnnounced(
     embed?.url === url ? null : `url ${String(embed?.url)} !== ${url}`,
     embed?.fields.some((f) => f.name === 'Game') ? null : 'no "Game" field',
     embed?.description?.includes(live.displayName) ? null : 'description lacks the display name',
+    msg.content === '' ? null : `message has content (could ping): ${JSON.stringify(msg.content)}`,
   ].filter((p): p is string => p !== null);
   const count = (await postsTitled(channel.id, before, live.title)).length;
   if (count !== 1) problems.push(`expected ONE announcement, found ${String(count)}`);
