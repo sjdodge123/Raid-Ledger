@@ -9,6 +9,9 @@ import { StreamLinksService } from './links/stream-links.service';
 import { TwitchAppTokenService } from './live/twitch-app-token.service';
 import { TwitchLivePollCron } from './live/twitch-live-poll.cron';
 import { TwitchLivePollService } from './live/twitch-live-poll.service';
+import { TwitchLiveController } from './live/twitch-live.controller';
+import { TwitchLiveReadService } from './live/twitch-live-read.service';
+import { TwitchDemoTestController } from './twitch-demo-test.controller';
 import { TWITCH_MANIFEST } from './twitch.manifest';
 
 /**
@@ -18,12 +21,17 @@ import { TWITCH_MANIFEST } from './twitch.manifest';
  */
 @Module({
   imports: [UsersModule, SettingsModule, CronJobModule],
-  controllers: [StreamLinksController],
+  controllers: [
+    StreamLinksController,
+    TwitchLiveController,
+    TwitchDemoTestController,
+  ],
   providers: [
     StreamLinksService,
     TwitchAppTokenService,
     TwitchLivePollService,
     TwitchLivePollCron,
+    TwitchLiveReadService,
   ],
   exports: [StreamLinksService, TwitchAppTokenService, TwitchLivePollService],
 })

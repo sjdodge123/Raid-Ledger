@@ -58,8 +58,14 @@ const CONTROLLER_ALLOWLIST: ScopeAllowlist = {
   // while the twitch plugin is off (AC4 links still work, AC5 removal regardless).
   'plugins/twitch/links/stream-links.controller.ts#StreamLinksController':
     'cleanup',
+  // ROK-2410: GET /plugins/twitch/live answers 200 { enabled:false } when the
+  // plugin is off (no 403 mid-session) — twitch-live-read.service.ts checks isActive.
+  'plugins/twitch/live/twitch-live.controller.ts#TwitchLiveController':
+    'service-checks-active',
   // DEMO_MODE fixture seeders (each checks DEMO_MODE, JWT + admin).
   'plugins/pelican/pelican-demo-seed.controller.ts#PelicanDemoSeedController':
+    DEMO,
+  'plugins/twitch/twitch-demo-test.controller.ts#TwitchDemoTestController':
     DEMO,
   'plugins/valheim/armory/identity/valheim-claim-suggest-demo.controller.ts#ValheimClaimSuggestDemoController':
     DEMO,

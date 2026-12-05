@@ -20,3 +20,12 @@ export const HELIX_STREAMS_URL = 'https://api.twitch.tv/helix/streams';
 /** Max values (user_id or user_login) per Helix request. */
 export const HELIX_BATCH_SIZE = 100;
 export const HELIX_TIMEOUT_MS = 8_000;
+
+/**
+ * DEMO_MODE fixture hash (`userId` → Helix-style login), written only by
+ * `POST /admin/test/twitch/live` and merged into the live route only when
+ * DEMO_MODE is on (spec L9: a fleet env with real keys would otherwise lose
+ * seeded state to the next tick).
+ */
+export const TWITCH_LIVE_FIXTURE_KEY = 'twitch:live:fixture';
+export const TWITCH_LIVE_FIXTURE_TTL_SECONDS = 3_600;
