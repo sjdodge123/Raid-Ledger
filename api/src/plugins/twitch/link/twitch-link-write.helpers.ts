@@ -22,6 +22,20 @@ const { userStreamLinks: links, users } = schema;
 
 export type TwitchVerifyWrite = 'ok' | 'taken';
 
+/** Postgres SQLSTATE on the error or its `cause` (drizzle wraps it). */
+function sqlStateOf(err: unknown): unknown {
+  if (typeof err !== 'object' || err === null) return undefined;
+  if ('code' in err && err.code !== undefined) return err.code;
+  const cause: unknown = 'cause' in err ? err.cause : undefined;
+  if (typeof cause !== 'object' || cause === null) return undefined;
+  return 'code' in cause ? cause.code : undefined;
+}
+
+/** 23503: the caller's `users` row vanished before the write. */
+export function isForeignKeyViolation(err: unknown): boolean {
+  return sqlStateOf(err) === '23503';
+}
+
 async function heldByAnotherUser(
   tx: Tx,
   userId: number,

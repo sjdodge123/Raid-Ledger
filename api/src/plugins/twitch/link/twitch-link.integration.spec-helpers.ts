@@ -84,6 +84,8 @@ export interface TwitchStub {
   exchange?: { status: number; json?: object };
   validate?: { status: number; json?: object };
   revoke?: { status: number };
+  /** Runs before the validate reply (e.g. to delete the caller mid-flow). */
+  onValidate?: () => Promise<void>;
 }
 
 export type TwitchCallKind = 'exchange' | 'appToken' | 'validate' | 'revoke';
@@ -199,6 +201,9 @@ export function stubTwitch(stub: TwitchStub): TwitchFetch {
         form,
         authorization: new Headers(init?.headers).get('authorization'),
       });
+      if (kind === 'validate' && stub.onValidate) {
+        return stub.onValidate().then(() => answer(kind, stub));
+      }
       return Promise.resolve(answer(kind, stub));
     });
   return { spy, calls, of: (kind) => calls.filter((c) => c.kind === kind) };

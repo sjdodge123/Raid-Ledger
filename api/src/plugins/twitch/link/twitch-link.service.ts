@@ -55,7 +55,10 @@ import {
   type TwitchIdentity,
   type TwitchLinkState,
 } from './twitch-link-oauth.helpers';
-import { verifyTwitchLink } from './twitch-link-write.helpers';
+import {
+  isForeignKeyViolation,
+  verifyTwitchLink,
+} from './twitch-link-write.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
@@ -141,12 +144,8 @@ export class TwitchLinkService {
     if (!creds) return this.refuse(base, failed('unavailable'));
     const identity = await this.identify(creds, String(q.code));
     if ('reason' in identity) return this.refuse(base, identity);
-    if ((await verifyTwitchLink(this.db, state.uid, identity)) === 'taken') {
-      return this.refuse(base, {
-        message: TWITCH_LINK_TAKEN_MESSAGE,
-        reason: 'conflict',
-      });
-    }
+    const refused = await this.write(state.uid, identity);
+    if (refused) return this.refuse(base, refused);
     this.logger.log(`twitch-link ok user=${state.uid}`);
     return twitchLinkResultUrl(base);
   }
@@ -201,7 +200,7 @@ export class TwitchLinkService {
       .where(eq(schema.users.id, uid))
       .limit(1);
     if (!user) return expired('gone');
-    return (await signinRefusalFor(this.db, user)) ? failed('account') : null;
+    return (await signinRefusalFor(this.db, user)) ? expired('account') : null;
   }
 
   /**
@@ -221,6 +220,24 @@ export class TwitchLinkService {
       const status = err instanceof TwitchHttpError ? err.status : 'error';
       this.logger.warn(`twitch-link exchange failed status=${status}`);
       return failed('exchange');
+    }
+  }
+
+  /**
+   * Step 11. A DB error never escapes (no 500) and is never logged or
+   * attached anywhere: a drizzle error's message carries the query params,
+   * i.e. the Twitch login and id. Only the refusal reason is logged.
+   */
+  private async write(
+    uid: number,
+    identity: TwitchIdentity,
+  ): Promise<Refusal | null> {
+    try {
+      const written = await verifyTwitchLink(this.db, uid, identity);
+      if (written === 'ok') return null;
+      return { message: TWITCH_LINK_TAKEN_MESSAGE, reason: 'conflict' };
+    } catch (err) {
+      return isForeignKeyViolation(err) ? expired('gone') : failed('write');
     }
   }
 

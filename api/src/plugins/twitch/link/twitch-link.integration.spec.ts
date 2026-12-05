@@ -392,6 +392,35 @@ describe('I8–I9 — no Twitch token or code is stored or logged (AC3)', () => 
     ];
     for (const secret of forbidden) expect(text).not.toContain(secret);
   });
+
+  it('I21: the caller deleted mid-flow (FK failure on the write) lands EXPIRED, writes nothing and logs no Twitch data (M1)', async () => {
+    const me = await member();
+    const TW_ID = '774411229933';
+    const LOGIN = 'VanishingLogin42';
+    const stub = okStub(TW_ID, LOGIN);
+    stub.onValidate = async () => {
+      await testApp.db.delete(schema.users).where(eq(schema.users.id, me.id));
+    };
+    stubTwitch(stub);
+    const at = await toTwitch(testApp, me.token);
+    const logged = spyLogger();
+    const out = await land(testApp, { code: CODE, state: at.state }, at.cookie);
+    expect(out.status).toBe(302);
+    expect(out.location).toBe(expiredLanding());
+    expect(await twitchRowOf(testApp, me.id)).toBeNull();
+    const text = logged();
+    expect(text).toContain('twitch-link refused reason=gone');
+    const forbidden = [
+      ACCESS_TOKEN,
+      REFRESH_TOKEN,
+      CODE,
+      at.state,
+      LOGIN,
+      LOGIN.toLowerCase(),
+      TW_ID,
+    ];
+    for (const secret of forbidden) expect(text).not.toContain(secret);
+  });
 });
 
 describe('I10–I11 — one Raid Ledger user per Twitch account (AC4)', () => {
@@ -561,10 +590,12 @@ describe('I17–I19 — refusals after a valid state', () => {
       status: 200,
       json: validateBody('1234', 'foreigner', 'someone-elses-app'),
     };
-    stubTwitch(stub);
+    const tw = stubTwitch(stub);
     const out = await verifyFlow(testApp, me);
     expect(out.location).toBe(errorLanding(TWITCH_LINK_FAILED_MESSAGE));
     expect(await twitchRowOf(testApp, me.id)).toBeNull();
+    expect(tw.of('revoke')).toHaveLength(1);
+    expect(tw.of('revoke')[0]?.form.token).toBe(ACCESS_TOKEN);
   });
 
   it.each([
@@ -577,11 +608,13 @@ describe('I17–I19 — refusals after a valid state', () => {
       const me = await member();
       const stub = okStub('1234', 'x');
       stub.validate = { status: 200, json: body };
-      stubTwitch(stub);
+      const tw = stubTwitch(stub);
       expect((await verifyFlow(testApp, me)).location).toBe(
         errorLanding(TWITCH_LINK_FAILED_MESSAGE),
       );
       expect(await twitchRowOf(testApp, me.id)).toBeNull();
+      expect(tw.of('revoke')).toHaveLength(1);
+      expect(tw.of('revoke')[0]?.form.token).toBe(ACCESS_TOKEN);
     },
   );
 
@@ -606,6 +639,7 @@ describe('I17–I19 — refusals after a valid state', () => {
       expect(out.status).toBe(302);
       expect(out.linked).toBe('error');
       expect(out.location.endsWith('#streaming-links')).toBe(true);
+      expect(out.location).toBe(expiredLanding());
       expect(tw.of('exchange')).toEqual([]);
       expect(await twitchRowOf(testApp, me.id)).toBeNull();
     },
