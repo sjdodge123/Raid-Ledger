@@ -112,7 +112,11 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   testApp.seed = await truncateAllTables(testApp.db);
-  await redis.del(TWITCH_LIVE_KEY, TWITCH_LIVE_LOCK_KEY, TWITCH_LIVE_FIXTURE_KEY);
+  await redis.del(
+    TWITCH_LIVE_KEY,
+    TWITCH_LIVE_LOCK_KEY,
+    TWITCH_LIVE_FIXTURE_KEY,
+  );
   const registry = testApp.app.get(PluginRegistryService);
   await registry.ensureInstalled('twitch');
   await registry.activate('twitch');
@@ -142,9 +146,7 @@ describe('GET /plugins/twitch/live after a poll tick (AC3)', () => {
       status: 200,
       body: {
         enabled: true,
-        data: [
-          { userId: alice.id, url: 'https://www.twitch.tv/alicestreams' },
-        ],
+        data: [{ userId: alice.id, url: 'https://www.twitch.tv/alicestreams' }],
       },
     });
   });
@@ -204,15 +206,15 @@ describe('GET /plugins/twitch/live when tracking is off (AC4)', () => {
   });
 });
 
-describe('DEMO_MODE live fixture (POST /admin/test/twitch/live)', () => {
-  async function seedFixture(userId: number, live: boolean, login: string) {
-    const res = await testApp.request
-      .post(FIXTURE)
-      .set(auth(adminToken))
-      .send({ userId, live, login });
-    return res.status;
-  }
+async function seedFixture(userId: number, live: boolean, login: string) {
+  const res = await testApp.request
+    .post(FIXTURE)
+    .set(auth(adminToken))
+    .send({ userId, live, login });
+  return res.status;
+}
 
+describe('DEMO_MODE live fixture (POST /admin/test/twitch/live)', () => {
   it('DEMO on, no credentials: a fixture entry makes the route enabled with that user', async () => {
     setCredentials(false);
     await setDemoMode(true);
