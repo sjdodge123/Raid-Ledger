@@ -110,6 +110,17 @@ describe('StreamLinksCard — validation and saving', () => {
         expect(writes).toEqual([]);
     });
 
+    it('submitting with Enter (no blur) still blocks an invalid handle with the api message', async () => {
+        serveLinks([]);
+        const writes = recordWrites();
+        const card = renderCard();
+        const twitch = await card.findByLabelText('Twitch', { exact: true });
+        await userEvent.type(twitch, 'no spaces allowed{Enter}');
+        expect(twitch).toHaveAttribute('aria-invalid', 'true');
+        expect(card.getByRole('alert')).toHaveTextContent('Enter a Twitch channel name, like ninja');
+        expect(writes).toEqual([]);
+    });
+
     it('a server 400 shows the server message on that field', async () => {
         serveLinks([]);
         recordWrites(() => HttpResponse.json({ message: 'Twitch rejected that name' }, { status: 400 }));
