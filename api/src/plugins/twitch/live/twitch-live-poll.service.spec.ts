@@ -310,6 +310,29 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
     });
   });
 
+  it('a failing rename update never fails the tick (ROK-2411)', async () => {
+    const t = setup();
+    t.db.where.mockResolvedValueOnce([{ ...rowB, handle: 'oldbravo' }]);
+    t.db.set.mockImplementationOnce(() => {
+      throw new Error('rename boom');
+    });
+    fetchSpy.mockResolvedValue(
+      new Response(
+        JSON.stringify({ data: [helixStream('222', 'bravo', 'sB')] }),
+        { status: 200 },
+      ),
+    );
+    await expect(t.svc.runTick()).resolves.toEqual({
+      status: 'ran',
+      live: 1,
+      transitions: 1,
+    });
+    expect(t.events.emit).toHaveBeenCalledWith(
+      TWITCH_STREAM_EVENTS.WENT_LIVE,
+      expect.objectContaining({ userId: 2, login: 'bravo' }),
+    );
+  });
+
   it('deactivated and banned users are not loaded (query filters on both)', async () => {
     const t = setup();
     t.db.where.mockResolvedValueOnce([]);

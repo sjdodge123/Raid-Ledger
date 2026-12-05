@@ -22,6 +22,7 @@ import { REDIS_CLIENT } from '../../../redis/redis.module';
 import { SettingsService } from '../../../settings/settings.service';
 import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import { TwitchAppTokenService } from './twitch-app-token.service';
+import * as mapHelpers from './twitch-live-map.helpers';
 import { TwitchLivePollService } from './twitch-live-poll.service';
 import {
   TWITCH_LIVE_FIXTURE_KEY,
@@ -269,5 +270,79 @@ describe('DEMO_MODE live fixture (POST /admin/test/twitch/live)', () => {
       status: 200,
       body: { enabled: false, data: [] },
     });
+  });
+});
+
+describe('verified rename follow-up (ROK-2411)', () => {
+  const ORIGINAL_ID = 'tw-newname';
+
+  async function seedVerified(): Promise<void> {
+    await testApp.db.insert(schema.userStreamLinks).values({
+      userId: alice.id,
+      platform: 'twitch',
+      handle: 'oldname',
+      twitchUserId: ORIGINAL_ID,
+      verifiedAt: new Date('2026-12-01T10:00:00Z'),
+    });
+  }
+
+  async function aliceRow() {
+    const [row] = nonEmpty(
+      await testApp.db
+        .select({
+          handle: schema.userStreamLinks.handle,
+          twitchUserId: schema.userStreamLinks.twitchUserId,
+        })
+        .from(schema.userStreamLinks)
+        .where(eq(schema.userStreamLinks.userId, alice.id)),
+      'alice twitch row',
+    );
+    return row;
+  }
+
+  /** Change the row's twitch_user_id after the tick read it, before the rename. */
+  function changeIdMidTick(next: string | null): void {
+    const load = mapHelpers.loadTwitchLinkRows;
+    jest
+      .spyOn(mapHelpers, 'loadTwitchLinkRows')
+      .mockImplementation(async (db) => {
+        const rows = await load(db);
+        await testApp.db
+          .update(schema.userStreamLinks)
+          .set({ twitchUserId: next, verifiedAt: next ? new Date() : null })
+          .where(eq(schema.userStreamLinks.userId, alice.id));
+        return rows;
+      });
+  }
+
+  beforeEach(() => {
+    setCredentials(true);
+    liveStreams = [helixStream('newname', 's-rename')];
+  });
+
+  it('a verified channel renamed on Twitch: the tick follows it', async () => {
+    await seedVerified();
+    await tick();
+    expect(await aliceRow()).toEqual({
+      handle: 'newname',
+      twitchUserId: ORIGINAL_ID,
+    });
+  });
+
+  it('a row re-verified to another Twitch id between read and rename keeps its handle', async () => {
+    await seedVerified();
+    changeIdMidTick('tw-someoneelse');
+    await tick();
+    expect(await aliceRow()).toEqual({
+      handle: 'oldname',
+      twitchUserId: 'tw-someoneelse',
+    });
+  });
+
+  it('a row unlinked between read and rename keeps its handle', async () => {
+    await seedVerified();
+    changeIdMidTick(null);
+    await tick();
+    expect(await aliceRow()).toEqual({ handle: 'oldname', twitchUserId: null });
   });
 });
