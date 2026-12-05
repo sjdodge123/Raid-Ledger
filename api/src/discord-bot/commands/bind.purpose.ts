@@ -13,9 +13,7 @@ import type { ChatInputCommandInteraction } from 'discord.js';
 
 /** The text-channel purposes `/bind` lets a caller choose explicitly. */
 export type ExplicitTextPurpose =
-  | 'game-announcements'
-  | 'quick-play-announcements'
-  | 'stream-announcements';
+  'game-announcements' | 'quick-play-announcements' | 'stream-announcements';
 
 const EXPLICIT_PURPOSES: readonly ExplicitTextPurpose[] = [
   'game-announcements',

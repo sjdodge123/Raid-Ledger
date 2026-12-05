@@ -46,7 +46,9 @@ export function assertValidBindingTriple(t: {
     `[binding-guard] rejected write code=${v.code} guild=${t.guildId ?? '?'} channel=${t.channelId ?? '?'} binding=${t.bindingId ?? '-'} type=${t.channelType} purpose=${t.bindingPurpose} gameId=${String(t.gameId)}`,
   );
   throw new BadRequestException({
-    message: 'Invalid channel binding',
+    // ROK-2412: the top-level message is the classifier sentence, so a client
+    // reading only `message` names the rule that broke.
+    message: v.message,
     code: v.code,
     field: v.field,
     errors: [`${v.field}: ${v.message}`],

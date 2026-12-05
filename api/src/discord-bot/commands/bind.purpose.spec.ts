@@ -26,12 +26,9 @@ describe('parsePurposeOption (ROK-1768)', () => {
     'game-announcements',
     'quick-play-announcements',
     'stream-announcements',
-  ])(
-    'returns %s as chosen',
-    (value) => {
-      expect(parsePurposeOption(withPurpose(value))).toBe(value);
-    },
-  );
+  ])('returns %s as chosen', (value) => {
+    expect(parsePurposeOption(withPurpose(value))).toBe(value);
+  });
 
   it('returns null for a value that is not one of the choices', () => {
     expect(parsePurposeOption(withPurpose('general-lobby'))).toBeNull();
