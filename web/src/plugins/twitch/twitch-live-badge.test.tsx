@@ -18,6 +18,7 @@ import { PlayerCard } from '../../components/events/player-card';
 import { DesktopPlayerCard } from '../../components/players/desktop-player-card';
 import { MobilePlayerCard } from '../../components/players/mobile-player-card';
 import { ProfileStreamLinkIcons } from './profile-stream-link-icons';
+import { TWITCH_LIVE_REFETCH_MS } from './use-twitch-live';
 import './register';
 
 const auth = vi.hoisted(() => ({ isAuthenticated: true }));
@@ -107,6 +108,27 @@ describe('user:live-badge slot', () => {
         await settled(seen);
         expect(screen.getAllByRole('link')).toHaveLength(2);
     });
+
+    it('the badge goes away at the next interval refetch once the member is no longer live', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const seen = { calls: 0, body: BRAMBLE_LIVE };
+            server.use(http.get(LIVE_URL, () => { seen.calls += 1; return HttpResponse.json(seen.body); }));
+            renderWithProviders(slot(42));
+            await screen.findByRole('link', { name: BADGE });
+            seen.body = { enabled: true, data: [] };
+
+            await act(async () => { await vi.advanceTimersByTimeAsync(TWITCH_LIVE_REFETCH_MS - 1_000); });
+            expect(seen.calls, 'no refetch before the interval').toBe(1);
+            expect(screen.getByRole('link', { name: BADGE })).toBeInTheDocument();
+
+            await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+            await waitFor(() => expect(seen.calls, 'the interval refetched the live set').toBe(2));
+            await waitFor(() => expect(screen.queryByRole('link', { name: BADGE }), 'badge gone after the refetch').not.toBeInTheDocument());
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
 
 function rosterPlayer(): RosterAssignmentResponse {
@@ -172,5 +194,18 @@ describe('ProfileStreamLinkIcons — the Twitch icon while live', () => {
         const twitch = await screen.findByRole('link', { name: 'Bramble on Twitch (opens in a new tab)' });
         await settled(seen);
         expect(twitch.querySelector('span')?.className).not.toContain('text-fuchsia-400');
+    });
+
+    it('with the twitch plugin off a live member\'s Twitch icon keeps the resting look and name, and no live request is made', async () => {
+        usePluginStore.setState({ activeSlugs: initialSlugs });
+        const seen = serveLive(BRAMBLE_LIVE);
+        const { queryClient } = renderWithProviders(<ProfileStreamLinkIcons userId={42} username="Bramble" />);
+        await screen.findByRole('link', { name: 'Bramble on Kick (opens in a new tab)' });
+        await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+        await act(async () => {});
+        expect(seen.calls, 'no live request while the plugin is off').toBe(0);
+        const twitch = screen.getByRole('link', { name: 'Bramble on Twitch (opens in a new tab)' });
+        expect(twitch.querySelector('span')?.className, 'no live tint while the plugin is off').not.toContain('text-fuchsia-400');
+        expect(screen.queryByRole('link', { name: /live now/ }), 'no "live now" name while the plugin is off').not.toBeInTheDocument();
     });
 });
