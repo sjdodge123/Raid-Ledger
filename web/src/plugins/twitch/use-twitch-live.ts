@@ -24,14 +24,18 @@ function toLiveMap(res: TwitchLiveResponse): ReadonlyMap<number, string> {
 /** `active` lets a caller that is not a plugin slot gate the request on the plugin being on. */
 export function useTwitchLive(active = true): ReadonlyMap<number, string> {
     const { isAuthenticated } = useAuth();
-    const { data } = useQuery({
+    const tracking = isAuthenticated && active;
+    const { data, isError } = useQuery({
         queryKey: TWITCH_LIVE_KEY,
         queryFn: fetchTwitchLive,
-        enabled: isAuthenticated && active,
+        enabled: tracking,
         staleTime: TWITCH_LIVE_STALE_MS,
         refetchInterval: TWITCH_LIVE_REFETCH_MS,
         refetchIntervalInBackground: false,
         select: toLiveMap,
     });
+    // A disabled query still hands back its cache, and a failed refetch keeps
+    // the previous map: neither may keep a LIVE badge or tint on screen.
+    if (!tracking || isError) return NOBODY_LIVE;
     return data ?? NOBODY_LIVE;
 }
