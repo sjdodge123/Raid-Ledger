@@ -2,7 +2,9 @@
  * ROK-2412 — `PUT /plugins/twitch/stream-links/me/twitch/announce`: the
  * caller's go-live announcement opt-in. Behind the twitch plugin (403 while
  * it is off). 404 `TWITCH_LINK_NOT_FOUND` with no Twitch link; 409
- * `TWITCH_LINK_NOT_VERIFIED` when turning it on for an unverified link.
+ * `TWITCH_LINK_NOT_VERIFIED` when turning it on for an unverified link, and
+ * also when the link changes mid-call (unlinked or re-verified between the
+ * check and the write), so a stale "on" never lands.
  * Answers the link as `StreamLinkDto`.
  */
 import {

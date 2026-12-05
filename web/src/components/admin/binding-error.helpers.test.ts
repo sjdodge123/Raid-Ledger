@@ -36,9 +36,9 @@ describe('bindingErrorMessage — a refused Stream Announcements binding (ROK-24
     const BINDINGS_URL = '*/admin/discord/bindings';
 
     /** The admin's error, built by the real `fetchApi` from the api's 400 body. */
-    async function refusalFromApi(code: string, sentence: string): Promise<Error> {
+    async function refusalFromApi(code: string, sentence: string, field = 'gameId'): Promise<Error> {
         server.use(http.post(BINDINGS_URL, () => HttpResponse.json(
-            { message: 'Invalid channel binding', code, field: 'gameId', errors: [`gameId: ${sentence}`] },
+            { message: 'Invalid channel binding', code, field, errors: [`${field}: ${sentence}`] },
             { status: 400 },
         )));
         try {
@@ -64,8 +64,9 @@ describe('bindingErrorMessage — a refused Stream Announcements binding (ROK-24
     it('shows the wrong-channel-type sentence once for a voice channel', async () => {
         const sentence = classifyBindingTriple('voice', 'stream-announcements', null)?.message ?? '';
         expect(sentence).toMatch(/voice channel cannot use the 'stream-announcements' purpose/);
-        const shown = bindingErrorMessage(await refusalFromApi('BINDING_PURPOSE_WRONG_CHANNEL_TYPE', sentence), CHANNELS);
-        expect(shown).toBe(`Invalid channel binding: gameId: ${sentence}`);
+        const refusal = await refusalFromApi('BINDING_PURPOSE_WRONG_CHANNEL_TYPE', sentence, 'bindingPurpose');
+        const shown = bindingErrorMessage(refusal, CHANNELS);
+        expect(shown).toBe(`Invalid channel binding: bindingPurpose: ${sentence}`);
         expect(occurrences(shown ?? '', sentence)).toBe(1);
     });
 });
