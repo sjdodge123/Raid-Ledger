@@ -1,5 +1,4 @@
 import { Logger, Module, OnModuleInit } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
 import { AuthModule } from '../../auth/auth.module';
 import { bestEffortInit } from '../../common/lifecycle.util';
 import { CronJobModule } from '../../cron-jobs/cron-job.module';
@@ -24,14 +23,12 @@ import { TWITCH_MANIFEST } from './twitch.manifest';
  * Live status: `TwitchLivePollCron` polls Helix every 2 minutes into Redis.
  */
 @Module({
-  // AuthModule: LinkNonceService for the verify hops (ROK-2411). JwtModule
-  // with no default secret: purpose JWTs always pass their own derived one.
+  // AuthModule: LinkNonceService for the verify hops (ROK-2411).
   imports: [
     UsersModule,
     SettingsModule,
     CronJobModule,
     AuthModule,
-    JwtModule.register({}),
   ],
   controllers: [
     StreamLinksController,

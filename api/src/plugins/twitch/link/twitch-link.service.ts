@@ -73,12 +73,17 @@ interface Refusal {
 @Injectable()
 export class TwitchLinkService {
   private readonly logger = new Logger('TwitchLink');
+  /**
+   * Private, secretless signer: the purpose JWT helpers always pass their
+   * own derived secret. Not registered as a provider, so the app-wide
+   * `JwtService` (access tokens) is never shadowed.
+   */
+  private readonly jwt = new JwtService({});
 
   constructor(
     private readonly registry: PluginRegistryService,
     private readonly appToken: TwitchAppTokenService,
     private readonly settings: SettingsService,
-    private readonly jwt: JwtService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(DrizzleAsyncProvider) private readonly db: Db,
   ) {}

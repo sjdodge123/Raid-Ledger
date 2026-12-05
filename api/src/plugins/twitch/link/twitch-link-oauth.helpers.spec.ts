@@ -93,7 +93,11 @@ describe('U3 — signed state', () => {
   it('round trips r, n and uid', () => {
     const { state, n } = signTwitchLinkState(jwt, { r: 'bind', uid: 42 });
     expect(n).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(verifyTwitchLinkState(jwt, state)).toEqual({ r: 'bind', n, uid: 42 });
+    expect(verifyTwitchLinkState(jwt, state)).toEqual({
+      r: 'bind',
+      n,
+      uid: 42,
+    });
   });
 
   it('a state signed for another purpose is refused', () => {
@@ -110,8 +114,8 @@ describe('U3 — signed state', () => {
     const expired = signPurposeJwt(
       jwt,
       'twitch-link-state',
-      { r: 'bind', n: 'seed', uid: 42, exp: Math.floor(Date.now() / 1000) - 5 },
-      600,
+      { r: 'bind', n: 'seed', uid: 42 },
+      -10,
     );
     expect(verifyTwitchLinkState(jwt, expired)).toBeNull();
   });
