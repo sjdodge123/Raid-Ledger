@@ -10,6 +10,7 @@ import {
   TWITCH_STREAM_EVENTS,
   type TwitchWentLiveEvent,
 } from '../live/twitch-live.types';
+import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import { TWITCH_PLUGIN_ID } from '../twitch.constants';
 import { StreamAnnounceService } from './stream-announce.service';
 
@@ -21,10 +22,14 @@ export class StreamAnnounceListener {
   readonly hubBehaviourKind = 'ingest-source';
   readonly ownerPluginId = TWITCH_PLUGIN_ID;
 
-  constructor(private readonly announcer: StreamAnnounceService) {}
+  constructor(
+    private readonly registry: PluginRegistryService,
+    private readonly announcer: StreamAnnounceService,
+  ) {}
 
   @OnEvent(TWITCH_STREAM_EVENTS.WENT_LIVE)
   async handleWentLive(event: TwitchWentLiveEvent): Promise<void> {
+    if (!this.registry.isActive(TWITCH_PLUGIN_ID)) return;
     try {
       await this.announcer.announce(event);
     } catch (err: unknown) {

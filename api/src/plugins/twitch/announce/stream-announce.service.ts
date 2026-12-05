@@ -87,7 +87,9 @@ export class StreamAnnounceService {
       );
       await releaseAnnounce(this.redis, streamId, channelId).catch(
         (relErr: unknown) =>
-          this.logger.warn(`releasing announce claim failed: ${String(relErr)}`),
+          this.logger.warn(
+            `releasing announce claim failed: ${String(relErr)}`,
+          ),
       );
     }
   }

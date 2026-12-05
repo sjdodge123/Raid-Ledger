@@ -21,9 +21,7 @@ describe('buildStreamAnnounceEmbed', () => {
     expect(json.author?.name).toBe('Alice');
     expect(json.title).toBe('Raid night');
     expect(json.url).toBe('https://www.twitch.tv/streamer_one');
-    expect(json.fields).toEqual([
-      { name: 'Game', value: 'World of Warcraft' },
-    ]);
+    expect(json.fields).toEqual([{ name: 'Game', value: 'World of Warcraft' }]);
     expect(json.color).toBe(TWITCH_EMBED_COLOR);
     expect(json.timestamp).toBe('2026-12-05T18:00:00.000Z');
   });
