@@ -17,6 +17,7 @@ import {
     addHubClaimProvider, clearHubClaimProviders, type HubClaimProvider,
 } from '../components/hub/claim/hub-claim-providers';
 import { addLfgGrouping, clearLfgGroupings, type LfgGrouping } from './lfg-grouping';
+import { clearProfileStreamLinks, setProfileStreamLinks, type ProfileStreamLinksParts } from './profile-stream-links';
 
 /** All plugin slot names — each corresponds to a page location */
 export type PluginSlotName =
@@ -131,6 +132,12 @@ export interface PluginHandle {
      * behaviour with the same id (ownership guard); the api registers the matching adapter.
      */
     registerLfgGrouping(grouping: LfgGrouping): void;
+    /**
+     * Put this plugin's stream-link editor card and profile link icons on the profile (ROK-2410).
+     * Unlike a slot these render REGARDLESS of plugin status (links are member profile data, spec
+     * OQ1) — a plugin-gated part checks the status itself. One provider per app.
+     */
+    registerProfileStreamLinks(parts: ProfileStreamLinksParts): void;
 }
 
 /** A character-identity provider and the plugin that owns it — filtered by active plugin like a slot. */
@@ -216,6 +223,7 @@ export function registerPlugin(slug: string, badge: PluginBadgeMeta): PluginHand
         registerGgCard: (card) => addGgCard(slug, card),
         registerAdminGeneralNavItems: (items) => addAdminGeneralNavItems(slug, items),
         registerLfgGrouping: (grouping) => addLfgGrouping(slug, grouping),
+        registerProfileStreamLinks: (parts) => setProfileStreamLinks(slug, parts),
     };
 }
 
@@ -281,6 +289,7 @@ export function clearRegistry(): void {
     clearEventPlanPrefillProviders();
     clearAdminGeneralNavItems();
     clearLfgGroupings();
+    clearProfileStreamLinks();
 }
 
 /** Returns true if the icon string represents an image URL (starts with "/" or "http") */

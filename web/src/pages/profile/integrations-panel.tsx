@@ -5,7 +5,7 @@
  * Integrations card while the Calendar Sync kill switch is on, whatever the
  * Discord link state (it used to be Profile → Gaming → Calendars).
  * ROK-2371: Google sign-in link/unlink, Discord Unlink and the Link Discord nudge.
- * ROK-2410: the twitch plugin's Streaming card (`#streaming-links`) sits right under the Integrations card.
+ * ROK-2410: the twitch plugin's Streaming card (`#streaming-links`, via the profile stream-links host API) sits right under the Integrations card.
  */
 import type { JSX } from 'react';
 import { useAuth } from '../../hooks/use-auth';
@@ -21,7 +21,7 @@ import { CompanionDevicesSection } from './companion-devices-section';
 import { GoogleSigninPanel } from './google-panel';
 import { DiscordLinkNudge } from './discord-link-nudge';
 import { SigninUnlinkButton } from './signin-unlink-button';
-import { StreamLinksCard } from '../../plugins/twitch';
+import { ProfileStreamLinksCard } from '../../plugins/profile-stream-links-slot';
 import type { SigninMethodsDto, SystemStatusDto } from '@raid-ledger/contract';
 
 /** ROK-2371: the admin allows Google sign-in (it is listed as a login method). */
@@ -105,7 +105,7 @@ export function IntegrationsPanel(): JSX.Element | null {
                         unlinkSteam={unlinkSteam} syncLibrary={syncLibrary} syncWishlist={syncWishlist} />
                 )}
             </div>
-            <StreamLinksCard />
+            <ProfileStreamLinksCard />
             <CompanionDevicesSection />
             <CalendarsSection />
         </div>
