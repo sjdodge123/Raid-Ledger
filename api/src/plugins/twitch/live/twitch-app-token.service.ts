@@ -66,6 +66,8 @@ export class TwitchAppTokenService {
 
   @OnEvent(SETTINGS_EVENTS.IGDB_UPDATED)
   handleCredentialsUpdated(): void {
+    // A token drop only, so a re-activation does not use stale credentials.
+    // plugin-scope: cleanup
     this.invalidate();
   }
 

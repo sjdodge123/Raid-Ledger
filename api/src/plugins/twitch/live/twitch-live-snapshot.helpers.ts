@@ -4,7 +4,10 @@
  */
 import type Redis from 'ioredis';
 import { z } from 'zod';
-import { TWITCH_LIVE_KEY, TWITCH_LIVE_TTL_SECONDS } from './twitch-live.constants';
+import {
+  TWITCH_LIVE_KEY,
+  TWITCH_LIVE_TTL_SECONDS,
+} from './twitch-live.constants';
 import type { TwitchLiveSnapshot } from './twitch-live.types';
 
 const SnapshotSchema = z.object({
