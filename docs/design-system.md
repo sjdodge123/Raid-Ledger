@@ -418,6 +418,7 @@ Mounted once at app level — never a second instance, and root-only: a scoped p
 | `game-badges.tsx` / `game-badges.helpers.ts` | `components/games/` | Badge row on a game card (sale %, owners, players, early access). `YouOwnBadge` takes an optional `playtimeMinutes` ("You own · 12h played", ROK-1375) — fed by `GameBadgeData.currentUserPlaytimeMinutes`, which only lineup nominations populate today |
 | `GameRef.tsx`, `GameResearchDrawer.tsx`, `DrawerCard.tsx` | `components/games/` | Inline game reference that opens the research drawer (Cycle 4 U2) |
 | `PriceBadge.tsx`, `GameCarousel.tsx`, `ScreenshotGallery.tsx` | `components/games/` | Price pill, tile rail, screenshot lightbox |
+| `LiveBadge.tsx` | `components/events/` | The pulsing "LIVE" pill. No props: a static status span named "Live event" (live ad-hoc events). `href` + `label`: an external link to a live stream (§4.3 "LiveBadge as an external link", ROK-2410) |
 | `hub-invite-cards.tsx` → `HubInviteShell` (ROK-1893; reused by ROK-2283) | `pages/hub-invite/` | The signed-out **link-landing card**: a page someone reaches from a one-time or shared link that shows one centred card (`max-w-md rounded-xl bg-surface border border-edge p-6`, `min-h-[60vh]` centring, `px-4` phone gutter) with a title, one line of copy and one full-width action. Adopters: `/h/:token` (hub invite) and `/signin-link` (the Discord `/login` tap-to-continue page, `pages/signin-link/signin-link-cards.tsx`). Reuse it for the next link landing instead of a fourth copy; `/p/poll/:token` still has a private `max-w-sm` twin (`ShareCardShell`). Tokens only, so it flips with every scheme. |
 | `CommonGroundThemedRow.tsx`, `CommonGroundHero.tsx` | `components/lineups/cycle-4/` | Themed (Owned/Taste/Trending) rows, nomination hero |
 | `HubMemberVirtualList` + `virtualSlice` (`hub-member-virtual.helpers.ts`) | `components/hub/` | A long, fixed-row-height list that must stay cheap at 2,000 rows — the §4.32 windowed member list. Reuse it; do not add a virtualisation library |
@@ -708,6 +709,25 @@ the `text-foreground/80`/`/85` count over the chip over each hue's strongest `co
 Ledger character with a `StatusChip tone="neutral"` "Roster member" (title "A guild roster member without a Raid Ledger
 character") in the header, where an owned character shows its variant/main marks. Neutral, not `info`: it is a fact,
 not a call to action — the claim CTA beside it is the action. Tokens only.
+
+**LiveBadge as an external link (ROK-2410).** `LiveBadge` with an `href` prop is the link to a member's live
+stream: an `<a target="_blank" rel="noopener noreferrer">` with a ↗ glyph after "LIVE" (`aria-hidden` SVG,
+`currentColor`), a transparent 44×44 hit overlay (`HIT_OVERLAY_44`, `components/ui/icon-button-classes.ts`) so the
+visible pill keeps its size, `FOCUS_RING`, and `label` as the accessible name —
+"&lt;name&gt; is live on Twitch. Watch (opens in a new tab)". Without `href` it is the unchanged static span. Colours
+are the pill's own `bg-fuchsia-500/20 border-fuchsia-500/30 text-fuchsia-400` (§2.2; index.css repaints
+`text-fuchsia-400` for the light family) — no new token. The twitch plugin renders it through the `user:live-badge`
+slot (context `{ userId, username, placement }`) on the profile header (inside the `h1`, after the name), the Players
+cards (under the name) and roster rows (`PlayerCard showLive`, set by `RosterCard`, at the row end); it renders
+nothing unless the viewer is signed in and the member is live — never a spinner. The profile's Twitch channel icon
+takes the same three classes while live ("&lt;name&gt; on Twitch, live now (opens in a new tab)").
+**Never nest it in a card link:** the Players cards (`DesktopPlayerCard`, `MobilePlayerCard`) are a `relative` frame
+whose name link carries `PLAYER_CARD_LINK` (`components/players/player-card-link.ts`: §4.2's `STRETCHED_LINK`
+`::after` plus a focus ring drawn on the overlay), so the whole card still opens the profile; the badge comes later in
+DOM order and is `relative` (from the hit overlay), so it paints and takes clicks above the stretched link. In a
+`RosterSlot` it is raised above the `StretchedAction` the same way. New pattern: no compact external-link pill existed
+(`NavChip` is internal and a full 44px chip). Rendered example: `/dev/design-system` → Overlays and containers →
+"LiveBadge — static and external link".
 
 ### 4.4 Modal vs bottom sheet
 
