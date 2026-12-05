@@ -3,7 +3,10 @@
  * (either column empty) → 409 code; on + verified, and off in any state →
  * write allowed.
  */
-import { optInRefusal, type OptInLinkState } from './stream-announce-optin.helpers';
+import {
+  optInRefusal,
+  type OptInLinkState,
+} from './stream-announce-optin.helpers';
 
 const verified: OptInLinkState = {
   verifiedAt: new Date('2026-12-01T00:00:00Z'),

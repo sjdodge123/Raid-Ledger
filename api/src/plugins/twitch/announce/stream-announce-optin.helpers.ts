@@ -17,8 +17,7 @@ type OptInDb = PostgresJsDatabase<typeof schema>;
 
 /** Why an opt-in write is refused. */
 export type OptInRefusal =
-  | typeof TWITCH_LINK_NOT_FOUND
-  | typeof TWITCH_LINK_NOT_VERIFIED;
+  typeof TWITCH_LINK_NOT_FOUND | typeof TWITCH_LINK_NOT_VERIFIED;
 
 /** The verification columns the decision reads. */
 export interface OptInLinkState {
@@ -38,7 +37,10 @@ export function optInRefusal(
 }
 
 const twitchRowOf = (userId: number) =>
-  and(eq(userStreamLinks.userId, userId), eq(userStreamLinks.platform, 'twitch'));
+  and(
+    eq(userStreamLinks.userId, userId),
+    eq(userStreamLinks.platform, 'twitch'),
+  );
 
 async function readLinkState(
   db: OptInDb,
