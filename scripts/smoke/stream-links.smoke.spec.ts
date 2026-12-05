@@ -86,14 +86,16 @@ function liveBadge(scope: Page | Locator, name: string) {
 }
 
 /**
- * The Players card for `name` in the grid this project renders: `/players`
- * mounts both grids at every width and CSS hides one (players-page.tsx:54-55),
- * so the test id picks the card the viewer actually sees.
+ * The Players card for `name` that the viewer actually sees: `/players` mounts
+ * the desktop and the mobile grid at every width and CSS hides one
+ * (players-page.tsx:54-55). Picking the visible card, not one by `isMobile`,
+ * keeps this right on the tablet project too (touch device, 810px wide).
  */
-function playersCard(page: Page, isMobile: boolean, name: string): Locator {
+function playersCard(page: Page, name: string): Locator {
     return page
-        .getByTestId(isMobile ? 'mobile-player-card' : 'desktop-player-card')
-        .filter({ has: page.getByRole('link', { name, exact: true }) });
+        .locator('[data-testid="desktop-player-card"], [data-testid="mobile-player-card"]')
+        .filter({ has: page.getByRole('link', { name, exact: true }) })
+        .filter({ visible: true });
 }
 
 async function expectExternal(link: Locator, href: string): Promise<void> {
@@ -179,7 +181,7 @@ test.describe('Another member\'s profile', () => {
 });
 
 test.describe('LIVE badge', () => {
-    test('seeded live → badge link on the profile, a Players card and an event roster row', async ({ page, isMobile }) => {
+    test('seeded live → badge link on the profile, a Players card and an event roster row', async ({ page }) => {
         await seedTwitchLive(streamer.userId, true, handle);
         const url = `https://www.twitch.tv/${handle}`;
 
@@ -193,7 +195,7 @@ test.describe('LIVE badge', () => {
         const search = page.getByRole('searchbox', { name: 'Search players', exact: true });
         await expect(search).toBeVisible({ timeout: 15_000 });
         await search.fill(streamer.username);
-        const cardBadge = liveBadge(playersCard(page, isMobile, streamer.username), streamer.username);
+        const cardBadge = liveBadge(playersCard(page, streamer.username), streamer.username);
         await expect(cardBadge).toBeVisible({ timeout: 15_000 });
         await expectExternal(cardBadge, url);
 
@@ -231,6 +233,9 @@ test.describe('LIVE badge', () => {
         await seedTwitchLive(streamer.userId, false, handle);
         // Fire the refetchInterval (no remount, no sleep); the refetched live set no longer lists the streamer.
         await page.clock.runFor(LIVE_REFETCH_MS + 1_000);
+        // Fast-forwarding fires every page timer due in that window; the badge must be gone on the profile itself, not because the page moved on.
+        await expect(page, 'still on the streamer profile after the fast-forward').toHaveURL(new RegExp(`/users/${streamer.userId}$`));
+        await expect(page.getByRole('link', { name: `${streamer.username} on Twitch (opens in a new tab)`, exact: true }), 'profile still rendered, Twitch icon no longer live').toBeVisible();
         await expect(badge, 'LIVE badge cleared by the interval refetch').toHaveCount(0);
     });
 
