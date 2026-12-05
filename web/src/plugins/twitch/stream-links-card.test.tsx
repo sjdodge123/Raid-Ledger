@@ -13,7 +13,8 @@ import { buildStreamLink, STREAM_LINKS_ME_URL, STREAM_LINK_WRITE_URL } from '../
 import { toast } from '../../lib/toast';
 import { StreamLinksCard } from './stream-links-card';
 
-vi.mock('../../hooks/use-auth', () => ({
+vi.mock('../../hooks/use-auth', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../hooks/use-auth')>()),
     useAuth: () => ({ user: { id: 7, username: 'Bramble' }, isAuthenticated: true }),
 }));
 vi.mock('../../lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -25,7 +26,7 @@ function serveLinks(links: ReturnType<typeof buildStreamLink>[]): void {
 }
 
 /** Records every PUT/DELETE; PUT answers with the server-normalised row unless `reply` overrides. */
-function recordWrites(reply?: (platform: string) => Response | Promise<Response> | undefined): Write[] {
+function recordWrites(reply?: (platform: string) => Response | undefined | Promise<Response | undefined>): Write[] {
     const writes: Write[] = [];
     server.use(
         http.put(STREAM_LINK_WRITE_URL, async ({ request, params }) => {

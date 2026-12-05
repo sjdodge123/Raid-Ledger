@@ -12,7 +12,8 @@ import { buildStreamLink, STREAM_LINKS_USER_URL } from '../../test/mocks/stream-
 import { StreamLinkIcons } from './stream-link-icons';
 
 const auth = vi.hoisted(() => ({ isAuthenticated: true }));
-vi.mock('../../hooks/use-auth', () => ({
+vi.mock('../../hooks/use-auth', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../hooks/use-auth')>()),
     useAuth: () => ({ user: auth.isAuthenticated ? { id: 1 } : null, isAuthenticated: auth.isAuthenticated }),
 }));
 

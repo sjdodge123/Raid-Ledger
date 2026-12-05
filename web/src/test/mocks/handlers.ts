@@ -27,7 +27,6 @@ import { hubNotificationMuteHandlers } from './hub-notification-mute-handlers';
 import { absenceIgnoreHandler } from './game-time-calendar-handlers';
 import { eventDiscussionHandlers } from './event-discussion-handlers';
 import { eventPlanningForumHandlers } from './event-planning-forum-handlers';
-import { streamLinksHandlers } from './stream-links-handlers';
 
 const API_BASE = 'http://localhost:3000';
 
@@ -52,7 +51,6 @@ export const handlers = [
     ...eventPlanningForumHandlers,
     // Per-group notification mute (ROK-1832) — echo writes, no muted groups.
     ...hubNotificationMuteHandlers,
-    ...streamLinksHandlers,
     // Auth — refresh (ROK-1353): mounting useAuth with no access token probes
     // POST /auth/refresh before settling on logged-out. Default to 401 (no
     // refresh cookie) so component tests resolve the probe deterministically.

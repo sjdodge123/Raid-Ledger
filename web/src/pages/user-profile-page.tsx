@@ -242,20 +242,16 @@ function useAvatarWithRetry(url: string | null): { url: string | null; onError: 
   return { url: effectiveUrl, onError: () => setErroredUrl(effectiveUrl) };
 }
 
-/** Profile header with avatar and username */
-function ProfileHeader({
-  userId,
-  profile,
-  profileAvatar,
-  memberSince,
-  archetype,
-}: {
+interface ProfileHeaderProps {
   userId: number;
   profile: { username: string };
   profileAvatar: { url: string | null };
   memberSince: string;
   archetype: ArchetypeDto | null;
-}): JSX.Element {
+}
+
+/** Profile header with avatar, username and (ROK-2410) the member's channel icons */
+function ProfileHeader({ userId, profile, profileAvatar, memberSince, archetype }: ProfileHeaderProps): JSX.Element {
   const avatar = useAvatarWithRetry(profileAvatar.url);
   return (
     <div className="user-profile-header">

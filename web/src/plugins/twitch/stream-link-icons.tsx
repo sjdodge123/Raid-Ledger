@@ -12,7 +12,7 @@ import type { JSX } from 'react';
 import { STREAM_PLATFORMS, type StreamLinkDto, type StreamPlatform } from '@raid-ledger/contract';
 import { iconButtonHitClass } from '../../components/ui/icon-button-classes';
 import { StreamPlatformGlyph } from './stream-platform-glyph';
-import { STREAM_PLATFORM_LABELS } from './stream-platforms';
+import { streamLinkLabel } from './stream-platforms';
 import { useStreamLinks } from './use-stream-links';
 
 const VISUAL = 'inline-flex h-11 w-11 items-center justify-center rounded-lg border transition-colors';
@@ -27,10 +27,6 @@ export interface StreamLinkIconsProps {
 
 function byPlatformOrder(a: StreamLinkDto, b: StreamLinkDto): number {
     return STREAM_PLATFORMS.indexOf(a.platform) - STREAM_PLATFORMS.indexOf(b.platform);
-}
-
-export function streamLinkLabel(link: Pick<StreamLinkDto, 'platform' | 'handle'>): string {
-    return `${STREAM_PLATFORM_LABELS[link.platform]} channel: ${link.handle}`;
 }
 
 export function StreamLinkIcons({ userId, platformPaint, platformLabel, className = 'mt-2.5' }: StreamLinkIconsProps): JSX.Element | null {
