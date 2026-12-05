@@ -13,7 +13,16 @@
  * 23505 (races, the /bind path) into the same ConflictException.
  */
 import { ConflictException } from '@nestjs/common';
-import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  notInArray,
+  sql,
+} from 'drizzle-orm';
 import type { PgDatabase } from 'drizzle-orm/pg-core';
 import type { PostgresJsQueryResultHKT } from 'drizzle-orm/postgres-js';
 import * as schema from '../../drizzle/schema';
@@ -22,6 +31,15 @@ const NONSERIES_CONSTRAINT_PREFIX = 'channel_bindings_nonseries_';
 const CONFLICT_CODE = 'BINDING_SLOT_OCCUPIED';
 /** ROK-1766: the one purpose that is keyed one-per-game across the guild. */
 export const QP_PURPOSE = 'quick-play-announcements';
+/**
+ * Purposes that live in their own upsert match space (ROK-1766 D4, extended
+ * by ROK-2412 Codex P2-1): a write of one of these only ever matches a row of
+ * the SAME purpose, and every other purpose's write never matches them.
+ */
+const ISOLATED_PURPOSES: readonly string[] = [
+  QP_PURPOSE,
+  'stream-announcements',
+];
 
 /** Fields needed to evaluate a non-series uniqueness collision. */
 export interface BindingConflictInput {
@@ -234,12 +252,11 @@ export async function findExistingBinding(
     opts.gameId != null
       ? eq(cb.gameId, opts.gameId)
       : sql`${cb.gameId} IS NULL`,
-    // ROK-1766 D4: purpose-aware for QP ONLY. QP matches QP; every other
-    // purpose excludes QP, so the ROK-1419 widening among the four original
-    // purposes is untouched and QP + Announcements coexist on one channel.
-    opts.bindingPurpose === QP_PURPOSE
-      ? eq(cb.bindingPurpose, QP_PURPOSE)
-      : ne(cb.bindingPurpose, QP_PURPOSE),
+    // ROK-1766 D4 (+ ROK-2412 P2-1): purpose-aware for the isolated purposes
+    // ONLY (QP, Stream). One matches itself; every other purpose excludes
+    // them, so the ROK-1419 widening among the four original purposes is
+    // untouched and each isolated purpose coexists with Announcements.
+    isolatedPurposeMatch(cb.bindingPurpose, opts.bindingPurpose),
   ];
   const [existing] = await db
     .select({ id: cb.id })
@@ -247,6 +264,17 @@ export async function findExistingBinding(
     .where(and(...conditions))
     .limit(1);
   return existing;
+}
+
+/** The purpose condition of `findExistingBinding` (ROK-1766 D4, ROK-2412). */
+function isolatedPurposeMatch(
+  column: typeof schema.channelBindings.bindingPurpose,
+  purpose: string | undefined,
+) {
+  if (purpose !== undefined && ISOLATED_PURPOSES.includes(purpose)) {
+    return eq(column, purpose);
+  }
+  return notInArray(column, [...ISOLATED_PURPOSES]);
 }
 
 /**
