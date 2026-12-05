@@ -112,7 +112,7 @@ describe('user:live-badge slot', () => {
 function rosterPlayer(): RosterAssignmentResponse {
     return {
         id: 1, signupId: 1, userId: 42, discordId: '123', username: 'Bramble', avatar: null, customAvatarUrl: null,
-        slot: 'dps', position: 1, isOverride: false, character: null, preferredRoles: null,
+        slot: null, position: 1, isOverride: false, character: null, preferredRoles: null,
     };
 }
 
