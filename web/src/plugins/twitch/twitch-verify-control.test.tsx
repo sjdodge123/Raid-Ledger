@@ -132,6 +132,11 @@ describe('TwitchVerifyControl — verified (mockup state 6)', () => {
         expect(input).toHaveAttribute('readonly');
         expect(input).toHaveAttribute('data-locked', 'true');
         expect(card.getByText(/Linked to your Twitch account\./)).toBeInTheDocument();
+        // m2: an inline text action with a 44px touch target (§2.5) and a neutral hover, not success green.
+        const unlink = card.getByTestId('twitch-unlink');
+        expect(unlink).toHaveTextContent(/^Unlink$/);
+        expect(unlink.className).toContain('pointer-coarse:before:h-[max(100%,44px)]');
+        expect(unlink.className).not.toContain('hover:text-success');
         expect(card.queryByTestId('twitch-verify')).not.toBeInTheDocument();
         expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
     });

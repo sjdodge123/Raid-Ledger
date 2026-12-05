@@ -13,6 +13,7 @@ import { CheckIcon } from '@heroicons/react/20/solid';
 import type { StreamLinkDto } from '@raid-ledger/contract';
 import { Button } from '../../components/ui/button';
 import { Field } from '../../components/ui/field';
+import { TOUCH_HIT_44 } from '../../components/ui/icon-button-classes';
 import { Input } from '../../components/ui/input';
 import { StatusChip } from '../../components/ui/status-chip';
 import { useConfirm } from '../../components/ui/use-confirm';
@@ -54,7 +55,7 @@ function UnlinkAction(): JSX.Element {
     return (
         <>
             <Button variant="bare" onClick={() => void onUnlink()} disabled={unverify.isPending} data-testid="twitch-unlink"
-                className="inline font-medium text-foreground underline underline-offset-2 hover:text-success">
+                className={`inline font-medium text-secondary underline underline-offset-2 hover:text-foreground ${TOUCH_HIT_44}`}>
                 Unlink
             </Button>
             {confirmDialog}
@@ -72,9 +73,17 @@ function VerifiedChip(): JSX.Element {
     );
 }
 
-/** Mockup state 6 — locked to the verified account; changes only through Unlink. */
+/**
+ * Mockup state 6 — locked to the verified account; changes only through Unlink.
+ * Unlink is an inline text action with a 44px touch target (`TOUCH_HIT_44`,
+ * design-system §2.5): the overlay spills 14px above and below the 16px hint
+ * line, so on `pointer-coarse` the line gets that much gap from the field above
+ * (`mt-1` + `pt-2.5`); below, the form's `space-y-4` (16px) already clears it.
+ */
 export function TwitchVerifiedField({ handle }: { handle: string }): JSX.Element {
-    const hint = <>Linked to your Twitch account. <UnlinkAction /> to change it.</>;
+    const hint = (
+        <span className="block pointer-coarse:pt-2.5">Linked to your Twitch account. <UnlinkAction /> to change it.</span>
+    );
     return (
         <Field label="Twitch" hint={hint}>
             <Input value={handle} locked leading={<StreamPlatformGlyph platform="twitch" />} trailing={<VerifiedChip />} />
