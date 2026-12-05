@@ -4,6 +4,7 @@ import type { SQL } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../../drizzle/schema';
+import { COMPARE_AND_DELETE_LUA } from '../../../common/redis-lease';
 import {
   createDrizzleMock,
   type MockDb,
@@ -34,7 +35,24 @@ function fakeRedis(log: Log, store: Map<string, string>) {
       log.push(`DEL ${k}`);
       return Promise.resolve(1);
     }),
+    /** Only the compare-and-delete lease script; anything else is a test bug. */
+    eval: jest.fn((script: string, n: number, k: string, token: string) => {
+      if (script !== COMPARE_AND_DELETE_LUA || n !== 1) {
+        return Promise.reject(new Error('fakeRedis: unexpected script'));
+      }
+      if (store.get(k) !== token) return Promise.resolve(0);
+      store.delete(k);
+      log.push(`DEL ${k}`);
+      return Promise.resolve(1);
+    }),
   };
+}
+
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`expected ${label} to be present`);
+  }
+  return value;
 }
 
 function helixStream(userId: string, login: string, id: string) {
@@ -155,6 +173,24 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
     expect(t.store.has(TWITCH_LIVE_LOCK_KEY)).toBe(false);
   });
 
+  it('lock re-taken by another tick mid-poll → release leaves that lock in place', async () => {
+    const t = setup();
+    t.db.where.mockImplementationOnce(() => {
+      // Our 110 s lease expired and tick B took the key with SET NX.
+      t.store.set(TWITCH_LIVE_LOCK_KEY, 'tick-b');
+      return Promise.resolve([]);
+    });
+    await t.svc.runTick();
+    expect(t.store.get(TWITCH_LIVE_LOCK_KEY)).toBe('tick-b');
+    expect(t.redis.eval).toHaveBeenCalledWith(
+      COMPARE_AND_DELETE_LUA,
+      1,
+      TWITCH_LIVE_LOCK_KEY,
+      expect.any(String),
+    );
+    expect(t.redis.del).not.toHaveBeenCalledWith(TWITCH_LIVE_LOCK_KEY);
+  });
+
   it('success → SET with EX 300, then events (offline old stream, live new ones)', async () => {
     const t = setup();
     seedPrev(t.store, prevA);
@@ -231,7 +267,7 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
     const t = setup();
     t.db.where.mockResolvedValueOnce([]);
     await t.svc.runTick();
-    const where = t.db.where.mock.calls[0]?.[0] as SQL;
+    const where: SQL = must(t.db.where.mock.calls[0], 'where call')[0];
     const { sql } = new PgDialect().sqlToQuery(where);
     expect(sql).toContain('"users"."deactivated_at" is null');
     expect(sql).toContain('"users"."banned_at" is null');

@@ -19,6 +19,13 @@ function tokens(): HelixTokenSource & {
   };
 }
 
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`expected ${label} to be present`);
+  }
+  return value;
+}
+
 function stream(id: string, login: string) {
   return {
     id: `s-${id}`,
@@ -78,7 +85,7 @@ describe('ROK-2410 Helix streams batching', () => {
     const logins = Array.from({ length: 150 }, (_, i) => `login${i}`);
     await fetchLiveStreams([], logins, tokens());
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    const init = fetchSpy.mock.calls[0]?.[1] as RequestInit;
+    const init: RequestInit = must(fetchSpy.mock.calls[0], 'fetch call')[1];
     expect(init.headers).toEqual({
       'Client-Id': 'cid',
       Authorization: 'Bearer t1',

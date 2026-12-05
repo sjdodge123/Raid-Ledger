@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import Redis from 'ioredis';
+import { COMPARE_AND_DELETE_LUA } from '../../../common/redis-lease';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import * as schema from '../../../drizzle/schema';
 import { REDIS_CLIENT } from '../../../redis/redis.module';
@@ -171,11 +172,15 @@ export class TwitchLivePollService {
     }
   }
 
+  /** One atomic compare-and-delete: a lock that expired and was re-taken by another tick stays. */
   private async releaseLock(value: string): Promise<void> {
     try {
-      if ((await this.redis.get(TWITCH_LIVE_LOCK_KEY)) === value) {
-        await this.redis.del(TWITCH_LIVE_LOCK_KEY);
-      }
+      await this.redis.eval(
+        COMPARE_AND_DELETE_LUA,
+        1,
+        TWITCH_LIVE_LOCK_KEY,
+        value,
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.warn(`Twitch live lock release failed: ${msg}`);
