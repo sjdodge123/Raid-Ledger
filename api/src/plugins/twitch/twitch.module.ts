@@ -24,12 +24,7 @@ import { TWITCH_MANIFEST } from './twitch.manifest';
  */
 @Module({
   // AuthModule: LinkNonceService for the verify hops (ROK-2411).
-  imports: [
-    UsersModule,
-    SettingsModule,
-    CronJobModule,
-    AuthModule,
-  ],
+  imports: [UsersModule, SettingsModule, CronJobModule, AuthModule],
   controllers: [
     StreamLinksController,
     TwitchLiveController,
