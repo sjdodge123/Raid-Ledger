@@ -75,7 +75,9 @@ beforeEach(async () => {
 
 describe('PUT /plugins/twitch/stream-links/me/:platform (AC1)', () => {
   it('a pasted Twitch URL is stored as the lowercase handle with a server-built URL', async () => {
-    expect(await put(alice.token, 'twitch', 'https://twitch.tv/Ninja')).toMatchObject({
+    expect(
+      await put(alice.token, 'twitch', 'https://twitch.tv/Ninja'),
+    ).toMatchObject({
       status: 200,
       body: {
         platform: 'twitch',
@@ -114,13 +116,21 @@ describe('PUT /plugins/twitch/stream-links/me/:platform (AC1)', () => {
       status: 200,
       body: {
         data: [
-          { platform: 'twitch', handle: 'ninja', url: 'https://www.twitch.tv/ninja' },
+          {
+            platform: 'twitch',
+            handle: 'ninja',
+            url: 'https://www.twitch.tv/ninja',
+          },
           {
             platform: 'youtube',
             handle: '@SomeChannel',
             url: 'https://www.youtube.com/@SomeChannel',
           },
-          { platform: 'kick', handle: 'trainwreck_tv', url: 'https://kick.com/trainwreck_tv' },
+          {
+            platform: 'kick',
+            handle: 'trainwreck_tv',
+            url: 'https://kick.com/trainwreck_tv',
+          },
         ],
       },
     });
@@ -132,7 +142,10 @@ describe('PUT /plugins/twitch/stream-links/me/:platform (AC1)', () => {
       status: 400,
       body: { message: expect.stringMatching(/Kick/) },
     });
-    expect(await getLinks(alice.token, ME)).toEqual({ status: 200, body: { data: [] } });
+    expect(await getLinks(alice.token, ME)).toEqual({
+      status: 200,
+      body: { data: [] },
+    });
   });
 
   it.each([
@@ -151,13 +164,20 @@ describe('PUT /plugins/twitch/stream-links/me/:platform (AC1)', () => {
 describe('DELETE /plugins/twitch/stream-links/me/:platform (AC1)', () => {
   it('removes an existing row → 204, and the link is gone', async () => {
     await put(alice.token, 'twitch', 'ninja');
-    const res = await testApp.request.delete(`${ME}/twitch`).set(auth(alice.token));
+    const res = await testApp.request
+      .delete(`${ME}/twitch`)
+      .set(auth(alice.token));
     expect(res.status).toBe(204);
-    expect(await getLinks(alice.token, ME)).toEqual({ status: 200, body: { data: [] } });
+    expect(await getLinks(alice.token, ME)).toEqual({
+      status: 200,
+      body: { data: [] },
+    });
   });
 
   it('is idempotent: DELETE youtube with no row → 204', async () => {
-    const res = await testApp.request.delete(`${ME}/youtube`).set(auth(alice.token));
+    const res = await testApp.request
+      .delete(`${ME}/youtube`)
+      .set(auth(alice.token));
     expect(res.status).toBe(204);
   });
 });
@@ -166,11 +186,18 @@ describe('GET /plugins/twitch/stream-links/users/:userId (AC2)', () => {
   it("another signed-in member sees the user's links", async () => {
     await put(alice.token, 'twitch', 'ninja');
     await put(alice.token, 'youtube', '@SomeChannel');
-    expect(await getLinks(bob.token, `${BASE}/stream-links/users/${alice.id}`)).toMatchObject({
+    expect(
+      await getLinks(bob.token, `${BASE}/stream-links/users/${alice.id}`),
+    ).toMatchObject({
       status: 200,
       body: {
         data: [
-          { platform: 'twitch', handle: 'ninja', url: 'https://www.twitch.tv/ninja', verified: false },
+          {
+            platform: 'twitch',
+            handle: 'ninja',
+            url: 'https://www.twitch.tv/ninja',
+            verified: false,
+          },
           { platform: 'youtube', handle: '@SomeChannel', verified: false },
         ],
       },
@@ -178,15 +205,25 @@ describe('GET /plugins/twitch/stream-links/users/:userId (AC2)', () => {
   });
 
   it('an unknown user id is a 404 (while a real user id is a 200)', async () => {
-    const known = await getLinks(bob.token, `${BASE}/stream-links/users/${alice.id}`);
-    const unknown = await getLinks(bob.token, `${BASE}/stream-links/users/999999`);
+    const known = await getLinks(
+      bob.token,
+      `${BASE}/stream-links/users/${alice.id}`,
+    );
+    const unknown = await getLinks(
+      bob.token,
+      `${BASE}/stream-links/users/999999`,
+    );
     expect([known.status, unknown.status]).toEqual([200, 404]);
   });
 
   it('signed out → 401 on the per-user route and on GET me', async () => {
-    const perUser = await testApp.request.get(`${BASE}/stream-links/users/${alice.id}`);
+    const perUser = await testApp.request.get(
+      `${BASE}/stream-links/users/${alice.id}`,
+    );
     const me = await testApp.request.get(ME);
-    const write = await testApp.request.put(`${ME}/twitch`).send({ handle: 'ninja' });
+    const write = await testApp.request
+      .put(`${ME}/twitch`)
+      .send({ handle: 'ninja' });
     expect([perUser.status, me.status, write.status]).toEqual([401, 401, 401]);
   });
 });
@@ -215,15 +252,22 @@ describe('plugin deactivated (AC4 / AC5)', () => {
         status: 200,
         body: { handle: 'ninja' },
       });
-      const del = await testApp.request.delete(`${ME}/twitch`).set(auth(alice.token));
+      const del = await testApp.request
+        .delete(`${ME}/twitch`)
+        .set(auth(alice.token));
       expect(del.status).toBe(204);
-      expect(await getLinks(alice.token, ME)).toEqual({ status: 200, body: { data: [] } });
+      expect(await getLinks(alice.token, ME)).toEqual({
+        status: 200,
+        body: { data: [] },
+      });
       expect(await getLinks(alice.token, `${BASE}/live`)).toEqual({
         status: 200,
         body: { enabled: false, data: [] },
       });
     } finally {
-      await testApp.request.post('/admin/plugins/twitch/activate').set(auth(adminToken));
+      await testApp.request
+        .post('/admin/plugins/twitch/activate')
+        .set(auth(adminToken));
     }
   });
 });
