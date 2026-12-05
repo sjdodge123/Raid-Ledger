@@ -35,6 +35,8 @@ interface Member { userId: number; username: string; jwt: string }
 
 const LIVE_NAME = (name: string) => `${name} is live on Twitch. Watch (opens in a new tab)`;
 const ANON = { storageState: { cookies: [], origins: [] } };
+/** `TWITCH_LIVE_REFETCH_MS` in web/src/plugins/twitch/use-twitch-live.ts (the badge query's refetchInterval). */
+const LIVE_REFETCH_MS = 120_000;
 
 let adminToken: string;
 let streamer: Member;
@@ -78,9 +80,20 @@ async function seedTwitchLive(userId: number, live: boolean, login: string): Pro
     expect(res.status, `POST /admin/test/twitch/live → ${await res.text()}`).toBeLessThan(300);
 }
 
-/** The LIVE badge link for `name`, anywhere on the page. */
-function liveBadge(page: Page, name: string) {
-    return page.getByRole('link', { name: LIVE_NAME(name), exact: true });
+/** The LIVE badge link for `name` inside `scope` (role locators skip `display:none` elements). */
+function liveBadge(scope: Page | Locator, name: string) {
+    return scope.getByRole('link', { name: LIVE_NAME(name), exact: true });
+}
+
+/**
+ * The Players card for `name` in the grid this project renders: `/players`
+ * mounts both grids at every width and CSS hides one (players-page.tsx:54-55),
+ * so the test id picks the card the viewer actually sees.
+ */
+function playersCard(page: Page, isMobile: boolean, name: string): Locator {
+    return page
+        .getByTestId(isMobile ? 'mobile-player-card' : 'desktop-player-card')
+        .filter({ has: page.getByRole('link', { name, exact: true }) });
 }
 
 async function expectExternal(link: Locator, href: string): Promise<void> {
@@ -166,16 +179,23 @@ test.describe('Another member\'s profile', () => {
 });
 
 test.describe('LIVE badge', () => {
-    test('seeded live → badge link on the profile, a Players card and an event roster row', async ({ page }) => {
+    test('seeded live → badge link on the profile, a Players card and an event roster row', async ({ page, isMobile }) => {
         await seedTwitchLive(streamer.userId, true, handle);
         const url = `https://www.twitch.tv/${handle}`;
 
         await page.goto(`/users/${streamer.userId}`);
-        await expectExternal(liveBadge(page, streamer.username), url);
+        const profileBadge = liveBadge(page, streamer.username);
+        await expect(profileBadge).toBeVisible({ timeout: 15_000 });
+        await expectExternal(profileBadge, url);
 
         await page.goto('/players');
-        await page.getByLabel('Search players').fill(streamer.username);
-        await expectExternal(liveBadge(page, streamer.username).first(), url);
+        // Desktop and mobile search boxes are both mounted with this name; the role engine skips the hidden one.
+        const search = page.getByRole('searchbox', { name: 'Search players', exact: true });
+        await expect(search).toBeVisible({ timeout: 15_000 });
+        await search.fill(streamer.username);
+        const cardBadge = liveBadge(playersCard(page, isMobile, streamer.username), streamer.username);
+        await expect(cardBadge).toBeVisible({ timeout: 15_000 });
+        await expectExternal(cardBadge, url);
 
         const start = new Date(Date.now() + 2 * 86_400_000);
         const event = (await apiPost(adminToken, '/events', {
@@ -193,24 +213,28 @@ test.describe('LIVE badge', () => {
         });
         await page.goto(`/events/${event.id}`);
         await expect(page.getByRole('heading', { name: /Roster Slots/i })).toBeVisible({ timeout: 15_000 });
-        await expectExternal(liveBadge(page, streamer.username).first(), url);
+        // One roster on the page (EventDetailRosterSlot.tsx:67, RosterSlot.tsx:99): a strict, visible match.
+        const rosterBadge = liveBadge(page, streamer.username);
+        await expect(rosterBadge).toBeVisible({ timeout: 15_000 });
+        await expectExternal(rosterBadge, url);
     });
 
-    test('seeded offline → the badge disappears after the next refetch', async ({ page }) => {
-        test.setTimeout(240_000);
+    test('seeded offline → the badge disappears at the next interval refetch', async ({ page }) => {
+        test.setTimeout(90_000);
         await seedTwitchLive(streamer.userId, true, handle);
+        // Fake the page's timers before any app script runs, so the 120 s refetch interval can be fast-forwarded.
+        await page.clock.install();
         await page.goto(`/users/${streamer.userId}`);
         const badge = liveBadge(page, streamer.username);
         await expect(badge).toBeVisible({ timeout: 15_000 });
 
         await seedTwitchLive(streamer.userId, false, handle);
-        // useTwitchLive refetches every 120 s; poll the DOM, never sleep.
-        await expect
-            .poll(() => badge.count(), { timeout: 150_000, intervals: [2_000, 5_000], message: 'LIVE badge cleared' })
-            .toBe(0);
+        // Fire the refetchInterval (no remount, no sleep); the refetched live set no longer lists the streamer.
+        await page.clock.runFor(LIVE_REFETCH_MS + 1_000);
+        await expect(badge, 'LIVE badge cleared by the interval refetch').toHaveCount(0);
     });
 
-    test('signed-out profile shows no channel icons and no badge', async ({ page, browser }, testInfo) => {
+    test('a signed-out visitor to a profile is sent to sign-in, sees no icons or badge, and makes no /plugins/twitch request', async ({ page, browser }, testInfo) => {
         await seedTwitchLive(streamer.userId, true, handle);
         // Precondition (signed in): the surfaces exist, so the negatives below are not vacuous.
         await page.goto(`/users/${streamer.userId}`);
@@ -225,6 +249,10 @@ test.describe('LIVE badge', () => {
                 if (r.url().includes('/plugins/twitch/')) twitchCalls.push(r.url());
             });
             await anonPage.goto(`/users/${streamer.userId}`, { waitUntil: 'domcontentloaded' });
+            // /users/:userId sits behind AuthGuard (app-routes.tsx:189, :223), which redirects to the sign-in page at `/`.
+            await expect(anonPage, 'AuthGuard sends a signed-out visitor to the sign-in page')
+                .toHaveURL((u) => u.pathname === '/', { timeout: 20_000 });
+            await expect(anonPage.getByRole('button', { name: /sign in|continue with/i }).first()).toBeVisible({ timeout: 20_000 });
             await expect(anonPage.locator('h1, h2').first()).toBeVisible({ timeout: 15_000 });
             await expect(liveBadge(anonPage, streamer.username)).toHaveCount(0);
             await expect(anonPage.locator('a[href*="twitch.tv"], a[href*="youtube.com"], a[href*="kick.com"]')).toHaveCount(0);
