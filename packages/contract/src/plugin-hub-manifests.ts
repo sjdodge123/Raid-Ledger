@@ -242,6 +242,8 @@ const twitch = {
   behaviours: [
     // ROK-2410 — Helix live poll into Redis; emits went-live / went-offline.
     { id: 'TwitchLivePoll_tick', kind: 'scheduled-job', label: 'Checks which players are live on Twitch every 2 minutes' },
+    // ROK-2412 — went-live listener; posts in stream-announcements channels.
+    { id: 'stream-announcer', kind: 'ingest-source', label: 'Posts in the Stream Announcements channels when an opted-in player goes live' },
   ],
   setup: TWITCH_SETUP,
 } satisfies PluginHubManifest;

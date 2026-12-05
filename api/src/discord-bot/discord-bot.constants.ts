@@ -112,6 +112,12 @@ export const EMBED_COLORS = {
 } as const;
 
 /**
+ * ROK-2412 — the go-live announcement's accent: Twitch brand purple #9146ff.
+ * A brand colour, not a lifecycle state, so it sits beside `EMBED_COLORS`.
+ */
+export const TWITCH_EMBED_COLOR = 0x9146ff;
+
+/**
  * Embed state values for the discord_event_messages table.
  * Tracks the embed lifecycle (design spec section 3.4).
  */

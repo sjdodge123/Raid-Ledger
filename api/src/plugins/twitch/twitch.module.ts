@@ -5,6 +5,7 @@ import { CronJobModule } from '../../cron-jobs/cron-job.module';
 import { SettingsModule } from '../../settings/settings.module';
 import { UsersModule } from '../../users/users.module';
 import { PluginRegistryService } from '../plugin-host/plugin-registry.service';
+import { StreamAnnounceModule } from './announce/stream-announce.module';
 import { TwitchLinkController } from './link/twitch-link.controller';
 import { TwitchLinkService } from './link/twitch-link.service';
 import { StreamLinksController } from './links/stream-links.controller';
@@ -24,7 +25,13 @@ import { TWITCH_MANIFEST } from './twitch.manifest';
  */
 @Module({
   // AuthModule: LinkNonceService for the verify hops (ROK-2411).
-  imports: [UsersModule, SettingsModule, CronJobModule, AuthModule],
+  imports: [
+    UsersModule,
+    SettingsModule,
+    CronJobModule,
+    AuthModule,
+    StreamAnnounceModule,
+  ],
   controllers: [
     StreamLinksController,
     TwitchLiveController,

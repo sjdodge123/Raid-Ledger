@@ -1,0 +1,63 @@
+import {
+  buildStreamAnnounceEmbed,
+  type StreamAnnounceEmbedInput,
+} from './stream-announce.embed';
+import { TWITCH_EMBED_COLOR } from '../../../discord-bot/discord-bot.constants';
+
+const base: StreamAnnounceEmbedInput = {
+  authorName: 'Alice',
+  login: 'streamer_one',
+  displayName: 'Streamer_One',
+  title: 'Raid night',
+  gameName: 'World of Warcraft',
+  startedAt: '2026-12-05T18:00:00Z',
+};
+const build = (over: Partial<StreamAnnounceEmbedInput> = {}) =>
+  buildStreamAnnounceEmbed({ ...base, ...over }).toJSON();
+
+describe('buildStreamAnnounceEmbed', () => {
+  it('names the RL author, links the login, shows the game, sends no content', () => {
+    const json = build();
+    expect(json.author?.name).toBe('Alice');
+    expect(json.title).toBe('Raid night');
+    expect(json.url).toBe('https://www.twitch.tv/streamer_one');
+    expect(json.fields).toEqual([
+      { name: 'Game', value: 'World of Warcraft' },
+    ]);
+    expect(json.color).toBe(TWITCH_EMBED_COLOR);
+    expect(json.timestamp).toBe('2026-12-05T18:00:00.000Z');
+  });
+
+  it('truncates a 500-char title to 256 ending in …', () => {
+    const json = build({ title: 'x'.repeat(500) });
+    expect(json.title).toHaveLength(256);
+    expect(json.title?.endsWith('…')).toBe(true);
+  });
+
+  it('an empty title falls back to "<name> is live on Twitch"', () => {
+    expect(build({ title: '   ' }).title).toBe(
+      'Streamer_One is live on Twitch',
+    );
+  });
+
+  it('an empty game shows "No category"', () => {
+    expect(build({ gameName: '' }).fields).toEqual([
+      { name: 'Game', value: 'No category' },
+    ]);
+  });
+
+  it('a login outside ^[a-zA-Z0-9_]{1,25}$ gets no URL', () => {
+    expect(build({ login: 'evil.com/x' }).url).toBeUndefined();
+    expect(build({ login: 'a'.repeat(26) }).url).toBeUndefined();
+  });
+
+  it('an invalid startedAt leaves out the timestamp', () => {
+    expect(build({ startedAt: 'not-a-date' }).timestamp).toBeUndefined();
+  });
+
+  it('escapes markdown in the description name', () => {
+    expect(build({ displayName: '*bold*_x_' }).description).toBe(
+      '**\\*bold\\*\\_x\\_** is live on Twitch',
+    );
+  });
+});

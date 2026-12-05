@@ -16,6 +16,7 @@ import {
   BG3_PLUGIN_ID,
   CORE_PLUGIN_ID,
   HUB_PLUGIN_MANIFESTS,
+  TWITCH_PLUGIN_ID,
 } from '@raid-ledger/contract';
 import { createDrizzleMock } from '../../common/testing/drizzle-mock';
 import { stripComments } from '../../common/testing/strip-comments';
@@ -89,6 +90,7 @@ const CTX: ScanContext = {
     PELICAN_PLUGIN_ID,
     BG3_PLUGIN_ID,
     BG3_GALLERY_SYNC_JOB_NAME,
+    TWITCH_PLUGIN_ID,
     EVENT_GUILD_TAGGER_KEY,
     'WOW_COMMON_MANIFEST.id': WOW_COMMON_MANIFEST.id,
   },
@@ -177,6 +179,7 @@ describe('ROK-1969 A3 — declared ↔ registered, exact (source scan)', () => {
         'bg3/ingest-source/bg3-save.gallery',
         'bg3/scheduled-job/Bg3GalleryCron_sync',
         'bg3/media-gate/bg3-save',
+        'twitch/ingest-source/stream-announcer',
       ]),
     );
   });
