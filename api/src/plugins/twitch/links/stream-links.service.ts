@@ -1,10 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import {
   StreamPlatformSchema,
@@ -15,6 +16,7 @@ import {
   type StreamLinksResponse,
   type StreamPlatform,
 } from '@raid-ledger/contract';
+import { IMPERSONATION_SIGNIN_METHODS_MESSAGE } from '../../../auth/impersonation-guard.helpers';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import * as schema from '../../../drizzle/schema';
 import {
@@ -114,6 +116,36 @@ export class StreamLinksService {
           eq(userStreamLinks.platform, platform),
         ),
       );
+  }
+
+  /**
+   * `remove` for an impersonation session (ROK-2411): a verified Twitch row is
+   * a sign-in-adjacent identity and stays. One delete limited to unverified
+   * rows (no read-then-write race); when it removed nothing and a verified
+   * row exists → 403. Other platforms and an unverified row behave as `remove`.
+   */
+  async removeWhileImpersonating(
+    userId: number,
+    platform: StreamPlatform,
+  ): Promise<void> {
+    if (platform !== 'twitch') return this.remove(userId, platform);
+    const ownTwitch = and(
+      eq(userStreamLinks.userId, userId),
+      eq(userStreamLinks.platform, 'twitch'),
+    );
+    const deleted = await this.db
+      .delete(userStreamLinks)
+      .where(and(ownTwitch, isNull(userStreamLinks.verifiedAt)))
+      .returning({ id: userStreamLinks.id });
+    if (deleted.length > 0) return;
+    const [verified] = await this.db
+      .select({ id: userStreamLinks.id })
+      .from(userStreamLinks)
+      .where(and(ownTwitch, isNotNull(userStreamLinks.verifiedAt)))
+      .limit(1);
+    if (verified) {
+      throw new ForbiddenException(IMPERSONATION_SIGNIN_METHODS_MESSAGE);
+    }
   }
 
   /** Unlink the verified Twitch account, keeping the handle (ROK-2411 D5). */

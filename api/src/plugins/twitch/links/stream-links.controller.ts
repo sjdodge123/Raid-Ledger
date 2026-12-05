@@ -83,7 +83,10 @@ export class StreamLinksController {
     await this.links.unverifyTwitch(req.user.id);
   }
 
-  /** DELETE /plugins/twitch/stream-links/me/:platform — 204 even with no row. */
+  /**
+   * DELETE /plugins/twitch/stream-links/me/:platform — 204 even with no row.
+   * While impersonating, a verified Twitch row is refused (403, ROK-2411).
+   */
   @Delete('me/:platform')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RateLimit('search')
@@ -91,6 +94,11 @@ export class StreamLinksController {
     @Request() req: AuthenticatedRequest,
     @Param('platform') platformParam: string,
   ): Promise<void> {
-    await this.links.remove(req.user.id, parsePlatform(platformParam));
+    const platform = parsePlatform(platformParam);
+    if (req.user.impersonatedBy) {
+      await this.links.removeWhileImpersonating(req.user.id, platform);
+      return;
+    }
+    await this.links.remove(req.user.id, platform);
   }
 }

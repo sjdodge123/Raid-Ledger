@@ -202,6 +202,37 @@ describe('Lock — a verified Twitch link changes only through Unlink', () => {
   });
 });
 
+describe('DELETE …/me/twitch while impersonating (ROK-2411 security fix)', () => {
+  const impersonate = () =>
+    signTestAccessToken(testApp, {
+      sub: me.id,
+      username: 'twverify-me',
+      impersonatedBy: testApp.seed.adminUser.id,
+    });
+  const del = (token: string) =>
+    testApp.request.delete(`${ME}/twitch`).set(auth(token));
+
+  it('a verified row → 403 with the sign-in methods message, row (id, verified_at, opt-in) intact', async () => {
+    await seedVerified(me.id);
+    const res = await del(await impersonate());
+    expect({
+      status: res.status,
+      message: (res.body as { message?: unknown }).message,
+    }).toEqual({ status: 403, message: IMPERSONATION_SIGNIN_METHODS_MESSAGE });
+    expect(await rowOf(me.id)).toEqual(VERIFIED_ROW);
+  });
+
+  it('an unverified Twitch row → 204 and the row is gone', async () => {
+    await seedTwitchRow(testApp, me.id, { handle: 'typedchan' });
+    expect((await del(await impersonate())).status).toBe(204);
+    expect(await rowOf(me.id)).toBeNull();
+  });
+
+  it('no Twitch row → 204', async () => {
+    expect((await del(await impersonate())).status).toBe(204);
+  });
+});
+
 describe('DEMO fixture — POST /admin/test/twitch/verified-link', () => {
   const post = (body: object, token = adminToken) =>
     testApp.request.post(FIXTURE).set(auth(token)).send(body);
