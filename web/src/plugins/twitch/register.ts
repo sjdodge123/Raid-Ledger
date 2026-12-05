@@ -6,10 +6,14 @@
  */
 import { TWITCH_PLUGIN_ID } from '@raid-ledger/contract';
 import { registerPlugin } from '../plugin-registry';
+import { TwitchLiveBadgeSlot } from './twitch-live-badge-slot';
 
 /** Neutral registry colour, like Valheim, BG3 and Minecraft. */
-registerPlugin(TWITCH_PLUGIN_ID, {
+const twitch = registerPlugin(TWITCH_PLUGIN_ID, {
     icon: '📺',
     color: '#64748B',
     label: 'Twitch',
 });
+
+/** The LIVE badge on the profile, Players cards and roster rows — gone while the plugin is off. */
+twitch.registerSlot('user:live-badge', TwitchLiveBadgeSlot);

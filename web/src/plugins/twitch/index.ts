@@ -5,3 +5,4 @@
  */
 export { StreamLinksCard } from './stream-links-card';
 export { StreamLinkIcons, type StreamLinkIconsProps } from './stream-link-icons';
+export { ProfileStreamLinkIcons } from './profile-stream-link-icons';

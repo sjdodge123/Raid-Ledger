@@ -34,7 +34,8 @@ import { TasteProfileSection } from "./user-profile/taste-profile/TasteProfileSe
 import { ArchetypePill } from "../components/taste-profile/ArchetypePill";
 import { isEmptyTasteProfile } from "../components/taste-profile/taste-profile-helpers";
 import { buttonClass } from "../components/ui/button-classes";
-import { StreamLinkIcons } from "../plugins/twitch";
+import { ProfileStreamLinkIcons } from "../plugins/twitch";
+import { PluginSlot } from "../plugins";
 import "./user-profile-page.css";
 
 /** Loading skeleton for user profile */
@@ -264,9 +265,10 @@ function ProfileHeader({ userId, profile, profileAvatar, memberSince, archetype 
         <h1 className="user-profile-name">
           <span className="user-profile-name__text" title={profile.username}>{profile.username}</span>
           {archetype && <ArchetypePill archetype={archetype} />}
+          <PluginSlot name="user:live-badge" context={{ userId, username: profile.username, placement: 'profile' }} />
         </h1>
         <p className="user-profile-meta">Member {memberSince}</p>
-        <StreamLinkIcons userId={userId} />
+        <ProfileStreamLinkIcons userId={userId} username={profile.username} />
       </div>
     </div>
   );

@@ -59,7 +59,9 @@ export type PluginSlotName =
     /** Plugin sections on the game detail page (ROK-1785); context `{ gameId, gameSlug }`. */
     | 'game-detail:sections'
     /** Extra control on one Pelican admin server row (ROK-1833); context `{ serverId, gameId, serverName, inline? }` — `inline` in the ≥1024px table cell, absent in the phone card. */
-    | 'pelican-server:row-extras';
+    | 'pelican-server:row-extras'
+    /** A member's LIVE badge, an external link to their stream (ROK-2410); context `{ userId, username, placement: 'profile' | 'player-card' | 'roster' }` — `username` names the link. Signed-in only. */
+    | 'user:live-badge';
 
 export interface PluginBadgeMeta {
     /** Emoji string, or image URL (starting with "/" or "http") */

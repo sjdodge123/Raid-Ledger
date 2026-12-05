@@ -20,6 +20,8 @@ const RESTING_PAINT = 'bg-panel border-edge text-muted group-hover:bg-overlay gr
 
 export interface StreamLinkIconsProps {
     userId: number;
+    /** Names each icon: "<username> on <Platform> (opens in a new tab)". */
+    username: string;
     platformPaint?: Partial<Record<StreamPlatform, string>> | undefined;
     platformLabel?: Partial<Record<StreamPlatform, string>> | undefined;
     className?: string | undefined;
@@ -29,7 +31,7 @@ function byPlatformOrder(a: StreamLinkDto, b: StreamLinkDto): number {
     return STREAM_PLATFORMS.indexOf(a.platform) - STREAM_PLATFORMS.indexOf(b.platform);
 }
 
-export function StreamLinkIcons({ userId, platformPaint, platformLabel, className = 'mt-2.5' }: StreamLinkIconsProps): JSX.Element | null {
+export function StreamLinkIcons({ userId, username, platformPaint, platformLabel, className = 'mt-2.5' }: StreamLinkIconsProps): JSX.Element | null {
     const { data } = useStreamLinks(userId);
     const links = [...(data?.data ?? [])].sort(byPlatformOrder);
     if (links.length === 0) return null;
@@ -38,7 +40,7 @@ export function StreamLinkIcons({ userId, platformPaint, platformLabel, classNam
             {links.map((link) => (
                 <li key={link.platform}>
                     <a href={link.url} target="_blank" rel="noopener noreferrer"
-                        aria-label={platformLabel?.[link.platform] ?? streamLinkLabel(link)}
+                        aria-label={platformLabel?.[link.platform] ?? streamLinkLabel(link.platform, username)}
                         className={iconButtonHitClass({})}>
                         <span className={`${VISUAL} ${platformPaint?.[link.platform] ?? RESTING_PAINT}`}>
                             <StreamPlatformGlyph platform={link.platform} />

@@ -30,8 +30,8 @@ describe('StreamLinkIcons', () => {
     it('renders one external icon link per saved link, with the server URL and rel', async () => {
         const links = [buildStreamLink('kick', 'bramble'), buildStreamLink('twitch', 'bramble'), buildStreamLink('youtube', '@Bramble')];
         serveUserLinks(() => HttpResponse.json({ data: links }));
-        renderWithProviders(<StreamLinkIcons userId={42} />);
-        const twitch = await screen.findByRole('link', { name: 'Twitch channel: bramble' });
+        renderWithProviders(<StreamLinkIcons userId={42} username="Bramble" />);
+        const twitch = await screen.findByRole('link', { name: 'Bramble on Twitch (opens in a new tab)' });
         expect(twitch).toHaveAttribute('href', 'https://www.twitch.tv/bramble');
         const all = screen.getAllByRole('link');
         expect(all.map((a) => a.getAttribute('href'))).toEqual([
@@ -41,12 +41,12 @@ describe('StreamLinkIcons', () => {
             expect(a).toHaveAttribute('target', '_blank');
             expect(a).toHaveAttribute('rel', 'noopener noreferrer');
         }
-        expect(screen.getByRole('link', { name: 'YouTube channel: @Bramble' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Bramble on YouTube (opens in a new tab)' })).toBeInTheDocument();
     });
 
     it('renders nothing for a member with no links', async () => {
         const seen = serveUserLinks(() => HttpResponse.json({ data: [] }));
-        const { container } = renderWithProviders(<StreamLinkIcons userId={42} />);
+        const { container } = renderWithProviders(<StreamLinkIcons userId={42} username="Bramble" />);
         await waitFor(() => expect(seen.calls).toBe(1));
         await act(async () => {});
         expect(container).toBeEmptyDOMElement();
@@ -54,7 +54,7 @@ describe('StreamLinkIcons', () => {
 
     it('renders nothing when the load fails', async () => {
         const seen = serveUserLinks(() => HttpResponse.json({ message: 'boom' }, { status: 500 }));
-        const { container } = renderWithProviders(<StreamLinkIcons userId={42} />);
+        const { container } = renderWithProviders(<StreamLinkIcons userId={42} username="Bramble" />);
         await waitFor(() => expect(seen.calls).toBe(1));
         await act(async () => {});
         expect(container).toBeEmptyDOMElement();
@@ -63,7 +63,7 @@ describe('StreamLinkIcons', () => {
     it('a signed-out viewer makes no stream-links request and sees nothing', async () => {
         auth.isAuthenticated = false;
         const seen = serveUserLinks(() => HttpResponse.json({ data: [buildStreamLink('twitch', 'bramble')] }));
-        const { container, queryClient } = renderWithProviders(<StreamLinkIcons userId={42} />);
+        const { container, queryClient } = renderWithProviders(<StreamLinkIcons userId={42} username="Bramble" />);
         await act(async () => {});
         expect(seen.calls).toBe(0);
         expect(queryClient.isFetching()).toBe(0);
@@ -72,8 +72,8 @@ describe('StreamLinkIcons', () => {
 
     it('the paint seam replaces one platform\'s resting paint (Phase D2 live tint)', async () => {
         serveUserLinks(() => HttpResponse.json({ data: [buildStreamLink('twitch', 'bramble')] }));
-        renderWithProviders(<StreamLinkIcons userId={42} platformPaint={{ twitch: 'seam-paint' }} />);
-        const link = await screen.findByRole('link', { name: 'Twitch channel: bramble' });
+        renderWithProviders(<StreamLinkIcons userId={42} username="Bramble" platformPaint={{ twitch: 'seam-paint' }} />);
+        const link = await screen.findByRole('link', { name: 'Bramble on Twitch (opens in a new tab)' });
         expect(link.querySelector('span')?.className).toContain('seam-paint');
         expect(link.querySelector('span')?.className).not.toContain('bg-panel');
     });

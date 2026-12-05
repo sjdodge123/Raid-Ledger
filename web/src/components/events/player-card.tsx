@@ -32,6 +32,8 @@ export interface PlayerCardProps {
     matchAccent?: string | undefined;
     /** An ANCESTOR owns a stretched action button over this card (RosterSlot): raise the link, Remove and titled badges above it */
     raiseControls?: boolean | undefined;
+    /** ROK-2410: show the member's LIVE badge (the `user:live-badge` slot) at the row end — set by RosterCard only */
+    showLive?: boolean | undefined;
 }
 
 /** Build an AvatarUser that includes character portrait when available */
@@ -160,7 +162,7 @@ function PlayerAvatar({ player, avatarUser, gameId, isCompact }: { player: Viewe
     );
 }
 
-export function PlayerCard({ player, size = 'default', onRemove, matchAccent, raiseControls = false }: PlayerCardProps) {
+export function PlayerCard({ player, size = 'default', onRemove, matchAccent, raiseControls = false, showLive = false }: PlayerCardProps) {
     const { avatarUser, gameId } = buildAvatarUser(player);
     const isCompact = size === 'compact';
     const borderStyle = matchAccent ? { borderLeft: `3px solid ${matchAccent}` } : undefined;
@@ -172,6 +174,10 @@ export function PlayerCard({ player, size = 'default', onRemove, matchAccent, ra
             style={borderStyle}>
             <PlayerAvatar player={player} avatarUser={avatarUser} gameId={gameId} isCompact={isCompact} />
             <PlayerCardBody player={player} raised={raiseControls} />
+            {/* The badge link is `relative` (its 44px hit overlay), so it is raised above RosterSlot's stretched button too. Guests (userId 0) have no stream. */}
+            {showLive && player.userId > 0 && (
+                <PluginSlot name="user:live-badge" context={{ userId: player.userId, username: player.username, placement: 'roster' }} />
+            )}
             {onRemove && <RemoveButton username={player.username} onRemove={onRemove} raised={raiseControls} />}
         </div>
     );

@@ -6,6 +6,7 @@ import { resolveAvatar, toAvatarUser } from '../lib/avatar';
 import { PluginSlot } from '../plugins';
 import { NewMembersSection } from '../components/players/NewMembersSection';
 import { MobilePlayerCard } from '../components/players/mobile-player-card';
+import { PLAYER_CARD_LINK } from '../components/players/player-card-link';
 import { PlayersMobileToolbar } from '../components/players/players-mobile-toolbar';
 import { FilterPanelTrigger, FilterPanel } from '../components/ui/filter-panel';
 import { PlayerFilters } from '../components/players/player-filters';
@@ -46,15 +47,17 @@ function PlayersLoadingSkeleton() {
     );
 }
 
+/** ROK-2410: the name link is stretched over the card (PLAYER_CARD_LINK) so the LIVE badge link sits beside it, never inside it. */
 function DesktopPlayerCard({ player }: { player: UserPreviewDto }) {
     const avatar = resolveAvatar(toAvatarUser(player));
     return (
-        <Link to={`/users/${player.id}`} className="bg-panel border border-edge rounded-lg p-4 hover:bg-overlay transition-colors text-center group">
+        <div data-testid="desktop-player-card" className="relative flex flex-col items-center gap-2 bg-panel border border-edge rounded-lg p-4 hover:bg-overlay transition-colors text-center group">
             {avatar.url ? <img src={avatar.url} alt={player.username} className="w-16 h-16 rounded-full mx-auto bg-overlay object-cover"
                 onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }} /> : null}
             <div className={`w-16 h-16 rounded-full mx-auto bg-overlay flex items-center justify-center text-2xl text-muted ${avatar.url ? 'hidden' : ''}`}>{player.username.charAt(0).toUpperCase()}</div>
-            <div className="mt-3 text-sm font-medium text-foreground group-hover:text-emerald-400 transition-colors truncate">{player.username}</div>
-        </Link>
+            <Link to={`/users/${player.id}`} className={`mt-1 block max-w-full text-sm font-medium text-foreground group-hover:text-emerald-400 transition-colors truncate ${PLAYER_CARD_LINK}`}>{player.username}</Link>
+            <PluginSlot name="user:live-badge" context={{ userId: player.id, username: player.username, placement: 'player-card' }} />
+        </div>
     );
 }
 
