@@ -17,7 +17,11 @@ import {
 import { toast } from '../../lib/toast';
 import { usePluginStore } from '../../stores/plugin-store';
 import { StreamLinksCard } from './stream-links-card';
-import { TWITCH_ANNOUNCE_DESCRIPTION, TWITCH_ANNOUNCE_LABEL, TWITCH_ANNOUNCE_VERIFY_HINT } from './twitch-announce-opt-in';
+import { TWITCH_ANNOUNCE_DESCRIPTION, TWITCH_ANNOUNCE_LABEL } from './twitch-announce-opt-in';
+import { TWITCH_HINT_SAVED } from './twitch-verify-control';
+
+/** Any line that talks about being announced — the row must carry at most one. */
+const ANNOUNCE_WORDING = /announced/i;
 
 vi.mock('../../hooks/use-auth', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../hooks/use-auth')>()),
@@ -56,13 +60,18 @@ describe('TwitchAnnounceOptIn — what shows', () => {
         const card = renderCard();
         expect(await card.findByLabelText('YouTube', { exact: true })).toHaveValue('bramble');
         expect(card.queryByRole('switch')).not.toBeInTheDocument();
-        expect(card.queryByText(TWITCH_ANNOUNCE_VERIFY_HINT)).not.toBeInTheDocument();
+        expect(card.queryByText(ANNOUNCE_WORDING)).not.toBeInTheDocument();
     });
 
-    it('typed (unverified) link → no switch, the one-line verify hint', async () => {
+    it('typed (unverified) link → no switch and exactly one hint line, which names the announcement', async () => {
         serveLinks([buildStreamLink('twitch', 'brambleshot')]);
         const card = renderCard();
-        expect(await card.findByText(TWITCH_ANNOUNCE_VERIFY_HINT)).toBeVisible();
+        expect(await card.findByText(TWITCH_HINT_SAVED)).toBeVisible();
+        expect(TWITCH_HINT_SAVED).toBe(
+            'Not verified. Verify to prove the channel is yours and to be announced in Discord when you go live.',
+        );
+        expect(card.getAllByText(ANNOUNCE_WORDING)).toHaveLength(1);
+        expect(card.queryByTestId('twitch-announce-hint')).not.toBeInTheDocument();
         expect(card.queryByRole('switch')).not.toBeInTheDocument();
     });
 
@@ -73,7 +82,7 @@ describe('TwitchAnnounceOptIn — what shows', () => {
         const card = renderCard();
         expect(await card.findByLabelText('Twitch', { exact: true })).toHaveValue('brambleshot');
         await waitFor(() => expect(calls.count).toBe(1));
-        expect(card.queryByText(TWITCH_ANNOUNCE_VERIFY_HINT)).not.toBeInTheDocument();
+        expect(card.queryByText(ANNOUNCE_WORDING)).not.toBeInTheDocument();
     });
 
     it('verified + plugin inactive → no switch', async () => {
@@ -90,7 +99,7 @@ describe('TwitchAnnounceOptIn — what shows', () => {
         const sw = await card.findByRole('switch', { name: TWITCH_ANNOUNCE_LABEL });
         expect(sw).toHaveAttribute('aria-checked', 'false');
         expect(sw).toHaveAccessibleDescription(TWITCH_ANNOUNCE_DESCRIPTION);
-        expect(card.queryByText(TWITCH_ANNOUNCE_VERIFY_HINT)).not.toBeInTheDocument();
+        expect(card.queryByText(ANNOUNCE_WORDING)).not.toBeInTheDocument();
     });
 
     it('verified, opted in → switch on', async () => {

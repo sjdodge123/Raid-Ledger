@@ -2,9 +2,10 @@
  * ROK-2412 — the go-live announcement opt-in under the Twitch row of the
  * Streaming card (spec "Web opt-in states", ruling on open question 8):
  * - no Twitch link, or the twitch plugin off → nothing;
- * - typed (unverified) link → no switch, one muted line saying verifying is
- *   what turns announcements on (only where Verify is offered, so it never
- *   points at a dead end);
+ * - typed (unverified) link → nothing here: the row's own hint
+ *   (`TWITCH_HINT_SAVED` in `twitch-verify-control.tsx`) already says that
+ *   verifying is what gets you announced, and it shows only where Verify is
+ *   offered (plugin active + verification available), so one line, no dead end;
  * - verified → the shared `Switch`, off by default; it is disabled while the
  *   PUT is in flight and shows the pending value; a failure falls back to the
  *   stored value and toasts the server's message.
@@ -15,11 +16,9 @@ import { Switch } from '../../components/ui/switch';
 import { toast } from '../../lib/toast';
 import { usePluginStore } from '../../stores/plugin-store';
 import { useTwitchAnnounceOptIn } from './use-twitch-announce-opt-in';
-import { useTwitchVerifyAvailable } from './use-twitch-verify';
 
 export const TWITCH_ANNOUNCE_LABEL = 'Announce in Discord when I go live';
 export const TWITCH_ANNOUNCE_DESCRIPTION = 'Posts in your community’s stream announcements channel each time you go live on Twitch.';
-export const TWITCH_ANNOUNCE_VERIFY_HINT = 'Verify your Twitch account to be announced';
 
 function AnnounceSwitchRow({ link }: { link: StreamLinkDto }): JSX.Element {
     const descriptionId = useId();
@@ -42,16 +41,9 @@ function AnnounceSwitchRow({ link }: { link: StreamLinkDto }): JSX.Element {
     );
 }
 
-function VerifyToAnnounceHint(): JSX.Element | null {
-    const available = useTwitchVerifyAvailable();
-    if (!available) return null;
-    return <p className="-mt-2 text-xs text-muted" data-testid="twitch-announce-hint">{TWITCH_ANNOUNCE_VERIFY_HINT}</p>;
-}
-
 /** Mounted under the Twitch row; `link` is the viewer's stored Twitch link (if any). */
 export function TwitchAnnounceOptIn({ link }: { link: StreamLinkDto | undefined }): JSX.Element | null {
     const pluginOn = usePluginStore((s) => s.activeSlugs.has(TWITCH_PLUGIN_ID));
-    if (!link || !pluginOn) return null;
-    if (!link.verified) return <VerifyToAnnounceHint />;
+    if (!link?.verified || !pluginOn) return null;
     return <AnnounceSwitchRow link={link} />;
 }

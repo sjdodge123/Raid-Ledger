@@ -23,7 +23,7 @@ import { StreamPlatformGlyph } from './stream-platform-glyph';
 import { TwitchAnnounceOptIn } from './twitch-announce-opt-in';
 import { useTwitchVerifyAvailable, useTwitchVerifyStart, useUnverifyTwitch } from './use-twitch-verify';
 
-export const TWITCH_HINT_SAVED = 'Not verified. Verify to prove the channel is yours.';
+export const TWITCH_HINT_SAVED = 'Not verified. Verify to prove the channel is yours and to be announced in Discord when you go live.';
 export const TWITCH_HINT_EMPTY = 'Sign in with Twitch to add and verify your channel.';
 export const TWITCH_UNLINK_TITLE = 'Unlink your Twitch account?';
 export const TWITCH_UNLINK_MESSAGE =

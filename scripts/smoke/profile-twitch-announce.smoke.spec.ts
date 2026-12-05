@@ -25,7 +25,8 @@ interface Member { userId: number; jwt: string }
 interface TwitchRow { platform: string; handle: string; verified: boolean; announceOptIn: boolean }
 
 const SWITCH_NAME = 'Announce in Discord when I go live';
-const HINT_ANNOUNCE = 'Verify your Twitch account to be announced';
+/** The row's single hint line (ROK-2411's hint, folded with this story's announce wording). */
+const HINT_ANNOUNCE = 'Not verified. Verify to prove the channel is yours and to be announced in Discord when you go live.';
 const ANNOUNCE_PATH = '/plugins/twitch/stream-links/me/twitch/announce';
 const VERIFICATION_PATH = '/plugins/twitch/stream-links/me/twitch/verification';
 
@@ -151,7 +152,7 @@ test.describe('Go-live announcement opt-in on /profile/integrations', () => {
         }
     });
 
-    test('A2: a typed (unverified) Twitch link shows no switch, only the verify hint', async ({ page, browser }, testInfo) => {
+    test('A2: a typed (unverified) Twitch link shows no switch and one combined hint line', async ({ page, browser }, testInfo) => {
         const member = await seedMember(browser, testInfo);
         const login = uniqueLogin(testInfo, 'rlat');
         try {
@@ -168,6 +169,9 @@ test.describe('Go-live announcement opt-in on /profile/integrations', () => {
 
             await expect(streamingCard(page).getByLabel('Twitch', { exact: true })).toHaveValue(login, { timeout: 15_000 });
             await expect(streamingCard(page).getByText(HINT_ANNOUNCE)).toBeVisible();
+            // One hint line, not two stacked ones (review m4): nothing else mentions being announced.
+            await expect(streamingCard(page).getByText(/announced/i)).toHaveCount(1);
+            await expect(streamingCard(page).getByTestId('twitch-announce-hint')).toHaveCount(0);
             await expect(streamingCard(page).getByRole('switch', { name: SWITCH_NAME })).toHaveCount(0);
         } finally {
             await apiDelete(adminToken, `/users/${member.userId}`).catch(() => undefined);
