@@ -48,7 +48,7 @@ function LocationDisplay() {
     );
 }
 
-function renderProfileRoutes(initialPath: string) {
+function renderProfileRoutes(initialPath: string, queryClient: QueryClient = makeQueryClient()) {
     mockUseAuth.mockReturnValue({
         user: { id: 1, username: 'TestUser', role: 'member' },
         isAuthenticated: true,
@@ -57,7 +57,7 @@ function renderProfileRoutes(initialPath: string) {
     });
 
     return render(
-        <QueryClientProvider client={makeQueryClient()}>
+        <QueryClientProvider client={queryClient}>
             <MemoryRouter initialEntries={[initialPath]}>
                 <Routes>
                     <Route path="/profile" element={<ProfileLayout />}>
@@ -226,11 +226,15 @@ describe('ROK-2411: a link-result landing keeps its #hash', () => {
     it('toasts the Twitch copy, strips the query and keeps #streaming-links', async () => {
         const { toast } = await import('../../lib/toast');
         vi.mocked(toast.success).mockClear();
-        renderProfileRoutes('/profile/integrations?linked=success&provider=twitch#streaming-links');
+        const queryClient = makeQueryClient();
+        const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+        renderProfileRoutes('/profile/integrations?linked=success&provider=twitch#streaming-links', queryClient);
         const probe = screen.getByTestId('location-display');
         await waitFor(() => expect(probe).toHaveAttribute('data-search', ''));
         expect(probe).toHaveAttribute('data-hash', '#streaming-links');
         expect(probe).toHaveTextContent('/profile/integrations');
         expect(toast.success).toHaveBeenCalledWith('Twitch channel verified');
+        // The landing is a full page load: nothing is cached, so no query is re-marked stale.
+        expect(invalidate).not.toHaveBeenCalled();
     });
 });

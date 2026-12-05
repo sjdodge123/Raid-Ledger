@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { Outlet, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../hooks/use-auth';
 
 import { ProfileSidebar } from './profile-sidebar';
@@ -29,15 +28,14 @@ function profileRootTarget(search: string): string {
 /**
  * Shows the link-result toast once and strips the query. The `#hash` is kept
  * (ROK-2411: the Twitch landing ends `#streaming-links`, so the card it names
- * can bring itself into view). A success refreshes the viewer AND every
- * cached query, so whatever the link changed (a verified stream link, a
- * linked account) is re-read rather than served from cache.
+ * can bring itself into view). A success refreshes the viewer. Every landing
+ * arrives from an API 302 — a full page load with an empty query cache — so
+ * the queries the link changed (a verified stream link) fetch fresh on mount.
  */
 function useDiscordLinkCallback(refetch: () => void) {
     const [searchParams] = useSearchParams();
     const { pathname, hash } = useLocation();
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
     const processedRef = useRef(false);
 
     useEffect(() => {
@@ -51,11 +49,8 @@ function useDiscordLinkCallback(refetch: () => void) {
         if (result.kind === 'success') toast.success(result.text);
         else toast.error(result.text);
         navigate({ pathname, search: '', hash }, { replace: true });
-        if (result.kind === 'success') {
-            refetch();
-            void queryClient.invalidateQueries();
-        }
-    }, [pathname, hash, searchParams, navigate, queryClient, refetch]);
+        if (result.kind === 'success') refetch();
+    }, [pathname, hash, searchParams, navigate, refetch]);
 }
 
 function ProfileLoadingSkeleton() {
