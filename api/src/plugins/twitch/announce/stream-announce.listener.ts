@@ -29,8 +29,8 @@ export class StreamAnnounceListener {
 
   @OnEvent(TWITCH_STREAM_EVENTS.WENT_LIVE)
   async handleWentLive(event: TwitchWentLiveEvent): Promise<void> {
-    if (!this.registry.isActive(TWITCH_PLUGIN_ID)) return;
     try {
+      if (!this.registry.isActive(TWITCH_PLUGIN_ID)) return;
       await this.announcer.announce(event);
     } catch (err: unknown) {
       this.logger.warn(

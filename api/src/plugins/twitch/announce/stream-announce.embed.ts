@@ -21,11 +21,23 @@ const TWITCH_LOGIN = /^[a-zA-Z0-9_]{1,25}$/;
 export const EMBED_TITLE_MAX = 256;
 export const EMBED_AUTHOR_MAX = 256;
 export const EMBED_FIELD_MAX = 1024;
+export const EMBED_DESCRIPTION_MAX = 4096;
 export const NO_CATEGORY = 'No category';
 
-/** `text` cut to `max` characters, ending in `…` when cut. */
+/**
+ * `text` cut to `max` characters, ending in `…` when cut. Cuts on code
+ * points, so an emoji at the boundary never leaves a lone surrogate.
+ */
 export function truncate(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+  if (text.length <= max) return text;
+  const kept: string[] = [];
+  let length = 0;
+  for (const ch of text) {
+    if (length + ch.length > max - 1) break;
+    kept.push(ch);
+    length += ch.length;
+  }
+  return `${kept.join('')}…`;
 }
 
 /** `https://www.twitch.tv/<login>` for a valid login, else null. */
@@ -44,9 +56,18 @@ export function buildStreamAnnounceEmbed(
     .setAuthor({ name: truncate(input.authorName, EMBED_AUTHOR_MAX) })
     .setTitle(truncate(title, EMBED_TITLE_MAX))
     .setDescription(
-      `**${escapeMarkdown(input.displayName)}** is live on Twitch`,
+      truncate(
+        `**${escapeMarkdown(input.displayName)}** is live on Twitch`,
+        EMBED_DESCRIPTION_MAX,
+      ),
     )
-    .addFields({ name: 'Game', value: truncate(game, EMBED_FIELD_MAX) });
+    .addFields({
+      name: 'Game',
+      value: truncate(
+        escapeMarkdown(game, { maskedLink: true }),
+        EMBED_FIELD_MAX,
+      ),
+    });
   const url = twitchChannelUrl(input.login);
   if (url !== null) embed.setURL(url);
   const started = Date.parse(input.startedAt);

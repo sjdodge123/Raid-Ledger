@@ -58,4 +58,33 @@ describe('buildStreamAnnounceEmbed', () => {
       '**\\*bold\\*\\_x\\_** is live on Twitch',
     );
   });
+
+  it('a hostile title cannot ping: no content, kept verbatim, cut at 256 (E9)', () => {
+    const hostile = `@everyone <@123> **x** ${'y'.repeat(500)}`;
+    const json = build({ title: hostile, gameName: '**Raid** [x](https://evil)' });
+    expect(json).not.toHaveProperty('content');
+    expect(json.title).toHaveLength(256);
+    expect(json.title?.startsWith('@everyone <@123> **x** ')).toBe(true);
+    expect(json.title?.endsWith('…')).toBe(true);
+    const game = json.fields?.[0]?.value ?? '';
+    expect(game).toContain('\\*\\*Raid\\*\\*');
+    expect(game).not.toMatch(/(^|[^\\])\*\*Raid/);
+    expect(game).not.toContain('[x](');
+  });
+
+  it('escapes markdown in the game before truncating to 1024', () => {
+    const value = build({ gameName: '**x** '.repeat(300) }).fields?.[0]?.value;
+    expect(value).toHaveLength(1024);
+    expect(value?.startsWith('\\*\\*x\\*\\*')).toBe(true);
+  });
+
+  it('never splits an emoji at the cut', () => {
+    const title = `${'x'.repeat(254)}😀tail`;
+    expect(build({ title }).title).toBe(`${'x'.repeat(254)}…`);
+  });
+
+  it('caps the description at 4096', () => {
+    const description = build({ displayName: '_'.repeat(5000) }).description;
+    expect(description).toHaveLength(4096);
+  });
 });
