@@ -135,16 +135,21 @@ export function normalizeStreamHandle(
   return first === undefined ? invalid(platform) : normalizeLogin(platform, first);
 }
 
-/** Public https channel URL for a canonical handle (server-built on reads). */
+/**
+ * Public https channel URL for a canonical handle (server-built on reads).
+ * The handle is one encoded path segment; a YouTube handle's leading '@'
+ * stays literal so valid handles produce the same URL as before encoding.
+ */
 export function buildStreamLinkUrl(
   platform: StreamPlatform,
   handle: string,
 ): string {
-  if (platform === 'twitch') return `https://www.twitch.tv/${handle}`;
-  if (platform === 'kick') return `https://kick.com/${handle}`;
+  const seg = encodeURIComponent;
+  if (platform === 'twitch') return `https://www.twitch.tv/${seg(handle)}`;
+  if (platform === 'kick') return `https://kick.com/${seg(handle)}`;
   return handle.startsWith('@')
-    ? `https://www.youtube.com/${handle}`
-    : `https://www.youtube.com/channel/${handle}`;
+    ? `https://www.youtube.com/@${seg(handle.slice(1))}`
+    : `https://www.youtube.com/channel/${seg(handle)}`;
 }
 
 export const UpsertStreamLinkSchema = z
@@ -159,7 +164,7 @@ export const StreamLinkSchema = z.object({
   platform: StreamPlatformSchema,
   handle: z.string(),
   /** Built by the server, https only. */
-  url: z.string().url(),
+  url: z.url({ protocol: /^https$/ }),
   /** verified_at IS NOT NULL; always false in ROK-2410. */
   verified: z.boolean(),
   /** ISO; null until ROK-2411 verifies. */
@@ -176,8 +181,8 @@ export type StreamLinksResponse = z.infer<typeof StreamLinksResponseSchema>;
 
 export const TwitchLiveEntrySchema = z.object({
   userId: z.number().int().positive(),
-  /** https://www.twitch.tv/<login from Helix> */
-  url: z.string().url(),
+  /** https://www.twitch.tv/<login from Helix>; https only. */
+  url: z.url({ protocol: /^https$/ }),
 });
 export type TwitchLiveEntry = z.infer<typeof TwitchLiveEntrySchema>;
 

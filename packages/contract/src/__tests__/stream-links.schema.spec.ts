@@ -11,6 +11,7 @@ import {
   buildStreamLinkUrl,
   normalizeStreamHandle,
   StreamLinkSchema,
+  TwitchLiveEntrySchema,
   TwitchLiveResponseSchema,
   UpsertStreamLinkSchema,
   type StreamPlatform,
@@ -112,6 +113,37 @@ describe('buildStreamLinkUrl (ROK-2410)', () => {
     ['kick', 'trainwreck_tv', 'https://kick.com/trainwreck_tv'],
   ])('%s %j → %s', (platform, handle, url) => {
     expect(buildStreamLinkUrl(platform, handle)).toBe(url);
+  });
+
+  it.each<[StreamPlatform, string, string]>([
+    ['twitch', 'a/b?c#d', 'https://www.twitch.tv/a%2Fb%3Fc%23d'],
+    ['kick', '../x', 'https://kick.com/..%2Fx'],
+    ['youtube', '@a/b', 'https://www.youtube.com/@a%2Fb'],
+    ['youtube', 'UC#x', 'https://www.youtube.com/channel/UC%23x'],
+  ])('%s %j is encoded as one path segment → %s', (platform, handle, url) => {
+    expect(buildStreamLinkUrl(platform, handle)).toBe(url);
+  });
+});
+
+describe('response url fields are https-only (ROK-2410)', () => {
+  const link = {
+    platform: 'twitch',
+    handle: 'ninja',
+    verified: false,
+    verifiedAt: null,
+    announceOptIn: false,
+  };
+  it.each(['javascript:alert(1)', 'http://www.twitch.tv/ninja', 'ftp://x.test/a'])(
+    'rejects %j in StreamLinkSchema and TwitchLiveEntrySchema',
+    (url) => {
+      expect(StreamLinkSchema.safeParse({ ...link, url }).success).toBe(false);
+      expect(TwitchLiveEntrySchema.safeParse({ userId: 1, url }).success).toBe(false);
+    },
+  );
+  it('accepts an https url in both', () => {
+    const url = 'https://www.twitch.tv/ninja';
+    expect(StreamLinkSchema.safeParse({ ...link, url }).success).toBe(true);
+    expect(TwitchLiveEntrySchema.safeParse({ userId: 1, url }).success).toBe(true);
   });
 });
 

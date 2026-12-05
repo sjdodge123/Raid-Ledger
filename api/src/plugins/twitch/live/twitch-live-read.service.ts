@@ -58,7 +58,7 @@ export class TwitchLiveReadService {
       .sort(([a], [b]) => a - b)
       .map(([userId, login]) => ({
         userId,
-        url: buildStreamLinkUrl('twitch', encodeURIComponent(login)),
+        url: buildStreamLinkUrl('twitch', login),
       }));
     return { enabled: true, data };
   }
