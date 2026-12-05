@@ -15,6 +15,7 @@
  * Lifecycle per TESTING.md: `getTestApp()` once, `truncateAllTables()` in
  * `beforeEach`, no `afterAll` truncate, no manual `closeTestApp()`.
  */
+import { eq } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../../common/testing/test-app';
 import {
   loginAsAdmin,
@@ -218,6 +219,21 @@ describe('GET /plugins/twitch/stream-links/users/:userId (AC2)', () => {
     expect([known.status, unknown.status]).toEqual([200, 404]);
   });
 
+  it('a deactivated (or banned) user is a 404 to a member and a 200 to an admin', async () => {
+    await put(alice.token, 'twitch', 'ninja');
+    await testApp.db
+      .update(schema.users)
+      .set({ deactivatedAt: new Date() })
+      .where(eq(schema.users.id, alice.id));
+    const path = `${BASE}/stream-links/users/${alice.id}`;
+    const member = await getLinks(bob.token, path);
+    const admin = await getLinks(adminToken, path);
+    expect([member.status, admin.status]).toEqual([404, 200]);
+    expect(admin.body).toMatchObject({
+      data: [{ platform: 'twitch', handle: 'ninja' }],
+    });
+  });
+
   it('signed out → 401 on the per-user route and on GET me', async () => {
     const perUser = await testApp.request.get(
       `${BASE}/stream-links/users/${alice.id}`,
@@ -236,14 +252,45 @@ describe('GET /plugins/twitch/live (AC2, AC4)', () => {
   });
 
   it('with no Twitch credentials configured → { enabled:false, data:[] }', async () => {
-    // Setup (lane C2): pin "no credentials" whatever keys the env carries.
-    jest
-      .spyOn(testApp.app.get(TwitchAppTokenService), 'resolveCredentials')
-      .mockResolvedValueOnce(null);
-    expect(await getLinks(alice.token, `${BASE}/live`)).toEqual({
-      status: 200,
-      body: { enabled: false, data: [] },
-    });
+    // Setup: the plugin is installed AND active, so only the credentials gate
+    // can answer enabled:false (truncateAllTables wiped `plugins`).
+    const registry = testApp.app.get(PluginRegistryService);
+    await registry.ensureInstalled('twitch');
+    await registry.activate('twitch');
+    const tokens = testApp.app.get(TwitchAppTokenService);
+    tokens.invalidate();
+    // Pin "no credentials" whatever keys the env carries.
+    const spy = jest
+      .spyOn(tokens, 'resolveCredentials')
+      .mockResolvedValue(null);
+    try {
+      expect(registry.isActive('twitch')).toBe(true);
+      expect(await getLinks(alice.token, `${BASE}/live`)).toEqual({
+        status: 200,
+        body: { enabled: false, data: [] },
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('account deletion (AC5)', () => {
+  it('self-delete through DELETE /users/me leaves no stream-link rows for that user', async () => {
+    await put(alice.token, 'twitch', 'ninja');
+    await put(alice.token, 'kick', 'trainwreck_tv');
+    const links = () =>
+      testApp.db
+        .select({ id: schema.userStreamLinks.id })
+        .from(schema.userStreamLinks)
+        .where(eq(schema.userStreamLinks.userId, alice.id));
+    expect(await links()).toHaveLength(2);
+    const res = await testApp.request
+      .delete('/users/me')
+      .set(auth(alice.token))
+      .send({ confirmName: 'stream-alice' });
+    expect(res.status).toBe(204);
+    expect(await links()).toEqual([]);
   });
 });
 
