@@ -82,15 +82,19 @@ export class TwitchLivePollService {
     );
     if (acquired !== 'OK') return { status: 'locked' };
     try {
-      return await this.pollLocked(now);
+      return await this.pollLocked(now, lockValue);
     } finally {
       await this.releaseLock(lockValue);
     }
   }
 
-  private async pollLocked(now: Date): Promise<TwitchPollOutcome> {
+  private async pollLocked(
+    now: Date,
+    lockValue: string,
+  ): Promise<TwitchPollOutcome> {
     const mapped = await this.fetchMapped();
     if (!mapped) return { status: 'failed' };
+    if (!(await this.stillHoldsLock(lockValue))) return { status: 'locked' };
     const prev = await readLiveSnapshot(this.redis);
     await writeLiveSnapshot(this.redis, {
       at: now.toISOString(),
@@ -170,6 +174,20 @@ export class TwitchLivePollService {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.warn(`Listener of ${name} threw: ${msg}`);
     }
+  }
+
+  /**
+   * Fence before publishing: a Helix fetch that outlived the 110 s lease may
+   * have lost the lock to a newer tick, whose result must win. This narrows the
+   * window to one Redis round trip; it does not close it atomically.
+   */
+  private async stillHoldsLock(value: string): Promise<boolean> {
+    const holder = await this.redis.get(TWITCH_LIVE_LOCK_KEY);
+    if (holder === value) return true;
+    this.logger.warn(
+      'Twitch live poll lost its lock during the Helix fetch; not publishing',
+    );
+    return false;
   }
 
   /** One atomic compare-and-delete: a lock that expired and was re-taken by another tick stays. */

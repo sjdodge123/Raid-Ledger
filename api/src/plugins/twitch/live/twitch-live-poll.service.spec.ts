@@ -191,6 +191,32 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
     expect(t.redis.del).not.toHaveBeenCalledWith(TWITCH_LIVE_LOCK_KEY);
   });
 
+  it('lock lost while Helix is in flight → locked, snapshot unchanged, no events, other lock kept', async () => {
+    const t = setup();
+    seedPrev(t.store, prevA);
+    t.db.where.mockResolvedValueOnce([rowA, rowB]);
+    fetchSpy.mockImplementation(() => {
+      // The fetch outlived our 110 s lease and tick B took the lock.
+      t.store.set(TWITCH_LIVE_LOCK_KEY, 'tick-b');
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ data: [helixStream('222', 'bravo', 'sB')] }),
+          { status: 200 },
+        ),
+      );
+    });
+    const out = await t.svc.runTick();
+    expect(fetchSpy).toHaveBeenCalled();
+    expect(out).toEqual({ status: 'locked' });
+    expect(t.store.get(TWITCH_LIVE_KEY)).toBe(JSON.stringify(prevA));
+    expect(t.log.filter((l) => l.startsWith(`SET ${TWITCH_LIVE_KEY}`))).toEqual(
+      [],
+    );
+    expect(t.events.emit).not.toHaveBeenCalled();
+    expect(t.db.update).not.toHaveBeenCalled();
+    expect(t.store.get(TWITCH_LIVE_LOCK_KEY)).toBe('tick-b');
+  });
+
   it('success → SET with EX 300, then events (offline old stream, live new ones)', async () => {
     const t = setup();
     seedPrev(t.store, prevA);
