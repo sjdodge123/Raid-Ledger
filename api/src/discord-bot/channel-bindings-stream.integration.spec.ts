@@ -279,7 +279,11 @@ describe('Stream Announcements — flip and remove (ROK-2412 AC1)', () => {
 async function runBind(o: { channelId: string; purpose?: string }) {
   await testApp.db
     .insert(schema.users)
-    .values({ discordId: BIND_OPERATOR, username: 'rok2412-op', role: 'operator' })
+    .values({
+      discordId: BIND_OPERATOR,
+      username: 'rok2412-op',
+      role: 'operator',
+    })
     .onConflictDoNothing();
   const interaction = new FakeInteraction({
     commandName: 'bind',
@@ -306,9 +310,18 @@ async function purposesWith(channelId: string, keptId: string) {
 
 describe('Stream Announcements — never overwrites a game-less sibling (Codex P2-1)', () => {
   it('admin POST stream on a channel holding game-less Announcements keeps BOTH rows', async () => {
-    const ann = await insertBinding({ channelId: CH_A, bindingPurpose: 'game-announcements', gameId: null });
+    const ann = await insertBinding({
+      channelId: CH_A,
+      bindingPurpose: 'game-announcements',
+      gameId: null,
+    });
 
-    const res = await postBinding({ channelId: CH_A, channelType: 'text', bindingPurpose: STREAM, gameId: null });
+    const res = await postBinding({
+      channelId: CH_A,
+      channelType: 'text',
+      bindingPurpose: STREAM,
+      gameId: null,
+    });
 
     expect(res.status).toBe(201);
     expect(res.body.data).toMatchObject({ bindingPurpose: STREAM });
@@ -318,9 +331,18 @@ describe('Stream Announcements — never overwrites a game-less sibling (Codex P
   });
 
   it('admin POST game-less Announcements on a channel holding stream keeps BOTH rows', async () => {
-    const stream = await insertBinding({ channelId: CH_A, bindingPurpose: STREAM, gameId: null });
+    const stream = await insertBinding({
+      channelId: CH_A,
+      bindingPurpose: STREAM,
+      gameId: null,
+    });
 
-    const res = await postBinding({ channelId: CH_A, channelType: 'text', bindingPurpose: 'game-announcements', gameId: null });
+    const res = await postBinding({
+      channelId: CH_A,
+      channelType: 'text',
+      bindingPurpose: 'game-announcements',
+      gameId: null,
+    });
 
     expect(res.status).toBe(201);
     const after = await purposesWith(CH_A, stream.id);
@@ -329,17 +351,32 @@ describe('Stream Announcements — never overwrites a game-less sibling (Codex P
   });
 
   it('a second stream POST on the same channel still updates the one stream row (unchanged)', async () => {
-    const stream = await insertBinding({ channelId: CH_A, bindingPurpose: STREAM, gameId: null });
+    const stream = await insertBinding({
+      channelId: CH_A,
+      bindingPurpose: STREAM,
+      gameId: null,
+    });
 
-    const res = await postBinding({ channelId: CH_A, channelType: 'text', bindingPurpose: STREAM, gameId: null });
+    const res = await postBinding({
+      channelId: CH_A,
+      channelType: 'text',
+      bindingPurpose: STREAM,
+      gameId: null,
+    });
 
     expect(res.status).toBe(201);
     expect(res.body.data).toMatchObject({ id: stream.id });
     expect(await rowsOn(CH_A)).toHaveLength(1);
   });
+});
 
+describe('Stream Announcements — /bind never overwrites a game-less sibling (Codex P2-1)', () => {
   it('/bind purpose:stream on a channel holding game-less Announcements keeps BOTH rows', async () => {
-    const ann = await insertBinding({ channelId: CH_B, bindingPurpose: 'game-announcements', gameId: null });
+    const ann = await insertBinding({
+      channelId: CH_B,
+      bindingPurpose: 'game-announcements',
+      gameId: null,
+    });
 
     await runBind({ channelId: CH_B, purpose: STREAM });
 
@@ -349,7 +386,11 @@ describe('Stream Announcements — never overwrites a game-less sibling (Codex P
   });
 
   it('/bind with no game and no purpose on a channel holding stream keeps the stream row', async () => {
-    const stream = await insertBinding({ channelId: CH_B, bindingPurpose: STREAM, gameId: null });
+    const stream = await insertBinding({
+      channelId: CH_B,
+      bindingPurpose: STREAM,
+      gameId: null,
+    });
 
     await runBind({ channelId: CH_B });
 
@@ -366,20 +407,30 @@ describe('Stream Announcements — a series binding is never edited into one (Co
       await testApp.db
         .insert(cb)
         .values({
-          guildId: GUILD, channelId: CH_B, channelType: 'text', bindingPurpose: 'game-announcements',
-          gameId: gameId(), recurrenceGroupId: seriesId, config: {},
+          guildId: GUILD,
+          channelId: CH_B,
+          channelType: 'text',
+          bindingPurpose: 'game-announcements',
+          gameId: gameId(),
+          recurrenceGroupId: seriesId,
+          config: {},
         })
         .returning(),
       'series row',
     );
 
-    const res = await patchBinding(series.id, { bindingPurpose: STREAM, gameId: null });
+    const res = await patchBinding(series.id, {
+      bindingPurpose: STREAM,
+      gameId: null,
+    });
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('BINDING_STREAM_FORBIDS_SERIES');
     const [after] = nonEmpty(await rowsOn(CH_B), 'series read-back');
     expect(after).toMatchObject({
-      bindingPurpose: 'game-announcements', gameId: gameId(), recurrenceGroupId: seriesId,
+      bindingPurpose: 'game-announcements',
+      gameId: gameId(),
+      recurrenceGroupId: seriesId,
     });
   });
 });
