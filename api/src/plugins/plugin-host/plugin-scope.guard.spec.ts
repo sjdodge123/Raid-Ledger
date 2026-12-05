@@ -54,6 +54,10 @@ const CONTROLLER_ALLOWLIST: ScopeAllowlist = {
   // ROK-2371 D1a: completes a parked Google identity with a Discord sign-in — core sign-in too.
   'plugins/discord/discord-pending-link.controller.ts#DiscordPendingLinkController':
     'core-auth',
+  // ROK-2410 L3: a player's stream links stay readable, editable and removable
+  // while the twitch plugin is off (AC4 links still work, AC5 removal regardless).
+  'plugins/twitch/links/stream-links.controller.ts#StreamLinksController':
+    'cleanup',
   // DEMO_MODE fixture seeders (each checks DEMO_MODE, JWT + admin).
   'plugins/pelican/pelican-demo-seed.controller.ts#PelicanDemoSeedController':
     DEMO,
