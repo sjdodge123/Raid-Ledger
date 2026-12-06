@@ -20,9 +20,10 @@ import { useConfirm } from '../../components/ui/use-confirm';
 import { toast } from '../../lib/toast';
 import { StreamLinkField, type StreamLinkFieldProps } from './stream-link-field';
 import { StreamPlatformGlyph } from './stream-platform-glyph';
+import { TwitchAnnounceOptIn } from './twitch-announce-opt-in';
 import { useTwitchVerifyAvailable, useTwitchVerifyStart, useUnverifyTwitch } from './use-twitch-verify';
 
-export const TWITCH_HINT_SAVED = 'Not verified. Verify to prove the channel is yours.';
+export const TWITCH_HINT_SAVED = 'Not verified. Verify to prove the channel is yours and to be announced in Discord when you go live.';
 export const TWITCH_HINT_EMPTY = 'Sign in with Twitch to add and verify your channel.';
 export const TWITCH_UNLINK_TITLE = 'Unlink your Twitch account?';
 export const TWITCH_UNLINK_MESSAGE =
@@ -105,6 +106,6 @@ function TwitchUnverifiedRow({ link, field }: { link: StreamLinkDto | undefined;
 
 /** The Twitch row: verified (locked) or unverified (editable + Verify). */
 export function TwitchLinkRow({ link, field }: { link: StreamLinkDto | undefined; field: StreamLinkFieldProps }): JSX.Element {
-    if (link?.verified) return <TwitchVerifiedField handle={link.handle} />;
-    return <TwitchUnverifiedRow link={link} field={field} />;
+    const row = link?.verified ? <TwitchVerifiedField handle={link.handle} /> : <TwitchUnverifiedRow link={link} field={field} />;
+    return <>{row}<TwitchAnnounceOptIn link={link} /></>;
 }

@@ -28,7 +28,7 @@ interface Member { userId: number; jwt: string }
 interface TwitchRow { platform: string; handle: string; verified: boolean }
 
 const SUCCESS_TOAST = 'Twitch channel verified';
-const HINT_UNVERIFIED = 'Not verified. Verify to prove the channel is yours.';
+const HINT_UNVERIFIED = 'Not verified. Verify to prove the channel is yours and to be announced in Discord when you go live.';
 const HINT_VERIFIED = 'Linked to your Twitch account.';
 const VERIFICATION_PATH = '/plugins/twitch/stream-links/me/twitch/verification';
 

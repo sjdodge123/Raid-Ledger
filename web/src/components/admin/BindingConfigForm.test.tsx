@@ -358,6 +358,7 @@ describe("BindingConfigForm — ROK-1416 purpose selector (channelType-filtered)
     expect(Array.from(select.options).map((o) => o.value)).toEqual([
       "game-announcements",
       "quick-play-announcements",
+      "stream-announcements",
     ]);
     expect(
       within(select).queryByRole("option", { name: /activity monitor/i }),

@@ -6,8 +6,9 @@
  */
 import type { JSX } from 'react';
 import type { ChannelBindingDto, UpdateChannelBindingDto } from '@raid-ledger/contract';
-import { classifyBindingTriple } from '@raid-ledger/contract';
+import { BINDING_PURPOSE_LABELS, classifyBindingTriple } from '@raid-ledger/contract';
 import { Button } from '../ui/button';
+import { StatusChip } from '../ui/status-chip';
 import { BindingConfigForm } from './BindingConfigForm';
 
 const BEHAVIOR_LABELS: Record<string, string> = {
@@ -16,7 +17,10 @@ const BEHAVIOR_LABELS: Record<string, string> = {
     'general-lobby': 'General Lobby',
     'quick-play-announcements': 'Quick Play Announcements',
     'lfg-board': 'LFG Board',
+    'stream-announcements': BINDING_PURPOSE_LABELS['stream-announcements'],
 };
+
+const STREAM_LABEL = BINDING_PURPOSE_LABELS['stream-announcements'];
 
 const BEHAVIOR_BADGES: Record<string, { label: string; className: string }> = {
     'game-announcements': { label: 'Announcements', className: 'bg-cyan-500/15 text-cyan-400' },
@@ -32,6 +36,10 @@ function isBindingInert(binding: ChannelBindingDto): boolean {
 }
 
 function BindingBadge({ purpose }: { purpose: string }): JSX.Element | null {
+    // ROK-2412: the newer purpose sits on the shared read-only chip (tokens only, §4.21).
+    if (purpose === 'stream-announcements') {
+        return <StatusChip tone="neutral" title={`Purpose: ${STREAM_LABEL}`}>{STREAM_LABEL}</StatusChip>;
+    }
     const badge = BEHAVIOR_BADGES[purpose];
     if (!badge) return null;
     return <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${badge.className}`}>{badge.label}</span>;
@@ -46,6 +54,12 @@ function InertBadge(): JSX.Element {
     );
 }
 
+/** What the binding covers: its game, or every game / every stream when it has none. */
+function bindingScope(binding: ChannelBindingDto): string {
+    if (binding.bindingPurpose === 'stream-announcements') return 'All streams';
+    return binding.gameName ? binding.gameName : 'All games';
+}
+
 function BindingInfo({ binding, isInert }: { binding: ChannelBindingDto; isInert: boolean }): JSX.Element {
     return (
         <div className="min-w-0">
@@ -54,7 +68,7 @@ function BindingInfo({ binding, isInert }: { binding: ChannelBindingDto; isInert
                 {isInert && <InertBadge />}
             </div>
             <p className="text-xs text-muted mt-1 break-words">
-                {binding.gameName ? binding.gameName : 'All games'}{' · '}{BEHAVIOR_LABELS[binding.bindingPurpose] ?? binding.bindingPurpose}
+                {bindingScope(binding)}{' · '}{BEHAVIOR_LABELS[binding.bindingPurpose] ?? binding.bindingPurpose}
             </p>
         </div>
     );

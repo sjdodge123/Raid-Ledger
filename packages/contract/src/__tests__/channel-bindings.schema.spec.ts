@@ -7,8 +7,11 @@
  * (`npm test -w @raid-ledger/contract`).
  */
 import { describe, it, expect } from 'vitest';
+import { BINDING_PURPOSE_LABELS } from '../binding-copy.js';
 import {
   classifyBindingTriple,
+  isTextPurpose,
+  BindingPurposeEnum,
   deriveBindingPurpose,
   pruneConfigForPurpose,
   type BindingPurpose,
@@ -27,6 +30,8 @@ const keptKeys: Record<BindingPurpose, string[]> = {
   'game-announcements': ['notificationChannelId'],
   // ROK-1766: a text purpose — drops every voice tuning key, like announcements.
   'quick-play-announcements': ['notificationChannelId'],
+  // ROK-2412: another text purpose — no voice tuning keys.
+  'stream-announcements': ['notificationChannelId'],
   'game-voice-monitor': [
     'autoClose',
     'gracePeriod',
@@ -122,7 +127,7 @@ describe('classifyBindingTriple — quick-play-announcements (ROK-1766)', () => 
     expect(violation?.code).toBe('BINDING_PURPOSE_WRONG_CHANNEL_TYPE');
     expect(violation?.field).toBe('bindingPurpose');
     expect(violation?.message).toContain(
-      'Text channels use Announcements or Quick Play Announcements',
+      'Text channels use Announcements, Quick Play Announcements or Stream Announcements',
     );
   });
 
@@ -146,6 +151,65 @@ describe('classifyBindingTriple — quick-play-announcements (ROK-1766)', () => 
 describe('pruneConfigForPurpose — quick-play-announcements (ROK-1766)', () => {
   it('drops the voice keys a QP text channel can never use', () => {
     expect(pruneConfigForPurpose(full, 'quick-play-announcements')).toEqual({
+      notificationChannelId: 'chan-1',
+    });
+  });
+});
+
+/**
+ * ROK-2412 — `stream-announcements` is a TEXT purpose that must NOT have a
+ * game: it announces every stream of an opted-in player.
+ */
+describe('classifyBindingTriple — stream-announcements (ROK-2412)', () => {
+  it('accepts a text channel with no game', () => {
+    expect(
+      classifyBindingTriple('text', 'stream-announcements', null),
+    ).toBeNull();
+    expect(
+      classifyBindingTriple('text', 'stream-announcements', undefined),
+    ).toBeNull();
+  });
+
+  it.each([5, 0])(
+    'refuses a text binding with game %s (0 is a real game)',
+    (g) => {
+      expect(classifyBindingTriple('text', 'stream-announcements', g)).toEqual({
+        code: 'BINDING_STREAM_FORBIDS_GAME',
+        field: 'gameId',
+        message:
+          'A Stream Announcements binding cannot have a game. It announces every stream of opted-in players.',
+      });
+    },
+  );
+
+  it.each(['voice', 'forum'] as const)('rejects it on a %s channel', (type) => {
+    const violation = classifyBindingTriple(type, 'stream-announcements', null);
+    expect(violation?.code).toBe('BINDING_PURPOSE_WRONG_CHANNEL_TYPE');
+    expect(violation?.field).toBe('bindingPurpose');
+  });
+
+  it('wrong-type copy names every text purpose label', () => {
+    const message =
+      classifyBindingTriple('voice', 'game-announcements', null)?.message ?? '';
+    const textPurposes = BindingPurposeEnum.options.filter(isTextPurpose);
+    expect(textPurposes).toContain('stream-announcements');
+    for (const purpose of textPurposes) {
+      expect(message).toContain(BINDING_PURPOSE_LABELS[purpose]);
+    }
+  });
+
+  it('is never derived — only an explicit choice creates it', () => {
+    for (const type of ['text', 'voice', 'forum'] as const) {
+      for (const game of [null, 0, 42]) {
+        expect(deriveBindingPurpose(type, game)).not.toBe(
+          'stream-announcements',
+        );
+      }
+    }
+  });
+
+  it('prunes the voice tuning keys', () => {
+    expect(pruneConfigForPurpose(full, 'stream-announcements')).toEqual({
       notificationChannelId: 'chan-1',
     });
   });

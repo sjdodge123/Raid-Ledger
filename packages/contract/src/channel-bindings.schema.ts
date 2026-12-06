@@ -8,6 +8,8 @@ export const BindingPurposeEnum = z.enum([
   'lfg-board',
   // ROK-1766: a text channel that receives every Quick Play session of one game.
   'quick-play-announcements',
+  // ROK-2412: a text channel that announces opted-in players going live on Twitch.
+  'stream-announcements',
 ]);
 
 export const ChannelTypeEnum = z.enum(['text', 'voice', 'forum']);
@@ -98,6 +100,7 @@ export type BindingTripleViolation = {
   code:
     | 'BINDING_MONITOR_REQUIRES_GAME'
     | 'BINDING_QP_REQUIRES_GAME'
+    | 'BINDING_STREAM_FORBIDS_GAME'
     | 'BINDING_PURPOSE_WRONG_CHANNEL_TYPE';
   field: 'gameId' | 'bindingPurpose';
   message: string;
@@ -125,6 +128,14 @@ const QP_REQUIRES_GAME: BindingTripleViolation = {
   message: 'A Quick Play Announcements binding must have a game.',
 };
 
+const STREAM_FORBIDS_GAME: BindingTripleViolation = {
+  code: 'BINDING_STREAM_FORBIDS_GAME',
+  field: 'gameId',
+  message:
+    'A Stream Announcements binding cannot have a game. It announces every ' +
+    'stream of opted-in players.',
+};
+
 export function classifyBindingTriple(
   channelType: ChannelType,
   bindingPurpose: BindingPurpose,
@@ -150,13 +161,19 @@ export function classifyBindingTriple(
   if (bindingPurpose === 'quick-play-announcements') {
     return gameId == null ? QP_REQUIRES_GAME : null;
   }
+  // ROK-2412: stream announcements cover every stream, so a game is refused.
+  if (bindingPurpose === 'stream-announcements') {
+    return gameId != null ? STREAM_FORBIDS_GAME : null;
+  }
   return wrongChannelType(channelType, bindingPurpose);
 }
 
-/** The purposes a text channel can carry (ROK-1766). */
-function isTextPurpose(purpose: BindingPurpose): boolean {
+/** The purposes a text channel can carry (ROK-1766, ROK-2412). */
+export function isTextPurpose(purpose: BindingPurpose): boolean {
   return (
-    purpose === 'game-announcements' || purpose === 'quick-play-announcements'
+    purpose === 'game-announcements' ||
+    purpose === 'quick-play-announcements' ||
+    purpose === 'stream-announcements'
   );
 }
 
@@ -169,8 +186,8 @@ function wrongChannelType(
     field: 'bindingPurpose',
     message:
       `A ${channelType} channel cannot use the '${bindingPurpose}' purpose. ` +
-      'Text channels use Announcements or Quick Play Announcements; voice ' +
-      'channels use Game Voice ' +
+      'Text channels use Announcements, Quick Play Announcements or Stream ' +
+      'Announcements; voice channels use Game Voice ' +
       'Monitor or General Lobby; forum channels use LFG board.',
   };
 }
@@ -192,7 +209,7 @@ export function deriveBindingPurpose(
  * AC5 — drop config keys that no longer apply once the purpose resolves. Pure;
  * returns a fresh object. `allowJustChatting` is General-Lobby-only; a text
  * announcements channel (plain or Quick Play, ROK-1766) carries none of the
- * voice-monitor tuning keys.
+ * voice-monitor tuning keys; neither does Stream Announcements (ROK-2412).
  *
  * Shared by the api write path (the backstop) and the admin edit form, so the
  * client and server prune cannot drift apart (TDB:261).

@@ -63,5 +63,9 @@ function addPurposeOption(
         name: BINDING_PURPOSE_LABELS['quick-play-announcements'],
         value: 'quick-play-announcements',
       },
+      {
+        name: BINDING_PURPOSE_LABELS['stream-announcements'],
+        value: 'stream-announcements',
+      },
     );
 }

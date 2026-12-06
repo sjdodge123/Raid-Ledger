@@ -14,6 +14,7 @@ import {
     type StreamPlatform,
     type TwitchLiveResponse,
     type TwitchVerifyAvailabilityDto,
+    type UpdateTwitchAnnounceOptInDto,
 } from '@raid-ledger/contract';
 import { fetchApi } from '../../lib/api-client';
 
@@ -53,4 +54,10 @@ export async function fetchTwitchVerifyAvailability(): Promise<TwitchVerifyAvail
 /** ROK-2411 — 204: clears the viewer's Twitch verification and keeps the handle (idempotent). */
 export async function deleteTwitchVerification(): Promise<void> {
     await fetchApi<void>(`${BASE}/me/twitch/verification`, { method: 'DELETE' });
+}
+
+/** ROK-2412 — turn the viewer's go-live announcements on/off; answers the Twitch link (409 when unverified). */
+export async function putTwitchAnnounceOptIn(announceOptIn: boolean): Promise<StreamLinkDto> {
+    const body: UpdateTwitchAnnounceOptInDto = { announceOptIn };
+    return fetchApi(`${BASE}/me/twitch/announce`, { method: 'PUT', body: JSON.stringify(body) }, StreamLinkSchema);
 }

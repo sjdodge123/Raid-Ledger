@@ -68,6 +68,8 @@ const CONTROLLER_ALLOWLIST: ScopeAllowlist = {
   // DEMO_MODE fixture seeders (each checks DEMO_MODE, JWT + admin).
   'plugins/pelican/pelican-demo-seed.controller.ts#PelicanDemoSeedController':
     DEMO,
+  'plugins/twitch/announce/stream-announce-demo.controller.ts#StreamAnnounceDemoController':
+    DEMO,
   'plugins/twitch/twitch-demo-test.controller.ts#TwitchDemoTestController':
     DEMO,
   'plugins/valheim/armory/identity/valheim-claim-suggest-demo.controller.ts#ValheimClaimSuggestDemoController':

@@ -5,12 +5,12 @@ import type {
     CreateChannelBindingDto,
     IgdbGameDto,
 } from '@raid-ledger/contract';
-import { classifyBindingTriple, QUICK_PLAY_ANNOUNCE_HELP } from '@raid-ledger/contract';
+import { classifyBindingTriple, QUICK_PLAY_ANNOUNCE_HELP, STREAM_ANNOUNCE_HELP } from '@raid-ledger/contract';
 import { GameSearchInput } from '../events/game-search-input';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { Select } from '../ui/select';
-import { PURPOSE_BY_TYPE, PURPOSE_OPTIONS } from './binding-form.helpers';
+import { PURPOSE_BY_TYPE, PURPOSE_OPTIONS, purposeTakesGame } from './binding-form.helpers';
 
 export interface BindingChannelOption {
     id: string;
@@ -74,7 +74,9 @@ function useCreateBindingForm(channels: BindingChannelOption[]) {
     const [game, setGame] = useState<IgdbGameDto | null>(null);
 
     const channelType = channels.find((c) => c.id === channelId)?.channelType;
-    const gameId = game?.id ?? null;
+    // ROK-2412 (review r4): Stream Announcements refuses a game, so it counts as game-less while
+    // chosen; the picked game stays in state and returns if the purpose is switched back.
+    const gameId = purpose === 'stream-announcements' ? null : (game?.id ?? null);
     const violation = channelType ? classifyBindingTriple(channelType, purpose, gameId) : null;
 
     const handleChannelChange = (id: string) => {
@@ -90,7 +92,7 @@ function useCreateBindingForm(channels: BindingChannelOption[]) {
     return { channelId, purpose, setPurpose, game, setGame, channelType, gameId, violation, handleChannelChange, reset };
 }
 
-/** The open form: channel, purpose, game (unless General Lobby), error and actions. */
+/** The open form: channel, purpose, game (unless General Lobby or Stream Announcements), error and actions. */
 function CreateBindingFields({ channels, onCreate, isCreating, createError, onClose }: Omit<BindingCreateFormProps, 'onResetError'> & {
     onClose: () => void;
 }) {
@@ -113,7 +115,8 @@ function CreateBindingFields({ channels, onCreate, isCreating, createError, onCl
             <ChannelSelect channels={channels} value={f.channelId} onChange={f.handleChannelChange} />
             <PurposeSelect channelType={f.channelType} value={f.purpose} onChange={f.setPurpose} />
             {f.purpose === 'quick-play-announcements' && <p className="text-xs text-muted">{QUICK_PLAY_ANNOUNCE_HELP}</p>}
-            {f.purpose !== 'general-lobby' && (
+            {f.purpose === 'stream-announcements' && <p className="text-xs text-muted">{STREAM_ANNOUNCE_HELP}</p>}
+            {purposeTakesGame(f.purpose) && (
                 <GameSearchInput id="new-binding-game" value={f.game} onChange={f.setGame}
                     error={f.violation?.field === 'gameId' ? f.violation.message : undefined} />
             )}

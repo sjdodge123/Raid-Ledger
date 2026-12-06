@@ -37,5 +37,14 @@ export const TWITCH_SETUP = {
         },
       ],
     },
+    {
+      // ROK-2412. No `check`: per-requirement setup checks are not wired yet.
+      id: 'twitch-stream-announcements-channel',
+      kind: 'discord_channel',
+      title: 'Discord channel for go-live announcements',
+      instructions:
+        '1. Pick a Discord text channel for "now live" posts.\n2. Bind it with the Stream Announcements purpose: /bind in that channel, or Admin → Discord → Channel Bindings.\n3. Without a bound channel, go-live posts have nowhere to go; links and live icons still work.',
+      required: false,
+    },
   ],
 } satisfies PluginSetup;

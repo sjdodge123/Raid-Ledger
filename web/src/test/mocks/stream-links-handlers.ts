@@ -35,3 +35,29 @@ export function twitchAvailabilityHandler(available: boolean, calls: { count: nu
         return HttpResponse.json({ available });
     });
 }
+
+/** ROK-2412 — `PUT …/me/twitch/announce`. */
+export const TWITCH_ANNOUNCE_URL = '*/plugins/twitch/stream-links/me/twitch/announce';
+
+/**
+ * `PUT …/me/twitch/announce` answering the verified link with the requested
+ * opt-in; `bodies` records each request body; `gate` (if given) holds the
+ * answer until it resolves, so a test can see the saving state.
+ */
+export function twitchAnnounceHandler(
+    handle: string,
+    bodies: unknown[] = [],
+    gate?: Promise<void>,
+) {
+    return http.put(TWITCH_ANNOUNCE_URL, async ({ request }) => {
+        const body = (await request.json()) as { announceOptIn?: unknown };
+        bodies.push(body);
+        if (gate) await gate;
+        return HttpResponse.json({ ...buildVerifiedTwitchLink(handle), announceOptIn: body.announceOptIn === true });
+    });
+}
+
+/** `PUT …/me/twitch/announce` failing with `status` and the server's `message`. */
+export function twitchAnnounceErrorHandler(status: number, message: string, code = 'TWITCH_LINK_NOT_VERIFIED') {
+    return http.put(TWITCH_ANNOUNCE_URL, () => HttpResponse.json({ statusCode: status, message, code }, { status }));
+}

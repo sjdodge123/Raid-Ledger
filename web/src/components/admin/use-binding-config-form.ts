@@ -10,6 +10,7 @@ import {
   pruneConfigForPurpose,
   type BindingPurpose,
 } from "@raid-ledger/contract";
+import { purposeTakesGame } from "./binding-form.helpers";
 
 function toInitialGame(binding: ChannelBindingDto): IgdbGameDto | null {
   if (binding.gameId == null) return null;
@@ -39,9 +40,16 @@ export function useBindingConfigForm(binding: ChannelBindingDto) {
   );
 
   const channelType = binding.channelType;
-  const gameId = game?.id ?? null;
+  // ROK-2412 (review r4): Stream Announcements refuses a game, so it counts
+  // as game-less while chosen; the game itself stays in state, so switching
+  // back to a purpose that takes one restores (and saves) the original game.
+  const gameId = purpose === "stream-announcements" ? null : (game?.id ?? null);
   const violation = classifyBindingTriple(channelType, purpose, gameId);
   const gameRequired = violation?.code === "BINDING_MONITOR_REQUIRES_GAME";
+  // ROK-2412 (Codex P2-2): the announcer ignores series rows, so a series
+  // binding is never saved as Stream Announcements (the API refuses it too).
+  const seriesStream =
+    purpose === "stream-announcements" && binding.recurrenceGroupId != null;
 
   // Clearing the game auto-derives the purpose (voice → General Lobby) so the
   // triple stays valid without the operator touching the purpose select (AC6).
@@ -65,7 +73,7 @@ export function useBindingConfigForm(binding: ChannelBindingDto) {
     // Codex P2: saving as General Lobby CLEARS the game explicitly — the
     // field is hidden for lobbies, so a silently-kept game would be
     // uneditable and contradict the form copy ("Voice, no game = lobby").
-    const effectiveGameId = finalPurpose === "general-lobby" ? null : gameId;
+    const effectiveGameId = purposeTakesGame(finalPurpose) ? gameId : null;
     if (effectiveGameId !== (binding.gameId ?? null))
       dto.gameId = effectiveGameId;
     return dto;
@@ -77,6 +85,7 @@ export function useBindingConfigForm(binding: ChannelBindingDto) {
     game,
     handleGameChange,
     gameRequired,
+    seriesStream,
     violation,
     channelType,
     gameId,

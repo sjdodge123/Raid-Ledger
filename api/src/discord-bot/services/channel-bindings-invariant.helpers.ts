@@ -24,6 +24,7 @@ import {
 } from '@raid-ledger/contract';
 import { defined } from '../../common/defined.helpers';
 import { assertArchivedBindingStaysRouted } from './channel-bindings-archived.guard';
+import { assertStreamNotSeries } from './channel-bindings-stream.guard';
 
 const guardLogger = new Logger('BindingInvariant');
 
@@ -102,10 +103,16 @@ export function assertResolvedUpdateTriple(
     gameId: number | null;
     guildId: string;
     channelId: string;
+    recurrenceGroupId?: string | null;
   },
   patch: BindingUpdatePatch,
   bindingId: string,
 ): void {
+  // ROK-2412 P2-2: never leave an inert series-scoped stream row.
+  assertStreamNotSeries(
+    patch.bindingPurpose ?? existing.bindingPurpose,
+    existing.recurrenceGroupId,
+  );
   assertValidBindingTriple({
     channelType: existing.channelType as ChannelType,
     bindingPurpose:

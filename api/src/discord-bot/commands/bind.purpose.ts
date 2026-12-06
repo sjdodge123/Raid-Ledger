@@ -13,11 +13,12 @@ import type { ChatInputCommandInteraction } from 'discord.js';
 
 /** The text-channel purposes `/bind` lets a caller choose explicitly. */
 export type ExplicitTextPurpose =
-  'game-announcements' | 'quick-play-announcements';
+  'game-announcements' | 'quick-play-announcements' | 'stream-announcements';
 
 const EXPLICIT_PURPOSES: readonly ExplicitTextPurpose[] = [
   'game-announcements',
   'quick-play-announcements',
+  'stream-announcements',
 ];
 
 /** Refusal for `/bind event:… purpose:…` — the event path never reads it. */
@@ -27,6 +28,10 @@ export const PURPOSE_WITH_EVENT_ERROR =
 /** Refusal for a Quick Play bind scoped to a series (decision 2). */
 export const QP_WITH_SERIES_ERROR =
   'Quick Play Announcements bind to a game, not a series — drop the series option.';
+
+/** Refusal for a Stream Announcements bind scoped to a series (ROK-2412). */
+export const STREAM_WITH_SERIES_ERROR =
+  'Stream Announcements are not tied to a series — drop the series option.';
 
 function isExplicitPurpose(value: string): value is ExplicitTextPurpose {
   return EXPLICIT_PURPOSES.some((p) => p === value);
@@ -59,6 +64,9 @@ export function explicitPurposeError(p: {
 }): string | null {
   if (p.purpose === 'quick-play-announcements' && p.hasSeries) {
     return QP_WITH_SERIES_ERROR;
+  }
+  if (p.purpose === 'stream-announcements' && p.hasSeries) {
+    return STREAM_WITH_SERIES_ERROR;
   }
   return (
     classifyBindingTriple(p.channelType, p.purpose, p.gameId)?.message ?? null

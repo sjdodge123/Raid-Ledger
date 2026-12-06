@@ -24,6 +24,7 @@ import {
   JUST_CHATTING_LABEL,
   MIN_PLAYERS_LABEL,
   MIN_PLAYERS_UNIT,
+  isTextPurpose,
 } from '@raid-ledger/contract';
 import {
   createChannelEmbed,
@@ -209,21 +210,26 @@ function capEmbedTitle(title: string): string {
  */
 export function settingsFields(binding: CommandReplyBinding): APIEmbedField[] {
   const fields: APIEmbedField[] = [];
-  // Text purposes (incl. ROK-1766 Quick Play) carry no voice tuning fields.
-  if (
-    binding.purpose !== 'game-announcements' &&
-    binding.purpose !== 'quick-play-announcements'
-  ) {
+  // Text purposes (Quick Play ROK-1766, Stream ROK-2412) carry no voice fields.
+  if (!isTextPurpose(binding.purpose)) {
     fields.push(...voiceSettingsFields(binding.purpose, binding.config));
   }
   if (binding.seriesTitle) {
     fields.push({ name: 'Series', value: binding.seriesTitle, inline: true });
   }
-  // ROK-1768: a Quick Play bind already names its game in the title.
-  if (binding.gameName && binding.purpose !== 'quick-play-announcements') {
+  // ROK-1768: a Quick Play bind already names its game in the title;
+  // ROK-2412: a Stream Announcements bind never has a game.
+  if (binding.gameName && hasGameField(binding.purpose)) {
     fields.push({ name: 'Game', value: binding.gameName, inline: true });
   }
   return fields;
+}
+
+/** Whether the reply renders a `Game` field for this purpose. */
+function hasGameField(purpose: BindingPurpose): boolean {
+  return (
+    purpose !== 'quick-play-announcements' && purpose !== 'stream-announcements'
+  );
 }
 
 /**

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useState } from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QUICK_PLAY_ANNOUNCE_HELP } from "@raid-ledger/contract";
+import { QUICK_PLAY_ANNOUNCE_HELP, STREAM_ANNOUNCE_HELP } from "@raid-ledger/contract";
 import { BindingCreateForm, type BindingChannelOption } from "./BindingCreateForm";
 
 // GameSearchInput (shown for the default voice-monitor purpose) calls
@@ -83,6 +83,7 @@ describe("BindingCreateForm — purpose options per channel type (TDB:261 pin)",
     expect(purposeOptions()).toEqual([
       ["game-announcements", "Announcements"],
       ["quick-play-announcements", "Quick Play Announcements"],
+      ["stream-announcements", "Stream Announcements"],
     ]);
     // Announcements stays the text-channel default.
     expect(screen.getByRole("combobox", { name: "Purpose" })).toHaveValue("game-announcements");
@@ -173,5 +174,69 @@ describe("ROK-1766: a stale create error does not survive Cancel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(screen.getByRole("button", { name: "+ Add binding" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("BindingCreateForm — Stream Announcements (ROK-2412)", () => {
+  function choosePurpose(value: string) {
+    fireEvent.change(screen.getByRole("combobox", { name: "Purpose" }), { target: { value } });
+  }
+
+  it("is never offered for a voice or a forum channel", () => {
+    render(
+      <BindingCreateForm isCreating={false} onCreate={onCreate}
+        channels={[...CHANNELS, { id: "f-1", name: "lfg", channelType: "forum" }]} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "+ Add binding" }));
+    for (const id of ["v-1", "f-1"]) {
+      fireEvent.change(channelSelect(), { target: { value: id } });
+      expect(purposeOptions().map(([value]) => value)).not.toContain("stream-announcements");
+    }
+  });
+
+  it("shows its help line and hides the game picker", () => {
+    renderOpen();
+    fireEvent.change(channelSelect(), { target: { value: "t-1" } });
+    expect(screen.queryByText(STREAM_ANNOUNCE_HELP)).not.toBeInTheDocument();
+    choosePurpose("stream-announcements");
+    expect(screen.getByText(STREAM_ANNOUNCE_HELP)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Game" })).not.toBeInTheDocument();
+  });
+
+  it("drops a game picked under Quick Play and creates the binding with no game", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(useGameSearch).mockReturnValue({
+      data: { data: [VALHEIM], meta: { total: 1, cached: false, source: "local" } },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useGameSearch>);
+    chooseQuickPlay();
+    await userEvent.type(screen.getByRole("combobox", { name: "Game" }), "Valh");
+    await userEvent.click(await screen.findByRole("option", { name: /Valheim/ }));
+    choosePurpose("stream-announcements");
+    const create = screen.getByRole("button", { name: "Create binding" });
+    expect(create).toBeEnabled();
+    fireEvent.click(create);
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect(onCreate).toHaveBeenCalledWith({
+      channelId: "t-1", channelType: "text", bindingPurpose: "stream-announcements", gameId: null,
+    });
+  });
+
+  it("keeps the game picked under Quick Play when the purpose goes to it and back (review r4)", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(useGameSearch).mockReturnValue({
+      data: { data: [VALHEIM], meta: { total: 1, cached: false, source: "local" } },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useGameSearch>);
+    chooseQuickPlay();
+    await userEvent.type(screen.getByRole("combobox", { name: "Game" }), "Valh");
+    await userEvent.click(await screen.findByRole("option", { name: /Valheim/ }));
+    choosePurpose("stream-announcements");
+    choosePurpose("quick-play-announcements");
+    fireEvent.click(screen.getByRole("button", { name: "Create binding" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect(onCreate).toHaveBeenCalledWith({
+      channelId: "t-1", channelType: "text", bindingPurpose: "quick-play-announcements", gameId: 42,
+    });
   });
 });
