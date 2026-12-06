@@ -138,6 +138,7 @@ const KNOWN_SPEC_HELPER_FIXTURES = [
   'lfg/lfg-reads.integration.spec-helpers.ts',
   'lfg/lfg.integration.spec-helpers.ts',
   'notifications/recruitment-reminder.service.spec-helpers.ts',
+  'plugins/twitch/link/twitch-link.integration.spec-helpers.ts',
   'users/game-time.integration.spec-helpers.ts',
 ];
 
