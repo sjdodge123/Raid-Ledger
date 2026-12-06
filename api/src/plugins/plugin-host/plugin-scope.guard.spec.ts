@@ -62,6 +62,9 @@ const CONTROLLER_ALLOWLIST: ScopeAllowlist = {
   // plugin is off (no 403 mid-session) — twitch-live-read.service.ts checks isActive.
   'plugins/twitch/live/twitch-live.controller.ts#TwitchLiveController':
     'service-checks-active',
+  // ROK-2411: every verify hop 404s through TwitchLinkService.credentials() (isActive + credentials).
+  'plugins/twitch/link/twitch-link.controller.ts#TwitchLinkController':
+    'service-checks-active',
   // DEMO_MODE fixture seeders (each checks DEMO_MODE, JWT + admin).
   'plugins/pelican/pelican-demo-seed.controller.ts#PelicanDemoSeedController':
     DEMO,

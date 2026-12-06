@@ -41,11 +41,22 @@ export function asPlatform(value: string): StreamPlatform | null {
 }
 
 /**
- * `SET` of the upsert's conflict branch. When the canonical handle of a
- * Twitch row changes, the old verification and announce opt-in must not
- * carry to the new channel (ROK-2411/2412 depend on it): `twitch_user_id`,
- * `verified_at` and `announce_opt_in` reset in the same statement. The same
- * handle only bumps `updated_at`.
+ * `WHERE` of the upsert's conflict branch (ROK-2411 lock): a VERIFIED Twitch
+ * row refuses a different canonical handle. The conflict branch then updates
+ * nothing and `RETURNING` yields no row, which the service maps to a 409.
+ * Same handle, unverified rows and the other platforms always update.
+ */
+export function upsertConflictWhere() {
+  return sql`NOT (${userStreamLinks.platform} = 'twitch' AND ${userStreamLinks.verifiedAt} IS NOT NULL AND ${userStreamLinks.handle} IS DISTINCT FROM excluded.handle)`;
+}
+
+/**
+ * `SET` of the upsert's conflict branch. Since the ROK-2411 lock
+ * (`upsertConflictWhere`) a verified Twitch row never reaches this with a
+ * new handle; the only reachable "changed" case is an unverified Twitch row,
+ * whose verification columns are already empty. The reset stays as a
+ * backstop so an old verification or announce opt-in can never carry to a
+ * new channel. The same handle only bumps `updated_at`.
  */
 export function upsertConflictSet() {
   const changed = sql`(${userStreamLinks.platform} = 'twitch' AND ${userStreamLinks.handle} IS DISTINCT FROM excluded.handle)`;

@@ -19,6 +19,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type { StreamLinkDto, StreamLinksResponse } from '@raid-ledger/contract';
+import { assertNotImpersonating } from '../../../auth/impersonation-guard.helpers';
 import type { AuthenticatedRequest } from '../../../auth/types';
 import { RateLimit } from '../../../throttler/rate-limit.decorator';
 import { findVisibleUserOr404 } from '../../../users/user-visibility.helpers';
@@ -68,7 +69,24 @@ export class StreamLinksController {
     return this.links.upsert(req.user.id, platform, handle);
   }
 
-  /** DELETE /plugins/twitch/stream-links/me/:platform — 204 even with no row. */
+  /**
+   * DELETE /plugins/twitch/stream-links/me/twitch/verification — Unlink
+   * (ROK-2411 D5/D6): keeps the handle, clears the verification and the
+   * announce opt-in. 204 even with no row; runs with the plugin off; refused
+   * while impersonating, like every sign-in method change.
+   */
+  @Delete('me/twitch/verification')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RateLimit('search')
+  async unverifyTwitch(@Request() req: AuthenticatedRequest): Promise<void> {
+    assertNotImpersonating(req.user);
+    await this.links.unverifyTwitch(req.user.id);
+  }
+
+  /**
+   * DELETE /plugins/twitch/stream-links/me/:platform — 204 even with no row.
+   * While impersonating, a verified Twitch row is refused (403, ROK-2411).
+   */
   @Delete('me/:platform')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RateLimit('search')
@@ -76,6 +94,11 @@ export class StreamLinksController {
     @Request() req: AuthenticatedRequest,
     @Param('platform') platformParam: string,
   ): Promise<void> {
-    await this.links.remove(req.user.id, parsePlatform(platformParam));
+    const platform = parsePlatform(platformParam);
+    if (req.user.impersonatedBy) {
+      await this.links.removeWhileImpersonating(req.user.id, platform);
+      return;
+    }
+    await this.links.remove(req.user.id, platform);
   }
 }

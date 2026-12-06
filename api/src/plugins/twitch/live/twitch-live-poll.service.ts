@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import Redis from 'ioredis';
 import { COMPARE_AND_DELETE_LUA } from '../../../common/redis-lease';
@@ -128,14 +128,19 @@ export class TwitchLivePollService {
     }
   }
 
-  /** A verified channel was renamed on Twitch: follow it. Never fails the tick. */
+  /**
+   * A verified channel was renamed on Twitch: follow it. Never fails the tick.
+   * Only while the row still holds the Twitch account matched (ROK-2411): a
+   * row re-verified or unlinked since the read is left alone.
+   */
   private async applyRenames(renames: MappedLiveSet['renames']): Promise<void> {
-    for (const { id, login } of renames) {
+    const l = schema.userStreamLinks;
+    for (const { id, login, twitchUserId } of renames) {
       try {
         await this.db
-          .update(schema.userStreamLinks)
+          .update(l)
           .set({ handle: login, updatedAt: new Date() })
-          .where(eq(schema.userStreamLinks.id, id));
+          .where(and(eq(l.id, id), eq(l.twitchUserId, twitchUserId)));
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         this.logger.warn(`Twitch rename of link ${id} failed: ${msg}`);

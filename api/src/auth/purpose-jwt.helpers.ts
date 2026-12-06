@@ -14,8 +14,12 @@ export type JwtPurpose =
   | 'link-nonce:discord'
   | 'link-nonce:steam'
   | 'link-nonce:google'
+  // ROK-2411: the signed-in Profile Twitch verify (rl_link_twitch).
+  | 'link-nonce:twitch'
   // ROK-2371: the Google sign-in / link OAuth round-trip state.
-  | 'google-signin-state';
+  | 'google-signin-state'
+  // ROK-2411: the Twitch verify OAuth round-trip state.
+  | 'twitch-link-state';
 
 /** HMAC-SHA256(baseSecret, "rl-jwt-purpose:<purpose>"), hex-encoded. */
 export function derivePurposeSecret(
