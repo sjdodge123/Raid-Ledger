@@ -433,4 +433,28 @@ describe('Stream Announcements — a series binding is never edited into one (Co
       recurrenceGroupId: seriesId,
     });
   });
+
+  it('PATCH a series Announcements row to Quick Play (keeps its game) → 200', async () => {
+    const [series] = nonEmpty(
+      await testApp.db
+        .insert(cb)
+        .values({
+          guildId: GUILD,
+          channelId: CH_B,
+          channelType: 'text',
+          bindingPurpose: 'game-announcements',
+          gameId: gameId(),
+          recurrenceGroupId: randomUUID(),
+          config: {},
+        })
+        .returning(),
+      'series row',
+    );
+
+    const res = await patchBinding(series.id, {
+      bindingPurpose: 'quick-play-announcements',
+    });
+
+    expect(res.status).toBe(200);
+  });
 });

@@ -96,3 +96,28 @@ describe("BindingConfigForm — a series binding never becomes Stream Announceme
     expect(onSave).toHaveBeenCalledWith("uuid-s", expect.objectContaining({ bindingPurpose: "stream-announcements" }));
   });
 });
+
+describe("BindingConfigForm — trying Stream Announcements keeps the binding's game (ROK-2412 review r4)", () => {
+  it.each([
+    ["a plain binding", null],
+    ["a series binding", "6f1c1f5e-0000-4000-8000-000000000002"],
+  ])("%s: Stream Announcements then back to Announcements saves without clearing the game", async (_label, recurrenceGroupId) => {
+    renderForm({ bindingPurpose: "game-announcements", gameId: 5, gameName: "Valheim", recurrenceGroupId });
+    fireEvent.change(purposeSelect(), { target: { value: "stream-announcements" } });
+    fireEvent.change(purposeSelect(), { target: { value: "game-announcements" } });
+    expect(screen.getByRole("combobox", { name: "Game" })).toHaveValue("Valheim");
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]?.[1]).not.toHaveProperty("gameId");
+  });
+
+  it("saving AS Stream Announcements still sends gameId: null", async () => {
+    renderForm({ bindingPurpose: "game-announcements", gameId: 5, gameName: "Valheim", recurrenceGroupId: null });
+    fireEvent.change(purposeSelect(), { target: { value: "quick-play-announcements" } });
+    fireEvent.change(purposeSelect(), { target: { value: "stream-announcements" } });
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    expect(onSave).toHaveBeenCalledWith("uuid-s", expect.objectContaining({
+      bindingPurpose: "stream-announcements", gameId: null,
+    }));
+  });
+});

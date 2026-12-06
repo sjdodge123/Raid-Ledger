@@ -74,7 +74,9 @@ function useCreateBindingForm(channels: BindingChannelOption[]) {
     const [game, setGame] = useState<IgdbGameDto | null>(null);
 
     const channelType = channels.find((c) => c.id === channelId)?.channelType;
-    const gameId = game?.id ?? null;
+    // ROK-2412 (review r4): Stream Announcements refuses a game, so it counts as game-less while
+    // chosen; the picked game stays in state and returns if the purpose is switched back.
+    const gameId = purpose === 'stream-announcements' ? null : (game?.id ?? null);
     const violation = channelType ? classifyBindingTriple(channelType, purpose, gameId) : null;
 
     const handleChannelChange = (id: string) => {
@@ -85,15 +87,9 @@ function useCreateBindingForm(channels: BindingChannelOption[]) {
         setGame(null);
     };
 
-    // ROK-2412: Stream Announcements refuses a game, so choosing it drops one picked earlier.
-    const handlePurposeChange = (next: BindingPurpose) => {
-        setPurpose(next);
-        if (next === 'stream-announcements') setGame(null);
-    };
-
     const reset = () => { setChannelId(''); setPurpose('game-voice-monitor'); setGame(null); };
 
-    return { channelId, purpose, setPurpose: handlePurposeChange, game, setGame, channelType, gameId, violation, handleChannelChange, reset };
+    return { channelId, purpose, setPurpose, game, setGame, channelType, gameId, violation, handleChannelChange, reset };
 }
 
 /** The open form: channel, purpose, game (unless General Lobby or Stream Announcements), error and actions. */

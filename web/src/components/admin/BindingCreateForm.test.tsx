@@ -221,4 +221,22 @@ describe("BindingCreateForm — Stream Announcements (ROK-2412)", () => {
       channelId: "t-1", channelType: "text", bindingPurpose: "stream-announcements", gameId: null,
     });
   });
+
+  it("keeps the game picked under Quick Play when the purpose goes to it and back (review r4)", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(useGameSearch).mockReturnValue({
+      data: { data: [VALHEIM], meta: { total: 1, cached: false, source: "local" } },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useGameSearch>);
+    chooseQuickPlay();
+    await userEvent.type(screen.getByRole("combobox", { name: "Game" }), "Valh");
+    await userEvent.click(await screen.findByRole("option", { name: /Valheim/ }));
+    choosePurpose("stream-announcements");
+    choosePurpose("quick-play-announcements");
+    fireEvent.click(screen.getByRole("button", { name: "Create binding" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect(onCreate).toHaveBeenCalledWith({
+      channelId: "t-1", channelType: "text", bindingPurpose: "quick-play-announcements", gameId: 42,
+    });
+  });
 });
