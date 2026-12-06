@@ -62,7 +62,9 @@ describe('buildStreamAnnounceEmbed', () => {
       '**\\*bold\\*\\_x\\_** is live on Twitch',
     );
   });
+});
 
+describe('buildStreamAnnounceEmbed: hostile and oversized input', () => {
   it('a hostile title cannot ping: no content, kept verbatim, cut at 256 (E9)', () => {
     const hostile = `@everyone <@123> **x** ${'y'.repeat(500)}`;
     const json = build({
@@ -95,7 +97,9 @@ describe('buildStreamAnnounceEmbed', () => {
     const description = build({ displayName: '_'.repeat(5000) }).description;
     expect(description).toHaveLength(4096);
   });
+});
 
+describe('buildStreamAnnounceEmbed: shared chrome', () => {
   it('takes its chrome from the shared helper: author, footer, stream-start time', () => {
     const json = build({ authorName: 'Bob the Bard' });
     expect(json.author?.name).toBe('Bob the Bard');

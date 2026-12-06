@@ -62,6 +62,17 @@ function streamAuthorLine(authorName: string): string {
   return truncate(neutraliseTimestampMarkup(authorName), EMBED_AUTHOR_MAX);
 }
 
+/** The title link (valid logins only) and the stream's start time. */
+function applyStreamLink(
+  embed: ChannelEmbed,
+  input: StreamAnnounceEmbedInput,
+): void {
+  const url = twitchChannelUrl(input.login);
+  if (url !== null) embed.setURL(url);
+  const started = Date.parse(input.startedAt);
+  if (Number.isFinite(started)) embed.setTimestamp(started);
+}
+
 /**
  * The embed posted in each `stream-announcements` channel. Colour, author
  * line and footer come from the shared chrome (ROK-1459/ROK-1477): the
@@ -92,9 +103,6 @@ export function buildStreamAnnounceEmbed(
         EMBED_FIELD_MAX,
       ),
     });
-  const url = twitchChannelUrl(input.login);
-  if (url !== null) embed.setURL(url);
-  const started = Date.parse(input.startedAt);
-  if (Number.isFinite(started)) embed.setTimestamp(started);
+  applyStreamLink(embed, input);
   return embed;
 }
