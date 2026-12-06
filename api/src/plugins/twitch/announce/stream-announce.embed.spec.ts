@@ -1,8 +1,12 @@
 import {
   buildStreamAnnounceEmbed,
+  neutraliseTimestampMarkup,
   type StreamAnnounceEmbedInput,
 } from './stream-announce.embed';
-import { TWITCH_EMBED_COLOR } from '../../../discord-bot/discord-bot.constants';
+import {
+  colorForState,
+  DEFAULT_COMMUNITY_NAME,
+} from '../../../discord-bot/embeds/embed-chrome.helpers';
 
 const base: StreamAnnounceEmbedInput = {
   authorName: 'Alice',
@@ -22,7 +26,7 @@ describe('buildStreamAnnounceEmbed', () => {
     expect(json.title).toBe('Raid night');
     expect(json.url).toBe('https://www.twitch.tv/streamer_one');
     expect(json.fields).toEqual([{ name: 'Game', value: 'World of Warcraft' }]);
-    expect(json.color).toBe(TWITCH_EMBED_COLOR);
+    expect(json.color).toBe(colorForState('live'));
     expect(json.timestamp).toBe('2026-12-05T18:00:00.000Z');
   });
 
@@ -90,5 +94,33 @@ describe('buildStreamAnnounceEmbed', () => {
   it('caps the description at 4096', () => {
     const description = build({ displayName: '_'.repeat(5000) }).description;
     expect(description).toHaveLength(4096);
+  });
+
+  it('takes its chrome from the shared helper: author, footer, stream-start time', () => {
+    const json = build({ authorName: 'Bob the Bard' });
+    expect(json.author?.name).toBe('Bob the Bard');
+    expect(json.footer?.text).toBe(DEFAULT_COMMUNITY_NAME);
+    expect(json.timestamp).toBe('2026-12-05T18:00:00.000Z');
+  });
+
+  it('does not stamp "now" when the stream start is unknown', () => {
+    const json = build({ startedAt: '' });
+    expect(json.timestamp).toBeUndefined();
+    expect(json.footer?.text).toBe(DEFAULT_COMMUNITY_NAME);
+  });
+
+  it('a display name carrying <t: markup still builds, neutralised', () => {
+    const json = build({ authorName: 'Eve <t:1700000000:R>' });
+    expect(json.author?.name).toBe('Eve <\u200Bt:1700000000:R>');
+    expect(json.author?.name).not.toContain('<t:');
+  });
+});
+
+describe('neutraliseTimestampMarkup', () => {
+  it('breaks every <t: token and leaves other text alone', () => {
+    expect(neutraliseTimestampMarkup('a <t:1:R> b <t:2:F>')).toBe(
+      'a <\u200Bt:1:R> b <\u200Bt:2:F>',
+    );
+    expect(neutraliseTimestampMarkup('<b> plain')).toBe('<b> plain');
   });
 });
