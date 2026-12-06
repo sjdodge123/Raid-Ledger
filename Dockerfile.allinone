@@ -37,7 +37,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 && r
 # ====================
 # Stage 1: Dependencies
 # ====================
-FROM node:22-alpine AS deps
+# Base image is pinned to Alpine 3.24 in all three Node stages. The floating
+# `node:22-alpine` tag moved to Alpine 3.25 on 2026-12-04, and 3.25 no longer
+# ships postgresql16 (main or community), so `apk add postgresql16` failed and
+# no :main image was published. Production's /data/postgresql is a PG16 data
+# directory: moving to a newer Alpine needs a PostgreSQL major upgrade path
+# first. Keep the three stages on the same Alpine so native modules built in
+# deps/prod-deps match the runtime's musl.
+FROM node:22-alpine3.24 AS deps
 
 WORKDIR /app
 
@@ -60,7 +67,7 @@ RUN npm ci
 # reencrypt-settings, resolve-public-url): nothing needs ts-node, tsx or
 # drizzle-kit at runtime. @raid-ledger/contract is linked as an api
 # dependency; its built dist is overlaid in the runtime stage below.
-FROM node:22-alpine AS prod-deps
+FROM node:22-alpine3.24 AS prod-deps
 
 WORKDIR /app
 
@@ -96,7 +103,7 @@ RUN npm run build -w @raid-ledger/web
 # ====================
 # Stage 3: Production Runtime
 # ====================
-FROM node:22-alpine AS production
+FROM node:22-alpine3.24 AS production
 
 # Install all required services
 RUN apk add --no-cache \
