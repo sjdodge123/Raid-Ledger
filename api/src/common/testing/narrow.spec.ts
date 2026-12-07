@@ -1,4 +1,4 @@
-import { at, defined, nonEmpty } from './narrow';
+import { at, defined, must, nonEmpty } from './narrow';
 
 describe('nonEmpty', () => {
   it('returns the same array when it has an element', () => {
@@ -48,5 +48,27 @@ describe('defined (re-export)', () => {
       'Expected row to be defined',
     );
     expect(defined(null, 'row')).toBeNull();
+  });
+});
+
+describe('must', () => {
+  it('returns a present value, falsy ones included', () => {
+    const row = { id: 1 };
+    expect(must(row, 'row')).toBe(row);
+    expect(must(0, 'count')).toBe(0);
+    expect(must('', 'name')).toBe('');
+    expect(must(false, 'flag')).toBe(false);
+  });
+
+  it('throws naming the label on undefined', () => {
+    expect(() => must(undefined, 'fetch call')).toThrow(
+      'Expected fetch call to be present, got undefined',
+    );
+  });
+
+  it('throws naming the label on null', () => {
+    expect(() => must(null, 'verified row')).toThrow(
+      'Expected verified row to be present, got null',
+    );
   });
 });

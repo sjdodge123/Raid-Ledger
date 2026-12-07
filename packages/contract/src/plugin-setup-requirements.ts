@@ -279,3 +279,28 @@ export const BG3_SETUP = {
     },
   ],
 } satisfies PluginSetup;
+
+/**
+ * ROK-2399 — AI Features. One provider is needed: a cloud key OR a local
+ * Ollama. Neither is required on its own, so both are marked optional.
+ */
+export const AI_SETUP = {
+  requirements: [
+    {
+      id: 'cloud-provider-key',
+      kind: 'admin_setting',
+      title: 'A cloud AI provider key (or a local Ollama)',
+      instructions:
+        "1. Get an API key from OpenAI, Anthropic (Claude) or Google (Gemini).\n2. In Admin → Integrations → AI Features, paste it into that provider's card, choose Save, then Set as Active.\nSkip this if you use a local Ollama instead.",
+      required: false,
+    },
+    {
+      id: 'local-ollama',
+      kind: 'admin_setting',
+      title: 'A local Ollama (or a cloud provider key)',
+      instructions:
+        '1. In Admin → Integrations → AI Features, choose Setup Ollama on the Ollama card. Raid Ledger starts Ollama in Docker (or installs it inside the all-in-one container) and downloads the default model.\n2. When it shows as available, choose Set as Active.\nOllama needs a host with enough memory and CPU for the model: it cannot run on the Synology NAS, so a NAS install uses a cloud provider key instead.',
+      required: false,
+    },
+  ],
+} satisfies PluginSetup;

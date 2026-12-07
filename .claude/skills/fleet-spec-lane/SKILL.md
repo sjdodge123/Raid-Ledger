@@ -130,6 +130,7 @@ doc exists to stop.
 - **Migrations are generated LAST**, as the lane's final commit, and numbers may already be claimed by
   unmerged branches — check before assigning one.
 - **Never weaken an existing assertion.** Extending a guard is fine; narrowing one is not.
+- **Record `plan-review: yes/no (<trigger>)` in the front-matter** (`/lead` §4 step 3b: yes only when the plan has ≥2 lanes or >1 layer AND a trigger hits). Checklist: (a) callers/readers outside the diff · (b) Discord thread/post lifecycle · (c) migration/backfill · (d) interleavings (claim-then-send, lock, timer/grace job, state machine) · (e) rl-infra/deploy/CI/entrypoint blast radius · (f) module relocation or rule-doc fallout.
 
 ## Finish
 

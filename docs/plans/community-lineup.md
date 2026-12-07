@@ -251,7 +251,7 @@ As shipped, the lifecycle continues past `decided`: a matching algorithm (`match
 [ROK-931](https://linear.app/roknua-projects/issue/ROK-931)
 
 - **Workspace(s):** api, web
-- **Scope:** LLM-powered nomination suggestions via the provider-agnostic `LlmService` (registry of Ollama / OpenAI / Claude / Google providers, `api/src/ai/providers/`) analyzing community play history, voter-specific preferences, and game metadata
+- **Scope:** LLM-powered nomination suggestions via the provider-agnostic `LlmService` (registry of Ollama / OpenAI / Claude / Google providers, `api/src/plugins/ai/providers/`) analyzing community play history, voter-specific preferences, and game metadata
 - **Acceptance Criteria:**
   - [ ] LLM prompt includes historical play patterns, voter scope, current nominations, and game metadata
   - [ ] Suggestions scale strategy based on number of active voters (full group vs small group)

@@ -36,7 +36,7 @@ The parent-delete paths that exist today:
 | `events` | `api/src/events/event-lifecycle.helpers.ts:56` (single event); `api/src/events/event-series.helpers.ts:146` (whole series by `inArray`, so one statement fires the trigger once per event) |
 | `characters` | `api/src/characters/characters.service.ts:140` |
 
-**One genuine read hot path** has a gap: `api/src/lineups/ai-suggestions/voter-activity.helpers.ts:99-102` selects from `player_co_play` with `or(inArray(userIdA, ids), inArray(userIdB, ids))`. The primary key `(user_id_a, user_id_b)` serves the `user_id_a` arm but not the `user_id_b` arm, so the planner falls back to a sequential scan of the whole table, which grows roughly with the square of the number of users. `idx_player_co_play_user_id_b` lets the planner run a bitmap OR over two index scans instead.
+**One genuine read hot path** has a gap: `api/src/plugins/ai/ai-suggestions/voter-activity.helpers.ts:99-102` (moved from `api/src/lineups/ai-suggestions/` by ROK-2399) selects from `player_co_play` with `or(inArray(userIdA, ids), inArray(userIdB, ids))`. The primary key `(user_id_a, user_id_b)` serves the `user_id_a` arm but not the `user_id_b` arm, so the planner falls back to a sequential scan of the whole table, which grows roughly with the square of the number of users. `idx_player_co_play_user_id_b` lets the planner run a bitmap OR over two index scans instead.
 
 ## 3. Findings
 
