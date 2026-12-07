@@ -129,8 +129,16 @@ function useTargetEdit(target: EditableTarget | undefined) {
     const changed = opened !== undefined && touched
         && (pct !== opened.initialPct || opened.disarmed);
     const bodyPatch: { nominationTargetPct?: number | null } = changed ? { nominationTargetPct: pct } : {};
-    /** After the server refused a hidden target (409), forget the edit. */
-    const dropRejected = (): void => setTouched(false);
+    /**
+     * After the server refused a hidden target (409), forget the edit AND its
+     * snapshot, so a later reappearance (lineup reverted to building) takes a
+     * fresh snapshot and shows the server's value, not the rejected one.
+     */
+    const dropRejected = (): void => {
+        setTouched(false);
+        setOpened(undefined);
+        setPctState(null);
+    };
     return { pct, setPct, changed, bodyPatch, dropRejected };
 }
 
