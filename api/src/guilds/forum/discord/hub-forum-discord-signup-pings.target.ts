@@ -125,10 +125,12 @@ export async function resolvePlanningPost(
 ): Promise<PingPost> {
   if (await rescheduling()) return 'closed';
   if (ref.post) {
-    const { id, discordThreadId, locked } = ref.post;
-    if (locked) {
+    const { id, discordThreadId, locked, closesAt } = ref.post;
+    const due = closesAt !== null && closesAt <= new Date();
+    if (locked || due) {
       // ROK-2419 F3: re-derive first, so a post closed when the hub got
-      // bound/hidden reopens once the event is back on the fallback.
+      // bound/hidden reopens once the event is back on the fallback; a due
+      // post the sweep has not locked yet is never pinged (review MINOR-1).
       await planning.syncEvent(ref.eventId);
       const state = await reopen(id);
       if (state === 'closed') return 'closed';

@@ -37,6 +37,8 @@ export interface PlanningPingPost {
   id: number;
   discordThreadId: string;
   locked: boolean;
+  /** ROK-2419 F3: a due post is closed even before the sweep locks it. */
+  closesAt: Date | null;
 }
 
 /**
@@ -103,6 +105,7 @@ export async function findPlanningEventThread(
       postId: planningPosts.id,
       discordThreadId: planningPosts.discordThreadId,
       lockedAt: planningPosts.discordLockedAt,
+      closesAt: planningPosts.closesAt,
     })
     .from(events)
     .leftJoin(planningPosts, livePlanningPost)
@@ -124,10 +127,11 @@ function planningPingPost(row: {
   postId: number | null;
   discordThreadId: string | null;
   lockedAt: Date | null;
+  closesAt: Date | null;
 }): PlanningPingPost | null {
-  const { postId, discordThreadId, lockedAt } = row;
+  const { postId, discordThreadId, lockedAt, closesAt } = row;
   if (postId === null || discordThreadId === null) return null;
-  return { id: postId, discordThreadId, locked: lockedAt !== null };
+  return { id: postId, discordThreadId, locked: lockedAt !== null, closesAt };
 }
 
 /** Every signup of the event with the signer's Discord id (linked or anonymous). */

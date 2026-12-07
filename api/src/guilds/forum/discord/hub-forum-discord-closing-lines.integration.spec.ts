@@ -417,7 +417,8 @@ describe('ROK-2419 AC6: an unbound hub closes in its event-planning post', () =>
     const { matchId, lineupId } = await hubPoll(guildId);
     const hubPost = await hubPostOf(await openThread(pollRoute(matchId), true));
     await unbindToFallback(guildId);
-    const ref = await app().get(EventPlanningSubjectPosts).ensurePollPost(matchId);
+    const posts = app().get(EventPlanningSubjectPosts);
+    const ref = await posts.ensurePollPost(matchId);
     if (!ref) throw new Error('expected a registry poll post');
     await listener().onPollCancelled({ matchId, lineupId, reason: 'Gone' });
     const targets = await lineTargets(1);
