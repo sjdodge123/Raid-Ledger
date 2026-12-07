@@ -269,9 +269,6 @@ export class EventPostOutbound {
     };
     await this.deps.attempt(link, async () => {
       const sent = await gateway.createPost(to.target, post, ROOT_AUTHOR);
-      // WIP ROK-2427 falsification: widen the claim-to-markSent window.
-      const flk = Number(process.env.FLK_MARKSENT_DELAY_MS ?? '2500');
-      if (flk > 0) await new Promise((r) => setTimeout(r, flk));
       await links.markSent(db, link.id, sent, this.deps.now());
       await this.landed(link.threadId, sent.threadId, eventId, eventCard);
     });
