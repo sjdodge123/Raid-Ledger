@@ -111,6 +111,8 @@ describe('WowCommonModule character-identity registration', () => {
         EXTENSION_POINTS.CHARACTER_IDENTITY,
         'world-of-warcraft-forever',
         identity,
+        // ROK-2422: suspends with the plugin, like CHARACTER_SYNC.
+        { ownerPluginId: 'blizzard' },
       ],
     ]);
   });
