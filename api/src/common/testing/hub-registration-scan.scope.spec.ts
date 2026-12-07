@@ -81,6 +81,20 @@ describe('ROK-2365 — controller rule (each must go red)', () => {
   });
 });
 
+describe('ROK-2410 — member-profile-data reason', () => {
+  it('accepts member-profile-data exactly, still rejects a free-text variant', () => {
+    const bare = ctl(`@Controller('x')`, GET);
+    expect(
+      controllerScopeViolations(bare, { [KEY]: 'member-profile-data' }),
+    ).toEqual([]);
+    expect(
+      controllerScopeViolations(bare, { [KEY]: 'member-profile-data: links' }),
+    ).toEqual([
+      `${KEY}: allowlist reason "member-profile-data: links" is not in the fixed set`,
+    ]);
+  });
+});
+
 const HFILE = 'plugins/valheim/x.listener.ts';
 
 function listener(body: string, extra = ''): ScanSource[] {

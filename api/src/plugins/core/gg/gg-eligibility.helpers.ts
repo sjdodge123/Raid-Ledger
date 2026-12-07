@@ -33,16 +33,19 @@ export function hasRealDiscordId(discordId: string | null): boolean {
  * The bucket for one player: deactivated → skipped; `gg_ready` bell AND
  * Discord off → optedOut (nothing is delivered); Discord off for `gg_ready` OR
  * no real Discord id → noDiscord (no DM; the in-app notification when the bell
- * is on); else a DM — including bell off + Discord on (ROK-2290).
+ * is on); else a DM — including bell off + Discord on (ROK-2290). Bell off +
+ * Discord on with no real Discord id → optedOut (ROK-2409): delivery writes
+ * only a hidden row and no DM can go out, so nothing reaches them.
  */
 export function ggRecipientBucket(facts: GgRecipientFacts): GgRecipientBucket {
   if (facts.deactivatedAt !== null) return 'deactivated';
-  if (resolveStoredDelivery('gg_ready', facts.prefs) === 'none') {
-    return 'optedOut';
-  }
+  const delivery = resolveStoredDelivery('gg_ready', facts.prefs);
+  if (delivery === 'none') return 'optedOut';
   if (resolveChannelPrefs(facts.prefs).gg_ready.discord === false) {
     return 'noDiscord';
   }
-  if (!hasRealDiscordId(facts.discordId)) return 'noDiscord';
+  if (!hasRealDiscordId(facts.discordId)) {
+    return delivery === 'dm-only' ? 'optedOut' : 'noDiscord';
+  }
   return 'dm';
 }

@@ -54,6 +54,7 @@ import './plugins/pelican/register';
 import './plugins/valheim/register';
 import './plugins/bg3/register';
 import './plugins/minecraft/register';
+import './plugins/twitch/register';
 import './App.css';
 import { hasRestoreDayScrollFlag } from './components/calendar/day-scroll-restore-flag';
 

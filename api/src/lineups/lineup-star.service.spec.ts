@@ -8,7 +8,9 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../drizzle/schema';
 import type { DiscordBotClientService } from '../discord-bot/discord-bot-client.service';
 import type { GameActivityNudge } from '../discord-bot/channel-lifecycle/channel-lifecycle.nudge';
+import type { LineupsService } from './lineups.service';
 import { LineupStarService } from './lineup-star.service';
+import * as autoAdvance from './lineups-auto-advance.helpers';
 import * as voting from './lineups-voting.helpers';
 import * as query from './lineups-query.helpers';
 import * as response from './lineups-response.helpers';
@@ -22,6 +24,7 @@ jest.mock('./lineups-query.helpers');
 jest.mock('./lineups-response.helpers');
 jest.mock('./lineups-actions.helpers');
 jest.mock('./lineups-eligibility.helpers');
+jest.mock('./lineups-auto-advance.helpers');
 jest.mock('../users/discord-account-status.helpers', () => ({
   ...jest.requireActual<object>('../users/discord-account-status.helpers'),
   assertAccountActive: jest.fn(),
@@ -29,10 +32,14 @@ jest.mock('../users/discord-account-status.helpers', () => ({
 
 const DB = {} as unknown as PostgresJsDatabase<typeof schema>;
 const BOT = { getGuild: () => null } as unknown as DiscordBotClientService;
+const ADVANCE_DEPS = { db: DB };
+const LINEUPS = {
+  autoAdvanceDeps: () => ADVANCE_DEPS,
+} as unknown as LineupsService;
 
 function makeService(touch: jest.Mock): LineupStarService {
   const nudge = { touch } as unknown as GameActivityNudge;
-  return new LineupStarService(DB, BOT, nudge);
+  return new LineupStarService(DB, BOT, LINEUPS, nudge);
 }
 
 beforeEach(() => {
@@ -86,5 +93,23 @@ describe('LineupStarService.setStar — blocked accounts (ROK-2306)', () => {
     expect(assertAccountActive).toHaveBeenCalledWith(DB, 2);
     expect(query.findLineupById).not.toHaveBeenCalled();
     expect(voting.setStar).not.toHaveBeenCalled();
+  });
+});
+
+describe('LineupStarService.setStar — quorum auto-advance (ROK-2404)', () => {
+  it('a star that inserts the implicit approval re-checks auto-advance', async () => {
+    jest.mocked(voting.setStar).mockResolvedValue('set');
+    await makeService(jest.fn()).setStar(1, 7, 2);
+    expect(autoAdvance.maybeAutoAdvance).toHaveBeenCalledWith(ADVANCE_DEPS, 1);
+    const written = jest.mocked(voting.setStar).mock.invocationCallOrder[0];
+    const advanced = jest.mocked(autoAdvance.maybeAutoAdvance).mock
+      .invocationCallOrder[0];
+    expect(advanced).toBeGreaterThan(written ?? Infinity);
+  });
+
+  it('clearing a star adds no vote and does not re-check auto-advance', async () => {
+    jest.mocked(voting.setStar).mockResolvedValue('cleared');
+    await makeService(jest.fn()).setStar(1, null, 2);
+    expect(autoAdvance.maybeAutoAdvance).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@
  */
 import { eq, and, isNull } from 'drizzle-orm';
 import * as schema from '../drizzle/schema';
+import { rosterJoinOnSignupInEvent } from './roster-assignment-scope.helpers';
 import type { Tx } from './signups.service.types';
 import type {
   DisplaceTentativeParams,
@@ -47,10 +48,7 @@ async function findTentativeCandidate(
       signedUpAt: schema.eventSignups.signedUpAt,
     })
     .from(schema.eventSignups)
-    .leftJoin(
-      schema.rosterAssignments,
-      eq(schema.eventSignups.id, schema.rosterAssignments.signupId),
-    )
+    .leftJoin(schema.rosterAssignments, rosterJoinOnSignupInEvent())
     .where(
       and(
         eq(schema.eventSignups.eventId, eventId),
@@ -114,10 +112,7 @@ export async function findConfirmedCandidateForRole(
       preferredRoles: schema.eventSignups.preferredRoles,
     })
     .from(schema.eventSignups)
-    .leftJoin(
-      schema.rosterAssignments,
-      eq(schema.eventSignups.id, schema.rosterAssignments.signupId),
-    )
+    .leftJoin(schema.rosterAssignments, rosterJoinOnSignupInEvent())
     .where(
       and(
         eq(schema.eventSignups.eventId, eventId),

@@ -35,4 +35,18 @@ describe('buildDepartureEmbed chrome', () => {
     expect(data.title).toBe('Slot Vacated');
     expect(data.description).toContain('**Roknua** departed from the **tank**');
   });
+
+  it('neutralises a masked link and bold in the name and title (ROK-2409)', () => {
+    const link = '[click](https://evil.example)';
+    const { description } = buildDepartureEmbed(
+      `**${link}**`,
+      'tank',
+      2,
+      link,
+    ).data;
+    expect(description).toContain(
+      '**\\*\\*\\[click](https://evil.example)\\*\\*** departed',
+    );
+    expect(description).toContain('in **\\[click](https://evil.example)**.');
+  });
 });

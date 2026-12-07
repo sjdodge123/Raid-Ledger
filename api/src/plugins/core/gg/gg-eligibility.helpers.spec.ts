@@ -42,6 +42,20 @@ describe('ggRecipientBucket', () => {
     expect(ggRecipientBucket({ ...LIVE, discordId: '81000123', prefs })).toBe(
       'dm',
     );
+  });
+
+  it('bell off + Discord on with no real Discord id is opted out (ROK-2409)', () => {
+    const prefs = { gg_ready: { inApp: false, push: false, discord: true } };
+    expect(ggRecipientBucket({ ...LIVE, discordId: 'local:a@b', prefs })).toBe(
+      'optedOut',
+    );
+    expect(ggRecipientBucket({ ...LIVE, discordId: null, prefs })).toBe(
+      'optedOut',
+    );
+  });
+
+  it('bell on + no real Discord id stays noDiscord (in-app only)', () => {
+    const prefs = { gg_ready: { inApp: true, push: false, discord: true } };
     expect(ggRecipientBucket({ ...LIVE, discordId: 'local:a@b', prefs })).toBe(
       'noDiscord',
     );

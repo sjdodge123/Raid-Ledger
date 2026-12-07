@@ -31,6 +31,8 @@ import { assertUserCanParticipate } from './lineups-eligibility.helpers';
 import { findLineupById } from './lineups-query.helpers';
 import { isGameNominated, setStar } from './lineups-voting.helpers';
 import { buildDetailResponse } from './lineups-response.helpers';
+import { maybeAutoAdvance } from './lineups-auto-advance.helpers';
+import { LineupsService } from './lineups.service';
 
 @Injectable()
 export class LineupStarService {
@@ -38,6 +40,7 @@ export class LineupStarService {
     @Inject(DrizzleAsyncProvider)
     private readonly db: PostgresJsDatabase<typeof schema>,
     private readonly botClient: DiscordBotClientService,
+    private readonly lineups: LineupsService,
     @Optional() private readonly nudge?: GameActivityNudge,
   ) {}
 
@@ -74,6 +77,12 @@ export class LineupStarService {
     // approval) that `lineupVoteSignal` counts — nudge post-commit, as
     // `toggleVote` does. A clear adds no activity.
     if (action === 'set') GameActivityNudge.safeTouch(this.nudge, gameId);
+    // ROK-2404: the implicit approval a star inserts can be the vote that
+    // completes quorum — re-check auto-advance as every other vote path does.
+    // `maybeAutoAdvance` swallows its own errors, so the star never fails.
+    if (action === 'set') {
+      await maybeAutoAdvance(this.lineups.autoAdvanceDeps(), lineupId);
+    }
     // ROK-1474 (D14 REVERSED by the operator ruling of 2026-09-06): a star is
     // NOT logged to the activity timeline. `GET /lineups/:id/activity` is
     // any-authenticated and returns `actor.{id,displayName}` plus the raw

@@ -1,4 +1,4 @@
-import { eq, and, isNotNull, gte, sum, inArray, sql } from 'drizzle-orm';
+import { eq, and, gte, sum, inArray, sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../drizzle/schema';
 import * as tables from '../../drizzle/schema';
@@ -7,12 +7,19 @@ import type { Logger } from '@nestjs/common';
 /** Minimum cumulative playtime (seconds) to trigger auto-heart */
 export const AUTO_HEART_THRESHOLD_SECONDS = 18_000; // 5 hours
 
+/**
+ * Rollup granularity the auto-heart total reads (ROK-2396). `month` rows are
+ * exact (ROK-1465 recompute + the 0328 backfill), the fewest per user/game,
+ * and demo data never writes them, so demo day/week rows cannot heart.
+ */
+export const AUTO_HEART_ROLLUP_PERIOD = 'month';
+
 /** Equivalent threshold in minutes for Steam playtime */
 const AUTO_HEART_THRESHOLD_MINUTES = 300; // 5 hours
 
 /**
  * Auto-heart games where a user's cumulative playtime exceeds threshold.
- * Checks both Discord presence sessions and Steam library playtime.
+ * Checks Discord presence playtime (month rollups) and Steam library playtime.
  */
 export async function autoHeartCheck(
   db: PostgresJsDatabase<typeof schema>,
@@ -44,30 +51,23 @@ export async function autoHeartCheck(
   logger.log(`Auto-hearted ${toInsert.length} game(s) for users`);
 }
 
+/**
+ * Discord candidates: pairs whose month rollups sum past the threshold
+ * (ROK-2396). Same answer as summing every closed, game-matched session, since
+ * each such session sits in exactly one exact month bucket, without scanning
+ * the session history.
+ */
 async function findHeartCandidates(
   db: PostgresJsDatabase<typeof schema>,
 ): Promise<Array<{ userId: number; gameId: number | null }>> {
+  const rollups = tables.gameActivityRollups;
   return db
-    .select({
-      userId: tables.gameActivitySessions.userId,
-      gameId: tables.gameActivitySessions.gameId,
-    })
-    .from(tables.gameActivitySessions)
-    .where(
-      and(
-        isNotNull(tables.gameActivitySessions.gameId),
-        isNotNull(tables.gameActivitySessions.endedAt),
-      ),
-    )
-    .groupBy(
-      tables.gameActivitySessions.userId,
-      tables.gameActivitySessions.gameId,
-    )
+    .select({ userId: rollups.userId, gameId: rollups.gameId })
+    .from(rollups)
+    .where(eq(rollups.period, AUTO_HEART_ROLLUP_PERIOD))
+    .groupBy(rollups.userId, rollups.gameId)
     .having(
-      gte(
-        sum(tables.gameActivitySessions.durationSeconds),
-        String(AUTO_HEART_THRESHOLD_SECONDS),
-      ),
+      gte(sum(rollups.totalSeconds), String(AUTO_HEART_THRESHOLD_SECONDS)),
     );
 }
 

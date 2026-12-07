@@ -9,6 +9,7 @@
  */
 import { and, eq, inArray } from 'drizzle-orm';
 import * as schema from '../drizzle/schema';
+import { rosterJoinOnSignupInEvent } from './roster-assignment-scope.helpers';
 import type { Tx, EventRow } from './signups.service.types';
 
 const DISPLACEABLE_ROLES: readonly string[] = ['tank', 'healer', 'dps'];
@@ -84,10 +85,7 @@ async function hasTentativeOccupant(
   const [row] = await tx
     .select({ id: schema.rosterAssignments.id })
     .from(schema.rosterAssignments)
-    .innerJoin(
-      schema.eventSignups,
-      eq(schema.eventSignups.id, schema.rosterAssignments.signupId),
-    )
+    .innerJoin(schema.eventSignups, rosterJoinOnSignupInEvent())
     .where(
       and(
         eq(schema.rosterAssignments.eventId, eventId),

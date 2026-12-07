@@ -9,13 +9,16 @@ import {
   Param,
   Query,
   ParseIntPipe,
-  NotFoundException,
   BadRequestException,
   UnauthorizedException,
   UseGuards,
   Request,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
+import {
+  findVisibleUserOr404,
+  type VisibleUser,
+} from './user-visibility.helpers';
 import { buildUserProfile } from './user-profile.helpers';
 import { CharactersService } from '../characters/characters.service';
 import { EventsService } from '../events/events.service';
@@ -100,13 +103,8 @@ export class UsersController {
   private async assertUserVisible(
     targetUserId: number,
     req?: RequestWithMaybeUser,
-  ): Promise<NonNullable<Awaited<ReturnType<UsersService['findById']>>>> {
-    const user = await this.usersService.findById(targetUserId);
-    if (!user) throw new NotFoundException('User not found');
-    if (user.deactivatedAt != null && req?.user?.role !== 'admin') {
-      throw new NotFoundException('User not found');
-    }
-    return user;
+  ): Promise<VisibleUser> {
+    return findVisibleUserOr404(this.usersService, targetUserId, req?.user);
   }
 
   /**

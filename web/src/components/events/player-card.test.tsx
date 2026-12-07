@@ -9,8 +9,13 @@ import { renderWithProviders } from '../../test/render-helpers';
 import { activateWowPlugin } from '../../test/activate-wow-plugin';
 import { usePluginStore } from '../../stores/plugin-store';
 
+// ROK-2407: ids 3 (retail WoW) and 9 (BG3) feed the class-icon slot's "is this a WoW game" check.
 vi.mock('../../hooks/use-game-registry', () => ({
-    useGameRegistry: () => ({ games: [{ id: 7, slug: 'world-of-warcraft-forever' }], isLoading: false, error: null }),
+    useGameRegistry: () => ({
+        games: [{ id: 7, slug: 'world-of-warcraft-forever' }, { id: 3, slug: 'world-of-warcraft' }, { id: 9, slug: 'baldurs-gate-3' }],
+        isLoading: false,
+        error: null,
+    }),
 }));
 import type { ViewerRosterAssignment } from '../../lib/api/viewer-event-schemas';
 
@@ -365,11 +370,11 @@ describe('PlayerCard — Forever fallback portrait (ROK-1761)', () => {
 /** ROK-2359: the class icon is the WoW plugin's `character-card:class-icon` slot. */
 describe('PlayerCard — WoW class icon slot (ROK-2359)', () => {
     afterEach(() => usePluginStore.setState({ activeSlugs: new Set() }));
-    const shaman = { id: '00000000-0000-4000-8000-0000000000bb', name: 'Thrall', className: 'Shaman', role: 'dps', avatarUrl: null };
+    const shaman = { id: '00000000-0000-4000-8000-0000000000bb', name: 'Thrall', className: 'Shaman', role: 'dps', avatarUrl: null, gameId: 3 };
 
     it('shows the class icon on the character line while the WoW plugin is active', () => {
         activateWowPlugin();
-        const { container } = renderCard({ player: createMockPlayer({ character: shaman }) });
+        const { container } = renderWithProviders(<PlayerCard player={createMockPlayer({ character: shaman })} />);
         expect(container.querySelector('img[src$="classicon_shaman.jpg"]'), 'class icon via the slot').not.toBeNull();
     });
 
@@ -377,5 +382,28 @@ describe('PlayerCard — WoW class icon slot (ROK-2359)', () => {
         const { container } = renderCard({ player: createMockPlayer({ character: shaman }) });
         expect(container.querySelector('img[src$="classicon_shaman.jpg"]'), 'no class icon when blizzard is off').toBeNull();
         expect(screen.getByText('Thrall \u2022 Shaman')).toBeInTheDocument();
+    });
+});
+
+/** ROK-2407: the slot gets the roster character's own gameId and renders only for a WoW game. */
+describe('PlayerCard — class icon only for a WoW game (ROK-2407)', () => {
+    beforeEach(activateWowPlugin);
+    afterEach(() => usePluginStore.setState({ activeSlugs: new Set() }));
+    const paladin = { id: '00000000-0000-4000-8000-0000000000cc', name: 'Shadowheart', className: 'Paladin', role: 'healer', avatarUrl: null };
+
+    it('a WoW character shows the icon', () => {
+        const { container } = renderWithProviders(<PlayerCard player={createMockPlayer({ character: { ...paladin, gameId: 3 } })} />);
+        expect(container.querySelector('img[src$="classicon_paladin.jpg"]'), 'WoW Paladin icon').not.toBeNull();
+    });
+
+    it('a non-WoW character whose class shares a WoW name shows no icon, but keeps the class text', () => {
+        const { container } = renderWithProviders(<PlayerCard player={createMockPlayer({ character: { ...paladin, gameId: 9 } })} />);
+        expect(container.querySelector('img[src$="classicon_paladin.jpg"]'), 'BG3 Paladin has no WoW icon').toBeNull();
+        expect(screen.getByText('Shadowheart \u2022 Paladin')).toBeInTheDocument();
+    });
+
+    it('a character with no gameId shows no icon', () => {
+        const { container } = renderWithProviders(<PlayerCard player={createMockPlayer({ character: paladin })} />);
+        expect(container.querySelector('img[src$="classicon_paladin.jpg"]'), 'missing game renders nothing').toBeNull();
     });
 });

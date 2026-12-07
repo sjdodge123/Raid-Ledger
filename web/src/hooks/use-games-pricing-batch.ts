@@ -6,7 +6,9 @@
  * stale games come back as `null` while the backend enqueues a fetch.
  * When the response contains any nulls, this hook polls every 60s so
  * the UI fills in as the cache backfills, without requiring a manual
- * refresh. Polling stops after MAX_POLLS refetches (ROK-2384): a price
+ * refresh. ROK-2398: signed-in viewers only — the route answers 401 to an
+ * anonymous caller, so a signed-out viewer fires nothing and gets an empty map
+ * (no price badges). Polling stops after MAX_POLLS refetches (ROK-2384): a price
  * that is still missing after ~5 minutes appears on the next mount after
  * PENDING_STALE_MS (or a fresh 5-poll round if the query was garbage-collected),
  * or on reload, instead of polling forever.
@@ -15,8 +17,11 @@ import { useMemo } from 'react';
 import { useQueries, type Query } from '@tanstack/react-query';
 import type { ItadGamePricingDto, ItadBatchPricingResponseDto } from '@raid-ledger/contract';
 import { getGamePricingBatch } from '../lib/api-client';
+import { useAuth } from './use-auth';
 
 const BATCH_SIZE = 100;
+/** Stable empty input for a signed-out viewer (ROK-2398). */
+const NO_IDS: number[] = [];
 const POLL_INTERVAL_MS = 60_000;
 /** Refetches after the first fetch before polling gives up (ROK-2384). */
 const MAX_POLLS = 5;
@@ -33,7 +38,8 @@ const PRICED_STALE_MS = 30 * 60_000;
 export function useGamesPricingBatch(
     gameIds: number[],
 ): Map<number, ItadGamePricingDto | null> {
-    const sortedIds = useSortedUniqueIds(gameIds);
+    const { isAuthenticated } = useAuth();
+    const sortedIds = useSortedUniqueIds(isAuthenticated ? gameIds : NO_IDS);
     const chunks = useMemo(() => chunkArray(sortedIds, BATCH_SIZE), [sortedIds]);
 
     const results = useQueries({

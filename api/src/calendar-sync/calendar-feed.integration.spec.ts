@@ -102,6 +102,18 @@ async function signUp(
   return eventId;
 }
 
+/** A bench roster row for the member's sign-up to `signupEventId`, filed under `rowEventId`. */
+async function benchSignup(signupEventId: number, rowEventId: number) {
+  const [signup] = await testApp.db
+    .select({ id: schema.eventSignups.id })
+    .from(schema.eventSignups)
+    .where(eq(schema.eventSignups.eventId, signupEventId));
+  if (!signup) throw new Error(`no sign-up for event ${signupEventId}`);
+  await testApp.db
+    .insert(schema.rosterAssignments)
+    .values({ eventId: rowEventId, signupId: signup.id, role: 'bench' });
+}
+
 describe('ICS subscribe feed — content', () => {
   it('serves a confirmed sign-up as Busy, UID = the shared copy id', async () => {
     const eventId = await signUp('Raid Night');
@@ -130,6 +142,26 @@ describe('ICS subscribe feed — content', () => {
     expect(await veventOf(res.text, recent)).toBeDefined();
     expect(await veventOf(res.text, old)).toBeUndefined();
     expect(await veventOf(res.text, far)).toBeUndefined();
+  });
+
+  it('titles a benched sign-up "(Bench) " + Free (F11)', async () => {
+    const eventId = await signUp('Bench Raid');
+    await benchSignup(eventId, eventId);
+    const res = await fetchFeed(await issueFeed());
+    const block = await veventOf(res.text, eventId);
+    expect(block).toContain('\r\nSUMMARY:(Bench) Bench Raid\r\n');
+    expect(block).toContain('\r\nTRANSP:TRANSPARENT\r\n');
+  });
+
+  it('ignores a bench row filed under another event (TDB L4710)', async () => {
+    const eventId = await signUp('Main Raid');
+    const otherId = await signUp('Other Raid', 'signed_up', 2);
+    // Inconsistent row: this sign-up's id, but the other event's id.
+    await benchSignup(eventId, otherId);
+    const res = await fetchFeed(await issueFeed());
+    const block = await veventOf(res.text, eventId);
+    expect(block).toContain('\r\nSUMMARY:Main Raid\r\n');
+    expect(block).toContain('\r\nTRANSP:OPAQUE\r\n');
   });
 
   it('drops a cancelled sign-up and a cancelled event', async () => {

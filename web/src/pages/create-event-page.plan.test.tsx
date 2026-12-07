@@ -15,6 +15,7 @@ const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
 const C = '00000000-0000-4000-8000-00000000000c';
 const DUNGEON = { id: 90000004, name: 'Wailing Caverns', shortName: 'WC', expansion: 'Classic', minimumLevel: 15, maximumLevel: 25 };
+const RAID = { id: 90000100, name: 'Molten Core', expansion: 'Classic', minimumLevel: 60, maximumLevel: 60 };
 const stub = vi.hoisted(() => ({ instancesLoading: false }));
 
 vi.mock('../hooks/use-auth', () => ({ useAuth: () => ({ isAuthenticated: true, isLoading: false }) }));
@@ -25,8 +26,8 @@ vi.mock('../hooks/use-game-registry', () => ({
 vi.mock('../hooks/use-system-status', () => ({ useSystemStatus: () => ({ data: undefined, isError: false }) }));
 vi.mock('../hooks/use-events', () => ({ useEvent: () => ({ data: undefined, isLoading: false, isError: false }) }));
 vi.mock('../plugins/wow/hooks/use-wow-instances', () => ({
-    useWowInstances: (variant?: string, type?: string) => (variant && type === 'dungeon'
-        ? { data: stub.instancesLoading ? undefined : { data: [DUNGEON] }, isLoading: stub.instancesLoading }
+    useWowInstances: (variant?: string, type?: string) => (variant && (type === 'dungeon' || type === 'raid')
+        ? { data: stub.instancesLoading ? undefined : { data: [type === 'raid' ? RAID : DUNGEON] }, isLoading: stub.instancesLoading }
         : { data: undefined, isLoading: false }),
     // The plan's DUNGEON row carries a minimum level, so no detail fetch is made.
     useWowInstanceDetail: () => ({ data: undefined, isLoading: false }),
@@ -63,6 +64,16 @@ describe('CreateEventPage — dungeon-plan link (ROK-2215)', () => {
     it('W5: hands the form the resolved dungeon as a dungeon selection', () => {
         renderWithProviders(<CreateEventPage />, { initialEntries: [PLAN] });
         expect(screen.getByTestId('form')).toHaveAttribute('data-instances', 'Wailing Caverns:dungeon');
+    });
+
+    it('ROK-2372: a raid-born poll link (contentKind=raid) hands the form the raid as a raid selection', () => {
+        renderWithProviders(<CreateEventPage />, { initialEntries: ['/events/new?gameId=3&contentInstanceIds=90000100&contentKind=raid'] });
+        expect(screen.getByTestId('form')).toHaveAttribute('data-instances', 'Molten Core:raid');
+    });
+
+    it('ROK-2372: without contentKind a raid id still drops (the dungeon planner link reads dungeons only)', () => {
+        renderWithProviders(<CreateEventPage />, { initialEntries: ['/events/new?gameId=3&guildId=7&contentInstanceIds=90000100'] });
+        expect(screen.getByTestId('form')).toHaveAttribute('data-instances', '');
     });
 
     it('W7: resolves invite names from the hub roster in plan order; the rest count as unresolved', () => {

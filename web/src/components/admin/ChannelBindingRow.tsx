@@ -46,6 +46,11 @@ function InertBadge(): JSX.Element {
     );
 }
 
+/** What the binding covers: its game, or every game when it has none. */
+function bindingScope(binding: ChannelBindingDto): string {
+    return binding.gameName ? binding.gameName : 'All games';
+}
+
 function BindingInfo({ binding, isInert }: { binding: ChannelBindingDto; isInert: boolean }): JSX.Element {
     return (
         <div className="min-w-0">
@@ -54,7 +59,7 @@ function BindingInfo({ binding, isInert }: { binding: ChannelBindingDto; isInert
                 {isInert && <InertBadge />}
             </div>
             <p className="text-xs text-muted mt-1 break-words">
-                {binding.gameName ? binding.gameName : 'All games'}{' · '}{BEHAVIOR_LABELS[binding.bindingPurpose] ?? binding.bindingPurpose}
+                {bindingScope(binding)}{' · '}{BEHAVIOR_LABELS[binding.bindingPurpose] ?? binding.bindingPurpose}
             </p>
         </div>
     );

@@ -33,6 +33,7 @@ import {
   type PlanningEventSource,
 } from './event-planning-posts.queries';
 import { eventPostTitle } from './hub-forum-discord-event-outbound';
+import { isArchivedError } from './hub-forum-discord-outbound.discord';
 import type { ForumDiscordDb } from './hub-forum-discord.queries';
 
 export type { EventPlanningPostRef } from './event-planning-posts.create';
@@ -152,9 +153,16 @@ export class EventPlanningPostsService {
   ): Promise<void> {
     if (!this.discord.isOnline()) return;
     const name = await this.title(ev);
-    const res = await this.discord.renameThread(post.discordThreadId, name);
-    if (res === 'gone') {
-      await markPlanningPostDeleted(this.db, post.id, new Date());
+    try {
+      const res = await this.discord.renameThread(post.discordThreadId, name);
+      if (res === 'gone') {
+        await markPlanningPostDeleted(this.db, post.id, new Date());
+      }
+    } catch (err) {
+      // ROK-2409: an auto-archived post (50083) is skipped quietly, as in
+      // retitlePoll; a later pass renames it. Anything else still fails.
+      if (!isArchivedError(err)) throw err;
+      this.logger.debug(`Rename of archived event post ${post.id} skipped`);
     }
   }
 

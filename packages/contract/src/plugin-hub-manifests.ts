@@ -31,6 +31,8 @@ import {
   MINECRAFT_SETUP,
 } from './plugin-setup-requirements.js';
 import { MINECRAFT_GAME_SLUGS, MINECRAFT_PLUGIN_ID } from './minecraft-hub.constants.js';
+import { TWITCH_SETUP } from './plugin-setup-twitch.js';
+import { TWITCH_PLUGIN_ID } from './stream-links.schema.js';
 import { BG3_SCREENSHOT_CONTRACT_ID } from './companion-bg3-screenshot.schema.js';
 import { GG_CORE_CARD_IDS, type GgCoreCardId } from './gg-cards.schema.js';
 
@@ -230,6 +232,22 @@ export const BG3_HUB_MANIFEST = {
   setup: BG3_SETUP,
 } satisfies PluginHubManifest;
 
+/**
+ * ROK-2410 — the Twitch plugin (stream links + live badge). No hub widgets or
+ * tabs; its live-poll `scheduled-job` is declared together with the cron.
+ */
+const twitch = {
+  widgets: [],
+  tabs: [],
+  behaviours: [
+    // ROK-2410 — Helix live poll into Redis; emits went-live / went-offline.
+    { id: 'TwitchLivePoll_tick', kind: 'scheduled-job', label: 'Checks which players are live on Twitch every 2 minutes' },
+    // ROK-2412 / ROK-2415 — went-live listener; posts in the one Stream Announcements channel setting.
+    { id: 'stream-announcer', kind: 'ingest-source', label: 'Posts in the Stream Announcements channel when an opted-in player goes live' },
+  ],
+  setup: TWITCH_SETUP,
+} satisfies PluginHubManifest;
+
 /** Every plugin's hub declaration, keyed by plugin slug. */
 export const HUB_PLUGIN_MANIFESTS = {
   [CORE_PLUGIN_ID]: core,
@@ -238,6 +256,7 @@ export const HUB_PLUGIN_MANIFESTS = {
   blizzard,
   [BG3_PLUGIN_ID]: BG3_HUB_MANIFEST,
   [MINECRAFT_PLUGIN_ID]: minecraft,
+  [TWITCH_PLUGIN_ID]: twitch,
 } as const satisfies Readonly<Record<string, PluginHubManifest>>;
 
 /** A plugin slug that has a hub declaration. */

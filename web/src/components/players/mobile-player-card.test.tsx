@@ -36,8 +36,10 @@ describe('MobilePlayerCard', () => {
 
     it('links to player profile', () => {
         renderWithRouter(<MobilePlayerCard player={createMockPlayer()} />);
-        const link = screen.getByTestId('mobile-player-card');
+        // ROK-2410: the card is a frame; its name link is stretched over it (PLAYER_CARD_LINK).
+        const link = screen.getByRole('link', { name: 'TestPlayer' });
         expect(link).toHaveAttribute('href', '/users/42');
+        expect(screen.getByTestId('mobile-player-card')).toContainElement(link);
     });
 
 });

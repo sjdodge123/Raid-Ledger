@@ -121,3 +121,4 @@ export * from './schema/steam-app-stats';
 export * from './schema/wow-forever-armory-autolink';
 export * from './schema/gg-snapshots';
 export * from './schema/discord-signin-reminders';
+export * from './schema/user-stream-links';
