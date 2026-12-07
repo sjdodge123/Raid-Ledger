@@ -1,5 +1,5 @@
 /** ROK-1428 — the in-memory Redis mock's SET NX/XX + PX/EX and its EVAL subset. */
-import { COMPARE_AND_DELETE_LUA } from '../redis-lease';
+import { COMPARE_AND_DELETE_LUA, SET_IF_LEASE_HELD_LUA } from '../redis-lease';
 import { createRedisMock } from './redis-mock';
 
 describe('redis-mock set (NX / XX / PX / EX)', () => {
@@ -58,6 +58,34 @@ describe('redis-mock eval (compare-and-delete only)', () => {
     await expect(client.eval('return 1', 0)).rejects.toThrow(
       'redis-mock: unsupported EVAL script',
     );
+  });
+});
+
+describe('redis-mock eval (set-if-lease-held, ROK-2425)', () => {
+  const run = (client: ReturnType<typeof createRedisMock>['client']) =>
+    client.eval(SET_IF_LEASE_HELD_LUA, 2, 'lease', 'snap', 'tok', 'new', 300);
+
+  it('lease held → writes with EX and returns [1, previous]', async () => {
+    const { client } = createRedisMock();
+    await client.set('lease', 'tok', 'EX', 110, 'NX');
+    await client.set('snap', 'old');
+    expect(await run(client)).toEqual([1, 'old']);
+    expect(await client.get('snap')).toBe('new');
+    expect(await client.ttl('snap')).toBe(300);
+  });
+
+  it('lease held, no previous value → [1, null]', async () => {
+    const { client } = createRedisMock();
+    await client.set('lease', 'tok', 'EX', 110, 'NX');
+    expect(await run(client)).toEqual([1, null]);
+  });
+
+  it('lease held by another token → [0], nothing written', async () => {
+    const { client } = createRedisMock();
+    await client.set('lease', 'theirs', 'EX', 110, 'NX');
+    await client.set('snap', 'old');
+    expect(await run(client)).toEqual([0]);
+    expect(await client.get('snap')).toBe('old');
   });
 });
 
