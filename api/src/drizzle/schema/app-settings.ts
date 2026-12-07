@@ -163,6 +163,8 @@ export const SETTING_KEYS = {
   AI_OLLAMA_SETUP_ERROR: 'ai_ollama_setup_error',
   /** ROK-932: Dedicated Discord channel for Community Lineup embeds */
   DISCORD_BOT_LINEUP_CHANNEL: 'discord_bot_lineup_channel',
+  /** ROK-2415: Discord text channel for Twitch go-live posts (twitch plugin). Unset ⇒ no posts (no fallback). */
+  DISCORD_BOT_STREAM_ANNOUNCE_CHANNEL: 'discord_bot_stream_announce_channel',
   /** ROK-2272: Discord forum channel id for non-hub events, polls and
    *  lineups. Only read when the Discord guild has ≥2 bound forums. */
   DISCORD_BOT_EVENT_PLANNING_FORUM: 'discord_bot_event_planning_forum',

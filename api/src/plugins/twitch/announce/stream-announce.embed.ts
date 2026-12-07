@@ -74,7 +74,7 @@ function applyStreamLink(
 }
 
 /**
- * The embed posted in each `stream-announcements` channel. Colour, author
+ * The embed posted in the Stream Announcements Channel. Colour, author
  * line and footer come from the shared chrome (ROK-1459/ROK-1477): the
  * `live` state, the player's display name, the community footer.
  */
