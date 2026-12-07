@@ -71,3 +71,60 @@ async function updatePlaytimeBatch(
 
   return rows.length;
 }
+
+/**
+ * Insert new `steam_library` interests for games the sync found that the user
+ * has no row for yet. Returns how many rows were written.
+ *
+ * Same still-linked guard as `updateExistingPlaytime`, in ONE statement: the
+ * `INSERT … SELECT … WHERE EXISTS (… FOR SHARE)` writes nothing unless the user
+ * is still linked to `steamId`. The `FOR SHARE` makes a concurrent unlink or
+ * account swap wait for this insert (and, if it committed first, re-checks the
+ * new `steam_id`), so a stale sync cannot add the old account's games
+ * (tech-debt L3871, ROK-2428). This writes `game_interests`, never `games`.
+ */
+export async function insertNewInterests(
+  db: PostgresJsDatabase<typeof schema>,
+  userId: number,
+  steamId: string,
+  toInsert: PlaytimeUpdateEntry[],
+): Promise<number> {
+  let inserted = 0;
+  for (let i = 0; i < toInsert.length; i += BATCH_SIZE) {
+    const batch = toInsert.slice(i, i + BATCH_SIZE);
+    inserted += await insertInterestsBatch(db, userId, steamId, batch);
+  }
+  return inserted;
+}
+
+/** Run a single guarded INSERT … SELECT … FROM VALUES for a chunk of entries. */
+async function insertInterestsBatch(
+  db: PostgresJsDatabase<typeof schema>,
+  userId: number,
+  steamId: string,
+  batch: PlaytimeUpdateEntry[],
+): Promise<number> {
+  const now = new Date().toISOString();
+  const valuesList = sql.join(
+    batch.map(
+      (e) =>
+        sql`(${e.gameId}::int, ${e.playtimeForever}::int, ${e.playtime2weeks}::int)`,
+    ),
+    sql`, `,
+  );
+  const rows = await db.execute<{ id: number }>(sql`
+    INSERT INTO ${schema.gameInterests}
+      (user_id, game_id, source, playtime_forever, playtime_2weeks, last_synced_at)
+    SELECT ${userId}::int, v.game_id, 'steam_library', v.playtime_forever,
+      v.playtime_2weeks, ${now}::timestamptz
+    FROM (VALUES ${valuesList}) AS v(game_id, playtime_forever, playtime_2weeks)
+    WHERE EXISTS (
+      SELECT 1 FROM ${schema.users} AS u
+      WHERE u.id = ${userId} AND u.steam_id = ${steamId}
+      FOR SHARE
+    )
+    ON CONFLICT DO NOTHING
+    RETURNING id
+  `);
+  return rows.length;
+}
