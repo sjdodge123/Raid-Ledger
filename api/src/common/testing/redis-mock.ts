@@ -6,8 +6,7 @@
  * module directly. The mock implements only the subset of ioredis methods
  * the codebase touches (set with NX, setex, del, incr, expire, ttl, pttl, exists,
  * keys with `*` glob, getdel, sadd/srem/smembers/pexpireat (ROK-2260), ping, quit, disconnect, duplicate, and an
- * `eval` that runs only the compare-and-delete lease release and the
- * fixed-window counter). The `store` Map
+ * `eval` that runs only the scripts in `redis-mock-eval.ts`). The `store` Map
  * is exposed via the returned handle so `truncateAllTables` can purge
  * cross-suite keys (e.g. the `lineup-*` dedup claims) without round-tripping the client.
  *
@@ -18,7 +17,7 @@
  * surface. `ttl` returns -2 for a missing key and -1 for one with no
  * expiry, matching Redis.
  */
-import { COMPARE_AND_DELETE_LUA, INCR_FIXED_WINDOW_LUA } from '../redis-lease';
+import { mockRedisEval } from './redis-mock-eval';
 import { mockRedisHashes, mockRedisSets } from './redis-mock-sets';
 
 /** True when the trailing ioredis args carry the given bare flag (NX/XX). */
@@ -121,35 +120,6 @@ function mockRedisIncr(store: Map<string, string>) {
     const next = parseInt(store.get(key) ?? '0', 10) + 1;
     store.set(key, String(next));
     return Promise.resolve(next);
-  };
-}
-
-/**
- * Redis mock EVAL: implements ONLY the scripts the codebase sends (today the
- * compare-and-delete lease release); anything else rejects loudly so a new
- * script cannot silently no-op in integration tests.
- */
-function mockRedisEval(
-  store: Map<string, string>,
-  expiries: Map<string, number>,
-) {
-  return (script: string, numKeys: number, ...rest: (string | number)[]) => {
-    const key = String(rest[0]);
-    if (script === INCR_FIXED_WINDOW_LUA && numKeys === 1) {
-      const next = parseInt(store.get(key) ?? '0', 10) + 1;
-      store.set(key, String(next));
-      if (!expiries.has(key)) {
-        expiries.set(key, Date.now() + Number(rest[1]) * 1000);
-      }
-      return Promise.resolve(next);
-    }
-    if (script !== COMPARE_AND_DELETE_LUA || numKeys !== 1) {
-      return Promise.reject(new Error('redis-mock: unsupported EVAL script'));
-    }
-    if (store.get(key) !== String(rest[1])) return Promise.resolve(0);
-    store.delete(key);
-    expiries.delete(key);
-    return Promise.resolve(1);
   };
 }
 
