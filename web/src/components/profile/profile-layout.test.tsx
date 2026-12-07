@@ -200,7 +200,9 @@ describe('ROK-548: ProfileLayout auth states', () => {
         expect(screen.getByTestId('home-page')).toBeInTheDocument();
         void container;
     });
+});
 
+describe('ROK-548: ProfileLayout legacy route redirects', () => {
     it('redirects /profile/preferences/appearance to /profile/preferences', () => {
         renderProfileRoutes('/profile/preferences/appearance');
         expect(screen.getByTestId('preferences-panel')).toBeInTheDocument();

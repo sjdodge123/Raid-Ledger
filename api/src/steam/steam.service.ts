@@ -17,6 +17,7 @@ import { ItadService } from '../itad/itad.service';
 import { getOwnedGames, getPlayerSummary } from './steam-http.util';
 import type { SteamOwnedGame } from './steam-http.util';
 import {
+  insertNewInterests,
   updateExistingPlaytime,
   type PlaytimeUpdateEntry,
 } from './steam-playtime.helpers';
@@ -158,7 +159,12 @@ export class SteamService {
       ownedGames,
       allMatches,
     );
-    const newInterests = await this.insertNewInterests(toInsert);
+    const newInterests = await insertNewInterests(
+      this.db,
+      userId,
+      steamId,
+      toInsert,
+    );
     const updatedPlaytime = await updateExistingPlaytime(
       this.db,
       userId,
@@ -323,25 +329,6 @@ export class SteamService {
     };
     for (const steamGame of ownedGames) this.classifySteamGame(steamGame, ctx);
     return { toInsert, toUpdate };
-  }
-
-  private async insertNewInterests(
-    toInsert: {
-      userId: number;
-      gameId: number;
-      source: string;
-      playtimeForever: number;
-      playtime2weeks: number | null;
-      lastSyncedAt: Date;
-    }[],
-  ): Promise<number> {
-    if (toInsert.length === 0) return 0;
-    const inserted = await this.db
-      .insert(schema.gameInterests)
-      .values(toInsert)
-      .onConflictDoNothing()
-      .returning({ id: schema.gameInterests.id });
-    return inserted.length;
   }
 
   /** Sync all users who have linked Steam accounts (used by cron). */

@@ -4,7 +4,7 @@
  * The keys live in the blizzard plugin (declared in `manifest.ts` settingKeys,
  * so uninstall deletes them), not in core `SETTING_KEYS`. `SettingKey` is a
  * closed union, so they are cast — existing precedent in
- * `ai/llm-provider-registry.ts`.
+ * `plugins/ai/llm-provider-registry.ts`.
  */
 import type { SettingKey } from '../../drizzle/schema/app-settings';
 

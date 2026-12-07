@@ -1,10 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { AiChatTestController } from './ai-chat-test.controller';
-import { AiChatService } from '../discord-bot/ai-chat/ai-chat.service';
-import { AI_CHAT_DISABLED_COPY } from '../discord-bot/ai-chat/ai-chat.constants';
+import { AiChatService } from '../plugins/ai/ai-chat/ai-chat.service';
+import { AI_CHAT_DISABLED_COPY } from '../plugins/ai/ai-chat/ai-chat.constants';
 import { SettingsService } from '../settings/settings.service';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
-import { AI_MANIFEST } from '../ai/ai-manifest';
+import { AI_MANIFEST } from '../plugins/ai/ai-manifest';
 
 /** ROK-2354: the DEMO_MODE simulator honours the AI plugin gate. */
 describe('AiChatTestController — ai-chat-simulate plugin gate', () => {

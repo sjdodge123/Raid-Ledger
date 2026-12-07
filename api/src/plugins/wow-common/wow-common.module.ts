@@ -80,6 +80,7 @@ import { LedgerlinkRulesetNoticeService } from './companion/ledgerlink-ruleset-n
 import { NotificationModule } from '../../notifications/notification.module';
 import { WowGgCardRegistration } from './gg/wow-gg.registration';
 import * as wowLfg from './lfg/wow-lfg.registration';
+import { registerOwnedSlugAdapters } from './wow-common.owned-adapters';
 
 @Module({
   imports: [
@@ -292,33 +293,11 @@ export class WowCommonModule implements OnModuleInit, OnModuleDestroy {
   }
 
   private registerAdapters(): void {
-    for (const slug of this.characterSyncAdapter.gameSlugs) {
-      this.pluginRegistry.registerAdapter(
-        EXTENSION_POINTS.CHARACTER_SYNC,
-        slug,
-        this.characterSyncAdapter,
-        // ROK-2333: suspends with the plugin, at boot too — the invite resolve
-        // reads the adapter's presence as "the character import is on".
-        { ownerPluginId: WOW_COMMON_MANIFEST.id },
-      );
-    }
-
-    for (const slug of this.contentProvider.gameSlugs) {
-      this.pluginRegistry.registerAdapter(
-        EXTENSION_POINTS.CONTENT_PROVIDER,
-        slug,
-        this.contentProvider,
-      );
-    }
-
-    for (const slug of this.identityProvider.gameSlugs) {
-      this.pluginRegistry.registerAdapter(
-        EXTENSION_POINTS.CHARACTER_IDENTITY,
-        slug,
-        this.identityProvider,
-      );
-    }
-
+    registerOwnedSlugAdapters(this.pluginRegistry, {
+      characterSync: this.characterSyncAdapter,
+      content: this.contentProvider,
+      identity: this.identityProvider,
+    });
     this.pluginRegistry.registerAdapter(
       EXTENSION_POINTS.CRON_REGISTRAR,
       WOW_COMMON_MANIFEST.id,

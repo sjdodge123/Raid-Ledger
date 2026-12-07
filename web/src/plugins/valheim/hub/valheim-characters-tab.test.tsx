@@ -87,7 +87,7 @@ describe('ValheimCharactersTab', () => {
     });
 });
 
-describe('ValheimCharactersTab (cont.)', () => {
+describe('ValheimCharactersTab (empty and error states)', () => {
     it('says what to do when the server has no characters', async () => {
         server.use(valheimCharactersHandler([]));
         renderTab();
@@ -108,7 +108,9 @@ describe('ValheimCharactersTab (cont.)', () => {
             "Couldn't load characters",
         );
     });
+});
 
+describe('ValheimCharactersTab (pagination)', () => {
     it('loads further pages, keeps loaded rows and counts them all', async () => {
         const many = Array.from(
             { length: VALHEIM_CHARACTERS_PAGE_SIZE },

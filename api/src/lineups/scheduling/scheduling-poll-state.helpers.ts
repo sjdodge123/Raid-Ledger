@@ -91,9 +91,10 @@ const NOT_LOCKED_IN: LockedInResolution = {
  * a tsrange — its lower bound is the start time. It is zone-less UTC, and a
  * raw `sql` read hands back a bare string that `new Date()` parses as LOCAL
  * time (TDB:1489: off by the host's offset off-UTC) — `to_char` spells the
- * `Z` out, as the column's `fromDriver` does.
+ * `Z` out, as the column's `fromDriver` does. ROK-2418: exported so the
+ * Discord poll card reads the same row the same way as the page.
  */
-async function loadLinkedEvent(
+export async function loadLinkedEvent(
   db: Db,
   eventId: number,
 ): Promise<{ startTime: string | null; cancelledAt: Date | null } | undefined> {

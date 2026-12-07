@@ -22,7 +22,7 @@ import { pollStatusFromMatch } from './scheduling-poll-embed.helpers';
 import {
   loadEmbedData,
   loadLineupLifecycle,
-  loadLockedInTime,
+  loadLockedInEvent,
   type EmbedDataInput,
 } from './scheduling-poll-embed-data.helpers';
 import { findScheduleSlots } from './scheduling-query.helpers';
@@ -75,16 +75,19 @@ export class SchedulingPollForumCard {
       // much of the deadline is left.
       slotTimes: slots.map((s) => s.proposedTime),
     });
+    // ROK-2418: the same read says whether the linked event was cancelled.
+    const lockedIn = await loadLockedInEvent(
+      this.db,
+      match.linkedEventId,
+      status,
+    );
     return this.render({
       matchId: match.id,
       lineupId: match.lineupId,
       gameId: match.gameId,
       status,
-      lockedInTime: await loadLockedInTime(
-        this.db,
-        match.linkedEventId,
-        status,
-      ),
+      lockedInTime: lockedIn.lockedInTime,
+      linkedEventCancelled: lockedIn.linkedEventCancelled,
       deadline: lineup?.phaseDeadline?.toISOString() ?? null,
       cancelReason: match.cancellationReason ?? null,
     });

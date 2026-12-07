@@ -74,6 +74,27 @@ export async function createWebhookBounded(
   } finally {
     unwatch();
   }
+  watchLateArrival(pending, channelId, logger);
+  logger.warn(
+    `createWebhook on ${channelId} exceeded ${FORUM_WEBHOOK_CREATE_TIMEOUT_MS}ms`,
+  );
+  throw new WebhookCreateTimeoutError();
+}
+
+/** ROK-2422: creates already given a late-arrival logger. */
+const lateWatched = new WeakSet<Promise<{ id: string }>>();
+
+/**
+ * Log a timed-out create's late outcome ONCE per shared promise: every
+ * caller that joined it and gave up would otherwise add its own line.
+ */
+function watchLateArrival(
+  pending: Promise<{ id: string }>,
+  channelId: string,
+  logger: Logger,
+): void {
+  if (lateWatched.has(pending)) return;
+  lateWatched.add(pending);
   void pending.then(
     (late) =>
       logger.warn(
@@ -84,10 +105,6 @@ export async function createWebhookBounded(
         `Late createWebhook on ${channelId} failed: ${describe(err)}`,
       ),
   );
-  logger.warn(
-    `createWebhook on ${channelId} exceeded ${FORUM_WEBHOOK_CREATE_TIMEOUT_MS}ms`,
-  );
-  throw new WebhookCreateTimeoutError();
 }
 
 /** Resolves with the value, or null once `ms` passes first. */

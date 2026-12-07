@@ -6,6 +6,7 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api-client';
+import { encodePathSegment } from '../../../lib/api/path-segment';
 
 /** Response of the unlink endpoint (api `AddonCharacterUnlinkResult`); never carries the GUID. */
 export interface AddonCharacterUnlinkResult {
@@ -14,7 +15,7 @@ export interface AddonCharacterUnlinkResult {
 }
 
 export function unlinkAddonCharacter(characterId: string): Promise<AddonCharacterUnlinkResult> {
-    return fetchApi(`/admin/plugins/wow/characters/${characterId}/unlink`, { method: 'POST' });
+    return fetchApi(`/admin/plugins/wow/characters/${encodePathSegment(characterId)}/unlink`, { method: 'POST' });
 }
 
 /** Invalidates every character view the deleted character could appear in. */

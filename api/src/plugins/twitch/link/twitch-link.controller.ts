@@ -17,6 +17,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Logger,
   NotFoundException,
   Post,
   Query,
@@ -49,6 +50,9 @@ import { TwitchLinkService } from './twitch-link.service';
 
 @Controller('auth')
 export class TwitchLinkController {
+  /** Same context + line format as TwitchLinkService's refusal log. */
+  private readonly logger = new Logger('TwitchLink');
+
   constructor(
     private readonly link: TwitchLinkService,
     private readonly linkNonceService: LinkNonceService,
@@ -90,8 +94,8 @@ export class TwitchLinkController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
+    setNoStoreLinkHeaders(res); // before the 404: the URL carries the nonce
     const creds = await this.credentialsOr404();
-    setNoStoreLinkHeaders(res);
     const claims = await consumeBrowserBoundNonce(
       this.linkNonceService,
       'twitch',
@@ -100,6 +104,7 @@ export class TwitchLinkController {
       res,
     );
     if (!claims) {
+      this.logger.log('twitch-link refused reason=nonce');
       const base = await this.link.clientUrl();
       res.redirect(twitchLinkResultUrl(base, LINK_REQUEST_EXPIRED_MESSAGE));
       return;
@@ -117,8 +122,8 @@ export class TwitchLinkController {
     @Query('state') state: unknown,
     @Query('error') error: unknown,
   ): Promise<void> {
+    setNoStoreLinkHeaders(res); // before the 404: the URL carries `code`
     await this.credentialsOr404();
-    setNoStoreLinkHeaders(res);
     res.redirect(
       await this.link.handleCallback(req, res, { code, state, error }),
     );

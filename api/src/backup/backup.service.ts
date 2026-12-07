@@ -26,15 +26,14 @@ import {
   cleanupPartialFile,
   formatBackupTimestamp,
 } from './backup.helpers';
+import type { UploadsArchiveResult } from './backup-uploads.helpers';
 import {
-  rotateDailyDir,
-  rotateMigrationDir,
-  rotateUploadsArchives,
-} from './backup-rotation.helpers';
-import {
-  uploadsArchiveFailure,
-  type UploadsArchiveResult,
-} from './backup-uploads.helpers';
+  pruneDailyBackups,
+  pruneMigrationSnapshots,
+  pruneUploadsArchives,
+  runDailyBackupCycle,
+  UPLOADS_ARCHIVE_KEEP,
+} from './backup-daily.helpers';
 import {
   archiveUploadsForDump,
   deleteUploadsArchiveOf,
@@ -48,11 +47,6 @@ import { listBackupFiles, resolveBackupFile } from './backup-list.helpers';
 import { DailyDumpNamer, writeDailyDump } from './backup-daily-dump.helpers';
 
 const DEFAULT_BACKUP_BASE = path.join(process.cwd(), 'backups');
-const DAILY_RETENTION_DAYS = 30;
-/** ROK-1663: newest pre_migration_*.dump snapshots kept (one is written per boot). */
-const MIGRATION_SNAPSHOT_KEEP = 10;
-/** ROK-2023 (spec D10b): newest daily uploads archives kept. */
-const UPLOADS_ARCHIVE_KEEP = 7;
 const DEFAULT_DB_CONTAINER = 'raid-ledger-db';
 
 // ROK-1279: tables whose ROW DATA is excluded from every dump produced by this
@@ -122,25 +116,21 @@ export class BackupService implements OnModuleInit {
     }
   }
 
-  /**
-   * Daily scheduled backup at 2 AM. ROK-2023 (spec D9): every rotation runs
-   * even when the uploads archive failed (a full disk must still free up);
-   * only then does a failed archive fail the tracked run.
-   */
+  /** Daily scheduled backup at 2 AM; the run itself is runDailyBackupCycle. */
   @Cron('10 0 2 * * *', { name: 'BackupService_dailyBackup' })
   async handleDailyBackup(): Promise<void> {
     await this.cronJobService.executeWithTracking(
       'BackupService_dailyBackup',
-      async () => {
-        // Dump FIRST, then archive (spec D3): queued behind a running one and
-        // awaited (a hung tar is killed at its deadline), so rotation follows.
-        const archive = await this.archiveUploadsOf(await this.dumpDaily());
-        this.rotateDailyBackups();
-        this.rotateMigrationSnapshots();
-        this.rotateUploadsArchives();
-        const failure = uploadsArchiveFailure(archive);
-        if (failure) throw new Error(failure);
-      },
+      () =>
+        runDailyBackupCycle({
+          dump: () => this.dumpDaily(),
+          archive: (filename) => this.archiveUploadsOf(filename),
+          rotations: [
+            () => this.rotateDailyBackups(),
+            () => this.rotateMigrationSnapshots(),
+            () => this.rotateUploadsArchives(),
+          ],
+        }),
     );
   }
 
@@ -200,34 +190,17 @@ export class BackupService implements OnModuleInit {
 
   /** Remove daily backups older than retention period. */
   rotateDailyBackups(): number {
-    const removed = rotateDailyDir(this.dailyDir, DAILY_RETENTION_DAYS, (m) =>
-      this.logger.warn(m),
-    );
-    if (removed > 0) this.logger.log(`Rotated ${removed} backup(s)`);
-    return removed;
+    return pruneDailyBackups(this.dailyDir, this.logger);
   }
 
-  /** Keep the newest MIGRATION_SNAPSHOT_KEEP pre_migration_ dumps (warns, never throws). */
+  /** Keep the newest pre_migration_ dumps (warns, never throws). */
   rotateMigrationSnapshots(): number {
-    const removed = rotateMigrationDir(
-      this.migrationDir,
-      MIGRATION_SNAPSHOT_KEEP,
-      (m) => this.logger.warn(m),
-    );
-    if (removed > 0)
-      this.logger.log(`Pruned ${removed} pre-migration snapshot(s)`);
-    return removed;
+    return pruneMigrationSnapshots(this.migrationDir, this.logger);
   }
 
-  /** Keep the newest UPLOADS_ARCHIVE_KEEP uploads archives (warns, never throws). */
+  /** Keep the newest uploads archives (warns, never throws). */
   rotateUploadsArchives(): number {
-    const removed = rotateUploadsArchives(
-      this.dailyDir,
-      UPLOADS_ARCHIVE_KEEP,
-      (m) => this.logger.warn(m),
-    );
-    if (removed > 0) this.logger.log(`Pruned ${removed} uploads archive(s)`);
-    return removed;
+    return pruneUploadsArchives(this.dailyDir, this.logger);
   }
 
   /** List all backup files from both directories. */
