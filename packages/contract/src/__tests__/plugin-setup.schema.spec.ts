@@ -98,6 +98,9 @@ describe('declared setup (§3.5)', () => {
       'pelican-server', 'link-mod', 'link-token', 'item-catalogue-admin', 'player-steam-link',
     ]);
     expect(setupIds('pelican')).toEqual(['panel-connection', 'server-hub']);
+    // ROK-2399 — AI: a cloud provider key OR a local Ollama; one is needed.
+    expect(setupIds('ai')).toEqual(['cloud-provider-key', 'local-ollama']);
+    expect(HUB_PLUGIN_MANIFESTS.ai.setup.requirements.every((r) => !r.required)).toBe(true);
     expect(setupIds('blizzard')).toEqual([
       'battle-net-api', 'ledgerlink-addon', 'ledgerlink-companion', 'mailworthy-addon', 'addon-errors-companion',
     ]);

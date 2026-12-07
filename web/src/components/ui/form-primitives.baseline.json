@@ -166,7 +166,7 @@
     "pages/profile/appearance-components.tsx": 2,
     "pages/profile/appearance-panel.tsx": 2,
     "pages/profile/characters-panel.tsx": 1,
-    "pages/profile/identity-sections.tsx": 5,
+    "pages/profile/identity-sections.tsx": 4,
     "pages/public/PublicLineupPage.tsx": 1,
     "pages/scheduling/GameTimeCheckBody.tsx": 3,
     "pages/user-profile-page.tsx": 1,

@@ -4,11 +4,17 @@ import type { SQL } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../../drizzle/schema';
-import { COMPARE_AND_DELETE_LUA } from '../../../common/redis-lease';
+import { userStreamLinks } from '../../../drizzle/schema';
+import { Logger } from '@nestjs/common';
+import {
+  COMPARE_AND_DELETE_LUA,
+  SET_IF_LEASE_HELD_LUA,
+} from '../../../common/redis-lease';
 import {
   createDrizzleMock,
   type MockDb,
 } from '../../../common/testing/drizzle-mock';
+import { must } from '../../../common/testing/narrow';
 import type { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import type { TwitchAppTokenService } from './twitch-app-token.service';
 import { TwitchLivePollService } from './twitch-live-poll.service';
@@ -21,11 +27,26 @@ import {
 /** Ordered log of side effects, so "events after SET" is checkable. */
 type Log = string[];
 
-function fakeRedis(log: Log, store: Map<string, string>) {
+/**
+ * `stealBeforeSnapshotWrite` models ROK-2425's race: tick B's `SET NX` on the
+ * lock reaches Redis just before our snapshot write does. A plain SET still
+ * lands (that is Redis); the fenced script sees tick B's lock and writes nothing.
+ */
+function fakeRedis(
+  log: Log,
+  store: Map<string, string>,
+  stealBeforeSnapshotWrite = false,
+) {
+  const steal = (k: string) => {
+    if (stealBeforeSnapshotWrite && k === TWITCH_LIVE_KEY) {
+      store.set(TWITCH_LIVE_LOCK_KEY, 'tick-b');
+    }
+  };
   return {
     get: jest.fn((k: string) => Promise.resolve(store.get(k) ?? null)),
     set: jest.fn((k: string, v: string, ...args: (string | number)[]) => {
       if (args.includes('NX') && store.has(k)) return Promise.resolve(null);
+      steal(k);
       store.set(k, v);
       log.push(`SET ${k} ${args.join(' ')}`);
       return Promise.resolve('OK');
@@ -35,24 +56,26 @@ function fakeRedis(log: Log, store: Map<string, string>) {
       log.push(`DEL ${k}`);
       return Promise.resolve(1);
     }),
-    /** Only the compare-and-delete lease script; anything else is a test bug. */
-    eval: jest.fn((script: string, n: number, k: string, token: string) => {
+    /** Only the two lease scripts the service sends; anything else is a test bug. */
+    eval: jest.fn((script: string, n: number, ...a: (string | number)[]) => {
+      const [k = '', b = '', c = '', v = '', ex = ''] = a.map(String);
+      if (script === SET_IF_LEASE_HELD_LUA && n === 2) {
+        steal(b);
+        if (store.get(k) !== c) return Promise.resolve([0]);
+        const prev = store.get(b) ?? null;
+        store.set(b, v);
+        log.push(`SET ${b} EX ${ex}`);
+        return Promise.resolve([1, prev]);
+      }
       if (script !== COMPARE_AND_DELETE_LUA || n !== 1) {
         return Promise.reject(new Error('fakeRedis: unexpected script'));
       }
-      if (store.get(k) !== token) return Promise.resolve(0);
+      if (store.get(k) !== b) return Promise.resolve(0);
       store.delete(k);
       log.push(`DEL ${k}`);
       return Promise.resolve(1);
     }),
   };
-}
-
-function must<T>(value: T | null | undefined, label: string): T {
-  if (value === null || value === undefined) {
-    throw new Error(`expected ${label} to be present`);
-  }
-  return value;
 }
 
 function helixStream(userId: string, login: string, id: string) {
@@ -71,10 +94,12 @@ function helixStream(userId: string, login: string, id: string) {
 const rowA = { id: 11, userId: 1, handle: 'alpha', twitchUserId: null };
 const rowB = { id: 12, userId: 2, handle: 'bravo', twitchUserId: '222' };
 
-function setup(opts: { active?: boolean; creds?: boolean } = {}) {
+function setup(
+  opts: { active?: boolean; creds?: boolean; steal?: boolean } = {},
+) {
   const log: Log = [];
   const store = new Map<string, string>();
-  const redis = fakeRedis(log, store);
+  const redis = fakeRedis(log, store, opts.steal ?? false);
   const db: MockDb = createDrizzleMock();
   const registry = { isActive: jest.fn(() => opts.active ?? true) };
   const tokens = {
@@ -302,7 +327,15 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
     expect(t.db.set).toHaveBeenCalledWith(
       expect.objectContaining({ handle: 'bravo' }),
     );
-    const where = t.db.where.mock.calls[1]?.[0] as SQL;
+    expect(t.db.update).toHaveBeenCalledWith(userStreamLinks);
+    // The rename's WHERE is the first `.where` issued after its `.set`, not
+    // a fixed call index (the load query's `.where` comes before it).
+    const setAt = must(t.db.set.mock.invocationCallOrder[0], 'rename set');
+    const whereIdx = t.db.where.mock.invocationCallOrder.findIndex(
+      (order) => order > setAt,
+    );
+    const whereCall = must(t.db.where.mock.calls[whereIdx], 'rename where');
+    const where = whereCall[0] as SQL;
     const { sql, params } = new PgDialect().sqlToQuery(where);
     expect({ sql, params }).toEqual({
       sql: '("user_stream_links"."id" = $1 and "user_stream_links"."twitch_user_id" = $2)',
@@ -342,5 +375,76 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
     expect(sql).toContain('"users"."deactivated_at" is null');
     expect(sql).toContain('"users"."banned_at" is null');
     expect(sql).toContain('"user_stream_links"."platform" = $1');
+  });
+});
+
+/** Helix answers "bravo is live" for every request. */
+function mockHelixBravoLive(): jest.SpyInstance {
+  const body = JSON.stringify({ data: [helixStream('222', 'bravo', 'sB')] });
+  return jest
+    .spyOn(global, 'fetch')
+    .mockImplementation(() =>
+      Promise.resolve(new Response(body, { status: 200 })),
+    );
+}
+
+describe('ROK-2425 the publish is fenced on the lock in one script', () => {
+  let fetchSpy: jest.SpyInstance;
+  let warnSpy: jest.SpyInstance;
+  beforeEach(() => {
+    fetchSpy = mockHelixBravoLive();
+    warnSpy = jest.spyOn(Logger.prototype, 'warn').mockReturnValue(undefined);
+  });
+  afterEach(() => {
+    fetchSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
+
+  it('lock still ours → the fenced EVAL writes the snapshot, then events fire', async () => {
+    const t = setup();
+    t.db.where.mockResolvedValueOnce([rowB]);
+    const out = await t.svc.runTick(new Date('2026-12-07T10:00:00Z'));
+    expect(out).toEqual({ status: 'ran', live: 1, transitions: 1 });
+    const token = must(t.redis.set.mock.calls[0], 'lock SET NX')[1];
+    expect(t.redis.eval).toHaveBeenCalledWith(
+      SET_IF_LEASE_HELD_LUA,
+      2,
+      TWITCH_LIVE_LOCK_KEY,
+      TWITCH_LIVE_KEY,
+      token,
+      expect.any(String),
+      300,
+    );
+    expect(t.redis.set).not.toHaveBeenCalledWith(
+      TWITCH_LIVE_KEY,
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+    const stored = await t.svc.getLiveSnapshot();
+    expect(stored?.at).toBe('2026-12-07T10:00:00.000Z');
+    expect(t.log.filter((l) => !l.includes(TWITCH_LIVE_LOCK_KEY))).toEqual([
+      `SET ${TWITCH_LIVE_KEY} EX 300`,
+      `EMIT ${TWITCH_STREAM_EVENTS.WENT_LIVE} 2`,
+    ]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it("lock lost in the publish round trip (tick B's SET NX lands first) → nothing written, nothing emitted, warn logged", async () => {
+    const t = setup({ steal: true });
+    seedPrev(t.store, prevA);
+    t.db.where.mockResolvedValueOnce([rowB]);
+    const out = await t.svc.runTick();
+    expect(out).toEqual({ status: 'locked' });
+    expect(t.store.get(TWITCH_LIVE_KEY)).toBe(JSON.stringify(prevA));
+    expect(t.log.filter((l) => l.startsWith(`SET ${TWITCH_LIVE_KEY}`))).toEqual(
+      [],
+    );
+    expect(t.events.emit).not.toHaveBeenCalled();
+    expect(t.db.update).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      'Twitch live poll lost its lock during the Helix fetch; not publishing',
+    );
+    expect(t.store.get(TWITCH_LIVE_LOCK_KEY)).toBe('tick-b');
   });
 });

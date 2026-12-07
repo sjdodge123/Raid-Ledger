@@ -1,5 +1,5 @@
 {
-  "__total": 597,
+  "__total": 596,
   "components/RootRedirect.tsx": 1,
   "components/admin/ChannelBindingRow.tsx": 2,
   "components/admin/DemoDataCard.tsx": 4,
@@ -159,7 +159,7 @@
   "pages/profile/appearance-components.tsx": 5,
   "pages/profile/appearance-panel.tsx": 5,
   "pages/profile/characters-panel.tsx": 3,
-  "pages/profile/identity-sections.tsx": 3,
+  "pages/profile/identity-sections.tsx": 2,
   "pages/public/PublicLineupPage.tsx": 4,
   "pages/scheduling-poll-page.tsx": 3,
   "pages/scheduling/MatchContextCard.tsx": 1,

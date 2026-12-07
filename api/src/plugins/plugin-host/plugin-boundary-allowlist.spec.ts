@@ -17,7 +17,10 @@ const LIST_FILE = path.join(API_DIR, 'plugin-boundary-allowlist.json');
  * deep import goes through `plugins/<x>/index.ts` instead. Raising it needs
  * operator sign-off, and the number edit is what review sees.
  */
-const MAX_SPECIFIERS = 96;
+// ROK-2399 review B1: raised 96 → 110 for the AI plugin move. The barrel made
+// core lineups load the whole plugin (runtime import cycles); the 14 deep
+// imports mirror the pre-move ones. Shrink when lineups owns a cache token.
+const MAX_SPECIFIERS = 110;
 
 function totalSpecifiers(list: Record<string, unknown>): number {
   return Object.values(list).reduce<number>(

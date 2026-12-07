@@ -31,7 +31,7 @@ import { LineupNotificationService } from './lineup-notification.service';
 import { DiscordBotClientService } from '../discord-bot/discord-bot-client.service';
 import { EmbedSyncQueueService } from '../discord-bot/queues/embed-sync.queue';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { AiSuggestionsCacheInvalidator } from './ai-suggestions/cache.helpers';
+import { AiSuggestionsCacheInvalidator } from '../plugins/ai/ai-suggestions/cache.helpers';
 import { LineupsGateway } from './lineups.gateway';
 import { TiebreakerService } from './tiebreaker/tiebreaker.service';
 

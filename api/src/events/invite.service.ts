@@ -21,7 +21,8 @@ import {
   findEventForSlot,
   validateSlotNotClaimed,
   validateEventAvailable,
-  resolveGameInfo,
+  buildResolveResponse,
+  type ResolveResponseDeps,
   assertSlotClaimable,
   assertClaimerIsInvitee,
   findClaimEventOrThrow,
@@ -70,7 +71,7 @@ export class InviteService {
     const event = await findEventForSlot(this.db, slot.eventId);
     const eventErr = validateEventAvailable(event);
     if (eventErr || !event) return { valid: false, error: eventErr! };
-    return this.buildResolveResponse(slot, event);
+    return buildResolveResponse(this.resolveDeps(), slot, event);
   }
 
   /** Resolve an event-level share link (ROK-1621) — no slot row involved. */
@@ -81,44 +82,15 @@ export class InviteService {
     if (!event) return { valid: false, error: 'Invite not found' };
     const unavailable = validateEventAvailable(event);
     if (unavailable) return { valid: false, error: unavailable };
-    return this.buildResolveResponse(null, event);
+    return buildResolveResponse(this.resolveDeps(), null, event);
   }
 
-  /** The invite's game block; the plugin registry decides the import offer. */
-  private resolveGame(
-    event: typeof schema.events.$inferSelect,
-    createdBy: number,
-  ) {
-    return resolveGameInfo(this.db, this.pluginRegistry, event, createdBy);
-  }
-
-  private async buildResolveResponse(
-    slot: Awaited<ReturnType<typeof findSlotByCode>>,
-    event: typeof schema.events.$inferSelect,
-  ): Promise<InviteCodeResolveResponseDto> {
-    const game = await this.resolveGame(
-      event,
-      slot?.createdBy ?? event.creatorId,
-    );
-    const communityName = await this.tryGetCommunityName();
+  /** The invite page's resolve body (ROK-2422: built in invite.helpers). */
+  private resolveDeps(): ResolveResponseDeps {
     return {
-      valid: true,
-      event: {
-        id: event.id,
-        title: event.title,
-        startTime: event.duration[0].toISOString(),
-        endTime: event.duration[1].toISOString(),
-        game,
-      },
-      slot: slot
-        ? {
-            id: slot.id,
-            role: slot.role as ClaimRole,
-            status: slot.status as
-              'pending' | 'invited' | 'accepted' | 'claimed',
-          }
-        : undefined,
-      communityName: communityName ?? undefined,
+      db: this.db,
+      registry: this.pluginRegistry,
+      communityName: () => this.tryGetCommunityName(),
     };
   }
 
