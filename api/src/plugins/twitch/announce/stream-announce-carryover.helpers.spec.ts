@@ -15,6 +15,7 @@ const row = (
   channelId: string,
   over: Partial<CarryOverRow> = {},
 ): CarryOverRow => ({
+  guildId: 'guild-1',
   channelId,
   channelType: 'text',
   gameId: null,
@@ -49,6 +50,21 @@ describe('pickCarryOverChannel (ROK-2415)', () => {
         row('game', { gameId: 7 }),
       ]),
     ).toBeNull();
+  });
+
+  it('returns null when qualifying rows span more than one guild', () => {
+    expect(
+      pickCarryOverChannel([row('A'), row('B', { guildId: 'guild-2' })]),
+    ).toBeNull();
+  });
+
+  it('ignores another guild whose rows do not qualify', () => {
+    expect(
+      pickCarryOverChannel([
+        row('old', { guildId: 'guild-2', lifecycleState: 'archived' }),
+        row('A'),
+      ]),
+    ).toBe('A');
   });
 
   it('returns null for no rows', () => {

@@ -43,12 +43,13 @@ async function insertRow(o: {
   createdAt: Date;
   archived?: boolean;
   gameId?: number;
+  guildId?: string;
 }): Promise<string> {
   const [r] = nonEmpty(
     await testApp.db
       .insert(cb)
       .values({
-        guildId: GUILD,
+        guildId: o.guildId ?? GUILD,
         channelId: o.channelId,
         channelType: 'text',
         bindingPurpose: o.purpose ?? STREAM,
@@ -119,6 +120,23 @@ describe('StreamAnnounceCarryOverService.onApplicationBootstrap (ROK-2415)', () 
       channelId: CH_A,
       createdAt: new Date('2026-12-01T00:00:00Z'),
       archived: true,
+    });
+
+    await run();
+
+    expect(await channel()).toBeNull();
+    expect(await streamRows()).toHaveLength(0);
+  });
+
+  it('(h) qualifying rows in two guilds → setting stays unset (no cross-guild guess), rows deleted', async () => {
+    await insertRow({
+      channelId: CH_A,
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+      guildId: 'rok2415-old-guild',
+    });
+    await insertRow({
+      channelId: CH_B,
+      createdAt: new Date('2026-12-02T00:00:00Z'),
     });
 
     await run();

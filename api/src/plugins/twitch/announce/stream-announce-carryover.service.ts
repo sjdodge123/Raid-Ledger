@@ -2,7 +2,8 @@
  * ROK-2415 — one-time boot carry-over: legacy `stream-announcements` binding
  * rows become the Stream Announcements Channel setting, then are deleted.
  * The oldest qualifying row wins unless the setting is already set (never
- * overwritten); none qualifying leaves it unset. The setting is written
+ * overwritten); none qualifying, or qualifying rows from more than one guild,
+ * leaves it unset (the admin picks the channel). The setting is written
  * BEFORE the delete, so a crash between them re-runs safely next boot; with
  * no rows left every later boot is a no-op. Runs whatever the plugin state
  * (cleanup of withdrawn data runs regardless). Never throws: a failure is
@@ -76,6 +77,7 @@ export class StreamAnnounceCarryOverService implements OnApplicationBootstrap {
     const b = schema.channelBindings;
     return this.db
       .select({
+        guildId: b.guildId,
         channelId: b.channelId,
         channelType: b.channelType,
         gameId: b.gameId,
