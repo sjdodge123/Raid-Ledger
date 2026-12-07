@@ -2,7 +2,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type Redis from 'ioredis';
 import type { GameDiscoverRowDto } from '@raid-ledger/contract';
 import * as schema from '../drizzle/schema';
-import { loadApprovedDynamicRows } from '../discovery-categories/discovery-categories.discover.helpers';
+import { loadApprovedDynamicRows } from '../plugins/ai/discovery-categories/discovery-categories.discover.helpers';
 import { dispatchDiscoverRow } from './igdb-discover-dispatch.helpers';
 import type { DiscoverCategory } from './igdb-discover.helpers';
 

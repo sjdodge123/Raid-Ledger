@@ -28,7 +28,7 @@ import { TieReadinessController } from './tiebreaker/tie-readiness.controller';
 import { LineupStarController } from './lineup-star.controller';
 import { LineupStarService } from './lineup-star.service';
 import { TasteProfileModule } from '../taste-profile/taste-profile.module';
-import { AiSuggestionsModule } from './ai-suggestions/ai-suggestions.module';
+import { AiSuggestionsModule } from '../plugins/ai/ai-suggestions/ai-suggestions.module';
 import { CronJobModule } from '../cron-jobs/cron-job.module';
 
 @Module({

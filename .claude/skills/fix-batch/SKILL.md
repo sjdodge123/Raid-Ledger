@@ -115,6 +115,7 @@ No agents to respawn. No pings to send. The state file IS the recovery mechanism
 - Adds DB migration → full → reject, recommend `/build`
 - Touches 3+ modules → full → reject, recommend `/build`
 - Touches `Dockerfile*`, `docker-entrypoint.sh`, or `nginx/` → **NOT eligible for fix-batch** — infrastructure changes require their own PR with local container validation (see CLAUDE.md)
+- Standard-sized (≥2 lanes or >1 layer, per `/lead` §4 step 3b) **AND** hits a ROK-2302 plan-review trigger ((a) callers/readers outside the diff · (b) Discord thread/post lifecycle · (c) migration/backfill · (d) interleavings (claim-then-send, lock, timer/grace job, state machine) · (e) rl-infra/deploy/CI/entrypoint blast radius · (f) module relocation or rule-doc fallout) → leaves the batch for `/build`. Fix-batch never runs a plan review; trivial-tier rules are unchanged.
 - UI-only with no logic → light
 - Single module, no contract/migration → standard
 

@@ -1,6 +1,18 @@
 {
+  "src/admin/admin.module.ts": [
+    "../plugins/ai/ai-chat/ai-chat.module"
+  ],
+  "src/admin/ai-chat-test.controller.ts": [
+    "../plugins/ai/ai-chat/ai-chat.constants",
+    "../plugins/ai/ai-chat/ai-chat.service",
+    "../plugins/ai/ai-manifest"
+  ],
   "src/admin/demo-test-addon-errors.helpers.ts": [
     "../plugins/wow-common/companion/wow-addon-errors.scrub"
+  ],
+  "src/admin/demo-test-ai-suggestions.controller.ts": [
+    "../plugins/ai/ai-suggestions/cache.helpers",
+    "../plugins/ai/ai-suggestions/voter-scope.helpers"
   ],
   "src/admin/demo-test-attunements-cast.helpers.ts": [
     "../plugins/wow-common/data/forever-attunements"
@@ -77,6 +89,9 @@
     "../plugins/wow-common/wowhead-item/wowhead-item.types"
   ],
   "src/app.module.ts": [
+    "./plugins/ai/ai-chat/ai-chat.module",
+    "./plugins/ai/ai.module",
+    "./plugins/ai/discovery-categories/discovery-categories.module",
     "./plugins/pelican/presence/server-presence-reader.module"
   ],
   "src/canary/blizzard-forever.canary.ts": [
@@ -146,6 +161,18 @@
     "../../plugins/pelican/pelican.constants",
     "../../plugins/wow-common/manifest",
     "../../plugins/wow-common/wow-forever-identity.helpers"
+  ],
+  "src/igdb/igdb-discover-merge.helpers.ts": [
+    "../plugins/ai/discovery-categories/discovery-categories.discover.helpers"
+  ],
+  "src/lineups/lineups-ai-cache.helpers.ts": [
+    "../plugins/ai/ai-suggestions/cache.helpers"
+  ],
+  "src/lineups/lineups.module.ts": [
+    "../plugins/ai/ai-suggestions/ai-suggestions.module"
+  ],
+  "src/lineups/lineups.service.ts": [
+    "../plugins/ai/ai-suggestions/cache.helpers"
   ],
   "src/plugins/minecraft/minecraft.manifest.ts": [
     "../pelican/pelican.constants"
@@ -222,5 +249,8 @@
   ],
   "src/plugins/wow-common/gg/wow-gg.registration.ts": [
     "../../core/gg/gg-card.registry"
+  ],
+  "src/queue/queue-registry.ts": [
+    "../plugins/ai/ai-suggestions/pre-gen.queue"
   ]
 }

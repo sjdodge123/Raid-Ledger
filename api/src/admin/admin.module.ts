@@ -79,7 +79,7 @@ import { SlashCommandTestService } from './slash-command-test.service';
 import { LineupsModule } from '../lineups/lineups.module';
 import { StandalonePollModule } from '../lineups/standalone-poll/standalone-poll.module';
 import { SchedulingModule } from '../lineups/scheduling/scheduling.module';
-import { AiChatModule } from '../discord-bot/ai-chat/ai-chat.module';
+import { AiChatModule } from '../plugins/ai/ai-chat/ai-chat.module';
 import { TasteProfileModule } from '../taste-profile/taste-profile.module';
 import { CommunityInsightsModule } from '../community-insights/community-insights.module';
 import { SlowQueriesModule } from '../slow-queries/slow-queries.module';

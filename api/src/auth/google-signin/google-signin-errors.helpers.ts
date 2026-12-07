@@ -2,22 +2,13 @@
  * ROK-2371: error narrowing shared by the Google sign-in + link flows.
  * Never surfaces a message body, code, state, token, email or `sub`.
  */
+import { pgErrorCode } from '../../common/pg-error.helpers';
 import { CalendarProviderError } from '../../calendar-sync/providers/calendar-provider.errors';
 import { GoogleSigninClaimError } from './google-signin-claims.helpers';
 
-function codeOf(v: unknown): unknown {
-  return typeof v === 'object' && v !== null && 'code' in v
-    ? v.code
-    : undefined;
-}
-
 /** Postgres unique violation (23505), on the error or its `cause`. */
 export function isUniqueViolation(err: unknown): boolean {
-  if (codeOf(err) === '23505') return true;
-  if (typeof err !== 'object' || err === null || !('cause' in err)) {
-    return false;
-  }
-  return codeOf(err.cause) === '23505';
+  return pgErrorCode(err) === '23505';
 }
 
 /**
