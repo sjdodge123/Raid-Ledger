@@ -1,7 +1,7 @@
 ---
 name: security-review
-description: "Security review via Codex CLI — pending branch changes against main. Replaces Anthropic's built-in security-review."
-argument-hint: "[--against <branch>] [--path <subpath>]"
+description: "Security review via Codex CLI — pending branch changes against main; or, with --plan, a Codex review of an approved spec before any code. Replaces Anthropic's built-in security-review."
+argument-hint: "[--against <branch>] [--path <subpath>] | --plan <spec path>"
 ---
 
 # Security Review (Codex-driven)
@@ -30,6 +30,22 @@ If the diff doesn't touch any sensitive area, you don't need this — `/code-rev
 which codex >/dev/null 2>&1 || { echo "codex CLI not found — install via OpenAI Codex subscription"; exit 1; }
 git rev-parse --abbrev-ref HEAD | grep -qv '^main$' || { echo "Refusing to security-review main branch"; exit 1; }
 ```
+
+---
+
+## Plan mode: `--plan <spec path>` (ROK-2302)
+
+A Codex review of an **approved spec before any implementation lane**, run only when the story passes the size rule and a trigger in `/lead` §4 step 3b. Steps 1–4 below (the code review) are unchanged and do not apply. The Lead runs it as a background Bash job (`run_in_background`) — no Sonnet wrapper — and only one Codex runs at a time. Shape verified with codex-cli 0.163.0:
+
+```bash
+SPEC="<absolute path to planning-artifacts/specs/ROK-XXXX.md>"
+WT="<absolute path to the story worktree>"   # Codex reads today's code here
+OUT="/Users/sdodge/Documents/Projects/Raid-Ledger/planning-artifacts/story-notes/<dir>/CODEX-PLAN-ROK-XXXX.md"
+PROMPT="PLAN REVIEW, not a code review. Read the approved spec at $SPEC and the code it plans to change. Do NOT run tests, builds or installs, and do not modify files. Find what would ship a bug if the plan were built as written: missed callers/readers of changed tables, events, notification types or helpers outside the planned diff; Discord thread/post lifecycle edges; interleavings (claim-then-send, locks, timers, grace jobs, state machines); wrong premises about how the code works today; rule/doc fallout (CI shards, CLAUDE.md lists, manifests, guards). Output ONLY a findings block, one per line: P1|P2|P3 — <title> — <file:line> — <why> — <suggested plan change> (P1/P2 only for things that would ship a bug), then a last line: VERDICT: plan OK | VERDICT: plan needs changes."
+codex exec -C "$WT" -c sandbox_mode="read-only" -c approval_policy="never" -o "$OUT" "$PROMPT" </dev/null
+```
+
+`-o` writes only Codex's last message, so `$OUT` holds just the findings block (stdin closed or `codex exec` can hang). The 20-minute cap and the "codex unavailable" rule from Step 2 apply. Every P1/P2 is folded into the spec's `## Plan-review findings` section, or rejected there with a one-line reason, before any lane spawns.
 
 ---
 
