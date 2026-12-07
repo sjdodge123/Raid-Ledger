@@ -11,6 +11,7 @@ import { eq, and, sql } from 'drizzle-orm';
 import * as schema from '../drizzle/schema';
 import { NOTIFICATION_TYPES } from '../drizzle/schema/notification-preferences';
 import type { ChannelPrefs } from '../drizzle/schema/notification-preferences';
+import { muteDiscordDms } from './demo-test-quiet-dms.helpers';
 import { RosterNotificationBufferService } from '../notifications/roster-notification-buffer.service';
 import { QueueHealthService } from '../queue/queue-health.service';
 import type {
@@ -20,30 +21,40 @@ import type {
 
 type Db = PostgresJsDatabase<typeof schema>;
 
-/** Link a Discord ID to a user (smoke tests). */
+/**
+ * Link a Discord ID to a user (smoke tests).
+ *
+ * ROK-2421: `quietDms` also turns the user's Discord channel off for every
+ * notification type, in the SAME transaction, so a live fleet bot's DM fan-out
+ * can never reach a synthetic snowflake (10013 → deactivation) in between.
+ */
 export async function linkDiscordForTest(
   db: Db,
   userId: number,
   discordId: string,
   username: string,
+  quietDms = false,
 ): Promise<typeof schema.users.$inferSelect | undefined> {
-  // Clear the Discord ID from any other user first (avoids unique constraint
-  // when multiple CI smoke categories re-run setup with different dmRecipient)
-  await db
-    .update(schema.users)
-    .set({ discordId: null, updatedAt: new Date() })
-    .where(
-      and(
-        eq(schema.users.discordId, discordId),
-        sql`${schema.users.id} != ${userId}`,
-      ),
-    );
-  const [updated] = await db
-    .update(schema.users)
-    .set({ discordId, username, updatedAt: new Date() })
-    .where(eq(schema.users.id, userId))
-    .returning();
-  return updated;
+  return db.transaction(async (tx) => {
+    // Clear the Discord ID from any other user first (avoids unique constraint
+    // when multiple CI smoke categories re-run setup with different dmRecipient)
+    await tx
+      .update(schema.users)
+      .set({ discordId: null, updatedAt: new Date() })
+      .where(
+        and(
+          eq(schema.users.discordId, discordId),
+          sql`${schema.users.id} != ${userId}`,
+        ),
+      );
+    const [updated] = await tx
+      .update(schema.users)
+      .set({ discordId, username, updatedAt: new Date() })
+      .where(eq(schema.users.id, userId))
+      .returning();
+    if (updated && quietDms) await muteDiscordDms(tx, userId);
+    return updated;
+  });
 }
 
 /** Build a ChannelPrefs object with all channels enabled for all types. */
