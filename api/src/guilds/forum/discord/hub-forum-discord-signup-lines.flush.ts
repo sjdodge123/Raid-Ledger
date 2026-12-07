@@ -128,34 +128,12 @@ export function seedFields(
  */
 const RESET_FROM: ReadonlySet<string> = new Set<string>();
 
-/** True when a reset (not the member) moved `was` → `now` (ROK-2274 reuses it). */
+/**
+ * True when a reset (not the member) moved `was` → `now`. Always false since
+ * ROK-2417 (`RESET_FROM` is empty); only the RL pass still asks (backlog).
+ */
 export function isResetMove(was: string, now: string | undefined): boolean {
   return now === 'signed_up' && RESET_FROM.has(was);
-}
-
-/**
- * Review MAJOR-1 — after a reschedule reset, a posted member whose STATUS
- * went from a `RESET_FROM` status → signed_up (the reset's own effect; none
- * since ROK-2417) is moved
- * to it silently (role, character and late are kept, so a real change of
- * those still posts). Any other status change (a decline, a roach-out, a
- * tentative, a re-signup) is real and still posts its line (review round 3,
- * MAJOR-D1). Returns the hash fields to write.
- */
-export function resyncStatusFields(
-  posted: ReadonlyMap<string, PostedMember>,
-  members: ReadonlyMap<string, SignupLineMember>,
-): Record<string, string> {
-  const fields: Record<string, string> = {};
-  for (const [id, was] of posted) {
-    const status = members.get(id)?.state.status;
-    if (status === undefined || !isResetMove(was.state.status, status)) {
-      continue;
-    }
-    const next: PostedMember = { ...was, state: { ...was.state, status } };
-    fields[id] = JSON.stringify(next);
-  }
-  return fields;
 }
 
 /**
