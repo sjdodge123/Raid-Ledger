@@ -121,8 +121,6 @@ const HANDLER_ALLOWLIST: ScopeAllowlist = {
     CACHE_DROP,
   'plugins/wow-common/dungeon-quests.service.ts#onForeverConfigUpdated':
     CACHE_DROP,
-  'plugins/wow-common/forever-config.service.ts#handleConfigUpdated':
-    'gap: re-points the Forever namespace prefix and purges realm state with no wow-common active check',
   // kick → startIfEmpty → tryStart → canRun, forever-quest-auto-import.service.ts:196.
   'plugins/wow-common/forever-quest-import/forever-quest-auto-import.service.ts#handleBlizzardKeysSaved':
     'service-checks-active',
