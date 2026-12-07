@@ -164,8 +164,8 @@ jobs:
               # ROK-1846: the allinone's supervisor config + boot scripts (ex-heredocs).
               - 'docker/allinone/**'
               - 'nginx/**'
-              - 'api/src/ai/providers/ollama-docker*'
-              - 'api/src/ai/providers/ollama-setup*'
+              - 'api/src/plugins/ai/providers/ollama-docker*'
+              - 'api/src/plugins/ai/providers/ollama-setup*'
               # TDB:4842: container-release-upgrade's health-wait helper.
               - 'scripts/ci/allinone-wait-healthy.sh'
               # ROK-2382: as for smoke (ROK-1904), an edit to this workflow

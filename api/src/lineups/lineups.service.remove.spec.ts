@@ -16,7 +16,7 @@ import { SettingsService } from '../settings/settings.service';
 import { LineupPhaseQueueService } from './queue/lineup-phase.queue';
 import { LineupSteamNudgeService } from './lineup-steam-nudge.service';
 import { TasteProfileService } from '../taste-profile/taste-profile.service';
-import { AiSuggestionsCacheInvalidator } from './ai-suggestions/cache.helpers';
+import { AiSuggestionsCacheInvalidator } from '../plugins/ai/ai-suggestions/cache.helpers';
 import { LineupsGateway } from './lineups.gateway';
 import { TiebreakerService } from './tiebreaker/tiebreaker.service';
 import { LineupNotificationService } from './lineup-notification.service';

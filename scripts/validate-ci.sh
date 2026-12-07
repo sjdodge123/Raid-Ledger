@@ -1273,7 +1273,7 @@ _lint_node_opts() {
 # api/package.json's `lint` glob.
 API_LINT_GLOB='{src,apps,libs,test}/**/*.ts'
 API_LINT_SHARDS=('src/plugins' 'src/discord-bot' 'src/lineups src/guilds' 'src/admin src/events src/drizzle src/calendar-sync'
-  'src/notifications src/igdb src/companion src/common' 'src/users src/auth src/lfg src/ai src/hub-media src/steam')
+  'src/notifications src/igdb src/companion src/common' 'src/users src/auth src/lfg src/hub-media src/steam')
 
 _api_lint_shards_for() {
   local spec="$1" kind_flag shard dir rest_ignores=() globs

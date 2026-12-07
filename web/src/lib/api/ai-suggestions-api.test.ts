@@ -2,8 +2,8 @@
  * ROK-1367: the AI-suggestions client now routes through the shared
  * `fetchWithAuth` helper, so a 401 at the token-expiry boundary is
  * transparently refreshed + retried in exactly one place. These tests pin
- * that behaviour plus the 503 → "unavailable" branch the helper must NOT
- * swallow.
+ * that behaviour plus the 503/403 → "unavailable" branch the helper must
+ * NOT swallow (403 = AI plugin switched off, ROK-2399).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -90,6 +90,27 @@ describe('getAiSuggestions — ROK-1367 transparent on-401 refresh', () => {
             }),
             http.get(`${API_BASE}/lineups/:id/suggestions`, () =>
                 new HttpResponse(null, { status: 503 }),
+            ),
+        );
+
+        const result = await getAiSuggestions(42);
+
+        expect(result.kind).toBe('unavailable');
+        expect(refreshCalls).toBe(0);
+    });
+
+    it('surfaces a 403 (AI plugin switched off) as unavailable, not an error (ROK-2399)', async () => {
+        let refreshCalls = 0;
+        server.use(
+            http.post(`${API_BASE}/auth/refresh`, () => {
+                refreshCalls += 1;
+                return HttpResponse.json({ access_token: 'fresh-token' });
+            }),
+            http.get(`${API_BASE}/lineups/:id/suggestions`, () =>
+                HttpResponse.json(
+                    { message: 'Plugin "ai" is not active' },
+                    { status: 403 },
+                ),
             ),
         );
 
