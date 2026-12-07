@@ -156,3 +156,39 @@ describe('usePluginAdmin — part 2', () => {
     });
 
 });
+
+describe('usePluginAdmin — discover cache (ROK-2426)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it.each(['activate', 'deactivate'] as const)(
+        'invalidates every cached discover query on %s',
+        async (action) => {
+            mockGetPlugins.mockResolvedValue([]);
+            mockActivatePlugin.mockResolvedValue(undefined);
+            mockDeactivatePlugin.mockResolvedValue(undefined);
+            const queryClient = new QueryClient({
+                defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+            });
+            // A fresh, viewer-scoped discover entry, as useGamesDiscover caches it.
+            const discoverKey = ['games', 'discover', 'viewer-1'];
+            queryClient.setQueryData(discoverKey, { rows: [] });
+            const wrapper = ({ children }: { children: ReactNode }) =>
+                createElement(QueryClientProvider, { client: queryClient }, children);
+
+            const { result } = renderHook(() => usePluginAdmin(), { wrapper });
+            await waitFor(() => {
+                expect(result.current.plugins.isSuccess).toBe(true);
+            });
+            await act(async () => {
+                await result.current[action].mutateAsync('ai');
+            });
+
+            expect(
+                queryClient.getQueryState(discoverKey)?.isInvalidated,
+                `discover cache was not invalidated after ${action} — AI rows would linger until staleTime`,
+            ).toBe(true);
+        },
+    );
+});
