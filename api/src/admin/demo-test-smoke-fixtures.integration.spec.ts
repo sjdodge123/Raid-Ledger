@@ -18,6 +18,12 @@ import { SettingsService } from '../settings/settings.service';
 import * as schema from '../drizzle/schema';
 import { NOTIFICATION_TYPES } from '../drizzle/schema/notification-preferences';
 import { repairSmokeFixtureUsers } from './demo-test-smoke-fixtures.helpers';
+import { muteDiscordDms } from './demo-test-quiet-dms.helpers';
+import {
+  clearAuthUserCache,
+  getCachedAuthUser,
+  setCachedAuthUser,
+} from '../auth/auth-user-cache';
 
 const ORIGINAL_DEMO_MODE = process.env.DEMO_MODE;
 const DEACTIVATED = new Date('2026-12-01T00:00:00Z');
@@ -64,6 +70,18 @@ function describeSmokeFixtures() {
     return row;
   }
 
+  function cacheAuthUser(id: number, discordId: string): void {
+    setCachedAuthUser(id, {
+      role: 'member',
+      discordId,
+      deactivatedAt: null,
+      kickedAt: null,
+      bannedAt: null,
+      banReason: null,
+      tokenVersion: 0,
+    });
+  }
+
   beforeAll(async () => {
     testApp = await getTestApp();
     adminToken = await loginAsAdmin(testApp.request, testApp.seed);
@@ -76,6 +94,9 @@ function describeSmokeFixtures() {
   });
 
   afterEach(async () => {
+    // Serial ids restart after truncate: a seeded cache entry must not
+    // shadow the next test's admin.
+    clearAuthUserCache();
     testApp.seed = await truncateAllTables(testApp.db);
     adminToken = await loginAsAdmin(testApp.request, testApp.seed);
     await enableDemoMode();
@@ -142,6 +163,10 @@ function describeSmokeFixtures() {
         username: 'left-the-guild',
         deactivatedAt: DEACTIVATED,
       });
+      await muteDiscordDms(testApp.db, roster);
+      await muteDiscordDms(testApp.db, realSameId);
+      cacheAuthUser(roster, '9000000000000000003');
+      cacheAuthUser(realSameId, '9000000000000000001');
 
       const repair = await repairSmokeFixtureUsers(
         testApp.db,
@@ -170,21 +195,35 @@ function describeSmokeFixtures() {
         discordId: '223456789012345678',
       });
       expect((await loadUser(plain)).deactivatedAt).toEqual(DEACTIVATED);
+      // Fixture row: quietDms mute dropped, stale cached auth user evicted.
+      expect(await loadPrefs(roster)).toBeUndefined();
+      expect(getCachedAuthUser(roster)).toBeNull();
+      // Non-fixture row: prefs and cache untouched.
+      expect(await loadPrefs(realSameId)).toBeDefined();
+      expect(getCachedAuthUser(realSameId)?.discordId).toBe(
+        '9000000000000000001',
+      );
     });
 
-    it('never reactivates a banned row, even one carrying a harness pair', async () => {
+    it('never touches a banned row, even one carrying a harness pair', async () => {
       const banned = await insertUser({
         username: 'smoke-user-4',
         discordId: '9000000000000000004',
         deactivatedAt: DEACTIVATED,
         bannedAt: DEACTIVATED,
       });
+      await muteDiscordDms(testApp.db, banned);
       const repair = await repairSmokeFixtureUsers(
         testApp.db,
         new Logger('spec'),
       );
       expect(repair.reactivated).toEqual([]);
-      expect((await loadUser(banned)).deactivatedAt).toEqual(DEACTIVATED);
+      expect(repair.unlinked).toEqual([]);
+      expect(await loadUser(banned)).toMatchObject({
+        deactivatedAt: DEACTIVATED,
+        discordId: '9000000000000000004',
+      });
+      expect(await loadPrefs(banned)).toBeDefined();
     });
   });
 

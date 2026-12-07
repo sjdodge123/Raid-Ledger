@@ -16,13 +16,20 @@
  * ids decode to a snowflake timestamp around the year 2083, so no real Discord
  * account can hold one; the operator id is paired with the harness-only
  * username. A real member — including on an env cloned from production — never
- * matches. Banned rows are left alone. Reached only through the DEMO_MODE +
- * JWT + admin guarded reset endpoint.
+ * matches. A banned row is not touched at all — not reactivated, not unlinked,
+ * its prefs kept — even when it carries a harness pair. Reached only through
+ * the DEMO_MODE + JWT + admin guarded reset endpoint.
+ *
+ * Each repaired row also gets its auth-cache entry evicted (the cache holds
+ * `discordId` and `deactivatedAt`) and its notification-prefs row deleted, so
+ * a `quietDms` mute from an earlier run does not outlive the link: the next
+ * run starts from default prefs and the harness re-mutes what it re-links.
  */
 import type { Logger } from '@nestjs/common';
-import { and, eq, inArray, or, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, type SQL } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
+import { invalidateAuthUser } from '../auth/auth-user-cache';
 import { reactivateUserById } from '../users/users-reactivate.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
@@ -74,7 +81,7 @@ export interface SmokeFixtureRepair {
 /**
  * Reactivate deactivated harness fixture users and unlink their synthetic
  * snowflakes (setup re-links the operator with `quietDms`; an unlinked roster
- * user can no longer be DM'd at all).
+ * user can no longer be DM'd at all). Banned rows are excluded in SQL.
  */
 export async function repairSmokeFixtureUsers(
   db: Db,
@@ -84,21 +91,33 @@ export async function repairSmokeFixtureUsers(
     .select({
       id: schema.users.id,
       deactivatedAt: schema.users.deactivatedAt,
-      bannedAt: schema.users.bannedAt,
     })
     .from(schema.users)
-    .where(smokeFixtureIdentityWhere());
+    .where(and(smokeFixtureIdentityWhere(), isNull(schema.users.bannedAt)));
   const repair: SmokeFixtureRepair = { reactivated: [], unlinked: [] };
   for (const row of rows) {
-    if (row.bannedAt !== null || row.deactivatedAt === null) continue;
+    if (row.deactivatedAt === null) continue;
     await reactivateUserById(db, row.id, logger);
     repair.reactivated.push(row.id);
   }
   repair.unlinked = rows.map((r) => r.id);
-  if (repair.unlinked.length === 0) return repair;
+  await unlinkFixtureRows(db, repair.unlinked);
+  return repair;
+}
+
+/**
+ * Clear the synthetic `discord_id`, drop the `quietDms` prefs row (back to
+ * defaults) and evict each row's cached auth user. `ids` come only from the
+ * exact-pair, non-banned SELECT above.
+ */
+async function unlinkFixtureRows(db: Db, ids: number[]): Promise<void> {
+  if (ids.length === 0) return;
   await db
     .update(schema.users)
     .set({ discordId: null, updatedAt: new Date() })
-    .where(inArray(schema.users.id, repair.unlinked));
-  return repair;
+    .where(inArray(schema.users.id, ids));
+  await db
+    .delete(schema.userNotificationPreferences)
+    .where(inArray(schema.userNotificationPreferences.userId, ids));
+  for (const id of ids) invalidateAuthUser(id);
 }
