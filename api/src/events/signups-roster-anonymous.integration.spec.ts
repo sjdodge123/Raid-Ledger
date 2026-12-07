@@ -147,13 +147,19 @@ async function testAnonConfirmedAndNotNotified() {
   ]);
   expect(res.status).toBe(200);
   expect((await getSignup(anon.id))?.confirmationStatus).toBe('confirmed');
-  // Positive control: the linked member's new-assignment notification lands.
+  // Positive control: the linked member's own new-assignment row lands.
+  // ROK-2427 diagnostic: every assertion compares {type, userId} per row, so
+  // a failure names each notification's writer (TDB:4513/4688).
+  const seen = async () =>
+    (await testApp.db.select().from(schema.notifications)).map((r) => ({
+      type: r.type,
+      userId: r.userId,
+    }));
   await waitFor(async () => {
-    const rows = await testApp.db.select().from(schema.notifications);
-    expect(rows.length).toBeGreaterThan(0);
+    expect(await seen()).toContainEqual(expect.objectContaining({ userId }));
   });
-  const rows = await testApp.db.select().from(schema.notifications);
-  expect(rows.map((r) => r.userId)).toEqual(rows.map(() => userId));
+  const rows = await seen();
+  expect(rows).toEqual(rows.map((r) => ({ type: r.type, userId })));
 }
 
 async function testDuplicateSignupIdRejected() {
