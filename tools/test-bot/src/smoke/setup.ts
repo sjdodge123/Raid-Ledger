@@ -73,7 +73,9 @@ async function setupOperatorIdentity(
     throw new Error('Smoke setup needs a third demo user to act as operator');
   }
   console.log(`  Linking operator identity to demo user ${operator.id} (${operator.username})...`);
-  await linkDiscord(api, operator.id, SMOKE_OPERATOR_DISCORD_ID, 'SmokeOperator');
+  // ROK-2421: synthetic snowflake — mute its DMs so a fan-out cannot 10013
+  // and deactivate the operator mid-run.
+  await linkDiscord(api, operator.id, SMOKE_OPERATOR_DISCORD_ID, 'SmokeOperator', { quietDms: true });
   await api.patch(`/users/${operator.id}/role`, { role: 'operator' });
   return { discordId: SMOKE_OPERATOR_DISCORD_ID, userId: operator.id };
 }

@@ -127,6 +127,41 @@ describe('demo-test-core.helpers - prefs, Discord link, game-time confirmation',
     expect(updated).toEqual(user);
   });
 
+  it('linkDiscordForTest leaves notification prefs alone by default', async () => {
+    db.returning.mockResolvedValue([{ id: 3 }]);
+    await linkDiscordForTest(db as unknown as Db, 3, 'd-1', 'smoke');
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
+  it('linkDiscordForTest with quietDms mutes Discord DMs in the same transaction (ROK-2421)', async () => {
+    db.returning.mockResolvedValue([{ id: 3 }]);
+    await linkDiscordForTest(db as unknown as Db, 3, 'd-1', 'smoke', true);
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    expect(db.insert).toHaveBeenCalledTimes(1);
+    const firstValues = db.values.mock.calls[0]?.[0] as
+      | { userId: number; channelPrefs: Record<string, { discord: boolean }> }
+      | undefined;
+    expect(firstValues?.userId).toBe(3);
+    const stillOn = NOTIFICATION_TYPES.filter(
+      (t) => firstValues?.channelPrefs[t]?.discord !== false,
+    );
+    expect(stillOn).toEqual([]);
+  });
+
+  it('linkDiscordForTest with quietDms skips the mute when no user matched', async () => {
+    db.returning.mockResolvedValue([]);
+    const updated = await linkDiscordForTest(
+      db as unknown as Db,
+      3,
+      'd-1',
+      'smoke',
+      true,
+    );
+    expect(updated).toBeUndefined();
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
   it('clearGameTimeConfirmationForTest nulls the confirmation column', async () => {
     await clearGameTimeConfirmationForTest(db as unknown as Db, 3);
     expect(db.set).toHaveBeenCalledWith({ gameTimeConfirmedAt: null });
