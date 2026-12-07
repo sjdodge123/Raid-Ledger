@@ -330,7 +330,12 @@ let adminToken: string;
 
 /** Seed (or re-seed) the two fixture games. Idempotent by design. */
 async function seedFixtures(token: string): Promise<PlayerCountFixtures> {
-    const res = (await apiPost(token, '/admin/test/seed-player-count-games')) as {
+    // The fixtures ride an AI-curated discover row, which `/games/discover`
+    // omits while the AI plugin is off (ROK-2426). Install is a no-op (400)
+    // when already installed; activate is a no-op when already active.
+    await apiPost(token, '/admin/plugins/ai/install');
+    await apiPost(token, '/admin/plugins/ai/activate');
+    const res =(await apiPost(token, '/admin/test/seed-player-count-games')) as {
         soloGameId?: number;
         partyGameId?: number;
     } | null;

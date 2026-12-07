@@ -50,6 +50,10 @@ import {
   type OptionalViewer,
 } from './igdb-personalization.helpers';
 import { parseBatchIds } from './igdb-batch.util';
+import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
+
+/** The plugin that owns the AI-curated discover rows (ROK-2426). */
+const AI_PLUGIN_SLUG = 'ai';
 
 import { defined } from '../common/defined.helpers';
 import {
@@ -71,6 +75,7 @@ export class IgdbController {
     private readonly igdbService: IgdbService,
     private readonly itadService: ItadService,
     private readonly settingsService: SettingsService,
+    private readonly plugins: PluginRegistryService,
   ) {}
 
   /** GET /games/search -- Search for games by name. */
@@ -113,7 +118,12 @@ export class IgdbController {
   async discoverGames(
     @Req() req: OptionalViewer,
   ): Promise<GameDiscoverResponseDto> {
-    return buildPersonalizedDiscover(this.igdbService, viewerIdOf(req));
+    // AI-curated rows are AI plugin data: hidden while it is off (ROK-2426).
+    return buildPersonalizedDiscover(
+      this.igdbService,
+      viewerIdOf(req),
+      this.plugins.isActive(AI_PLUGIN_SLUG),
+    );
   }
 
   // GET /games/configured lives in `games-registry.controller.ts` (ROK-1407).

@@ -9,6 +9,7 @@ import { IgdbService } from './igdb.service';
 import { ItadPriceService } from '../itad/itad-price.service';
 import { ItadService } from '../itad/itad.service';
 import { SettingsService } from '../settings/settings.service';
+import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
 import { ITAD_PRICE_SYNC_QUEUE } from '../itad/itad-price-sync.constants';
 
 function describeIgdbController() {
@@ -70,6 +71,7 @@ function describeIgdbController() {
         { provide: ItadPriceService, useValue: {} },
         { provide: ItadService, useValue: {} },
         { provide: SettingsService, useValue: {} },
+        { provide: PluginRegistryService, useValue: { isActive: () => true } },
         {
           provide: getQueueToken(ITAD_PRICE_SYNC_QUEUE),
           useValue: { add: jest.fn() },
