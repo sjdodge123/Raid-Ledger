@@ -13,6 +13,11 @@ describe('linkResultToast', () => {
         ['linked=error&provider=google&message=Unlink%20your%20current%20Google%20account%20first',
             { kind: 'error', text: 'Unlink your current Google account first' }],
         ['linked=success&provider=steam', { kind: 'success', text: 'Discord account linked successfully!' }],
+        // ROK-2411 (V6): Twitch verification has its own copy; the error is the server's message.
+        ['linked=success&provider=twitch', { kind: 'success', text: 'Twitch channel verified' }],
+        ['linked=error&provider=twitch&message=That%20Twitch%20account%20is%20already%20verified%20by%20another%20player.',
+            { kind: 'error', text: 'That Twitch account is already verified by another player.' }],
+        ['linked=error&provider=twitch', { kind: 'error', text: 'Could not verify your Twitch account' }],
     ])('%s', (query, expected) => {
         expect(at(query)).toEqual(expected);
     });

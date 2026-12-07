@@ -10,6 +10,10 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { DEPARTURE_PROMOTE_BUTTON_IDS } from '../discord-bot.constants';
 import { createDmEmbed, type DmEmbed } from '../embeds/embed-chrome.helpers';
 import { NOTIFICATION_EMBED_AUTHORS } from '../../notifications/notification-embed.helpers';
+import {
+  escapeDmName,
+  neutraliseMaskedLinks,
+} from '../../notifications/notification-embed.discord-text';
 
 /**
  * Build the DM card telling an event creator that a slot opened up.
@@ -39,7 +43,7 @@ export function buildDepartureEmbed(
   })
     .setTitle('Slot Vacated')
     .setDescription(
-      `**${departedName}** departed from the **${vacatedRole}** slot (position ${vacatedPosition}) in **${eventTitle}**.\n\nWould you like to promote a bench player to fill it?`,
+      `**${escapeDmName(departedName)}** departed from the **${vacatedRole}** slot (position ${vacatedPosition}) in **${neutraliseMaskedLinks(eventTitle)}**.\n\nWould you like to promote a bench player to fill it?`,
     );
 }
 

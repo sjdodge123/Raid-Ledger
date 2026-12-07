@@ -52,6 +52,23 @@ function playConditions(playtimeMin?: number, playHistory?: string): SQL[] {
 }
 
 /**
+ * Interest sources to scan when the caller picked none (ROK-2404). Playtime
+ * and play history live only on `steam_library` rows, which the heart
+ * allowlist excludes — so a playtime/play-history filter with no source
+ * defaults to the Steam library instead of returning nobody.
+ */
+function defaultSourceList(
+  playtimeMin?: number,
+  playHistory?: string,
+): string[] {
+  const steamOnly =
+    (playtimeMin ?? 0) > 0 ||
+    playHistory === 'played_recently' ||
+    playHistory === 'played_ever';
+  return steamOnly ? ['steam_library'] : HEART_SOURCES;
+}
+
+/**
  * Build WHERE conditions for game interest queries (ROK-821: multi-source,
  * playtime, playHistory, role). ROK-2332: Steam-derived filters drop
  * members whose show_activity is off, unless `viewer` is an admin or them.
@@ -65,7 +82,10 @@ function buildGameInterestConditions(
   role?: string,
   viewer?: ShowActivityViewer,
 ) {
-  const sourceList = sources && sources.length > 0 ? sources : HEART_SOURCES;
+  const sourceList =
+    sources && sources.length > 0
+      ? sources
+      : defaultSourceList(playtimeMin, playHistory);
   const filters = { sources, playtimeMin, playHistory };
   return and(
     eq(schema.gameInterests.gameId, gameId),

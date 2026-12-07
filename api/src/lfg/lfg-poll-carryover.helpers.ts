@@ -3,9 +3,10 @@
  * (`lfg_intents.converted_to_poll_id = <match id>`) keeps each member's
  * hand character + roles when the poll locks in.
  *
- * Only character/roles are carried (§7 Q1): the instance and roster are NOT
- * set on the poll-locked event in v1 — the poll schema has no
- * `contentInstances`/`slotConfig`. The read is an enrichment: no adapter
+ * This file carries character/roles only. ROK-2372: the group's instance,
+ * roster and title come from `lfg-poll-group.helpers.ts` (expired lock-in:
+ * server-applied; form lock-in: web pre-fill via the match detail's
+ * `lfgGroup`, the body wins). The read is an enrichment: no adapter
  * (plugin off, non-grouped game), no converted hands or a failed read all
  * give an empty map, never a dropped voter or a failed lock-in.
  */

@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { eq, and, isNull } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
+import { rosterJoinOnSignupInEvent } from './roster-assignment-scope.helpers';
 import { BenchPromotionService } from './bench-promotion.service';
 import { insertAssignment } from './signup-allocation.helpers';
 
@@ -47,10 +48,7 @@ async function findTentativeCandidate(
       preferredRoles: schema.eventSignups.preferredRoles,
     })
     .from(schema.eventSignups)
-    .leftJoin(
-      schema.rosterAssignments,
-      eq(schema.eventSignups.id, schema.rosterAssignments.signupId),
-    )
+    .leftJoin(schema.rosterAssignments, rosterJoinOnSignupInEvent())
     .where(
       and(
         eq(schema.eventSignups.eventId, eventId),
@@ -168,10 +166,7 @@ async function findConfirmedCandidate(
       preferredRoles: schema.eventSignups.preferredRoles,
     })
     .from(schema.eventSignups)
-    .leftJoin(
-      schema.rosterAssignments,
-      eq(schema.eventSignups.id, schema.rosterAssignments.signupId),
-    )
+    .leftJoin(schema.rosterAssignments, rosterJoinOnSignupInEvent())
     .where(
       and(
         eq(schema.eventSignups.eventId, eventId),

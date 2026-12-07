@@ -143,6 +143,9 @@ describe('useAuth identity change — clears the whole query cache (ROK-1599, RO
         ['notifications', 20, 0],
         ['notifications', 'unread-count'],
         ['me', 'characters', 1],
+        // ROK-2398: signed-in-only game price and Twitch streams go with the session.
+        ['games', 'pricing', 7, 1],
+        ['games', 'streams', 7, 1],
     ];
     const userA = { id: 1, username: 'A', discordId: '1', displayName: null, avatar: null, customAvatarUrl: null, onboardingCompletedAt: null };
     const userB = { ...userA, id: 2, username: 'B', discordId: '2' };

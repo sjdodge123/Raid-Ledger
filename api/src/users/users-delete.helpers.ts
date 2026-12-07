@@ -86,6 +86,9 @@ export const WIPE_BY_COLUMN: readonly WipeTarget[] = [
     column: schema.hubNotificationMutes.userId,
   },
   { table: schema.feedback, column: schema.feedback.userId },
+  // ROK-2410: a player's streaming channel links (CASCADE) — personal profile
+  // data; a ban+wipe keeps the users row, so they are wiped explicitly.
+  { table: schema.userStreamLinks, column: schema.userStreamLinks.userId },
   {
     table: schema.wowClassicQuestProgress,
     column: schema.wowClassicQuestProgress.userId,

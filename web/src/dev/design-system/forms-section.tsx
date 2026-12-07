@@ -19,6 +19,7 @@ import { Suspense, lazy, useState, type JSX } from 'react';
 import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../components/ui/button';
 import { Field } from '../../components/ui/field';
+import { StatusChip } from '../../components/ui/status-chip';
 import { Input } from '../../components/ui/input';
 import { PasswordInput } from '../../components/ui/password-input';
 import { Select } from '../../components/ui/select';
@@ -75,6 +76,11 @@ function FieldStates(): JSX.Element {
             <StateFrame label="Field + Input — inline error" note="role=alert text-danger; aria-invalid paints the border.">
                 <Field label="Event name" error="Give the event a name." className="w-full">
                     <Input defaultValue="" />
+                </Field>
+            </StateFrame>
+            <StateFrame label="Field + Input — locked (ROK-2411)" note="A value bound elsewhere: readOnly, dashed border, no fill; trailing holds a StatusChip; the hint names the action that changes it.">
+                <Field label="Twitch" hint="Linked to your Twitch account. Unlink to change it." className="w-full">
+                    <Input value="brambleshot" locked trailing={<span className="flex items-center pr-2"><StatusChip tone="success" title="Verified">Verified</StatusChip></span>} />
                 </Field>
             </StateFrame>
             <StateFrame label="Field + Input — disabled">

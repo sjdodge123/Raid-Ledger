@@ -19,9 +19,9 @@ import { RemindersSection } from './shared/reminders-section';
 import { SchedulingOverflowNotice } from './scheduling-overflow-notice';
 import { InheritedHubLine } from './inherited-hub-line';
 import { InvitePreviewLine } from './invite-preview-line';
-import type { FormState, FormErrors, EventFormProps } from './create-event-form.types';
+import type { FormState, FormErrors, EventFormProps, LockInPrefill, RosterPrefill } from './create-event-form.types';
 import { ERROR_FIELD_MAP } from './create-event-form.types';
-import { getInitialState, validateForm, buildSlotConfig, computeRecurrenceCount, buildSubmitDto } from './create-event-form.utils';
+import { getInitialState, validateForm, buildSlotConfig, computeRecurrenceCount, buildSubmitDto, applyLockInPrefill, rosterPrefillPatch } from './create-event-form.utils';
 import { FormSection, TemplatesBar, WhenSection, SaveTemplateBar, FormFooter } from './create-event-form-sections';
 
 function loadTemplateIntoForm(config: TemplateConfigDto, setForm: React.Dispatch<React.SetStateAction<FormState>>) {
@@ -104,6 +104,7 @@ function useCreateEventFormState(
     schedulingMatchId?: number | null, copyFromEvent?: EventResponseDto | null,
     initialGuildId: number | null = null, schedulingLineupId?: number | null,
     initialInstances?: Record<string, unknown>[], inviteCharacterIds: string[] = [],
+    lockInPrefill: LockInPrefill = {},
 ) {
     const resolved = useTimezoneStore((s) => s.resolved);
     const tzAbbr = getTimezoneAbbr(resolved);
@@ -113,6 +114,8 @@ function useCreateEventFormState(
         if (!editEvent && initialGuildId !== null) state.guildId = initialGuildId;
         // ROK-2215: a plan link's dungeon.
         if (!editEvent && initialInstances?.length) state.selectedInstances = initialInstances;
+        // ROK-2372: an LFG-born poll's lock-in — its instance name and roster shape.
+        if (!editEvent) applyLockInPrefill(state, lockInPrefill);
         if (!editEvent && initialGame) {
             state.game = initialGame as FormState['game'];
             // A copy source already carries the previous event's own slot count
@@ -144,10 +147,10 @@ function useCreateEventFormState(
     return { form, setForm, errors, setErrors, bench, registryGameId, interestCount, interestLoading, mutation, tpl, endTimePreview, recurrenceCount, updateField, resolved, tzAbbr, inviteIds, setInviteIds };
 }
 
-export function CreateEventForm({ event: editEvent, seriesScope, initialGame, initialStartTime, schedulingMatchId, schedulingLineupId, followupForEventId, copyFromEvent, initialGuildId, initialInstances, inviteCharacterIds, inviteNames }: EventFormProps = {}) {
+export function CreateEventForm({ event: editEvent, seriesScope, initialGame, initialStartTime, schedulingMatchId, schedulingLineupId, followupForEventId, copyFromEvent, initialGuildId, initialInstances, inviteCharacterIds, inviteNames, initialTitle, initialRoster }: EventFormProps = {}) {
     const isEditMode = !!editEvent;
     const navigate = useNavigate();
-    const s = useCreateEventFormState(editEvent, seriesScope, initialGame, initialStartTime, schedulingMatchId, copyFromEvent, initialGuildId ?? null, schedulingLineupId, initialInstances, inviteCharacterIds);
+    const s = useCreateEventFormState(editEvent, seriesScope, initialGame, initialStartTime, schedulingMatchId, copyFromEvent, initialGuildId ?? null, schedulingLineupId, initialInstances, inviteCharacterIds, { title: initialTitle, roster: initialRoster });
     // ROK-1893 P3: the hub of the poll being locked in (its guildId deep-link param).
     const pollHubId = schedulingMatchId != null ? initialGuildId ?? null : null;
 
@@ -156,7 +159,7 @@ export function CreateEventForm({ event: editEvent, seriesScope, initialGame, in
             <TemplatesBar templates={s.tpl.templates} onLoad={(c) => loadTemplateIntoForm(c, s.setForm)} onDelete={(id) => s.tpl.deleteTemplateMutation.mutate(id)} />
             <GameContentSection form={s.form} setForm={s.setForm} errors={s.errors} setErrors={s.setErrors}
                 registryGameId={s.registryGameId} isEditMode={isEditMode} interestCount={s.interestCount} interestLoading={s.interestLoading} pollHubId={pollHubId}
-                planPrefill={!isEditMode && !copyFromEvent && (initialInstances?.length ?? 0) > 0} />
+                planPrefill={!isEditMode && !copyFromEvent && (initialInstances?.length ?? 0) > 0} rosterPrefill={isEditMode ? null : initialRoster ?? null} />
             <div className="border-t border-edge-subtle" />
             <WhenSection form={s.form} errors={s.errors} isEditMode={isEditMode} tzAbbr={s.tzAbbr}
                 endTimePreview={s.endTimePreview} recurrenceCount={s.recurrenceCount} updateField={s.updateField} setErrors={s.setErrors} />
@@ -187,7 +190,7 @@ function HubFieldSlot({ gameId, guildId, setForm, dropUnlisted }: {
     return <PluginSlot name="event-create:hub-field" context={{ gameId, guildId, onGuildChange, dropUnlisted }} />;
 }
 
-function GameContentSection({ form, setForm, errors, setErrors, registryGameId, isEditMode, interestCount, interestLoading, pollHubId, planPrefill }: {
+function GameContentSection({ form, setForm, errors, setErrors, registryGameId, isEditMode, interestCount, interestLoading, pollHubId, planPrefill, rosterPrefill }: {
     form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>;
     registryGameId: number | null | undefined;
     errors: FormErrors; setErrors: React.Dispatch<React.SetStateAction<FormErrors>>;
@@ -197,9 +200,12 @@ function GameContentSection({ form, setForm, errors, setErrors, registryGameId, 
     pollHubId: number | null;
     /** ROK-2215: a fresh plan-prefilled dungeon — its auto-picked type applies the type's defaults. */
     planPrefill: boolean;
+    /** ROK-2372: a lock-in's roster shape outranks the auto-matched type's defaults (a manual type pick still applies them). */
+    rosterPrefill: RosterPrefill | null;
 }) {
     const onEventTypeIdChange = useCallback((id: number | null) => setForm((prev) => ({ ...prev, eventTypeId: id })), [setForm]);
     const onEventTypeDefaults = useCallback((defaults: Partial<SlotState>) => setForm((prev) => ({ ...prev, ...defaults })), [setForm]);
+    const onAutoMatchDefaults = useCallback((defaults: Partial<SlotState>) => setForm((prev) => ({ ...prev, ...defaults, ...(rosterPrefill ? rosterPrefillPatch(rosterPrefill) : {}) })), [setForm, rosterPrefill]);
 
     return (
         <FormSection title="Game & Content">
@@ -221,7 +227,7 @@ function GameContentSection({ form, setForm, errors, setErrors, registryGameId, 
                 onTitleChange={(title, isAuto) => { setForm((prev) => ({ ...prev, title, titleIsAutoSuggested: isAuto })); if (!isAuto && errors.title) setErrors((prev) => { const next = { ...prev }; delete next.title; return next; }); }}
                 onDescriptionChange={(description, isAuto) => setForm((prev) => ({ ...prev, description, descriptionIsAutoSuggested: isAuto }))}
                 onSelectedInstancesChange={(instances) => setForm((prev) => ({ ...prev, selectedInstances: instances }))}
-                onEventTypeDefaults={onEventTypeDefaults} autoMatchAppliesDefaults={planPrefill}
+                onEventTypeDefaults={onEventTypeDefaults} autoMatchAppliesDefaults={planPrefill} onAutoMatchDefaults={onAutoMatchDefaults} autoMatchPlayerCount={rosterPrefill ? rosterPrefill.tank + rosterPrefill.healer + rosterPrefill.dps : null}
                 interestCount={interestCount} interestLoading={interestLoading}
                 slotBetween={<><div className="border-t border-edge-subtle -mx-0" /><h3 className="text-sm font-semibold text-muted uppercase tracking-wider">Details</h3></>}
             />

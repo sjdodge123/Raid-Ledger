@@ -119,6 +119,10 @@ make_stub_bin() {
 #!/usr/bin/env bash
 [[ -n "${STUB_DOCKER_ARGV_FILE:-}" ]] && echo "$*" >>"$STUB_DOCKER_ARGV_FILE"
 if [[ "$1" == "exec" && "$*" == *"redis-cli ping"* ]]; then echo "PONG"; fi
+# Answer the allinone health probe too: without it, a branch whose diff
+# carries container files sent every --fleet invoke through the full 120 s
+# _wait_for_container_health poll (TDB T1).
+if [[ "$1" == "exec" && "$*" == *"/health"* ]]; then echo '{"status":"ok"}'; fi
 exit 0
 EOF
     cat >"$stub_dir/npm" <<'EOF'
@@ -416,7 +420,10 @@ assert_out_matches 'Tools unit tests \(mcp servers\)' "Tools unit row"
 assert_out_matches 'Integration tests \(api\)' "Integration row"
 assert_out_matches 'Migration validation' "Migration row"
 assert_out_matches 'Container startup' "Container row"
-assert_out_matches 'Playwright \(desktop \+ mobile\)' "Playwright row"
+# Prefix only: validate-ci.sh relabels the row by the branch's real e2e scope
+# ("…, no specs in scope" / "…, scoped: N specs"), so the full label depends on
+# the diff this test happens to run on (TDB:4768).
+assert_out_matches 'Playwright \(desktop \+ mobile' "Playwright row"
 assert_out_matches 'Discord smoke \(companion bot\)' "Discord row"
 
 # TDB:1455 — E2E_SCOPE=none was overridden by --fleet's IMPLIED e2e_mode=on, and

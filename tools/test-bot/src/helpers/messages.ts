@@ -30,6 +30,8 @@ export interface SimpleEmbed {
   footer: string | null;
   thumbnail: string | null;
   timestamp: string | null;
+  /** The title link (ROK-2412). Optional so hand-built fixtures stay valid. */
+  url?: string | null;
 }
 
 export interface SimpleComponent {
@@ -72,6 +74,7 @@ export function toSimpleMessage(msg: Message): SimpleMessage {
       footer: e.footer?.text ?? null,
       thumbnail: e.thumbnail?.url ?? null,
       timestamp: e.timestamp,
+      url: e.url,
     })),
     components: msg.components.flatMap((row) => {
       if (!('components' in row)) return [];

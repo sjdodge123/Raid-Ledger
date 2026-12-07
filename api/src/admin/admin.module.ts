@@ -55,6 +55,7 @@ import { DemoTestJoinPostController } from './demo-test-join-post.controller';
 import { SlashCommandTestController } from './slash-command-test.controller';
 import { ItadSettingsController } from './itad-settings.controller';
 import { CooptimusSettingsController } from './cooptimus-settings.controller';
+import { TwitchRedirectUriController } from './twitch-redirect-uri.controller';
 import { DemoDataSettingsController } from './demo-data-settings.controller';
 import { CooptimusModule } from '../cooptimus/cooptimus.module';
 import { CommunityInsightsSettingsController } from './settings-community-insights.controller';
@@ -134,6 +135,7 @@ import { EVENT_PLANS_QUEUE } from '../events/event-plans.service';
     AdminController,
     AdminSettingsController,
     AdminBlizzardSettingsController,
+    TwitchRedirectUriController,
     AdminSessionController,
     AdminGamesController,
     BrandingController,

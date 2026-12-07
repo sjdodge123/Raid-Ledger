@@ -10,6 +10,7 @@ import {
   pruneConfigForPurpose,
   type BindingPurpose,
 } from "@raid-ledger/contract";
+import { purposeTakesGame } from "./binding-form.helpers";
 
 function toInitialGame(binding: ChannelBindingDto): IgdbGameDto | null {
   if (binding.gameId == null) return null;
@@ -65,7 +66,7 @@ export function useBindingConfigForm(binding: ChannelBindingDto) {
     // Codex P2: saving as General Lobby CLEARS the game explicitly — the
     // field is hidden for lobbies, so a silently-kept game would be
     // uneditable and contradict the form copy ("Voice, no game = lobby").
-    const effectiveGameId = finalPurpose === "general-lobby" ? null : gameId;
+    const effectiveGameId = purposeTakesGame(finalPurpose) ? gameId : null;
     if (effectiveGameId !== (binding.gameId ?? null))
       dto.gameId = effectiveGameId;
     return dto;

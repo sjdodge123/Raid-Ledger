@@ -23,8 +23,13 @@ afterEach(() => {
     usePluginStore.setState({ activeSlugs: new Set() });
 });
 
+// ROK-2407: ids 3 (retail WoW) and 9 (BG3) feed the class-icon slot's "is this a WoW game" check.
 vi.mock('../../hooks/use-game-registry', () => ({
-    useGameRegistry: () => ({ games: [{ id: 7, slug: 'world-of-warcraft-forever' }], isLoading: false, error: null }),
+    useGameRegistry: () => ({
+        games: [{ id: 7, slug: 'world-of-warcraft-forever' }, { id: 3, slug: 'world-of-warcraft' }, { id: 9, slug: 'baldurs-gate-3' }],
+        isLoading: false,
+        error: null,
+    }),
 }));
 
 vi.mock('../../plugins/wow/lib/profession-icons', () => ({
@@ -179,7 +184,7 @@ describe('CharacterCardCompact — Forever portrait from portraitGameId (event a
 
 /** ROK-2359: class icon + profession pills are WoW plugin slots, so they hide while the plugin is inactive. */
 describe('CharacterCardCompact — WoW class icon / professions slots (ROK-2359)', () => {
-    const character = () => makeCharacter({ class: 'Mage', professions: PROFESSIONS_TAILORING });
+    const character = () => makeCharacter({ gameId: 3, class: 'Mage', professions: PROFESSIONS_TAILORING });
 
     it('renders the class icon and the pills while the WoW plugin is active', () => {
         activateWowPlugin();
@@ -193,5 +198,30 @@ describe('CharacterCardCompact — WoW class icon / professions slots (ROK-2359)
         expect(container.querySelector('img[src="https://render.example/class.jpg"]'), 'no class icon when blizzard is off').toBeNull();
         expect(document.querySelector('[title="Tailoring 450/450"]'), 'no profession pill when blizzard is off').toBeNull();
         expect(screen.getByText('Mage')).toBeInTheDocument();
+    });
+});
+
+/** ROK-2407: the class-icon slot renders only when the card's game is a WoW game. */
+describe('CharacterCardCompact — class icon only for a WoW game (ROK-2407)', () => {
+    beforeEach(activateWowPlugin);
+    const classIcon = (c: HTMLElement) => c.querySelector('img[src="https://render.example/class.jpg"]');
+    const flat = { id: 'c2', name: 'Shadowheart', avatarUrl: null, className: 'Paladin' };
+
+    it('a non-WoW character whose class shares a WoW name gets no icon, but keeps the class name', () => {
+        const { container } = renderWithProviders(<CharacterCardCompact character={makeCharacter({ gameId: 9, gameVariant: null, class: 'Paladin' })} />);
+        expect(classIcon(container), 'BG3 Paladin has no WoW class icon').toBeNull();
+        expect(screen.getByText('Paladin')).toBeInTheDocument();
+    });
+
+    it('a flat-props attendee card on a WoW event shows the icon (game from portraitGameId)', () => {
+        const { container } = renderWithProviders(<CharacterCardCompact {...flat} portraitGameId={3} />);
+        expect(classIcon(container), 'icon for the WoW event').not.toBeNull();
+    });
+
+    it('a flat-props attendee card on a non-WoW event, or with no game, shows no icon', () => {
+        const { container } = renderWithProviders(<CharacterCardCompact {...flat} portraitGameId={9} />);
+        expect(classIcon(container), 'BG3 event').toBeNull();
+        const { container: noGame } = renderWithProviders(<CharacterCardCompact {...flat} />);
+        expect(classIcon(noGame), 'no game id').toBeNull();
     });
 });

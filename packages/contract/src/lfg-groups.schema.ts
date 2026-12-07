@@ -67,3 +67,21 @@ export const LfgRoleCountsSchema = z.object({
   dps: z.number().int().nonnegative(),
 });
 export type LfgRoleCounts = z.infer<typeof LfgRoleCountsSchema>;
+
+/**
+ * ROK-2372: the LFG group a scheduling poll was converted from, as the poll's
+ * match detail exposes it (`MatchDetailResponseSchema.lfgGroup`). Derived at
+ * read time from the converted hands' `group_key` through the active plugin
+ * adapter — never stored on the poll. Drives the create-event pre-fill.
+ */
+export const LfgPollGroupSchema = z.object({
+  key: LfgGroupKeySchema,
+  /** Adapter label ("The Deadmines"). */
+  label: z.string(),
+  kind: LfgGroupKindSchema,
+  /** The roster the group's instance implies (dungeon 1/1/3); absent when none. */
+  rosterShape: LfgRoleCountsSchema.optional(),
+  /** Catalogue instance ids for the event's `contentInstances` pre-fill. */
+  contentInstanceIds: z.array(z.number().int().positive()),
+});
+export type LfgPollGroupDto = z.infer<typeof LfgPollGroupSchema>;

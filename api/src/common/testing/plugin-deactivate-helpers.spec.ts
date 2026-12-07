@@ -189,6 +189,7 @@ describe('ROK-2369 deactivate inventory', () => {
       ['ValheimSteamLinkListener', { handleLinked: () => undefined }],
       ['ValheimClaimSuggestListener', { onBotConnected: () => undefined }],
       ['ServerHubMembershipService', { onPresenceChanged: () => undefined }],
+      ['StreamAnnounceListener', { handleWentLive: () => undefined }],
     ]);
     const inv = checkedHandlerTargets(raw, index);
     const dir = 'plugins/valheim/armory/identity';
@@ -204,6 +205,10 @@ describe('ROK-2369 deactivate inventory', () => {
       [`${ai}/providers/ollama-setup.service.ts#onPluginInstalled`, 'direct'],
       [
         'plugins/pelican/hub/server-hub-membership.service.ts#onPresenceChanged',
+        'direct',
+      ],
+      [
+        'plugins/twitch/announce/stream-announce.listener.ts#handleWentLive',
         'direct',
       ],
       [`${dir}/valheim-claim-suggest.listener.ts#onBotConnected`, 'callback'],
