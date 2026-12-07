@@ -105,6 +105,14 @@ export class EventPlanningSubjectPosts {
   }
 
   /**
+   * ROK-2419 F3: a poll post reopened (back on the fallback, or rescheduled)
+   * gets its live embed re-rendered through the coalesced card sync.
+   */
+  async refreshPollCard(matchId: number): Promise<void> {
+    await this.embedSync.enqueue(matchId);
+  }
+
+  /**
    * The poll's live post while the poll is still on the planning path; a
    * poll since hub-tagged or made private gets null and its post is made
    * due now (the sweep closes it). Never creates.

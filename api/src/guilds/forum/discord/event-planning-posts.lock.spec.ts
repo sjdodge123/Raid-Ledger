@@ -52,16 +52,17 @@ function setup(rows: DueRow[]) {
   const service = { syncEvent: jest.fn().mockResolvedValue(undefined) };
   const starters = { restore: jest.fn().mockResolvedValue(true) };
   const pings = { schedule: jest.fn().mockResolvedValue(true) };
+  const subjects = { refreshPollCard: jest.fn().mockResolvedValue(undefined) };
   const sweep = new EventPlanningPostsLockSweep(
     fakeDb(rows),
     gateway as unknown as HubForumDiscordEventLockGateway,
     client as unknown as DiscordBotClientService,
     service as unknown as EventPlanningPostsService,
-    {} as EventPlanningSubjectPosts,
+    subjects as unknown as EventPlanningSubjectPosts,
     starters as unknown as EventForumStarterCards,
     pings as unknown as HubForumDiscordSignupPingQueue,
   );
-  return { sweep, gateway, service, pings };
+  return { sweep, gateway, service, pings, subjects };
 }
 
 const due = (over: Partial<DueRow>): DueRow => ({
@@ -92,6 +93,29 @@ describe('ROK-2314 MINOR-1: a reopened registry event post re-arms its flush', (
     await sweep.sweepEvent(42, NOW);
     expect(gateway.setReadOnly).toHaveBeenCalledTimes(1);
     expect(pings.schedule).not.toHaveBeenCalled();
+  });
+
+  it('ROK-2419 F3: a poll reopen re-renders its card', async () => {
+    const { sweep, gateway, subjects } = setup([due({ subjectKind: 'poll' })]);
+    expect(await sweep.sweepEvent(42, NOW)).toBe(1);
+    expect(gateway.setReadOnly).toHaveBeenCalledWith('9', false);
+    expect(subjects.refreshPollCard).toHaveBeenCalledWith(42);
+  });
+
+  it.each<[string, Partial<DueRow>]>([
+    ['a poll close', { subjectKind: 'poll', locked: false }],
+    ['a lineup reopen', { subjectKind: 'lineup' }],
+    ['an event reopen', {}],
+  ])('ROK-2419 F3: %s re-renders no poll card', async (_, over) => {
+    const { sweep, subjects } = setup([due(over)]);
+    await sweep.sweepEvent(42, NOW);
+    expect(subjects.refreshPollCard).not.toHaveBeenCalled();
+  });
+
+  it('ROK-2419 F3: a failing poll card refresh still counts the reopen', async () => {
+    const { sweep, subjects } = setup([due({ subjectKind: 'poll' })]);
+    subjects.refreshPollCard.mockRejectedValueOnce(new Error('redis down'));
+    expect(await sweep.sweepEvent(42, NOW)).toBe(1);
   });
 
   it('a reopen Discord refused schedules no flush', async () => {
