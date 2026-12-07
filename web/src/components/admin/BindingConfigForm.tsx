@@ -5,6 +5,7 @@ import type {
 import {
   isTextPurpose,
   QUICK_PLAY_ANNOUNCE_HELP,
+  QUICK_PLAY_SERIES_EDIT_ERROR,
 } from "@raid-ledger/contract";
 import { purposeTakesGame } from "./binding-form.helpers";
 import {
@@ -132,6 +133,11 @@ export function BindingConfigForm({
         value={f.purpose}
         onChange={f.setPurpose}
       />
+      {f.seriesQuickPlay && (
+        <p className="text-sm text-danger" role="alert">
+          {QUICK_PLAY_SERIES_EDIT_ERROR}
+        </p>
+      )}
       {showGameField && (
         <GameField
           id={gameFieldId}
@@ -148,7 +154,7 @@ export function BindingConfigForm({
         </p>
       )}
       <FormActions
-        saveDisabled={showGameError || saveLocked}
+        saveDisabled={showGameError || f.seriesQuickPlay || saveLocked}
         isSaving={isSaving}
         onCancel={onCancel}
       />

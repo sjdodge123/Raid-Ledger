@@ -43,6 +43,10 @@ export function useBindingConfigForm(binding: ChannelBindingDto) {
   const gameId = game?.id ?? null;
   const violation = classifyBindingTriple(channelType, purpose, gameId);
   const gameRequired = violation?.code === "BINDING_MONITOR_REQUIRES_GAME";
+  // ROK-2413: a series binding is never saved as Quick Play Announcements
+  // (the API refuses it too); the form says why and holds Save.
+  const seriesQuickPlay =
+    purpose === "quick-play-announcements" && binding.recurrenceGroupId != null;
 
   // Clearing the game auto-derives the purpose (voice → General Lobby) so the
   // triple stays valid without the operator touching the purpose select (AC6).
@@ -78,6 +82,7 @@ export function useBindingConfigForm(binding: ChannelBindingDto) {
     game,
     handleGameChange,
     gameRequired,
+    seriesQuickPlay,
     violation,
     channelType,
     gameId,
