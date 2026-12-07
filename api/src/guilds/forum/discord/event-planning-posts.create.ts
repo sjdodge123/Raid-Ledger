@@ -99,9 +99,6 @@ export class EventPlanningPostCreator {
       tagIds,
       ...(draft.card ? { card: draft.card } : {}),
     });
-    // WIP ROK-2427 falsification: widen the create-to-record window.
-    const flk = Number(process.env.FLK_MARKSENT_DELAY_MS ?? '2500');
-    if (flk > 0) await new Promise((r) => setTimeout(r, flk));
     return this.record(draft, forum.forumId, threadId);
   }
 
