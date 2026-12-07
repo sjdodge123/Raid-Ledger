@@ -35,7 +35,11 @@ export async function getAiSuggestions(
     `/lineups/${lineupId}/suggestions${query}`,
   );
 
-  if (response.status === 503) return { kind: 'unavailable' };
+  // 503 = no LLM provider; 403 = the AI plugin was switched off while this
+  // tab was open (PluginActiveGuard, ROK-2399). Both mean "unavailable".
+  if (response.status === 503 || response.status === 403) {
+    return { kind: 'unavailable' };
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: 'Request failed' }));
     throw new Error(
