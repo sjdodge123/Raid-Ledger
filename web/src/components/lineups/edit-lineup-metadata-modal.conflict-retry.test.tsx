@@ -26,8 +26,9 @@ function mockMetadataPatch(): Array<Record<string, unknown>> {
     const bodies: Array<Record<string, unknown>> = [];
     server.use(
         http.patch(`${API_BASE}/lineups/7/metadata`, async ({ request }) => {
-            const body = (await request.json()) as Record<string, unknown>;
-            bodies.push(body);
+            const raw: unknown = await request.json();
+            if (typeof raw !== 'object' || raw === null) throw new Error('non-object PATCH body');
+            bodies.push(Object.fromEntries(Object.entries(raw)));
             if (bodies.length === 1) return HttpResponse.json({ message: CONFLICT }, { status: 409 });
             return HttpResponse.json({ id: 7 });
         }),
