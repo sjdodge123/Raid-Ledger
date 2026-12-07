@@ -51,10 +51,7 @@ import {
 } from './igdb-personalization.helpers';
 import { parseBatchIds } from './igdb-batch.util';
 import { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
-
-/** The plugin that owns the AI-curated discover rows (ROK-2426). */
-const AI_PLUGIN_SLUG = 'ai';
-
+import { AI_MANIFEST } from '../plugins/ai';
 import { defined } from '../common/defined.helpers';
 import {
   gameActivityForViewer,
@@ -122,7 +119,7 @@ export class IgdbController {
     return buildPersonalizedDiscover(
       this.igdbService,
       viewerIdOf(req),
-      this.plugins.isActive(AI_PLUGIN_SLUG),
+      this.plugins.isActive(AI_MANIFEST.id),
     );
   }
 

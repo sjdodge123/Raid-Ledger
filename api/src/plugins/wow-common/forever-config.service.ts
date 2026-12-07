@@ -34,9 +34,7 @@ import {
   setWowheadResolverEnabled,
 } from './wowhead-item/wowhead-resolver.settings';
 import { isForeverArmoryImportEnabled } from './forever-armory-switch';
-
-/** The plugin that owns the Forever config (ROK-1969 / ROK-2426). */
-const BLIZZARD_PLUGIN_SLUG = 'blizzard';
+import { WOW_COMMON_MANIFEST } from './manifest';
 
 /** The default prefix or the stored alias: both persist as an absent key. */
 function isDefaultPrefix(prefix: string): boolean {
@@ -111,11 +109,12 @@ export class ForeverConfigService implements OnModuleInit {
 
   /**
    * Point the resolver at the new prefix and drop realm state for old + new.
-   * Inert while the Blizzard plugin is off (ROK-2426).
+   * Inert while the Blizzard plugin is off (ROK-2426). Defence in depth: the
+   * only emitter is the PluginActiveGuard-ed PUT, so this never skips today.
    */
   @OnEvent(WOW_FOREVER_CONFIG_UPDATED)
   handleConfigUpdated(payload: WowForeverConfigUpdatedPayload): void {
-    if (!this.registry.isActive(BLIZZARD_PLUGIN_SLUG)) return;
+    if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) return;
     try {
       const previous = getForeverNamespacePrefix();
       setForeverNamespacePrefix(payload.namespacePrefix);
