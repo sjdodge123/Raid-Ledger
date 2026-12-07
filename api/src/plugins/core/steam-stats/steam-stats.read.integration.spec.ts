@@ -5,7 +5,7 @@
  * the list) — a WoW fixture row needs realm/roster columns this spec does
  * not otherwise touch.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
   SteamHubStatsResponseSchema,
   type SteamHubStatsResponse,
@@ -158,6 +158,25 @@ async function playtime(
   await testApp.db
     .insert(schema.gameInterests)
     .values({ userId, gameId, source, playtimeForever: minutes });
+}
+
+/** Each matching interest row's playtime_forever. */
+async function minutesOf(
+  userId: number,
+  gameId: number,
+  source: string,
+): Promise<(number | null)[]> {
+  const rows = await testApp.db
+    .select({ minutes: schema.gameInterests.playtimeForever })
+    .from(schema.gameInterests)
+    .where(
+      and(
+        eq(schema.gameInterests.userId, userId),
+        eq(schema.gameInterests.gameId, gameId),
+        eq(schema.gameInterests.source, source),
+      ),
+    );
+  return rows.map((r) => r.minutes);
 }
 
 async function read(g: number, who: Who): Promise<SteamHubStatsResponse> {
@@ -406,10 +425,13 @@ describe('GET /hubs/:guildId/steam-stats — Steam account changes (Codex P2)', 
 });
 
 describe('GET /hubs/:guildId/steam-stats — replaced account playtime (Codex P2)', () => {
-  it("I13 — after A→B, A's steam_library hours are not shown as B's; other games' rows are untouched", async () => {
+  it("I13 — after A→B, A's steam_library hours are not shown as B's; other games' rows, B's hub-game row and A's manual row are untouched", async () => {
     await playtime(a.id, gameId, 'steam_library', 1234);
     const other = await makeGame('i13-other-game', null);
     await playtime(a.id, other, 'steam_library', 77);
+    // TDB L3704: the purge is scoped to A's steam_library rows only.
+    await playtime(b.id, gameId, 'steam_library', 555);
+    await playtime(a.id, gameId, 'manual', 42);
     const next = '76561199000000998';
     await testApp.db
       .update(schema.users)
@@ -418,14 +440,17 @@ describe('GET /hubs/:guildId/steam-stats — replaced account playtime (Codex P2
     const events = testApp.app.get(EventEmitter2);
     await announceSteamLinkChange(events, a.id, '76561199000000101', next);
     const body = available(await read(hub, b));
-    const kept = await testApp.db
-      .select({ minutes: schema.gameInterests.playtimeForever })
-      .from(schema.gameInterests)
-      .where(eq(schema.gameInterests.gameId, other));
     expect({
       hubGame: body.members.find((m) => m.userId === a.id)?.playtimeMinutes,
-      otherGame: kept.map((r) => r.minutes),
-    }).toEqual({ hubGame: null, otherGame: [77] });
+      otherGame: await minutesOf(a.id, other, 'steam_library'),
+      bHubGame: await minutesOf(b.id, gameId, 'steam_library'),
+      aManual: await minutesOf(a.id, gameId, 'manual'),
+    }).toEqual({
+      hubGame: null,
+      otherGame: [77],
+      bHubGame: [555],
+      aManual: [42],
+    });
   });
 });
 
