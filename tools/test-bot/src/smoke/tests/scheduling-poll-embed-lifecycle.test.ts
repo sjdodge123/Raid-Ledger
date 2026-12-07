@@ -10,6 +10,8 @@
  *      (S3-AC3).
  *   4. Lock in → the card links `View poll ↗`; only an OPEN poll ever says
  *      `Vote now` (ROK-1607 AC3, asserted on all three endings here).
+ *   5. Lock in, then cancel the created event → the SAME message is edited
+ *      to `■ EVENT CANCELLED`, slate, with no voting intro (ROK-2418).
  *
  * The lock-in half (`LOCKED IN · <time>` + linked event leaves RESCHEDULING)
  * lives in `reschedule-poll-lockin.test.ts` next to the ROK-1392 regression.
@@ -31,11 +33,19 @@ import {
   waitForEmbedUpdate,
 } from '../../helpers/polling.js';
 import type { SimpleEmbed, SimpleMessage } from '../../helpers/messages.js';
-import { awaitProcessing, channelForGame, deleteEvent } from '../fixtures.js';
+import {
+  awaitProcessing,
+  cancelEvent,
+  channelForGame,
+  deleteEvent,
+} from '../fixtures.js';
 import type { SmokeTest, TestContext } from '../types.js';
 
 /** Author-line separator the embed helpers render (`·`). */
 const SEP = '·';
+
+/** The slate `done` bar a terminal card wears (ROK-2418 EVENT CANCELLED). */
+const SYSTEM_SLATE = 0x64748b;
 
 interface CreatePollResponse {
   id: number;
@@ -94,6 +104,15 @@ async function waitForCard(
   put: PollUnderTest,
   check: (e: SimpleEmbed) => boolean,
 ): Promise<SimpleEmbed> {
+  return (await waitForCardMessage(ctx, put, check)).card;
+}
+
+/** As `waitForCard`, also returning the Discord message that carries it. */
+async function waitForCardMessage(
+  ctx: TestContext,
+  put: PollUnderTest,
+  check: (e: SimpleEmbed) => boolean,
+): Promise<{ msg: SimpleMessage; card: SimpleEmbed }> {
   const matches = (m: SimpleMessage): boolean => {
     const card = cardOf(put, m);
     return card !== undefined && check(card);
@@ -105,7 +124,7 @@ async function waitForCard(
   );
   const card = cardOf(put, msg);
   if (!card) throw new Error(`Poll card ${put.href} vanished after match`);
-  return card;
+  return { msg, card };
 }
 
 /** Suggest a slot a week out (auto-votes as the admin); returns the slot. */
@@ -330,9 +349,75 @@ const lockedInDropsTheVoteLink: SmokeTest = {
   },
 };
 
+/**
+ * ROK-2418 — cancelling the event a poll locked in re-renders the card in
+ * place: BullMQ embed job → `editEmbed` on the SAME channel message (AC3),
+ * author `■ EVENT CANCELLED · <time>` on the slate bar (AC1/AC2), and no
+ * voting intro or vote CTA. The jest specs prove the render and the
+ * trigger; only this case proves the edit lands on Discord.
+ */
+const eventCancelGreysTheLockedInCard: SmokeTest = {
+  name: 'ROK-2418: cancelling a locked-in poll\'s event edits its card to EVENT CANCELLED, slate',
+  category: 'embed',
+  async run(ctx) {
+    const put = await createPoll(ctx);
+    let eventId: number | undefined;
+    try {
+      await awaitProcessing(ctx.api);
+      await pollForEmbed(
+        put.channelId,
+        (m) => cardOf(put, m) !== undefined,
+        ctx.config.timeoutMs,
+      );
+      const slot = await suggestSlot(ctx, put); // a week out → lockable
+      await awaitProcessing(ctx.api);
+      await waitForCard(ctx, put, openWithVoters(1));
+
+      const created = await ctx.api.post<{ eventId: number }>(
+        `/lineups/${put.poll.lineupId}/schedule/${put.poll.id}/create-event`,
+        { slotId: slot.id },
+      );
+      eventId = created.eventId;
+      await awaitProcessing(ctx.api);
+      const locked = await waitForCardMessage(ctx, put, (e) =>
+        (e.author ?? '').includes('LOCKED IN'),
+      );
+
+      await cancelEvent(ctx.api, eventId);
+      await awaitProcessing(ctx.api);
+      const { msg, card } = await waitForCardMessage(ctx, put, (e) =>
+        (e.author ?? '').startsWith('■ EVENT CANCELLED'),
+      );
+
+      if (msg.id !== locked.msg.id) {
+        throw new Error(
+          `AC3: expected the card edited in place (message ${locked.msg.id}), got a new message ${msg.id}`,
+        );
+      }
+      if (card.color !== SYSTEM_SLATE) {
+        throw new Error(
+          `AC2: expected slate 0x${SYSTEM_SLATE.toString(16)}, got ${card.color === null ? 'null' : `0x${card.color.toString(16)}`}`,
+        );
+      }
+      assertIncludes(card, 'but that event was cancelled', 'AC1 cancelled line');
+      assertIncludes(card, `[View poll ↗](`, 'AC3 poll link kept');
+      assertExcludes(
+        card,
+        'Vote for the best time to play!',
+        'AC1: a cancelled event\'s card must drop the voting intro',
+      );
+      assertExcludes(card, 'Vote now', 'a cancelled event must not invite a vote');
+    } finally {
+      if (eventId !== undefined) await deleteEvent(ctx.api, eventId);
+      await archive(ctx, put);
+    }
+  },
+};
+
 export const schedulingPollEmbedLifecycleTests: SmokeTest[] = [
   voteMovesTheCount,
   cancelShowsReason,
   expiredShowsLeadingTime,
   lockedInDropsTheVoteLink,
+  eventCancelGreysTheLockedInCard,
 ];
