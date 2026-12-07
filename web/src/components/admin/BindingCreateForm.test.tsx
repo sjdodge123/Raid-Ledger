@@ -240,3 +240,16 @@ describe("BindingCreateForm — Stream Announcements (ROK-2412)", () => {
     });
   });
 });
+
+describe("BindingCreateForm — no Stream Announcements purpose (ROK-2415 AC5)", () => {
+  it("never offers stream-announcements for a text channel", () => {
+    renderOpen();
+    fireEvent.change(channelSelect(), { target: { value: "t-1" } });
+    const values = purposeOptions().map(([value]) => value);
+    expect(values).not.toContain("stream-announcements");
+    expect(purposeOptions()).toEqual([
+      ["game-announcements", "Announcements"],
+      ["quick-play-announcements", "Quick Play Announcements"],
+    ]);
+  });
+});

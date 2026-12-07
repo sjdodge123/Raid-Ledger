@@ -1,6 +1,8 @@
 /**
- * ROK-2412 — the bot announces in a bound `stream-announcements` channel when
- * an opted-in, Twitch-verified player goes live.
+ * ROK-2412 / ROK-2415 — the bot announces in the Stream Announcements Channel
+ * (an admin setting on Discord → Channels, `PUT /plugins/twitch/admin/
+ * stream-announce-channel`; the `stream-announcements` binding is gone) when an
+ * opted-in, Twitch-verified player goes live. With no channel set, nothing posts.
  *
  * CI has no Twitch keys and the companion bot can never stream, so the test
  * marks a seeded fixture user's Twitch link verified (ROK-2411 fixture) and
@@ -8,25 +10,26 @@
  * after the announcer finished. From the event down — eligibility, dedupe,
  * the embed and the Discord send — it is the real path.
  *
- * Binds ONE existing non-default, non-pool text channel (never a new channel,
- * ROK-1623). Every title carries a per-run token and the channel is snapshotted
+ * Points the setting at ONE existing non-default, non-pool text channel (never
+ * a new channel, ROK-1623) and restores the prior value afterwards. Every title carries a per-run token and the channel is snapshotted
  * before acting, so another run's posts in the shared guild cannot satisfy an
  * assertion. Deterministic polling only — no fixed-delay waits.
  */
 import { pollForEmbed, snapshotMessageIds } from '../../helpers/polling.js';
 import { readLastMessages, type SimpleMessage } from '../../helpers/messages.js';
 import { SmokeAssertionError } from '../assert.js';
-import { assertConditionNeverMet, createBinding, deleteBinding } from '../fixtures.js';
+import { assertConditionNeverMet } from '../fixtures.js';
 import { seedFixtureUser } from '../fixtures-lfg.js';
 import {
   emitTwitchWentLive,
   setTwitchVerifiedLink,
   type TwitchWentLive,
 } from '../fixtures-twitch.js';
-import { listBindings, nonPoolFixtures } from '../quick-play-bindings.js';
+import { nonPoolFixtures } from '../quick-play-bindings.js';
 import type { DiscordChannel, SmokeTest, TestContext } from '../types.js';
 
-const STREAM_PURPOSE = 'stream-announcements';
+/** ROK-2415: the single go-live channel setting (admin, twitch plugin). */
+const STREAM_CHANNEL_PATH = '/plugins/twitch/admin/stream-announce-channel';
 /** Fixture slot no other smoke uses (3..7 are taken). */
 const FIXTURE_SLOT = 8;
 /** The fixture answers after the send, so a short window is enough. */
@@ -39,11 +42,15 @@ function randomDigits(n: number): string {
   return out;
 }
 
-/** Drop every stream-announcements row — a crashed earlier run, or teardown. */
-async function sweepStreamBindings(ctx: TestContext): Promise<void> {
-  for (const row of await listBindings(ctx.api)) {
-    if (row.bindingPurpose === STREAM_PURPOSE) await deleteBinding(ctx.api, row.id);
-  }
+/** The current Stream Announcements Channel (null when unset). */
+async function getStreamChannel(ctx: TestContext): Promise<string | null> {
+  const body = await ctx.api.get<{ channelId?: unknown }>(STREAM_CHANNEL_PATH);
+  return typeof body.channelId === 'string' ? body.channelId : null;
+}
+
+/** Set (or clear, with null) the Stream Announcements Channel. */
+async function setStreamChannel(ctx: TestContext, channelId: string | null): Promise<void> {
+  await ctx.api.put(STREAM_CHANNEL_PATH, { channelId });
 }
 
 /** The first candidate text channel of the Quick Play smokes' set. */
@@ -126,6 +133,8 @@ async function runStreamAnnounce(ctx: TestContext, channel: DiscordChannel): Pro
   await setTwitchVerifiedLink(ctx.api, { ...link, announceOptIn: true });
   try {
     await announceThenRefuse(ctx, channel, link, run);
+    await setTwitchVerifiedLink(ctx.api, { ...link, announceOptIn: true });
+    await clearedChannelPostsNothing(ctx, channel, link, run);
   } finally {
     // Leave the fixture user unverified (ROK-2411 route; opt-in goes false too).
     await user.api
@@ -162,25 +171,45 @@ async function announceThenRefuse(
   await assertNoMore(channel, before, optedOut.title, 0, '(d) opted-out player announced');
 }
 
+/** (e) channel cleared → an opted-in, verified go-live posts nothing. */
+async function clearedChannelPostsNothing(
+  ctx: TestContext,
+  channel: DiscordChannel,
+  link: Pick<TwitchWentLive, 'userId' | 'twitchUserId' | 'login'>,
+  run: string,
+): Promise<void> {
+  await setStreamChannel(ctx, null);
+  const before = await snapshotMessageIds(channel.id);
+  const live: TwitchWentLive = {
+    ...link,
+    displayName: `RLSmoke${run}`,
+    streamId: randomDigits(14),
+    startedAt: new Date().toISOString(),
+    title: `ROK-2415 smoke no-channel ${run}`,
+    gameName: 'Smoke Test Game',
+  };
+  await emitTwitchWentLive(ctx.api, live);
+  await assertNoMore(channel, before, live.title, 0, '(e) announced with no channel set');
+}
+
 const streamAnnounce: SmokeTest = {
-  name: 'ROK-2412: go-live announcement posts once in the stream-announcements channel',
+  name: 'ROK-2415: go-live announcement posts once in the Stream Announcements Channel',
   category: 'embed',
   // Serial: it posts into a shared non-pool text channel that parallel tests
-  // may watch, and it sweeps every stream-announcements row.
+  // may watch, and it changes the instance-wide Stream Announcements Channel.
   serial: true,
   async run(ctx) {
     const channel = await pickChannel(ctx);
-    await sweepStreamBindings(ctx);
+    const prior = await getStreamChannel(ctx);
     try {
-      await createBinding(ctx.api, {
-        channelId: channel.id,
-        channelType: 'text',
-        purpose: STREAM_PURPOSE,
-      });
+      await setStreamChannel(ctx, channel.id);
+      if ((await getStreamChannel(ctx)) !== channel.id) {
+        throw new SmokeAssertionError(`(a) Stream Announcements Channel did not save #${channel.name}`);
+      }
       await runStreamAnnounce(ctx, channel);
     } finally {
-      // Ids come from the API, so a half-run test still cleans up.
-      await sweepStreamBindings(ctx).catch(() => {});
+      // Put back whatever the instance had before (null clears it).
+      await setStreamChannel(ctx, prior).catch(() => {});
     }
   },
 };
