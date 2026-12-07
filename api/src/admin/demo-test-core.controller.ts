@@ -79,7 +79,10 @@ export class DemoTestCoreController {
     }
   }
 
-  /** Link a Discord ID to a user -- DEMO_MODE only (smoke tests). */
+  /**
+   * Link a Discord ID to a user -- DEMO_MODE only (smoke tests). Optional
+   * `quietDms: true` mutes the user's Discord DMs in the same transaction.
+   */
   @Post('link-discord')
   @HttpCode(HttpStatus.OK)
   async linkDiscordForTest(
@@ -90,6 +93,7 @@ export class DemoTestCoreController {
       parsed.userId,
       parsed.discordId,
       parsed.username,
+      parsed.quietDms ?? false,
     );
     return { success: true, user };
   }

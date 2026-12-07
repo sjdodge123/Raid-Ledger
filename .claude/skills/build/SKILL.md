@@ -45,6 +45,10 @@ A new Zod schema + matching backend route + matching UI = `standard`. Don't prom
 
 When in doubt, run `standard` first — Lead can escalate mid-story if the dev hits real architectural ambiguity (and that should be rare).
 
+### Codex plan review (conditional — ROK-2302, operator 2026-12-07)
+
+After the spec is approved (1e/1f) and before any dev or test agent spawns (2d/2e), the Lead runs the gate in `/lead` §4 step 3b: **only** for a `standard`/`full` story that plans ≥2 implementation lanes or spans >1 layer **AND** hits a trigger — (a) callers/readers outside the diff · (b) Discord thread/post lifecycle · (c) migration/backfill · (d) interleavings (claim-then-send, lock, timer/grace job, state machine) · (e) rl-infra/deploy/CI/entrypoint blast radius · (f) module relocation or rule-doc fallout. Never for `light`/trivial, UI/CSS/a11y-only or test/flake-only stories. The Lead runs `security-review --plan <spec>` as a background Bash job; P1/P2 findings change the spec before any agent starts. Whoever writes the spec (the Lead in 1e, or the 2b planner) records `plan-review: yes/no (<trigger>)` in its header.
+
 ---
 
 ## Pipeline Order & Gates
@@ -52,6 +56,7 @@ When in doubt, run `standard` first — Lead can escalate mid-story if the dev h
 ```
 Requirements Interview (plan mode, if spec incomplete)
   → Linear "In Progress" (1h)
+  → Codex plan review (conditional — see "Codex plan review" above; before any dev agent)
   → E2E Test Agent writes FAILING test (2d — TDD)
   → Dev builds to pass test (2e)
   → CI → Deploy review env (fleet when available, local fallback; no push) → Playwright → Chrome MCP e2e (Lead-driven, mandatory)

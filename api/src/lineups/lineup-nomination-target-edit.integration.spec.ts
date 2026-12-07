@@ -393,6 +393,41 @@ function describeNominationTargetEdit() {
     ).not.toBeNull();
   });
 
+  it('the pinned ms-precision compare alone arms when the live recount is already at target (ROK-2422)', async () => {
+    const a = await createMember('pin-a');
+    const b = await createMember('pin-b');
+    const lineupId = await createLineup(75);
+    const games = await createGames(16);
+    await nominateAll(lineupId, games.slice(0, 14), a, b);
+    // Fixture: unarmed at 14/20 = 70%, below its 75% target. `updated_at`
+    // keeps its insert-time microsecond value.
+    await testApp.db
+      .update(schema.communityLineups)
+      .set({ nominationTargetBelowSeenAt: null })
+      .where(eq(schema.communityLineups.id, lineupId));
+    const snapshot = await readRow(lineupId);
+
+    // Two nominations land before the arm write (16/20 = 80%). Nominating
+    // never bumps `updated_at`, so the snapshot's pin still matches, but the
+    // fallback's live recount sits above target and would NOT arm.
+    await testApp.db.insert(schema.communityLineupEntries).values(
+      games.slice(14).map((g) => ({
+        lineupId,
+        gameId: g.id,
+        nominatedBy: b.userId,
+      })),
+    );
+    expect((await readRow(lineupId)).updatedAt).toEqual(snapshot.updatedAt);
+
+    const result = await evaluateNominationTarget(testApp.db, snapshot, 14, 1);
+    expect(result.ready).toBe(false);
+
+    // Only the pinned stamp can have written this.
+    expect(
+      (await readRow(lineupId)).nominationTargetBelowSeenAt,
+    ).not.toBeNull();
+  });
+
   it('an evaluation still arms after an unrelated edit bumps updated_at (round 5 fallback)', async () => {
     const a = await createMember('bump-a');
     const b = await createMember('bump-b');

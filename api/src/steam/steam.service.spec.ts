@@ -76,7 +76,7 @@ describe('SteamService', () => {
       // fetchExistingSteamInterests
       mockDb.where.mockResolvedValueOnce([]);
       // insert interests returns
-      mockDb.returning.mockResolvedValueOnce([{ id: 10 }]);
+      mockDb.execute.mockResolvedValueOnce([{ id: 10 }]);
 
       const result = await service.syncLibrary(1);
 
@@ -98,7 +98,7 @@ describe('SteamService', () => {
       // fetchExistingSteamInterests
       mockDb.where.mockResolvedValueOnce([]);
       // insert returns
-      mockDb.returning.mockResolvedValueOnce([{ id: 10 }]);
+      mockDb.execute.mockResolvedValueOnce([{ id: 10 }]);
 
       const result = await service.syncLibrary(1);
 
@@ -125,7 +125,7 @@ describe('SteamService', () => {
       // fetchExistingSteamInterests
       mockDb.where.mockResolvedValueOnce([]);
       // insert interests returns
-      mockDb.returning.mockResolvedValueOnce([{ id: 10 }]);
+      mockDb.execute.mockResolvedValueOnce([{ id: 10 }]);
 
       // syncLibrary should return immediately without waiting for ITAD
       const result = await service.syncLibrary(1);
@@ -189,7 +189,7 @@ describe('SteamService', () => {
       // fetchExistingSteamInterests
       mockDb.where.mockResolvedValueOnce([]);
       // insert interests returns
-      mockDb.returning.mockResolvedValueOnce([{ id: 10 }]);
+      mockDb.execute.mockResolvedValueOnce([{ id: 10 }]);
 
       // Should not throw even though ITAD errors
       const result = await service.syncLibrary(1);

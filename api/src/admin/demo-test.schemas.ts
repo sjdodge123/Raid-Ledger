@@ -6,6 +6,8 @@ export const LinkDiscordSchema = z.object({
   userId: z.number().int().positive(),
   discordId: z.string().regex(/^\d{17,20}$/, 'Invalid Discord ID format'),
   username: z.string().min(1).max(100),
+  /** ROK-2421: mute every Discord DM for a synthetic-snowflake fixture user. */
+  quietDms: z.boolean().optional(),
 });
 
 /**

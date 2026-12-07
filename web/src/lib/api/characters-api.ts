@@ -40,7 +40,7 @@ export async function updateCharacter(
     dto: UpdateCharacterDto,
 ): Promise<CharacterDto> {
     return fetchApi(
-        `/users/me/characters/${characterId}`,
+        `/users/me/characters/${encodePathSegment(characterId)}`,
         { method: 'PATCH', body: JSON.stringify(dto) },
         CharacterSchema,
     );
@@ -51,7 +51,7 @@ export async function setMainCharacter(
     characterId: string,
 ): Promise<CharacterDto> {
     return fetchApi(
-        `/users/me/characters/${characterId}/set-main`,
+        `/users/me/characters/${encodePathSegment(characterId)}/set-main`,
         { method: 'PATCH' },
         CharacterSchema,
     );
@@ -61,7 +61,7 @@ export async function setMainCharacter(
 export async function deleteCharacter(
     characterId: string,
 ): Promise<void> {
-    return fetchApi(`/users/me/characters/${characterId}`, {
+    return fetchApi(`/users/me/characters/${encodePathSegment(characterId)}`, {
         method: 'DELETE',
     });
 }

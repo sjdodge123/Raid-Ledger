@@ -343,7 +343,11 @@ async function rok943SignupUsers(
 ) {
   // Link fake Discord IDs to 5 demo users (user[5] stays unlinked → unmarked)
   for (let i = 0; i < 5; i++) {
-    await linkDiscord(ctx.api, must(users[i], `demo user #${i}`), must(fakeIds[i], `fake id #${i}`), `smoke-user-${i}`);
+    // ROK-2421: fake ids → quietDms, or a DM fan-out 10013s and deactivates them.
+    await linkDiscord(
+      ctx.api, must(users[i], `demo user #${i}`), must(fakeIds[i], `fake id #${i}`),
+      `smoke-user-${i}`, { quietDms: true },
+    );
   }
   // Sign up all 7: dmRecipient + 6 demo users
   // discordUserId is now auto-populated from users.discordId at signup time (ROK-985)

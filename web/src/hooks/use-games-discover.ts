@@ -1,20 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
 import type { GameDiscoverResponseDto, GameDetailDto, GameStreamsResponseDto, ActivityPeriod, GameActivityResponseDto, GameNowPlayingResponseDto, PublicGameActivityResponseDto, PublicGameNowPlayingResponseDto, ItadGamePricingDto } from '@raid-ledger/contract';
-import { API_BASE_URL } from '../lib/config';
-import { getAuthToken, useAuth, useViewerCacheScope } from './use-auth';
+import { useAuth, useViewerCacheScope } from './use-auth';
 import { getGameActivity, getGameNowPlaying, getGamePricing } from '../lib/api-client';
-import { nativeFetch } from '../lib/api/native-fetch';
+import { fetchWithAuth } from '../lib/api/fetch-api';
 
-const getHeaders = () => {
-    const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-    };
-    const token = getAuthToken();
-    if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-    }
-    return headers;
-};
+/**
+ * GET `path` through `fetchWithAuth` (Bearer header when signed in, plus the
+ * single-flight 401 → refresh → retry, ROK-2424); a failure keeps the hook's message.
+ */
+async function getOrThrow<T>(path: string, errorMsg: string): Promise<T> {
+    const response = await fetchWithAuth(path);
+    if (!response.ok) throw new Error(errorMsg);
+    return response.json();
+}
+
+/**
+ * Prefix of every viewer's discover query — invalidate it when the rows the
+ * server returns change (e.g. a plugin owning a row is toggled, ROK-2426).
+ */
+export const GAMES_DISCOVER_QUERY_KEY = ['games', 'discover'] as const;
 
 /**
  * Hook for fetching game discovery rows (carousels).
@@ -23,14 +27,9 @@ export function useGamesDiscover() {
     // ROK-1314: viewer-scoped — the response carries personalization.
     const viewer = useViewerCacheScope();
     return useQuery<GameDiscoverResponseDto>({
+        // Literal, not the constant spread: viewer-scoped-cache.test.ts pins it.
         queryKey: ['games', 'discover', viewer],
-        queryFn: async () => {
-            const response = await nativeFetch(`${API_BASE_URL}/games/discover`, {
-                headers: getHeaders(),
-            });
-            if (!response.ok) throw new Error('Failed to load game discovery');
-            return response.json();
-        },
+        queryFn: () => getOrThrow('/games/discover', 'Failed to load game discovery'),
         staleTime: 1000 * 60 * 5,
     });
 }
@@ -43,13 +42,7 @@ export function useGameDetail(id: number | undefined) {
     const viewer = useViewerCacheScope();
     return useQuery<GameDetailDto>({
         queryKey: ['games', 'detail', id, viewer],
-        queryFn: async () => {
-            const response = await nativeFetch(`${API_BASE_URL}/games/${id}`, {
-                headers: getHeaders(),
-            });
-            if (!response.ok) throw new Error('Failed to load game details');
-            return response.json();
-        },
+        queryFn: () => getOrThrow(`/games/${id}`, 'Failed to load game details'),
         enabled: !!id,
         staleTime: 1000 * 60 * 10,
     });
@@ -66,13 +59,7 @@ export function useGameStreams(id: number | undefined) {
     const viewer = useViewerCacheScope();
     return useQuery<GameStreamsResponseDto>({
         queryKey: ['games', 'streams', id, viewer],
-        queryFn: async () => {
-            const response = await nativeFetch(`${API_BASE_URL}/games/${id}/streams`, {
-                headers: getHeaders(),
-            });
-            if (!response.ok) throw new Error('Failed to load streams');
-            return response.json();
-        },
+        queryFn: () => getOrThrow(`/games/${id}/streams`, 'Failed to load streams'),
         enabled: isAuthenticated && !!id,
         staleTime: 1000 * 60, // 1 minute
         refetchInterval: 60_000, // Refresh every 60 seconds

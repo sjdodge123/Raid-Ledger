@@ -11,6 +11,18 @@
 export { defined } from '../defined.helpers';
 import { defined } from '../defined.helpers';
 
+/**
+ * Returns `value`, or throws naming `label` when it is `undefined` or `null`.
+ * For a value read outside `expect(...)` that the test cannot go on without:
+ * `must(mock.calls[0], 'fetch call')[1]`, `must(row, 'verified row')`.
+ */
+export function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be present, got ${String(value)}`);
+  }
+  return value;
+}
+
 function isNonEmpty<T>(rows: readonly T[]): rows is readonly [T, ...T[]] {
   return rows.length > 0;
 }

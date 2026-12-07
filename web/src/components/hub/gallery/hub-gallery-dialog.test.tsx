@@ -70,7 +70,7 @@ const counter = (): string => screen.getByTestId('hub-gallery-viewer').querySele
 beforeEach(() => { server.use(hubMediaFileHandler, pagedHandler(ITEMS)); setDesktop(true); });
 afterEach(() => { window.matchMedia = realMatchMedia; triggers.splice(0).forEach((t) => t.remove()); });
 
-describe('HubGalleryDialog — viewer', () => {
+describe('HubGalleryDialog — viewer navigation', () => {
     it('opens at the requested index; → / ← and the buttons move; "n of N"', async () => {
         open({ index: 2 });
         expect(await caption()).toMatch(who(3));
@@ -117,7 +117,9 @@ describe('HubGalleryDialog — viewer', () => {
         expect(stage).toHaveClass('bg-media-well');
         expect(stage).not.toHaveClass('bg-backdrop');
     });
+});
 
+describe('HubGalleryDialog — viewer filter and paging', () => {
     it('Prev / Next walk only the filtered set (Deaths), paging past the loaded end', async () => {
         open({ filter: 'death', index: 0 });
         expect(await caption()).toMatch(who(1));
@@ -143,7 +145,9 @@ describe('HubGalleryDialog — viewer', () => {
         expect(await caption()).toMatch(who(1));
         expect(useHubGalleryStore.getState().filters[5]).toBe('death');
     });
+});
 
+describe('HubGalleryDialog — viewer seek by id', () => {
     it('opens the clicked picture by id even when the list moved since the strip fetched it', async () => {
         server.use(pagedHandler([hubMediaItem(31, 'screenshot'), ...ITEMS]));
         open({ index: 2, mediaId: 3 });
@@ -205,7 +209,9 @@ describe('HubGalleryDialog — viewer', () => {
         expect(await caption()).toMatch(who(3));
         expect(calls).toHaveLength(2);
     });
+});
 
+describe('HubGalleryDialog — viewer moderation and close', () => {
     it('removing the last picture of the selected kind falls the dialog filter back to All', async () => {
         const items = removable([hubMediaItem(1, 'death'), hubMediaItem(2, 'screenshot')]);
         server.use(pagedHandler(items), http.delete('http://localhost:3000/hubs/:guildId/media/:id', ({ params }) => {

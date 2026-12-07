@@ -1,7 +1,8 @@
 # Rebase-bot plan (.github/workflows/dependabot-rebase-on-main.yml).
 #
-# Input (stdin): `gh pr list --json number,headRefOid,mergeStateStatus,
-#                 autoMergeRequest,isDraft,updatedAt,statusCheckRollup`
+# Input (stdin): `gh pr list --json number,headRefOid,headRefName,
+#                 baseRefName,isCrossRepository,mergeStateStatus,autoMergeRequest,isDraft,
+#                 updatedAt,statusCheckRollup`
 # Args (`--slurpfile`, so each variable is a one-element array; an empty
 # file reads as [] and means "unknown"):
 #   $req       (--argjson) branch-protection required contexts, e.g. ["lint"]
@@ -12,7 +13,17 @@
 #              merge-base commit with main, same projections as above. The
 #              workflow fills it only for `need_base` (pass 2); {} on pass 1.
 # Output: {inflight: [string], need_base: [number],
-#          candidates: [{number, why}], skipped: [string]}
+#          candidates: [{number, why}], skipped: [string],
+#          dirty: [{number, branch, head}]}
+#
+# `dirty` lists the DIRTY PRs the workflow may merge main into when their ONLY
+# conflict is TECH-DEBT-BACKLOG.md (.github/scripts/union-merge-backlog.sh
+# decides that with git; GitHub ignores the file's merge=union attribute).
+# Same-repo branch only (the bot cannot push to a fork; a missing
+# isCrossRepository counts as a fork), based on `main` (the merge is judged
+# against main; a stacked PR on another base is left alone, and a missing
+# baseRefName counts as not main), auto-merge on, not a draft. Check state
+# is ignored: CI does not run on a conflicting PR. Lowest number first, 5 max.
 #
 # A red required context counts as "fixed by main" only if it was ALSO failing
 # at the PR's merge base (main was red there) and is SUCCESS on main's head
@@ -54,6 +65,10 @@ def states: latest | map({key: .k, value: .v}) | from_entries;
     | ($bases[.number | tostring]) as $b
     | {number,
        mss: .mergeStateStatus,
+       same_repo: (.isCrossRepository == false),
+       branch: .headRefName,
+       on_main: (.baseRefName == "main"),
+       head: .headRefOid,
        ready: (.autoMergeRequest != null and (.isDraft | not)),
        red: [$l[] | select(.v | failing)],
        pending: [$l[] | select(.v | terminal | not) | .k],
@@ -80,6 +95,7 @@ def states: latest | map({key: .k, value: .v}) | from_entries;
      | map({number, why: (if .fixed
          then "red on \(.red | map(.k) | join(",")): failing at merge-base \(.base.sha7), green on main"
          else "" end)})),
+   dirty: ([$all[] | select(.mss == "DIRTY" and .ready and .same_repo and .on_main) | {number, branch, head}] | .[:5]),
    skipped: [$all[]
      | select(.mss == "BEHIND" and ((.ready | not) or ((.red | length > 0) and (.fixed | not))))
      | . as $p
