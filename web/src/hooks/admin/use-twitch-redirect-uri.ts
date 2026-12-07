@@ -14,6 +14,10 @@ export function useTwitchRedirectUri() {
         queryKey: ['admin', 'twitch', 'redirect-uri'],
         queryFn: () => adminFetch('/admin/settings/igdb/twitch-redirect-uri'),
         enabled: !!getAuthToken(),
-        staleTime: 5 * 60_000,
+        // The server derives this from the saved Discord callback URL, which
+        // another admin panel can change. Twitch matches the value exactly, so
+        // never show a cached one: refetch every time the panel opens.
+        staleTime: 0,
+        refetchOnMount: 'always',
     });
 }
