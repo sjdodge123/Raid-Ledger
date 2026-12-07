@@ -37,10 +37,22 @@ async function waitFor(check: () => boolean, label: string): Promise<void> {
 describe('Poll card after its event is cancelled (integration, ROK-2418)', () => {
   let testApp: TestApp;
   let adminToken: string;
+  /**
+   * Stubbed before every test so neither the lock-in nor the cancel enqueues
+   * a real BullMQ embed job that would outlive the test's truncate. The
+   * render assertions call `renderMatch` directly and need no queue.
+   */
+  let fire: jest.SpyInstance<void, [matchId: number]>;
 
   beforeAll(async () => {
     testApp = await getTestApp();
     adminToken = await loginAsAdmin(testApp.request, testApp.seed);
+  });
+
+  beforeEach(() => {
+    fire = jest
+      .spyOn(testApp.app.get(SchedulingPollEmbedService), 'fireUpdateEmbed')
+      .mockImplementation(() => undefined);
   });
 
   afterEach(async () => {
@@ -123,9 +135,7 @@ describe('Poll card after its event is cancelled (integration, ROK-2418)', () =>
   it('re-renders the locked-in poll when its event is cancelled (AC5)', async () => {
     const poll = await seedPoll();
     const eventId = await lockIn(poll);
-    const fire = jest
-      .spyOn(testApp.app.get(SchedulingPollEmbedService), 'fireUpdateEmbed')
-      .mockImplementation(() => undefined);
+    fire.mockClear(); // only the cancel's re-render counts
 
     const res = await testApp.request
       .patch(`/events/${eventId}/cancel`)
@@ -164,9 +174,7 @@ describe('Poll card after its event is cancelled (integration, ROK-2418)', () =>
     const second = await seedPoll();
     const firstEvent = await lockIn(first);
     await lockIn(second);
-    const fire = jest
-      .spyOn(testApp.app.get(SchedulingPollEmbedService), 'fireUpdateEmbed')
-      .mockImplementation(() => undefined);
+    fire.mockClear(); // only the cancel's re-render counts
 
     await testApp.request
       .patch(`/events/${firstEvent}/cancel`)
