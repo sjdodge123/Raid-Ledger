@@ -13,10 +13,8 @@ import {
   truncateForDiscord,
 } from './hub-forum-discord-content';
 import { EventPostOutbound } from './hub-forum-discord-event-outbound.service';
-import {
-  hasForumStarterCard,
-  syncBornAt,
-} from './hub-forum-discord-event-outbound.queries';
+import { hasForumStarterCard } from './hub-forum-discord-event-outbound.queries';
+import { jobBornAt } from './hub-forum-discord-rebind';
 import * as links from './hub-forum-discord-links.queries';
 import {
   HubForumDiscordOutboundGateway,
@@ -146,7 +144,7 @@ export class HubForumDiscordOutboundService {
     const bound = await findBinding(this.db, change.guildId);
     const webhookId = bound?.forum.webhookId;
     if (!bound || !webhookId) return 'unbound';
-    const born = await syncBornAt(this.db, change.threadId, this.now());
+    const born = await jobBornAt(this.db, change, bound, this.now());
     if (!born || born < bound.binding.boundAt) return 'stale';
     return {
       change,
