@@ -6,83 +6,87 @@
  * Runs under the contract workspace's own vitest config
  * (`npm test -w @raid-ledger/contract`).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from "vitest";
+import { BINDING_PURPOSE_LABELS } from "../binding-copy.js";
 import {
   classifyBindingTriple,
+  isTextPurpose,
+  BindingPurposeEnum,
+  CreateChannelBindingSchema,
   deriveBindingPurpose,
   pruneConfigForPurpose,
   type BindingPurpose,
   type ChannelBindingConfig,
-} from '../channel-bindings.schema.js';
+} from "../channel-bindings.schema.js";
 
 const full: ChannelBindingConfig = {
   minPlayers: 3,
   autoClose: false,
   gracePeriod: 7,
-  notificationChannelId: 'chan-1',
+  notificationChannelId: "chan-1",
   allowJustChatting: true,
 };
 
 const keptKeys: Record<BindingPurpose, string[]> = {
-  'game-announcements': ['notificationChannelId'],
+  "game-announcements": ["notificationChannelId"],
   // ROK-1766: a text purpose — drops every voice tuning key, like announcements.
-  'quick-play-announcements': ['notificationChannelId'],
-  'game-voice-monitor': [
-    'autoClose',
-    'gracePeriod',
-    'minPlayers',
-    'notificationChannelId',
+  "quick-play-announcements": ["notificationChannelId"],
+  "game-voice-monitor": [
+    "autoClose",
+    "gracePeriod",
+    "minPlayers",
+    "notificationChannelId",
   ],
-  'lfg-board': [
-    'autoClose',
-    'gracePeriod',
-    'minPlayers',
-    'notificationChannelId',
+  "lfg-board": [
+    "autoClose",
+    "gracePeriod",
+    "minPlayers",
+    "notificationChannelId",
   ],
-  'general-lobby': [
-    'allowJustChatting',
-    'autoClose',
-    'gracePeriod',
-    'minPlayers',
-    'notificationChannelId',
+  "general-lobby": [
+    "allowJustChatting",
+    "autoClose",
+    "gracePeriod",
+    "minPlayers",
+    "notificationChannelId",
   ],
 };
 
-describe('pruneConfigForPurpose', () => {
+describe("pruneConfigForPurpose", () => {
   it.each(Object.entries(keptKeys))(
-    '%s keeps exactly %j',
+    "%s keeps exactly %j",
     (purpose, expected) => {
       const pruned = pruneConfigForPurpose(full, purpose as BindingPurpose);
       expect(Object.keys(pruned).sort()).toEqual(expected);
     },
   );
 
-  it('keeps the kept values unchanged', () => {
-    expect(pruneConfigForPurpose(full, 'general-lobby')).toEqual(full);
+  it("keeps the kept values unchanged", () => {
+    expect(pruneConfigForPurpose(full, "general-lobby")).toEqual(full);
   });
 
-  it('matches the old web form output for a game voice monitor', () => {
+  it("matches the old web form output for a game voice monitor", () => {
     const formValues = {
       minPlayers: 2,
       autoClose: true,
       gracePeriod: 5,
       allowJustChatting: false,
     };
-    expect(pruneConfigForPurpose(formValues, 'game-voice-monitor')).toEqual({
+    expect(pruneConfigForPurpose(formValues, "game-voice-monitor")).toEqual({
       minPlayers: 2,
       autoClose: true,
       gracePeriod: 5,
     });
-    expect(pruneConfigForPurpose(formValues, 'game-announcements')).toEqual({});
+    expect(pruneConfigForPurpose(formValues, "game-announcements")).toEqual({});
   });
 
-  it.each([null, undefined])('returns {} for %s input', (input) => {
-    expect(pruneConfigForPurpose(input, 'general-lobby')).toEqual({});
+  it.each([null, undefined])("returns {} for %s input", (input) => {
+    expect(pruneConfigForPurpose(input, "general-lobby")).toEqual({});
   });
 
-  it('does not mutate the input and returns a fresh object', () => {
+  it("does not mutate the input and returns a fresh object", () => {
     const input = { ...full };
-    const pruned = pruneConfigForPurpose(input, 'game-announcements');
+    const pruned = pruneConfigForPurpose(input, "game-announcements");
     expect(input).toEqual(full);
     expect(pruned).not.toBe(input);
   });
@@ -93,60 +97,84 @@ describe('pruneConfigForPurpose', () => {
  * A QP binding without a game could never match a session, so it is rejected
  * with its own code rather than silently saved.
  */
-describe('classifyBindingTriple — quick-play-announcements (ROK-1766)', () => {
-  it('accepts a text channel bound to a game (gameId 0 is a real game)', () => {
+describe("classifyBindingTriple — quick-play-announcements (ROK-1766)", () => {
+  it("accepts a text channel bound to a game (gameId 0 is a real game)", () => {
     expect(
-      classifyBindingTriple('text', 'quick-play-announcements', 42),
+      classifyBindingTriple("text", "quick-play-announcements", 42),
     ).toBeNull();
     expect(
-      classifyBindingTriple('text', 'quick-play-announcements', 0),
+      classifyBindingTriple("text", "quick-play-announcements", 0),
     ).toBeNull();
   });
 
-  it.each([null, undefined])('rejects a text binding with %s game', (g) => {
+  it.each([null, undefined])("rejects a text binding with %s game", (g) => {
     expect(
-      classifyBindingTriple('text', 'quick-play-announcements', g),
+      classifyBindingTriple("text", "quick-play-announcements", g),
     ).toEqual({
-      code: 'BINDING_QP_REQUIRES_GAME',
-      field: 'gameId',
-      message: 'A Quick Play Announcements binding must have a game.',
+      code: "BINDING_QP_REQUIRES_GAME",
+      field: "gameId",
+      message: "A Quick Play Announcements binding must have a game.",
     });
   });
 
-  it.each(['voice', 'forum'] as const)('rejects it on a %s channel', (type) => {
+  it.each(["voice", "forum"] as const)("rejects it on a %s channel", (type) => {
     const violation = classifyBindingTriple(
       type,
-      'quick-play-announcements',
+      "quick-play-announcements",
       42,
     );
-    expect(violation?.code).toBe('BINDING_PURPOSE_WRONG_CHANNEL_TYPE');
-    expect(violation?.field).toBe('bindingPurpose');
+    expect(violation?.code).toBe("BINDING_PURPOSE_WRONG_CHANNEL_TYPE");
+    expect(violation?.field).toBe("bindingPurpose");
     expect(violation?.message).toContain(
-      'Text channels use Announcements or Quick Play Announcements',
+      "Text channels use Announcements or Quick Play Announcements",
     );
   });
 
-  it('leaves the plain announcements purpose game-optional on text', () => {
+  it("leaves the plain announcements purpose game-optional on text", () => {
     expect(
-      classifyBindingTriple('text', 'game-announcements', null),
+      classifyBindingTriple("text", "game-announcements", null),
     ).toBeNull();
   });
 
-  it('is never derived — /bind cannot create it (D5)', () => {
-    for (const type of ['text', 'voice', 'forum'] as const) {
+  it("is never derived — /bind cannot create it (D5)", () => {
+    for (const type of ["text", "voice", "forum"] as const) {
       for (const game of [null, 0, 42]) {
         expect(deriveBindingPurpose(type, game)).not.toBe(
-          'quick-play-announcements',
+          "quick-play-announcements",
         );
       }
     }
   });
 });
 
-describe('pruneConfigForPurpose — quick-play-announcements (ROK-1766)', () => {
-  it('drops the voice keys a QP text channel can never use', () => {
-    expect(pruneConfigForPurpose(full, 'quick-play-announcements')).toEqual({
-      notificationChannelId: 'chan-1',
+describe("pruneConfigForPurpose — quick-play-announcements (ROK-1766)", () => {
+  it("drops the voice keys a QP text channel can never use", () => {
+    expect(pruneConfigForPurpose(full, "quick-play-announcements")).toEqual({
+      notificationChannelId: "chan-1",
     });
+  });
+});
+
+describe("stream-announcements purpose removed (ROK-2415, AC5)", () => {
+  const body = (bindingPurpose: string) => ({
+    channelId: "123456789012345678",
+    channelType: "text",
+    bindingPurpose,
+  });
+
+  it("BindingPurposeEnum rejects stream-announcements", () => {
+    expect(BindingPurposeEnum.safeParse("stream-announcements").success).toBe(
+      false,
+    );
+  });
+
+  it("CreateChannelBindingSchema rejects it; a text announcement still parses", () => {
+    expect(
+      CreateChannelBindingSchema.safeParse(body("stream-announcements"))
+        .success,
+    ).toBe(false);
+    expect(
+      CreateChannelBindingSchema.safeParse(body("game-announcements")).success,
+    ).toBe(true);
   });
 });

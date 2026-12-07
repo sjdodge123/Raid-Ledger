@@ -30,3 +30,11 @@ export const PURPOSE_OPTIONS: Record<ChannelType, PurposeOption[]> = {
 function toOptions(purposes: readonly BindingPurpose[]): PurposeOption[] {
     return purposes.map((value) => ({ value, label: BINDING_PURPOSE_LABELS[value] }));
 }
+
+/**
+ * Whether the form shows a game picker for a purpose. A General Lobby detects
+ * its game from presence, so it carries none.
+ */
+export function purposeTakesGame(purpose: BindingPurpose): boolean {
+    return purpose !== 'general-lobby';
+}

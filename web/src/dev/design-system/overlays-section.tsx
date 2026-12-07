@@ -24,6 +24,7 @@ import { Input } from '../../components/ui/input';
 import { useDirtyCloseGuard, type DirtyCloseGuard } from '../../hooks/use-dirty-close-guard';
 import { Section, StateFrame, StateGrid } from './design-system-bits';
 import { StretchedCardDemo } from './stretched-card-demo';
+import { LiveBadgeDemo } from './live-badge-demo';
 import { StackedSheetDemo } from './stacked-sheet-demo';
 import { BottomNavDemo } from './bottom-nav-demo';
 import { ShowOnceSecretDemo } from './show-once-secret-demo';
@@ -202,7 +203,7 @@ export function OverlaysSection(): JSX.Element {
         <Section
             id="overlays"
             title="Overlays and containers"
-            blurb="Modal / BottomSheet (each with a pinned footer and the dirty-close guard) / ShowOnceSecretDialog / ScrollCollapsible / stretched-button card / NavChip / CopyButton / MarkdownText / FAB / the phone bottom bar's raised Hubs circle. Buttons below open the real components."
+            blurb="Modal / BottomSheet (each with a pinned footer and the dirty-close guard) / ShowOnceSecretDialog / ScrollCollapsible / stretched-button card / LiveBadge as an external link / NavChip / CopyButton / MarkdownText / FAB / the phone bottom bar's raised Hubs circle. Buttons below open the real components."
         >
             <div data-testid="ds-overlays">
                 <StateGrid>
@@ -214,6 +215,7 @@ export function OverlaysSection(): JSX.Element {
                     <ShowOnceSecretDemo triggerClass={DEMO_BTN} />
                     <CollapsibleDemo />
                     <StretchedCardDemo />
+                    <LiveBadgeDemo />
                     <ChipsAndText />
                     <FabStatic />
                     <BottomNavDemo />

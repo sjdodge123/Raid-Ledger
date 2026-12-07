@@ -30,6 +30,7 @@ import {
   regenerateLabels,
 } from './event-plans-crud.helpers';
 import { handleRepoll, type RepollDeps } from './event-plans-time.helpers';
+import { pollMessageRef } from './event-plans-service.helpers';
 import { defined } from '../common/defined.helpers';
 
 const logger = new Logger('EventPlansOps');
@@ -140,18 +141,30 @@ export async function restartPlan(
   return toResponseDto(updated);
 }
 
-/** Fetches poll results, expiring the plan on failure. */
+/**
+ * Fetches poll results, expiring the plan on failure. A plan with no Discord
+ * poll message has no votes: an empty map (the close path then expires it as
+ * "no votes"), not a non-null assertion — mirrors `fetchResultsOrThrow`
+ * (ROK-2350, ROK-2404).
+ */
 async function fetchResultsOrExpire(
   db: PostgresJsDatabase<typeof schema>,
   discordClient: DiscordBotClientService,
   plan: PlanRow,
 ): Promise<Map<number, PollAnswerResult> | null> {
+  const ref = pollMessageRef(plan);
+  if (!ref) {
+    logger.warn(
+      `Plan ${plan.id} has no Discord poll message; closing it as no votes`,
+    );
+    return new Map();
+  }
   try {
     return await fetchPollResults(
       db,
       discordClient,
-      plan.pollChannelId!,
-      plan.pollMessageId!,
+      ref.channelId,
+      ref.messageId,
     );
   } catch (error) {
     logger.error(`Failed to fetch poll results for plan ${plan.id}:`, error);

@@ -17,6 +17,7 @@ import {
     addHubClaimProvider, clearHubClaimProviders, type HubClaimProvider,
 } from '../components/hub/claim/hub-claim-providers';
 import { addLfgGrouping, clearLfgGroupings, type LfgGrouping } from './lfg-grouping';
+import { clearProfileStreamLinks, setProfileStreamLinks, type ProfileStreamLinksParts } from './profile-stream-links';
 
 /** All plugin slot names — each corresponds to a page location */
 export type PluginSlotName =
@@ -44,7 +45,7 @@ export type PluginSlotName =
     | 'admin-settings:plugin-content'
     | 'profile:character-actions'
     | 'character-card:badges'
-    /** WoW class icon on core character/roster cards (ROK-2359); context `{ characterClass, iconClassName }`. */
+    /** WoW class icon on core character/roster cards (ROK-2359); context `{ characterClass, iconClassName, gameId }` — no icon unless `gameId` is a WoW game (ROK-2407). */
     | 'character-card:class-icon'
     /** Profession pills in a core card's meta row (ROK-2359); context `{ professions, separator? }`. */
     | 'character-card:professions'
@@ -59,7 +60,11 @@ export type PluginSlotName =
     /** Plugin sections on the game detail page (ROK-1785); context `{ gameId, gameSlug }`. */
     | 'game-detail:sections'
     /** Extra control on one Pelican admin server row (ROK-1833); context `{ serverId, gameId, serverName, inline? }` — `inline` in the ≥1024px table cell, absent in the phone card. */
-    | 'pelican-server:row-extras';
+    | 'pelican-server:row-extras'
+    /** A member's LIVE badge, an external link to their stream (ROK-2410); context `{ userId, username, placement: 'profile' | 'player-card' | 'roster' }` — `username` names the link. Signed-in only. */
+    | 'user:live-badge'
+    /** Extra channel pickers on Admin → Discord → Channels, under Lineup Channel and only while the bot is connected (ROK-2415); context `{ channels }` — the guild's text channels. */
+    | 'admin-discord-channels:selectors';
 
 export interface PluginBadgeMeta {
     /** Emoji string, or image URL (starting with "/" or "http") */
@@ -129,6 +134,12 @@ export interface PluginHandle {
      * behaviour with the same id (ownership guard); the api registers the matching adapter.
      */
     registerLfgGrouping(grouping: LfgGrouping): void;
+    /**
+     * Put this plugin's stream-link editor card and profile link icons on the profile (ROK-2410).
+     * Unlike a slot these render REGARDLESS of plugin status (links are member profile data, spec
+     * OQ1) — a plugin-gated part checks the status itself. One provider per app.
+     */
+    registerProfileStreamLinks(parts: ProfileStreamLinksParts): void;
 }
 
 /** A character-identity provider and the plugin that owns it — filtered by active plugin like a slot. */
@@ -214,6 +225,7 @@ export function registerPlugin(slug: string, badge: PluginBadgeMeta): PluginHand
         registerGgCard: (card) => addGgCard(slug, card),
         registerAdminGeneralNavItems: (items) => addAdminGeneralNavItems(slug, items),
         registerLfgGrouping: (grouping) => addLfgGrouping(slug, grouping),
+        registerProfileStreamLinks: (parts) => setProfileStreamLinks(slug, parts),
     };
 }
 
@@ -279,6 +291,7 @@ export function clearRegistry(): void {
     clearEventPlanPrefillProviders();
     clearAdminGeneralNavItems();
     clearLfgGroupings();
+    clearProfileStreamLinks();
 }
 
 /** Returns true if the icon string represents an image URL (starts with "/" or "http") */

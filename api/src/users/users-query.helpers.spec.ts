@@ -246,6 +246,72 @@ function describeFindAllByGame() {
 }
 describe('findAllByGame', describeFindAllByGame);
 
+// ─── findAllByGame — Steam filters with no source (ROK-2404) ───────────────
+
+describe('findAllByGame — playtime/play-history with no source (ROK-2404)', () => {
+  beforeEach(() => {
+    (inArray as jest.Mock).mockClear();
+  });
+
+  const sourceArgs = () =>
+    (inArray as jest.Mock).mock.calls.map((call: unknown[]) => call[1]);
+
+  it('play history alone scans the Steam library, not the heart allowlist', async () => {
+    const db = buildFindAllByGameDb({
+      countRows: [{ count: 1 }],
+      dataRows: [],
+    });
+    await findAllByGame(
+      db as never,
+      1,
+      10,
+      undefined,
+      42,
+      undefined,
+      undefined,
+      'played_ever',
+    );
+    expect(sourceArgs()).toContainEqual(['steam_library']);
+    expect(sourceArgs()).not.toContain(HEART_SOURCES);
+  });
+
+  it('a playtime minimum with an empty source list scans the Steam library', async () => {
+    const db = buildFindAllByGameDb({
+      countRows: [{ count: 1 }],
+      dataRows: [],
+    });
+    await findAllByGame(db as never, 1, 10, undefined, 42, [], 60);
+    expect(sourceArgs()).toContainEqual(['steam_library']);
+  });
+
+  it('a zero playtime minimum and no play history keep the heart allowlist', async () => {
+    const db = buildFindAllByGameDb({
+      countRows: [{ count: 1 }],
+      dataRows: [],
+    });
+    await findAllByGame(db as never, 1, 10, undefined, 42, undefined, 0);
+    expect(sourceArgs()).toContain(HEART_SOURCES);
+  });
+
+  it('play history "any" is no Steam filter and keeps the heart allowlist', async () => {
+    const db = buildFindAllByGameDb({
+      countRows: [{ count: 1 }],
+      dataRows: [],
+    });
+    await findAllByGame(
+      db as never,
+      1,
+      10,
+      undefined,
+      42,
+      undefined,
+      undefined,
+      'any',
+    );
+    expect(sourceArgs()).toContain(HEART_SOURCES);
+  });
+});
+
 // ─── findAllByGame — adversarial edge cases (ROK-804) ───────────────────────
 
 describe('findAllByGame — deduplication edge cases', () => {

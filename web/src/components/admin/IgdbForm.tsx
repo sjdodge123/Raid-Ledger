@@ -7,6 +7,7 @@ import { Field } from '../ui/field';
 import { PasswordInput, TestResultBanner, CopyableInput, FormTextField } from './admin-form-helpers';
 import { IntegrationFormActions } from './integration-form-actions';
 import { useConfirm } from '../ui/use-confirm';
+import { useTwitchRedirectUri } from '../../hooks/admin/use-twitch-redirect-uri';
 
 /** Format ISO date as relative time (e.g., "5m ago") */
 function formatRelativeTime(iso: string) {
@@ -28,18 +29,29 @@ function IgdbSetupInstructions() {
             <ol className="text-sm text-secondary mt-2 space-y-1 list-decimal list-inside">
                 <li>Go to <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground">Twitch Developer Console</a></li>
                 <li>Register or select an application</li>
+                <li>Add the OAuth Redirect URL below to the app</li>
                 <li>Copy the Client ID and generate a Client Secret</li>
-                <li>These same credentials work for both IGDB and Twitch APIs</li>
+                <li>These same credentials power game data (IGDB) and Twitch live status</li>
             </ol>
         </div>
     );
 }
 
+function RedirectUriValue() {
+    const redirect = useTwitchRedirectUri();
+    if (redirect.data) {
+        return <CopyableInput value={redirect.data.redirectUri} onCopied="OAuth Redirect URL copied!" label="OAuth Redirect URL" />;
+    }
+    if (redirect.isError) return <p className="text-sm text-muted">Could not load the redirect URL</p>;
+    return <div className="h-11 animate-pulse rounded-lg bg-panel" aria-hidden="true" />;
+}
+
+/** ROK-2415 — the server's Twitch OAuth redirect URL (never a placeholder). */
 function RedirectUriSection() {
     return (
-        <Field label="Redirect URI" className="mb-6"
-            hint="Paste into the Twitch Developer Console. Twitch requires a redirect URI when registering your app. IGDB uses client credentials, so this value isn't used — but it must be set.">
-            <CopyableInput value="http://localhost" onCopied="Redirect URI copied!" label="Redirect URI" />
+        <Field label="OAuth Redirect URL" className="mb-6"
+            hint="Add this to your Twitch app's OAuth Redirect URLs. Players use it to verify their Twitch channel.">
+            <RedirectUriValue />
         </Field>
     );
 }

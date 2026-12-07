@@ -70,7 +70,17 @@ export interface EventFormProps {
     inviteCharacterIds?: string[] | undefined;
     /** ROK-2215: the names the page resolved for `inviteCharacterIds`. */
     inviteNames?: { names: string[]; unresolved: number } | undefined;
+    /** ROK-2372 (Q4): a poll lock-in's title pre-fill (its LFG instance name). Create mode only, editable. */
+    initialTitle?: string | null | undefined;
+    /** ROK-2372 (D6): a poll lock-in's roster pre-fill (its LFG instance's shape). Create mode only, editable. */
+    initialRoster?: RosterPrefill | null | undefined;
 }
+
+/** ROK-2372: an mmo roster shape a poll lock-in pre-fills. */
+export interface RosterPrefill { tank: number; healer: number; dps: number }
+
+/** ROK-2372: what a poll lock-in pre-fills beyond the shared fields. */
+export interface LockInPrefill { title?: string | null | undefined; roster?: RosterPrefill | null | undefined }
 
 export const RECURRENCE_OPTIONS = [
     { value: '', label: 'Does not repeat' },

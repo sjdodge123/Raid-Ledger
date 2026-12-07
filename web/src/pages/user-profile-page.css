@@ -26,6 +26,8 @@
 .user-profile-avatar {
     width: 96px;
     height: 96px;
+    /* Keep the avatar round on a 375px phone: the flex row must not squeeze it. */
+    flex-shrink: 0;
     border-radius: 50%;
     object-fit: cover;
     border: 3px solid rgba(139, 92, 246, 0.5);
@@ -49,6 +51,8 @@
 
 .user-profile-info {
     flex: 1;
+    /* Let the name column shrink below its content so the archetype pill truncates. */
+    min-width: 0;
 }
 
 .user-profile-name {
@@ -56,6 +60,17 @@
     font-weight: 700;
     color: #fff;
     margin: 0 0 0.25rem;
+}
+
+/* A long username truncates with an ellipsis (full name in its title) instead of
+   running past the shrinkable name column and being cut off by the card. */
+.user-profile-name__text {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: bottom;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .user-profile-meta {
@@ -196,17 +211,13 @@
 /* Guest profile (ROK-381) */
 .user-profile-guest-note {
     font-size: 0.8125rem;
-    color: #71717a;
+    color: var(--color-muted);
     margin: 0.25rem 0 0;
     font-style: italic;
 }
 
 .user-profile-guest-actions {
     padding-top: 1rem;
-}
-
-:is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .user-profile-guest-note {
-    color: #64748b;
 }
 
 /* Skeleton Loading */

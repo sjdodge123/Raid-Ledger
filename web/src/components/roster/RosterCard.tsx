@@ -21,6 +21,7 @@ export function RosterCard({ item, onRemove, raiseControls }: RosterCardProps) {
             showRole
             onRemove={onRemove}
             raiseControls={raiseControls}
+            showLive
         />
     );
 }

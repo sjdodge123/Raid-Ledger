@@ -14,6 +14,10 @@ import { CharactersService } from '../../characters/characters.service';
 import { PugsService } from '../../events/pugs.service';
 import { createDmEmbed, type DmEmbed } from '../embeds/embed-chrome.helpers';
 import { NOTIFICATION_EMBED_AUTHORS } from '../../notifications/notification-embed.helpers';
+import {
+  escapeDmName,
+  neutraliseMaskedLinks,
+} from '../../notifications/notification-embed.discord-text';
 import type { CharacterDto } from '@raid-ledger/contract';
 import { errorMessage } from '../../common/error-format.helpers';
 import {
@@ -153,17 +157,19 @@ export function buildRoleSelectContent(
   eventTitle: string,
   characterInfo?: { name: string; role: string | null },
 ): string {
+  // ROK-2409: the character name and event title are user text.
+  const title = neutraliseMaskedLinks(eventTitle);
   if (characterInfo) {
     const roleHint = characterInfo.role
-      ? ` (current: ${characterInfo.role})`
+      ? ` (current: ${escapeDmName(characterInfo.role)})`
       : '';
-    return `Playing as **${characterInfo.name}**${roleHint} for **${eventTitle}** \u2014 select your role:`;
+    return `Playing as **${escapeDmName(characterInfo.name)}**${roleHint} for **${title}** \u2014 select your role:`;
   }
   const clientUrl = process.env.CLIENT_URL ?? '';
   const nudge = clientUrl
     ? `\nTip: [Import a character](${clientUrl}/characters) to skip this step next time.`
     : '';
-  return `Select your role for **${eventTitle}**:${nudge}`;
+  return `Select your role for **${title}**:${nudge}`;
 }
 
 /** Capitalize the first letter of a role name. */

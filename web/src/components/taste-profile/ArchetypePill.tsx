@@ -32,6 +32,7 @@ export function ArchetypePill({
     return (
         <span
             className={`archetype-pill ${tierClass} ${sizeClass} ${className}`.trim()}
+            title={label}
             data-tier={archetype.intensityTier}
             data-vector-titles={archetype.vectorTitles.join(",")}
         >

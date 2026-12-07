@@ -60,4 +60,10 @@ export const PLUGIN_JOB_METADATA: Record<string, CoreJobMetadata> = {
       'Copies one save picture per closed Baldur’s Gate 3 play session into the hub Gallery, every 15 minutes',
     category: 'Data Sync',
   },
+  // ROK-2410: the Twitch plugin's live-status poll.
+  TwitchLivePoll_tick: {
+    description:
+      'Checks which members with a linked Twitch channel are live right now, so the live badge appears and clears, every 2 minutes',
+    category: 'Data Sync',
+  },
 };

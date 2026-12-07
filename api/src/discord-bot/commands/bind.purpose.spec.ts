@@ -107,3 +107,9 @@ describe('bindErrorReply (ROK-1768)', () => {
     expect(bindErrorReply(new ConflictException('plain'))).toBeNull();
   });
 });
+
+describe('parsePurposeOption — stream-announcements removed (ROK-2415, AC5)', () => {
+  it('returns null for the retired stream-announcements value', () => {
+    expect(parsePurposeOption(withPurpose('stream-announcements'))).toBeNull();
+  });
+});

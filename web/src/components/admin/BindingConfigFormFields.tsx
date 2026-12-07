@@ -20,7 +20,7 @@ import { PURPOSE_OPTIONS } from "./binding-form.helpers";
 /** Built from the contract labels so a renamed or added purpose cannot drift (ROK-1766). */
 export const PURPOSE_HINT =
   `Voice + a game = ${LABEL["game-voice-monitor"]} · Voice, no game = ${LABEL["general-lobby"]} · ` +
-  `Text = ${LABEL["game-announcements"]}, or ${LABEL["quick-play-announcements"]} (one channel per game). ` +
+  `Text = ${LABEL["game-announcements"]}, ${LABEL["quick-play-announcements"]} (one channel per game). ` +
   "The form won't let you save an invalid combination.";
 
 /** A whole-number field from 1 to `max`, on the shared Field + Input. */

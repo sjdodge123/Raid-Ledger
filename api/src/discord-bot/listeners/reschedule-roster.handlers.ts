@@ -5,6 +5,7 @@ import type {
 import type {
   EventRow,
   RescheduleDeps,
+  RescheduleEventRow,
   ReconfirmOptions,
 } from './reschedule-response.helpers';
 import {
@@ -26,6 +27,10 @@ import { defined } from '../../common/defined.helpers';
 import { benchSuffix } from './signup-bench-feedback.helpers';
 import { activatedAtOnReactivation } from '../../events/signup-activated-at.helpers';
 import {
+  EVENT_ENDED_SIGNUP_MESSAGE,
+  isEventOver,
+} from '../../events/event-ended.helpers';
+import {
   announceIfLineChanged,
   type LineFields,
 } from './reschedule-signup-emit.helpers';
@@ -37,7 +42,7 @@ export interface SelectCtx {
   deps: RescheduleDeps;
   interaction: StringSelectMenuInteraction;
   eventId: number;
-  lookupEvent: (id: number) => Promise<EventRow | null>;
+  lookupEvent: (id: number) => Promise<RescheduleEventRow | null>;
   editDm: (
     i: StringSelectMenuInteraction,
     s: 'confirmed' | 'tentative' | 'declined',
@@ -103,11 +108,8 @@ export async function handleRoleSelect(
   signupStatus: 'tentative' | undefined,
 ): Promise<void> {
   const roles = ctx.interaction.values as ('tank' | 'healer' | 'dps')[];
-  const event = await ctx.lookupEvent(ctx.eventId);
-  if (!event || event.cancelledAt) {
-    await replyEventError(ctx.interaction, event);
-    return;
-  }
+  const event = await lookupActiveEvent(ctx);
+  if (!event) return;
   const isTentative = signupStatus === 'tentative';
   const slotRole = roles.length === 1 ? roles[0] : undefined;
   const opts: ReconfirmOptions = {
@@ -140,12 +142,8 @@ async function validateSelectCtx(
     });
     return null;
   }
-  const event = await ctx.lookupEvent(ctx.eventId);
-  if (!event || event.cancelledAt) {
-    await replyEventError(ctx.interaction, event);
-    return null;
-  }
-  return { linkedUser, event };
+  const event = await lookupActiveEvent(ctx);
+  return event ? { linkedUser, event } : null;
 }
 
 export function buildUpdateSet(
@@ -215,14 +213,26 @@ async function afterLinkedWrite(
   });
 }
 
-async function replyEventError(
-  interaction: StringSelectMenuInteraction,
-  event: EventRow | null,
-): Promise<void> {
-  await interaction.editReply({
-    content: event ? 'This event has been cancelled.' : 'Event not found.',
+/** Why a select menu may not act on this event, or null when it may. */
+function selectEventRefusal(event: RescheduleEventRow | null): string | null {
+  if (!event) return 'Event not found.';
+  if (event.cancelledAt) return 'This event has been cancelled.';
+  // TDB L4678: the Confirm/Tentative buttons already refuse an ended event.
+  return isEventOver(event) ? EVENT_ENDED_SIGNUP_MESSAGE : null;
+}
+
+/** The event when a select may act on it; otherwise reply why not. */
+async function lookupActiveEvent(
+  ctx: SelectCtx,
+): Promise<RescheduleEventRow | null> {
+  const event = await ctx.lookupEvent(ctx.eventId);
+  const refusal = selectEventRefusal(event);
+  if (event && refusal === null) return event;
+  await ctx.interaction.editReply({
+    content: refusal ?? 'Event not found.',
     components: [],
   });
+  return null;
 }
 
 async function finalizeCharSelect(

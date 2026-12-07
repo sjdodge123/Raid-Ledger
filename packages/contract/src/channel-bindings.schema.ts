@@ -154,7 +154,7 @@ export function classifyBindingTriple(
 }
 
 /** The purposes a text channel can carry (ROK-1766). */
-function isTextPurpose(purpose: BindingPurpose): boolean {
+export function isTextPurpose(purpose: BindingPurpose): boolean {
   return (
     purpose === 'game-announcements' || purpose === 'quick-play-announcements'
   );
@@ -170,8 +170,8 @@ function wrongChannelType(
     message:
       `A ${channelType} channel cannot use the '${bindingPurpose}' purpose. ` +
       'Text channels use Announcements or Quick Play Announcements; voice ' +
-      'channels use Game Voice ' +
-      'Monitor or General Lobby; forum channels use LFG board.',
+      'channels use Game Voice Monitor or General Lobby; forum channels use ' +
+      'LFG board.',
   };
 }
 

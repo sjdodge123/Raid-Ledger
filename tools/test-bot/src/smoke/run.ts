@@ -86,6 +86,7 @@ import { valheimClaimDmTests } from "./tests/valheim-claim-dm.test.js";
 import { calendarReconnectDmTests } from "./tests/calendar-reconnect-dm.test.js";
 import { valheimHubWelcomeTests } from "./tests/valheim-hub-welcome.test.js";
 import { hubMediaIngestTests } from "./tests/hub-media-ingest.test.js";
+import { streamAnnounceTests } from "./tests/stream-announce.test.js";
 // ROK-1371 smoke unregistered below (CI-seed recipient flake) — import removed
 // to keep the bundle clean; the test file is kept for local runs + re-registration.
 
@@ -262,6 +263,7 @@ function collectTests(filterCat?: string): SmokeTest[] {
     ...calendarReconnectDmTests,
     ...valheimHubWelcomeTests,
     ...hubMediaIngestTests,
+    ...streamAnnounceTests,
     // ROK-1371 post-event-followup smoke intentionally UNregistered from CI.
     // The M4 DM-delivery flow it covers is verified by 97 api integration tests
     // (green on CI); the smoke's failure is a CI-seed recipient-eligibility

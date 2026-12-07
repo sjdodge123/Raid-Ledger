@@ -39,7 +39,9 @@ import {
 import {
   editClearingMenu,
   editPlain,
+  isRescheduleRefusedStatus,
   replyIfDeparted,
+  RESCHEDULE_DECLINE_DEPARTED_REPLY,
   replyRescheduleError,
   validateRescheduleSignup,
 } from './reschedule-reactivation.helpers';
@@ -209,6 +211,11 @@ export class RescheduleResponseListener {
   ): Promise<void> {
     const v = await validateRescheduleSignup(this.deps, i, eventId);
     if (!v) return;
+    if (isRescheduleRefusedStatus(v.signup.status)) {
+      // ROK-2406: a departed row keeps its attended credit.
+      await i.editReply({ content: RESCHEDULE_DECLINE_DEPARTED_REPLY });
+      return;
+    }
     await this.db
       .update(schema.eventSignups)
       .set({ status: 'declined', roachedOutAt: null })
