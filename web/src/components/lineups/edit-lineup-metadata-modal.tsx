@@ -135,10 +135,12 @@ function useTargetEdit(target: EditableTarget | undefined) {
 }
 
 /**
- * The 409 for a target edit whose section is gone (the lineup left building)
- * was just shown; drop that edit so the user's next Save can land (ROK-2424).
+ * Toast the save error. If it is the 409 for a target edit whose section is
+ * gone (the lineup left building), drop that edit once the user has seen why,
+ * so their next Save can land (ROK-2424).
  */
-function dropTargetAfterConflict(err: unknown, liveTarget: EditableTarget | undefined, drop: () => void): void {
+function onSaveError(err: unknown, liveTarget: EditableTarget | undefined, drop: () => void): void {
+    toast.error(err instanceof Error ? err.message : 'Failed to update lineup');
     if (isConflictError(err) && liveTarget === undefined) drop();
 }
 
@@ -166,8 +168,7 @@ function useEditLineupForm({ lineupId, initialTitle, initialDescription, target,
             toast.success('Lineup updated');
             onClose();
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to update lineup');
-            dropTargetAfterConflict(err, target, targetEdit.dropRejected);
+            onSaveError(err, target, targetEdit.dropRejected);
         }
     }
 
