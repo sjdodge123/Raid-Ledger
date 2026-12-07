@@ -54,7 +54,7 @@ vi.mock('../../hooks/use-admin-settings', () => ({
 }));
 
 // ROK-2415 (AC1): the panel's OAuth Redirect URL comes from the server
-// (`GET /plugins/twitch/admin/redirect-uri`) through this hook — a TanStack
+// (`GET /admin/settings/igdb/twitch-redirect-uri`) through this hook — a TanStack
 // query result. Default: loaded with the server value.
 const SERVER_REDIRECT_URI = 'https://raid.example.com/api/auth/twitch/link/callback';
 const mockTwitchRedirectUri = {

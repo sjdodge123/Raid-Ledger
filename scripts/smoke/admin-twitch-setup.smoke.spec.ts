@@ -24,7 +24,7 @@ import { API_BASE, apiGet, apiPut, getAdminToken } from './api-helpers';
 const IGDB_PAGE = '/admin/settings/integrations/igdb';
 const CHANNELS_PAGE = '/admin/settings/discord/channels';
 const STREAM_CHANNEL_API = '/plugins/twitch/admin/stream-announce-channel';
-const REDIRECT_URI_API = '/plugins/twitch/admin/redirect-uri';
+const REDIRECT_URI_API = '/admin/settings/igdb/twitch-redirect-uri';
 /** The placeholder the panel showed before ROK-2415. */
 const OLD_PLACEHOLDER = 'http://localhost';
 const LABEL = 'Stream Announcements Channel';

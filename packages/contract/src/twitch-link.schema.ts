@@ -29,7 +29,7 @@ export const TWITCH_LINK_LOCKED_MESSAGE =
   'Your Twitch channel is verified. Unlink it to change it.';
 
 /**
- * ROK-2415 — GET /plugins/twitch/admin/redirect-uri: the exact OAuth redirect
+ * ROK-2415 — GET /admin/settings/igdb/twitch-redirect-uri: the exact OAuth redirect
  * URL the server sends Twitch, shown on the IGDB / Twitch admin panel.
  */
 export const TwitchRedirectUriResponseSchema = z.object({

@@ -8,7 +8,6 @@ import { PluginRegistryService } from '../plugin-host/plugin-registry.service';
 import { StreamAnnounceModule } from './announce/stream-announce.module';
 import { TwitchLinkController } from './link/twitch-link.controller';
 import { TwitchLinkService } from './link/twitch-link.service';
-import { TwitchRedirectUriController } from './link/twitch-redirect-uri.controller';
 import { StreamLinksController } from './links/stream-links.controller';
 import { StreamLinksService } from './links/stream-links.service';
 import { TwitchAppTokenService } from './live/twitch-app-token.service';
@@ -38,7 +37,6 @@ import { TWITCH_MANIFEST } from './twitch.manifest';
     TwitchLiveController,
     TwitchDemoTestController,
     TwitchLinkController,
-    TwitchRedirectUriController,
   ],
   providers: [
     StreamLinksService,

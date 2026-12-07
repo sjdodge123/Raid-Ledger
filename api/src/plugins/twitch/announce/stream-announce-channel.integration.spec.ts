@@ -1,8 +1,8 @@
 /**
  * ROK-2415 — the admin "Stream Announcements Channel" setting
- * (`GET/PUT /plugins/twitch/admin/stream-announce-channel`, AC2) and the
- * server-derived Twitch redirect URL shown on the IGDB / Twitch panel
- * (`GET /plugins/twitch/admin/redirect-uri`, AC1), over HTTP, real DB.
+ * (`GET/PUT /plugins/twitch/admin/stream-announce-channel`, AC2), over HTTP,
+ * real DB. The redirect URL (AC1) is a core admin route now — see
+ * `admin/twitch-redirect-uri.controller.integration.spec.ts`.
  *
  * TDD: written before the routes exist. Routes are string literals, so the
  * file compiles today and fails on its own status / body assertions until
@@ -20,12 +20,9 @@ import {
 import { nonEmpty } from '../../../common/testing/narrow';
 import { signTestAccessToken } from '../../../common/testing/sign-test-access-token';
 import * as schema from '../../../drizzle/schema';
-import { SETTING_KEYS } from '../../../drizzle/schema/app-settings';
-import { SettingsService } from '../../../settings/settings.service';
 import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 
 const CHANNEL = '/plugins/twitch/admin/stream-announce-channel';
-const REDIRECT = '/plugins/twitch/admin/redirect-uri';
 const SNOWFLAKE = '123456789012345678';
 
 let testApp: TestApp;
@@ -141,46 +138,5 @@ describe('stream announce channel setting (AC2)', () => {
     const res = await getChannel();
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ channelId: null });
-  });
-});
-
-describe('twitch redirect URI (AC1)', () => {
-  beforeEach(async () => {
-    await testApp.app
-      .get(SettingsService)
-      .set(
-        SETTING_KEYS.DISCORD_CALLBACK_URL,
-        'https://x.test/api/auth/discord/callback',
-      );
-  });
-
-  it('derives the link callback from the saved Discord callback URL', async () => {
-    const res = await testApp.request.get(REDIRECT).set(auth(adminToken));
-    expect({ status: res.status, body: res.body as unknown }).toEqual({
-      status: 200,
-      body: { redirectUri: 'https://x.test/api/auth/twitch/link/callback' },
-    });
-  });
-
-  it('a member → 403; the admin positive control → 200', async () => {
-    expect(
-      (await testApp.request.get(REDIRECT).set(auth(memberToken))).status,
-    ).toBe(403);
-    expect(
-      (await testApp.request.get(REDIRECT).set(auth(adminToken))).status,
-    ).toBe(200);
-  });
-
-  it('still answers with the twitch plugin inactive (setup info)', async () => {
-    await setPluginActive(false);
-    try {
-      const res = await testApp.request.get(REDIRECT).set(auth(adminToken));
-      expect(res.status).toBe(200);
-      expect(res.body).toEqual({
-        redirectUri: 'https://x.test/api/auth/twitch/link/callback',
-      });
-    } finally {
-      await setPluginActive(true);
-    }
   });
 });

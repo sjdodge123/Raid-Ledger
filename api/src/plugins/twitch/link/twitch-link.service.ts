@@ -26,10 +26,8 @@ import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import * as schema from '../../../drizzle/schema';
 import { REDIS_CLIENT } from '../../../redis/redis.module';
 import { SettingsService } from '../../../settings/settings.service';
-import {
-  getClientUrl,
-  resolveDiscordCallbackUrl,
-} from '../../../settings/settings-bot.helpers';
+import { getClientUrl } from '../../../settings/settings-bot.helpers';
+import { resolveTwitchLinkRedirectUri } from '../../../settings/twitch-redirect-uri.helpers';
 import { LINK_REQUEST_EXPIRED_MESSAGE } from '../../../auth/link-nonce.service';
 import {
   assertLinkStateBoundToBrowser,
@@ -49,7 +47,6 @@ import {
   TWITCH_LINK_STATE_TTL_SECONDS,
   buildTwitchAuthorizeUrl,
   signTwitchLinkState,
-  twitchLinkRedirectUri,
   twitchLinkResultUrl,
   verifyTwitchLinkState,
   type TwitchIdentity,
@@ -107,11 +104,7 @@ export class TwitchLinkService {
 
   /** Same derivation at the hop and the exchange (Twitch matches exactly). */
   async redirectUri(): Promise<string> {
-    const [discordCallback, clientUrl] = await Promise.all([
-      resolveDiscordCallbackUrl(this.settings),
-      getClientUrl(this.settings),
-    ]);
-    return twitchLinkRedirectUri(discordCallback, clientUrl);
+    return resolveTwitchLinkRedirectUri(this.settings);
   }
 
   /** The hop: bind this browser, sign the state, build the authorize URL. */
