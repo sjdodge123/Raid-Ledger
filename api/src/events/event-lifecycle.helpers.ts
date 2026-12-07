@@ -6,7 +6,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { eq, and, ne } from 'drizzle-orm';
+import { eq, and, ne, sql } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import type { CancelEventDto, RescheduleEventDto } from '@raid-ledger/contract';
@@ -197,20 +197,16 @@ async function writeConfirmationReset(
   await db
     .delete(schema.eventRemindersSent)
     .where(eq(schema.eventRemindersSent.eventId, eventId));
-  const conditions = resetConditions(eventId, reschedulerId);
-  await db
-    .update(schema.eventSignups)
-    .set({ confirmationStatus: 'pending' })
-    .where(and(...conditions, eq(schema.eventSignups.status, 'tentative')));
   await db
     .update(schema.eventSignups)
     .set({
       confirmationStatus: 'pending',
-      status: 'signed_up',
+      // ROK-2417: tentative stays tentative; every other row is signed_up.
+      status: sql`CASE WHEN ${schema.eventSignups.status} = 'tentative' THEN 'tentative' ELSE 'signed_up' END`,
       // ROK-2293: a system restore — activated_at is deliberately NOT
       // re-stamped, so restored members still get the next reminder window.
     })
-    .where(and(...conditions, ne(schema.eventSignups.status, 'tentative')));
+    .where(and(...resetConditions(eventId, reschedulerId)));
 }
 
 /** Formats a date for Discord notification display using native timestamps. */
