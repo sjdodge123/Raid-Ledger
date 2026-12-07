@@ -110,6 +110,7 @@
 import { test, expect } from './base';
 import type { Locator, Page, Response } from '@playwright/test';
 import { getAdminToken, apiGet, apiPost, pollForCondition } from './api-helpers';
+import { ensureAiPluginActive } from './ai-suggestions-fixtures';
 import {
     closeGamesFilters,
     lfgSwitch,
@@ -330,6 +331,11 @@ let adminToken: string;
 
 /** Seed (or re-seed) the two fixture games. Idempotent by design. */
 async function seedFixtures(token: string): Promise<PlayerCountFixtures> {
+    // The fixtures ride an AI-curated discover row, which `/games/discover`
+    // omits while the AI plugin is off (ROK-2426). The helper is idempotent
+    // and throws on a failed enable, so a plugin problem is named here rather
+    // than surfacing later as an unexplained empty corpus.
+    await ensureAiPluginActive(token);
     const res = (await apiPost(token, '/admin/test/seed-player-count-games')) as {
         soloGameId?: number;
         partyGameId?: number;

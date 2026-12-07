@@ -12,7 +12,7 @@ import {
 } from './forever.settings';
 
 /** SettingsService stand-in backed by a Map (get/set/delete only). */
-function setup(initial: Record<string, string> = {}) {
+function setup(initial: Record<string, string> = {}, blizzardActive = true) {
   const store = new Map<string, string>(Object.entries(initial));
   const settings = {
     get: jest.fn((k: string) => Promise.resolve(store.get(k) ?? null)),
@@ -27,10 +27,14 @@ function setup(initial: Record<string, string> = {}) {
   };
   const blizzard = { purgeNamespace: jest.fn() };
   const events = { emit: jest.fn() };
+  const registry = {
+    isActive: jest.fn((slug: string) => slug === 'blizzard' && blizzardActive),
+  };
   const service = new ForeverConfigService(
     settings as never,
     blizzard as never,
     events as never,
+    registry as never,
   );
   return { service, store, settings, blizzard, events };
 }
@@ -174,6 +178,15 @@ describe('ForeverConfigService writes (ROK-1717)', () => {
     service.handleConfigUpdated({ namespacePrefix: 'foo' });
     expect(getForeverNamespacePrefix()).toBe('foo');
     expect(blizzard.purgeNamespace.mock.calls).toEqual([['forever'], ['foo']]);
+  });
+
+  it('on change with the Blizzard plugin off: resolver and realm caches untouched (ROK-2426)', () => {
+    const { service, blizzard } = setup({}, false);
+    service.handleConfigUpdated({ namespacePrefix: 'foo' });
+    expect({
+      prefix: getForeverNamespacePrefix(),
+      purges: blizzard.purgeNamespace.mock.calls,
+    }).toEqual({ prefix: 'forever', purges: [] });
   });
 });
 

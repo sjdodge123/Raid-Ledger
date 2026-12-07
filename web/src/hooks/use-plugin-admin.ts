@@ -8,12 +8,16 @@ import {
     deactivatePlugin,
 } from '../lib/api-client';
 import { getAuthToken } from './use-auth';
+import { GAMES_DISCOVER_QUERY_KEY } from './use-games-discover';
 
 function usePluginMutations() {
     const queryClient = useQueryClient();
     const invalidatePlugins = () => {
         queryClient.invalidateQueries({ queryKey: ['admin', 'plugins'] });
         queryClient.invalidateQueries({ queryKey: ['system', 'status'] });
+        // Plugins own discover rows (AI-curated rows, ROK-2426): refetch so a
+        // toggle shows or hides them now, not when the 5-min staleTime lapses.
+        queryClient.invalidateQueries({ queryKey: GAMES_DISCOVER_QUERY_KEY });
     };
 
     return {
