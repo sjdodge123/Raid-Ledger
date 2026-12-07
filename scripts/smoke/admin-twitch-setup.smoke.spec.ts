@@ -19,11 +19,14 @@
 import type { Page, TestInfo } from '@playwright/test';
 import { test, expect } from './base';
 import { isPhoneLayout } from './helpers';
-import { apiGet, apiPut, getAdminToken } from './api-helpers';
+import { API_BASE, apiGet, apiPut, getAdminToken } from './api-helpers';
 
 const IGDB_PAGE = '/admin/settings/integrations/igdb';
 const CHANNELS_PAGE = '/admin/settings/discord/channels';
 const STREAM_CHANNEL_API = '/plugins/twitch/admin/stream-announce-channel';
+const REDIRECT_URI_API = '/plugins/twitch/admin/redirect-uri';
+/** The placeholder the panel showed before ROK-2415. */
+const OLD_PLACEHOLDER = 'http://localhost';
 const LABEL = 'Stream Announcements Channel';
 const NONE_LABEL = 'None — go-live posts are off';
 
@@ -43,12 +46,35 @@ function readChannelId(body: unknown): string | null {
     return typeof channelId === 'string' ? channelId : null;
 }
 
+/**
+ * Install + activate the twitch plugin (the `admin-addon-errors.smoke.spec.ts`
+ * pattern; activate is idempotent). The selector's slot and the channel route
+ * both need it, and this spec must not depend on another spec having done it.
+ */
+async function ensureTwitchActive(token: string): Promise<void> {
+    const init = { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } };
+    const install = await fetch(`${API_BASE}/admin/plugins/twitch/install`, init);
+    if (install.ok) return;
+    const activate = await fetch(`${API_BASE}/admin/plugins/twitch/activate`, init);
+    if (!activate.ok) throw new Error(`failed to enable the twitch plugin: install ${install.status}, activate ${activate.status}`);
+}
+
+/** The redirect URL the API reports (what the panel must show). */
+async function serverRedirectUri(token: string): Promise<string> {
+    const body: unknown = await apiGet(token, REDIRECT_URI_API);
+    if (typeof body === 'object' && body !== null && 'redirectUri' in body && typeof body.redirectUri === 'string') {
+        return body.redirectUri;
+    }
+    throw new Error(`GET ${REDIRECT_URI_API} returned no redirectUri`);
+}
+
 /** Bot status (connected), guild text channels and an empty bindings list. */
 async function stubBotFixtures(page: Page): Promise<void> {
     await page.route((url) => url.pathname.endsWith('/admin/settings/discord-bot'), async (route) => {
         const res = await route.fetch();
-        const body = (await res.json()) as Record<string, unknown>;
-        await route.fulfill({ response: res, json: { ...body, connected: true } });
+        const body: unknown = await res.json();
+        const status = typeof body === 'object' && body !== null ? body : {};
+        await route.fulfill({ response: res, json: { ...status, connected: true } });
     });
     await page.route((url) => url.pathname.endsWith('/admin/settings/discord-bot/channels'), async (route) => {
         await route.fulfill({ json: FAKE_CHANNELS });
@@ -80,26 +106,35 @@ async function openChannels(page: Page, testInfo: TestInfo): Promise<void> {
 }
 
 test.describe('Admin — IGDB / Twitch OAuth Redirect URL (ROK-2415 AC1)', () => {
-    test('shows the server redirect URL in a copyable field and no localhost', async ({ page }) => {
+    // The value is whatever THIS instance sends to Twitch: a public https URL on
+    // a deployed env, `http://localhost:3000/auth/...` on CI and local dev. So
+    // the check is "equals the server's value", never "contains no localhost".
+    test('shows the server redirect URL in a copyable field, not the old placeholder', async ({ page }) => {
+        const expected = await serverRedirectUri(await getAdminToken());
+        expect(expected).toMatch(/\/auth\/twitch\/link\/callback$/);
+
         await page.goto(IGDB_PAGE);
         await expect(page.getByRole('heading', { name: 'IGDB / Twitch' }).first()).toBeVisible({ timeout: 15_000 });
 
         const field = page.getByRole('textbox', { name: 'OAuth Redirect URL' });
         await field.scrollIntoViewIfNeeded();
         await expect(field).toBeVisible();
-        await expect(field).toHaveValue(/\/api\/auth\/twitch\/link\/callback$/, { timeout: 10_000 });
-        await expect(field).not.toHaveValue(/localhost/);
+        await expect(field).toHaveValue(expected, { timeout: 10_000 });
+        await expect(field).not.toHaveValue(OLD_PLACEHOLDER);
         await expect(page.getByRole('button', { name: 'Copy OAuth Redirect URL' })).toBeVisible();
-        await expect(page.locator('body')).not.toContainText('http://localhost');
+        await expect(page.getByText('this value isn\'t used')).toHaveCount(0);
     });
 });
 
 test.describe('Admin — Stream Announcements Channel (ROK-2415 AC2)', () => {
     test.beforeAll(async ({}, testInfo) => {
-        if (isPhoneLayout(testInfo)) return;
         const token = await getAdminToken();
+        await ensureTwitchActive(token);
+        if (isPhoneLayout(testInfo)) return;
         priorChannelId = readChannelId(await apiGet(token, STREAM_CHANNEL_API));
-        await apiPut(token, STREAM_CHANNEL_API, { channelId: null });
+        const cleared: unknown = await apiPut(token, STREAM_CHANNEL_API, { channelId: null });
+        // `apiPut` never checks the status: a 403/400 here must fail loudly.
+        expect(cleared).toMatchObject({ success: true, channelId: null });
     });
 
     test.afterAll(async ({}, testInfo) => {

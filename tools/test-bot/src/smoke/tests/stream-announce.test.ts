@@ -130,16 +130,42 @@ async function runStreamAnnounce(ctx: TestContext, channel: DiscordChannel): Pro
     twitchUserId: randomDigits(12),
     login: `rlsmoke_${run}`,
   };
+  // The verified-link fixture installs + activates the twitch plugin. The
+  // channel route sits behind PluginActiveGuard (403 while the plugin is off),
+  // so this MUST run before the setting is read or written.
   await setTwitchVerifiedLink(ctx.api, { ...link, announceOptIn: true });
   try {
-    await announceThenRefuse(ctx, channel, link, run);
-    await setTwitchVerifiedLink(ctx.api, { ...link, announceOptIn: true });
-    await clearedChannelPostsNothing(ctx, channel, link, run);
+    await withStreamChannel(ctx, channel, async () => {
+      await announceThenRefuse(ctx, channel, link, run);
+      await setTwitchVerifiedLink(ctx.api, { ...link, announceOptIn: true });
+      await clearedChannelPostsNothing(ctx, channel, link, run);
+    });
   } finally {
     // Leave the fixture user unverified (ROK-2411 route; opt-in goes false too).
     await user.api
       .delete('/plugins/twitch/stream-links/me/twitch/verification')
       .catch(() => {});
+  }
+}
+
+/**
+ * (a) point the Stream Announcements Channel at `channel` for `body`, then put
+ * back whatever the instance had before (null clears it).
+ */
+async function withStreamChannel(
+  ctx: TestContext,
+  channel: DiscordChannel,
+  body: () => Promise<void>,
+): Promise<void> {
+  const prior = await getStreamChannel(ctx);
+  try {
+    await setStreamChannel(ctx, channel.id);
+    if ((await getStreamChannel(ctx)) !== channel.id) {
+      throw new SmokeAssertionError(`(a) Stream Announcements Channel did not save #${channel.name}`);
+    }
+    await body();
+  } finally {
+    await setStreamChannel(ctx, prior).catch(() => {});
   }
 }
 
@@ -199,18 +225,7 @@ const streamAnnounce: SmokeTest = {
   // may watch, and it changes the instance-wide Stream Announcements Channel.
   serial: true,
   async run(ctx) {
-    const channel = await pickChannel(ctx);
-    const prior = await getStreamChannel(ctx);
-    try {
-      await setStreamChannel(ctx, channel.id);
-      if ((await getStreamChannel(ctx)) !== channel.id) {
-        throw new SmokeAssertionError(`(a) Stream Announcements Channel did not save #${channel.name}`);
-      }
-      await runStreamAnnounce(ctx, channel);
-    } finally {
-      // Put back whatever the instance had before (null clears it).
-      await setStreamChannel(ctx, prior).catch(() => {});
-    }
+    await runStreamAnnounce(ctx, await pickChannel(ctx));
   },
 };
 

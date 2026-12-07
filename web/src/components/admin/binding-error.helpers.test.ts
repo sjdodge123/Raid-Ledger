@@ -51,6 +51,17 @@ describe('bindingErrorMessage — a refused binding shows its rule sentence once
 
     const occurrences = (text: string, part: string): number => text.split(part).length - 1;
 
+    it('shows the generic message plus the gameId rule sentence exactly once', async () => {
+        // ROK-2415: retargeted from the removed stream rule to the Quick Play one.
+        const rule = classifyBindingTriple('text', 'quick-play-announcements', null);
+        expect(rule?.code).toBe('BINDING_QP_REQUIRES_GAME');
+        const sentence = rule?.message ?? '';
+        expect(sentence).toMatch(/Quick Play Announcements binding must have a game/);
+        const shown = bindingErrorMessage(await refusalFromApi('BINDING_QP_REQUIRES_GAME', sentence), CHANNELS);
+        expect(shown).toBe(`Invalid channel binding: gameId: ${sentence}`);
+        expect(occurrences(shown ?? '', sentence)).toBe(1);
+    });
+
     it('shows the wrong-channel-type sentence once for a voice channel', async () => {
         // ROK-2415: retargeted from the removed stream purpose to another text-only one.
         const sentence = classifyBindingTriple('voice', 'quick-play-announcements', null)?.message ?? '';

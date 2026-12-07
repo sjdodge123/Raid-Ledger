@@ -5,7 +5,7 @@
  * (ROK-1646), so the label, hint and control are wired by `Field`.
  *
  * `clearLabel` makes the empty option selectable (it then calls `onChange('')`)
- * for settings that fall back to another channel when unset. `framed={false}`
+ * for settings that fall back to another channel, or turn off, when unset. `framed={false}`
  * drops the card chrome so the control can sit inside another section's card;
  * pair it with `fieldSize="md"` to match that card's other selects.
  */
