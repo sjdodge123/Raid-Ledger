@@ -4,7 +4,8 @@
  * lineup's when it enters voting; every other lifecycle emit only
  * re-derives an EXISTING post's `closes_at` (end + 1 h via S7's helpers, so
  * hub and non-hub subjects close at the same moment; null on reopen). A
- * subject that became hub-tagged or private, or is gone, is due now.
+ * subject whose hub got bound or hidden (ROK-2419: an unbound, visible hub
+ * posts here), that became private, or is gone, is due now.
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
@@ -14,9 +15,7 @@ import { SchedulingPollForumCard } from '../../../lineups/scheduling/scheduling-
 import { SchedulingPollEmbedQueueService } from '../../../lineups/scheduling/scheduling-poll-embed.queue';
 import { getClientUrl } from '../../../settings/settings-bot.helpers';
 import { SettingsService } from '../../../settings/settings.service';
-import { findLineupForSync } from '../subject-discussion/lineup-discussion.queries';
 import { lineupWriteClosesAt } from '../subject-discussion/lineup-discussion.sync';
-import { findPollForSync } from '../subject-discussion/poll-discussion.queries';
 import { pollWriteClosesAt } from '../subject-discussion/poll-discussion.sync';
 import {
   EventPlanningPostCreator,
@@ -24,6 +23,11 @@ import {
   type EventPlanningPostRef,
 } from './event-planning-posts.create';
 import { EventPlanningPostsGateway } from './event-planning-posts.discord';
+import {
+  findPlanningLineup,
+  findPlanningPoll,
+  planningPostClosed,
+} from './event-planning-posts.hub';
 import { isArchivedError } from './hub-forum-discord-outbound.discord';
 import {
   findLivePlanningPost,
@@ -70,8 +74,12 @@ export class EventPlanningSubjectPosts {
     now: Date = new Date(),
   ): Promise<EventPlanningPostRef | null> {
     const live = await findLivePlanningPost(this.db, 'poll', matchId);
-    if (live) return toPlanningPostRef(live);
-    const poll = await findPollForSync(this.db, matchId);
+    if (live) {
+      // ROK-2419 F3: back on the fallback → the same row reopens.
+      if (planningPostClosed(live, now)) await this.syncPoll(matchId, now);
+      return toPlanningPostRef(live);
+    }
+    const poll = await findPlanningPoll(this.db, matchId);
     if (!poll || !pollEligible(poll, now)) return null;
     const card = await this.pollCard(matchId);
     const made = await this.creator.create({
@@ -107,7 +115,7 @@ export class EventPlanningSubjectPosts {
   ): Promise<EventPlanningPostSelect | null> {
     const post = await findLivePlanningPost(this.db, 'poll', matchId);
     if (!post) return null;
-    const poll = await findPollForSync(this.db, matchId);
+    const poll = await findPlanningPoll(this.db, matchId);
     if (poll && pollOnPlanningPath(poll)) return post;
     await this.closeNow(post, now);
     return null;
@@ -118,8 +126,13 @@ export class EventPlanningSubjectPosts {
     lineupId: number,
   ): Promise<EventPlanningPostRef | null> {
     const live = await findLivePlanningPost(this.db, 'lineup', lineupId);
-    if (live) return toPlanningPostRef(live);
-    const lineup = await findLineupForSync(this.db, lineupId);
+    if (live) {
+      // ROK-2419 F3: back on the fallback → the same row reopens.
+      const now = new Date();
+      if (planningPostClosed(live, now)) await this.syncLineup(lineupId, now);
+      return toPlanningPostRef(live);
+    }
+    const lineup = await findPlanningLineup(this.db, lineupId);
     if (!lineup || !lineupEligible(lineup)) return null;
     const made = await this.creator.create({
       kind: 'lineup',
@@ -168,7 +181,7 @@ export class EventPlanningSubjectPosts {
   async syncPoll(matchId: number, now: Date = new Date()): Promise<void> {
     const post = await findLivePlanningPost(this.db, 'poll', matchId);
     if (!post) return;
-    const poll = await findPollForSync(this.db, matchId);
+    const poll = await findPlanningPoll(this.db, matchId);
     if (!poll || !pollOnPlanningPath(poll)) return this.closeNow(post, now);
     await this.writeClosesAt(post, pollWriteClosesAt(poll, post.closesAt, now));
     if (post.discordLockedAt === null) await this.retitlePoll(post, poll, now);
@@ -192,7 +205,7 @@ export class EventPlanningSubjectPosts {
   async syncLineup(lineupId: number, now: Date = new Date()): Promise<void> {
     const post = await findLivePlanningPost(this.db, 'lineup', lineupId);
     if (!post) return;
-    const lineup = await findLineupForSync(this.db, lineupId);
+    const lineup = await findPlanningLineup(this.db, lineupId);
     if (!lineup || !lineupOnPlanningPath(lineup)) {
       return this.closeNow(post, now);
     }

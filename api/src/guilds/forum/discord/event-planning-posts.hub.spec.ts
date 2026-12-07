@@ -78,7 +78,9 @@ describe('hubAllowsPlanningPost', () => {
 describe('planningEventEligible / planningEventChanged (ROK-2419)', () => {
   it('accepts a hub-tagged event its hub allows; refuses one it does not', () => {
     expect(planningEventEligible(ev(), NOW)).toBe(true);
-    expect(planningEventEligible(ev({ hubAllowsPost: false }), NOW)).toBe(false);
+    expect(planningEventEligible(ev({ hubAllowsPost: false }), NOW)).toBe(
+      false,
+    );
   });
 
   it('counts a bind / hide of the hub during the create as a change', () => {

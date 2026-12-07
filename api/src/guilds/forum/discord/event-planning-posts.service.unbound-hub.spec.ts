@@ -71,7 +71,10 @@ function service(): {
     {
       getDefaultTimezone: jest.fn(() => Promise.resolve(null)),
     } as unknown as SettingsService,
-    { isOnline: () => true, renameThread } as unknown as EventPlanningPostsGateway,
+    {
+      isOnline: () => true,
+      renameThread,
+    } as unknown as EventPlanningPostsGateway,
     { create } as unknown as EventPlanningPostCreator,
     {} as unknown as EventForumStarterCards,
   );
@@ -109,7 +112,10 @@ describe('ROK-2419 syncEvent of a hub-tagged event', () => {
 describe('ROK-2419 F3 ensureEventPost back on the fallback', () => {
   it('re-derives a post closed early (same row, no create)', async () => {
     const ev = hubEvent(true);
-    const closed = post({ closesAt: new Date(Date.now() - HOUR), discordLockedAt: new Date() });
+    const closed = post({
+      closesAt: new Date(Date.now() - HOUR),
+      discordLockedAt: new Date(),
+    });
     jest.mocked(findLivePlanningPost).mockResolvedValue(closed);
     jest.mocked(findPlanningEvent).mockResolvedValue(ev);
     const { svc, create } = service();
@@ -124,7 +130,9 @@ describe('ROK-2419 F3 ensureEventPost back on the fallback', () => {
   });
 
   it('leaves an open live post alone (no re-derive per call)', async () => {
-    jest.mocked(findLivePlanningPost).mockResolvedValue(post({ closesAt: new Date(Date.now() + HOUR) }));
+    jest
+      .mocked(findLivePlanningPost)
+      .mockResolvedValue(post({ closesAt: new Date(Date.now() + HOUR) }));
     await service().svc.ensureEventPost(7);
     expect(findPlanningEvent).not.toHaveBeenCalled();
   });

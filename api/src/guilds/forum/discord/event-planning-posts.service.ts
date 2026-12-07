@@ -1,6 +1,7 @@
 /**
  * ROK-2272 S4a — Discord-only posts for NON-HUB events (`events.guild_id`
- * null, not ad-hoc) in the event-planning forum (§3.1, §3.2). The bot makes
+ * null, or ROK-2419 a hub with no bound forum; not ad-hoc) in the
+ * event-planning forum (§3.1, §3.2). The bot makes
  * the post (§3.9), tags it with the forum's `Event` kind tag only (§3.3) and
  * records it in `event_planning_posts`; nothing syncs back (§3.8). The post
  * closes `WRITE_GRACE_MS` after the event ends, or after it was cancelled
@@ -20,6 +21,7 @@ import {
   type EventPlanningPostRef,
 } from './event-planning-posts.create';
 import { EventPlanningPostsGateway } from './event-planning-posts.discord';
+import { planningPostClosed } from './event-planning-posts.hub';
 import {
   liveUnlockedEventSubjects,
   planningEventChanged,
@@ -45,12 +47,15 @@ export function planningEventClosesAt(ev: PlanningEventSource): Date {
   return eventWriteClosesAt(ev);
 }
 
-/** §3.1: a non-hub, scheduled, live event whose post would still be open. */
+/**
+ * §3.1: a scheduled, live event its hub lets post (no hub, or ROK-2419 an
+ * unbound, visible one) whose post would still be open.
+ */
 export function planningEventEligible(
   ev: PlanningEventSource,
   now: Date,
 ): boolean {
-  if (ev.guildId !== null || ev.isAdHoc || ev.cancelledAt !== null) {
+  if (!ev.hubAllowsPost || ev.isAdHoc || ev.cancelledAt !== null) {
     return false;
   }
   return planningEventClosesAt(ev) > now;
@@ -82,7 +87,7 @@ export class EventPlanningPostsService {
   /** The event's live post, created on first need; null when it gets none. */
   async ensureEventPost(eventId: number): Promise<EventPlanningPostRef | null> {
     const live = await findLivePlanningPost(this.db, 'event', eventId);
-    if (live) return toPlanningPostRef(live);
+    if (live) return this.liveRef(eventId, live);
     const ev = await findPlanningEvent(this.db, eventId);
     if (!ev || !planningEventEligible(ev, new Date())) return null;
     const card = await this.starters.build(eventId);
@@ -111,9 +116,10 @@ export class EventPlanningPostsService {
     if (!post) return;
     const ev = await findPlanningEvent(this.db, eventId);
     if (!ev) return this.closeNow(post);
-    // Became hub-tagged (the hub's post takes over) or ad-hoc: due now, so
-    // the sweep locks + archives this one (review MINOR-4).
-    if (ev.guildId !== null || ev.isAdHoc) return this.closeNow(post);
+    // Its hub got bound (the hub's post takes over) or hidden (ROK-2419 F1),
+    // or it became ad-hoc: due now, so the sweep locks + archives this one
+    // (review MINOR-4).
+    if (!ev.hubAllowsPost || ev.isAdHoc) return this.closeNow(post);
     const closesAt = planningEventClosesAt(ev);
     if (post.closesAt?.getTime() !== closesAt.getTime()) {
       await setPlanningPostClosesAt(this.db, post.id, closesAt);
@@ -139,6 +145,19 @@ export class EventPlanningPostsService {
   async closeForDeletedEvent(eventId: number): Promise<void> {
     const post = await findLivePlanningPost(this.db, 'event', eventId);
     if (post) await this.closeNow(post);
+  }
+
+  /**
+   * ROK-2419 F3: a live post closed early (its hub was bound or hidden) is
+   * re-derived first, so a subject back on the fallback reopens the same
+   * row (the lock sweep unlocks it) instead of getting a second one.
+   */
+  private async liveRef(
+    eventId: number,
+    live: EventPlanningPostSelect,
+  ): Promise<EventPlanningPostRef> {
+    if (planningPostClosed(live, new Date())) await this.syncEvent(eventId);
+    return toPlanningPostRef(live);
   }
 
   private async closeNow(post: EventPlanningPostSelect): Promise<void> {

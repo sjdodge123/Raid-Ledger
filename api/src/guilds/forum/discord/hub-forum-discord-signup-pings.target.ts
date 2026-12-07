@@ -55,8 +55,9 @@ export type ReopenPlanningPost = (postId: number) => Promise<ReopenResult>;
 export type IsRescheduling = () => Promise<boolean>;
 
 /**
- * The event's ping target. The hub ALWAYS wins; a hub event whose hub has
- * no bound forum gets nothing (null), exactly as before S4b.
+ * The event's ping target. A bound hub ALWAYS wins; ROK-2419: a hub event
+ * whose hub has no bound forum falls back to the event-planning registry
+ * post like a non-hub one (a hidden or archived hub gets nothing, F1).
  */
 export async function resolvePingThread(
   db: ForumDiscordDb,
@@ -126,6 +127,9 @@ export async function resolvePlanningPost(
   if (ref.post) {
     const { id, discordThreadId, locked } = ref.post;
     if (locked) {
+      // ROK-2419 F3: re-derive first, so a post closed when the hub got
+      // bound/hidden reopens once the event is back on the fallback.
+      await planning.syncEvent(ref.eventId);
       const state = await reopen(id);
       if (state === 'closed') return 'closed';
       if (state === 'failed') return 'offline';

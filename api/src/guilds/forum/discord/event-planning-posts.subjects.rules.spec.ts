@@ -129,22 +129,37 @@ describe('planningSubjectBody', () => {
 
 describe('ROK-2419 an unbound, visible hub is on the planning path', () => {
   it('reads `hubAllowsPost` for a hub-tagged poll (unbound yes, bound or hidden no)', () => {
-    expect(pollOnPlanningPath({ ...poll({ guildId: 2 }), hubAllowsPost: true })).toBe(true);
-    expect(pollOnPlanningPath({ ...poll({ guildId: 2 }), hubAllowsPost: false })).toBe(false);
-    expect(pollEligible({ ...poll({ guildId: 2 }), hubAllowsPost: true }, NOW)).toBe(true);
+    const hubPoll = poll({ guildId: 2 });
+    expect(pollOnPlanningPath({ ...hubPoll, hubAllowsPost: true })).toBe(true);
+    expect(pollOnPlanningPath({ ...hubPoll, hubAllowsPost: false })).toBe(
+      false,
+    );
+    expect(pollEligible({ ...hubPoll, hubAllowsPost: true }, NOW)).toBe(true);
   });
 
   it('keeps a private poll off the path even when its hub is unbound (AC 7)', () => {
-    const p = { ...poll({ guildId: 2, visibility: 'private' }), hubAllowsPost: true };
+    const p = {
+      ...poll({ guildId: 2, visibility: 'private' }),
+      hubAllowsPost: true,
+    };
     expect(pollOnPlanningPath(p)).toBe(false);
   });
 
   it('reads `hubAllowsPost` for a hub-tagged lineup; private / carrier stay off', () => {
-    expect(lineupEligible({ ...lineup({ guildId: 2 }), hubAllowsPost: true })).toBe(true);
-    expect(lineupOnPlanningPath({ ...lineup({ guildId: 2 }), hubAllowsPost: false })).toBe(false);
-    const priv = { ...lineup({ guildId: 2, visibility: 'private' }), hubAllowsPost: true };
+    const hubLineup = lineup({ guildId: 2 });
+    expect(lineupEligible({ ...hubLineup, hubAllowsPost: true })).toBe(true);
+    expect(lineupOnPlanningPath({ ...hubLineup, hubAllowsPost: false })).toBe(
+      false,
+    );
+    const priv = {
+      ...lineup({ guildId: 2, visibility: 'private' }),
+      hubAllowsPost: true,
+    };
     expect(lineupOnPlanningPath(priv)).toBe(false);
-    const carrier = { ...lineup({ guildId: 2, standalone: true }), hubAllowsPost: true };
+    const carrier = {
+      ...lineup({ guildId: 2, standalone: true }),
+      hubAllowsPost: true,
+    };
     expect(lineupOnPlanningPath(carrier)).toBe(false);
   });
 

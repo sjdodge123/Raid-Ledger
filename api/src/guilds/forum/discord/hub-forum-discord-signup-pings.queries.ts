@@ -6,6 +6,7 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import * as schema from '../../../drizzle/schema';
+import { hubAllowsPlanningPostSql } from './event-planning-posts.hub';
 import type { SignupPingRow } from './hub-forum-discord-signup-pings';
 import type { ForumDiscordDb } from './hub-forum-discord.queries';
 
@@ -95,7 +96,7 @@ export async function findPlanningEventThread(
 ): Promise<PlanningPingThreadRef | null> {
   const [row] = await db
     .select({
-      guildId: events.guildId,
+      hubAllowsPost: hubAllowsPlanningPostSql(events.guildId),
       isAdHoc: events.isAdHoc,
       duration: events.duration,
       cancelledAt: events.cancelledAt,
@@ -107,7 +108,8 @@ export async function findPlanningEventThread(
     .leftJoin(planningPosts, livePlanningPost)
     .where(eq(events.id, eventId))
     .limit(1);
-  if (!row || row.guildId !== null || row.isAdHoc) return null;
+  // ROK-2419: no hub, or an unbound, visible one (F1: never a hidden hub).
+  if (!row || !row.hubAllowsPost || row.isAdHoc) return null;
   return {
     kind: 'planning',
     eventId,

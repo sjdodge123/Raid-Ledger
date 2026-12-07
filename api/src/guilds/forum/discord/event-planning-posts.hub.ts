@@ -52,7 +52,8 @@ export async function findPlanningPoll(
 ): Promise<(PollSyncRow & HubAllowsPost) | null> {
   const poll = await findPollForSync(db, matchId);
   if (!poll) return null;
-  return { ...poll, hubAllowsPost: await hubAllowsPlanningPost(db, poll.guildId) };
+  const hubAllowsPost = await hubAllowsPlanningPost(db, poll.guildId);
+  return { ...poll, hubAllowsPost };
 }
 
 /** `findLineupForSync` plus the hub fact; null once the lineup is gone. */
