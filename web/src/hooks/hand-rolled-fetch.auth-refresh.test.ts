@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse, type JsonBodyType } from 'msw';
 import { server } from '../test/mocks/server';
 import { AUTH_METHOD_KEY } from '../lib/api/auth-storage-keys';
 
@@ -34,7 +34,7 @@ function base64url(obj: Record<string, unknown>): string {
 const REJECTED = `${base64url({ alg: 'HS256' })}.${base64url({ sub: 'u', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
 
 /** `path` answers 401 to any token but the refreshed one; `/auth/refresh` hands that one out. */
-function mockExpiredThenRefreshed(method: 'get' | 'post', path: string, payload: unknown): { refreshes: () => number } {
+function mockExpiredThenRefreshed(method: 'get' | 'post', path: string, payload: JsonBodyType): { refreshes: () => number } {
     let refreshCalls = 0;
     server.use(
         http.post(`${API_BASE}/auth/refresh`, () => {
