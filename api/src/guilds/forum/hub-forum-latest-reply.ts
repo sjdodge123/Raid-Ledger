@@ -11,9 +11,8 @@ import type {
 } from '@raid-ledger/contract';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import * as schema from '../../drizzle/schema';
-import { toPerson } from '../posts/hub-posts.helpers';
 import { forumPreview } from './hub-forum.helpers';
-import { forumSync } from './hub-forum.mappers';
+import { forumPerson, forumSync } from './hub-forum.mappers';
 import { author, authorColumns, type Db } from './hub-forum.queries';
 
 const replies = schema.hubForumReplies;
@@ -47,7 +46,7 @@ export async function latestReplyPreviews(
     .where(previewable(threadIds))
     .orderBy(replies.threadId, desc(replies.createdAt), desc(replies.id));
   for (const row of rows) {
-    const person = row.author ? toPerson(row.author) : null;
+    const person = forumPerson(row.author);
     // ROK-2208: a Discord guest reply carries its Discord name for the row.
     const { discordAuthor } = forumSync(row, row.author);
     out.set(row.threadId, {

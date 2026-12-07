@@ -77,6 +77,25 @@ describe('withLatestReplies', () => {
     expect(threads?.map((t) => 'latestReply' in t)).toEqual([true, false]);
   });
 
+  it('ROK-2417: previews a banned author as "Blocked user" with no avatar', async () => {
+    const banned = {
+      ...MIRELLE,
+      customAvatarUrl: 'https://cdn.example/m.png',
+      bannedAt: new Date(AT),
+      deactivatedAt: null,
+    };
+    const { db } = fakeDb([
+      { threadId: 1, body: 'Hi', author: banned, ...NOT_DISCORD },
+    ]);
+    const [list] = await withLatestReplies(db, [[summary(1, { lock: null })]]);
+    expect(list?.[0]?.latestReply?.author).toEqual({
+      userId: 9,
+      displayName: 'Blocked user',
+      avatarUrl: null,
+      blocked: 'banned',
+    });
+  });
+
   it('names a Discord guest reply by its Discord author; a deleted RL user carries none (ROK-2208)', async () => {
     const guest = {
       authorDiscordId: '42',
