@@ -126,3 +126,30 @@ describe('planningSubjectBody', () => {
     expect(body).toBe('Plan this lineup here.');
   });
 });
+
+describe('ROK-2419 an unbound, visible hub is on the planning path', () => {
+  it('reads `hubAllowsPost` for a hub-tagged poll (unbound yes, bound or hidden no)', () => {
+    expect(pollOnPlanningPath({ ...poll({ guildId: 2 }), hubAllowsPost: true })).toBe(true);
+    expect(pollOnPlanningPath({ ...poll({ guildId: 2 }), hubAllowsPost: false })).toBe(false);
+    expect(pollEligible({ ...poll({ guildId: 2 }), hubAllowsPost: true }, NOW)).toBe(true);
+  });
+
+  it('keeps a private poll off the path even when its hub is unbound (AC 7)', () => {
+    const p = { ...poll({ guildId: 2, visibility: 'private' }), hubAllowsPost: true };
+    expect(pollOnPlanningPath(p)).toBe(false);
+  });
+
+  it('reads `hubAllowsPost` for a hub-tagged lineup; private / carrier stay off', () => {
+    expect(lineupEligible({ ...lineup({ guildId: 2 }), hubAllowsPost: true })).toBe(true);
+    expect(lineupOnPlanningPath({ ...lineup({ guildId: 2 }), hubAllowsPost: false })).toBe(false);
+    const priv = { ...lineup({ guildId: 2, visibility: 'private' }), hubAllowsPost: true };
+    expect(lineupOnPlanningPath(priv)).toBe(false);
+    const carrier = { ...lineup({ guildId: 2, standalone: true }), hubAllowsPost: true };
+    expect(lineupOnPlanningPath(carrier)).toBe(false);
+  });
+
+  it('without the fact, falls back to the no-hub-only rule', () => {
+    expect(pollOnPlanningPath(poll({ guildId: 2 }))).toBe(false);
+    expect(lineupOnPlanningPath(lineup())).toBe(true);
+  });
+});
