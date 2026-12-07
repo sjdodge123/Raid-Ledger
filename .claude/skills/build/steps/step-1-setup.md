@@ -108,6 +108,8 @@ Mark each story SPEC_COMPLETE or SPEC_INCOMPLETE. If all complete → skip to 1f
 
 ```markdown
 # ROK-XXX: <title>
+plan-review: yes/no (<trigger a–f, or why not>)
+<!-- ROK-2302 triggers: (a) callers/readers outside the diff · (b) Discord thread/post lifecycle · (c) migration/backfill · (d) interleavings (claim-then-send, lock, timer/grace job, state machine) · (e) rl-infra/deploy/CI/entrypoint blast radius · (f) module relocation or rule-doc fallout -->
 
 ## Original Description
 <from Linear>
