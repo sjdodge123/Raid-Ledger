@@ -11,6 +11,7 @@ import { EMBED_STATES } from '../../../discord-bot/discord-bot.constants';
 import {
   ForumStarterBackfill,
   rememberBounded,
+  STARTER_BACKFILL_CAP,
   UNFIXABLE_MEMORY_CAP,
 } from './forum-starter.backfill';
 import type { ForumDiscordDb } from './hub-forum-discord.queries';
@@ -32,13 +33,17 @@ describe('ROK-2422 rememberBounded', () => {
 
 describe('ROK-2422 ForumStarterBackfill — bounded unfixable memory', () => {
   it(`gone posts past ${UNFIXABLE_MEMORY_CAP} stay capped; a remembered id is still excluded`, async () => {
-    const total = UNFIXABLE_MEMORY_CAP + 5;
-    const targets = Array.from({ length: total }, (_, i) => ({
-      eventId: i + 1,
-      discordThreadId: `thread-${i + 1}`,
-    }));
+    // Each pass sees at most STARTER_BACKFILL_CAP fresh gone posts.
+    const passes = Math.ceil(UNFIXABLE_MEMORY_CAP / STARTER_BACKFILL_CAP) + 1;
+    const total = passes * STARTER_BACKFILL_CAP;
     const db = createDrizzleMock();
-    db.limit.mockResolvedValueOnce(targets).mockResolvedValueOnce([]);
+    for (let p = 0; p < passes; p += 1) {
+      const batch = Array.from({ length: STARTER_BACKFILL_CAP }, (_, i) => {
+        const n = p * STARTER_BACKFILL_CAP + i + 1;
+        return { eventId: n, discordThreadId: `thread-${n}` };
+      });
+      db.limit.mockResolvedValueOnce(batch).mockResolvedValueOnce([]);
+    }
     const cards = {
       build: jest.fn().mockResolvedValue({
         embeds: [],
@@ -53,8 +58,7 @@ describe('ROK-2422 ForumStarterBackfill — bounded unfixable memory', () => {
       cards as unknown as EventForumStarterCards,
       editor,
     );
-    // The query is capped in SQL; the mock hands back every row regardless.
-    await svc.run();
+    for (let p = 0; p < passes; p += 1) await svc.run();
     db.where.mockClear();
     db.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     await svc.run();
