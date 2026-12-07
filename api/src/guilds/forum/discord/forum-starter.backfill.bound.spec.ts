@@ -1,0 +1,69 @@
+/**
+ * ROK-2422 (backlog L4506) — the in-memory unfixable thread-id memory is
+ * bounded: past the cap the oldest id is forgotten, and every id still
+ * remembered keeps being excluded from the next pass's target SQL.
+ */
+import { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import { createDrizzleMock } from '../../../common/testing/drizzle-mock';
+import type { EventForumStarterCards } from '../../../discord-bot/services/event-forum-starter.cards';
+import { EMBED_STATES } from '../../../discord-bot/discord-bot.constants';
+import {
+  ForumStarterBackfill,
+  rememberBounded,
+  UNFIXABLE_MEMORY_CAP,
+} from './forum-starter.backfill';
+import type { ForumDiscordDb } from './hub-forum-discord.queries';
+
+describe('ROK-2422 rememberBounded', () => {
+  it('never grows past the cap and forgets the oldest first', () => {
+    const set = new Set<string>();
+    for (let i = 0; i < 5; i += 1) rememberBounded(set, `t-${i}`, 3);
+    expect([...set]).toEqual(['t-2', 't-3', 't-4']);
+  });
+
+  it('re-remembering an id refreshes it instead of duplicating it', () => {
+    const set = new Set<string>(['a', 'b', 'c']);
+    rememberBounded(set, 'a', 3);
+    rememberBounded(set, 'd', 3);
+    expect([...set]).toEqual(['c', 'a', 'd']);
+  });
+});
+
+describe('ROK-2422 ForumStarterBackfill — bounded unfixable memory', () => {
+  it(`gone posts past ${UNFIXABLE_MEMORY_CAP} stay capped; a remembered id is still excluded`, async () => {
+    const total = UNFIXABLE_MEMORY_CAP + 5;
+    const targets = Array.from({ length: total }, (_, i) => ({
+      eventId: i + 1,
+      discordThreadId: `thread-${i + 1}`,
+    }));
+    const db = createDrizzleMock();
+    db.limit.mockResolvedValueOnce(targets).mockResolvedValueOnce([]);
+    const cards = {
+      build: jest.fn().mockResolvedValue({
+        embeds: [],
+        components: [],
+        state: EMBED_STATES.POSTED,
+      }),
+      record: jest.fn().mockResolvedValue(undefined),
+    };
+    const editor = { editStarter: jest.fn().mockResolvedValue('gone') };
+    const svc = new ForumStarterBackfill(
+      db as unknown as ForumDiscordDb,
+      cards as unknown as EventForumStarterCards,
+      editor,
+    );
+    // The query is capped in SQL; the mock hands back every row regardless.
+    await svc.run();
+    db.where.mockClear();
+    db.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    await svc.run();
+    const [first] = db.where.mock.calls.map((c: unknown[]) => c[0]);
+    if (!(first instanceof SQL)) throw new Error('no target WHERE rendered');
+    const { params } = new PgDialect().sqlToQuery(first);
+    const threads = params.filter((p) => String(p).startsWith('thread-'));
+    expect(threads).toHaveLength(UNFIXABLE_MEMORY_CAP);
+    expect(threads).toContain(`thread-${total}`);
+    expect(threads).not.toContain('thread-1');
+  });
+});

@@ -158,6 +158,27 @@ export async function starterBackfillTargets(
     .slice(0, limit);
 }
 
+/**
+ * ROK-2422: most unfixable thread ids remembered per process. Past it the
+ * oldest is forgotten (Set order is insertion order); a forgotten post is
+ * tried once more on a later connect and remembered again if still gone.
+ */
+export const UNFIXABLE_MEMORY_CAP = 1000;
+
+/** Add `id`, evicting the oldest entries so `set` stays within `cap`. */
+export function rememberBounded(
+  set: Set<string>,
+  id: string,
+  cap: number = UNFIXABLE_MEMORY_CAP,
+): void {
+  set.delete(id);
+  set.add(id);
+  for (const oldest of set) {
+    if (set.size <= cap) break;
+    set.delete(oldest);
+  }
+}
+
 function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -169,7 +190,7 @@ export class ForumStarterBackfill {
   readonly hubBehaviourKind = 'ingest-source';
   readonly ownerPluginId = CORE_PLUGIN_ID;
   private readonly logger = new Logger(ForumStarterBackfill.name);
-  /** Posts that can never take the card (never persisted: no schema). */
+  /** Posts that can never take the card (never persisted: no schema; bounded). */
   private readonly unfixable = new Set<string>();
 
   constructor(
@@ -221,7 +242,7 @@ export class ForumStarterBackfill {
       await this.cards.record(eventId, discordThreadId, state);
       return true;
     } catch (err) {
-      if (isStarterGoneError(err)) this.unfixable.add(discordThreadId);
+      if (isStarterGoneError(err)) rememberBounded(this.unfixable, discordThreadId);
       this.logger.warn(
         `Starter card backfill skipped post ${discordThreadId} (event ${eventId}): ${describe(err)}`,
       );
@@ -230,7 +251,7 @@ export class ForumStarterBackfill {
   }
 
   private giveUp(discordThreadId: string): false {
-    this.unfixable.add(discordThreadId);
+    rememberBounded(this.unfixable, discordThreadId);
     return false;
   }
 }
