@@ -1,22 +1,23 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CronJobDto, CronJobExecutionDto } from '@raid-ledger/contract';
-import { API_BASE_URL } from '../lib/config';
 import { getAuthToken } from './use-auth';
 import { toast } from '../lib/toast';
-import { nativeFetch } from '../lib/api/native-fetch';
+import { fetchWithAuth } from '../lib/api/fetch-api';
 
 /**
  * Hook for cron job management API operations (ROK-310).
  * Follows the same pattern as use-admin-settings.ts.
  */
-function cronHeaders(): Record<string, string> {
-    return { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken() || ''}` };
-}
 
+/**
+ * One cron-job API call. `fetchWithAuth` supplies the Bearer header and the
+ * single-flight 401 → refresh → retry (ROK-2424); a failure keeps this hook's
+ * own message.
+ */
 async function cronFetch<T>(path: string, method: string, errorMsg: string, body?: string): Promise<T> {
-    const opts: RequestInit = { method, headers: cronHeaders() };
+    const opts: RequestInit = { method };
     if (body) opts.body = body;
-    const response = await nativeFetch(`${API_BASE_URL}${path}`, opts);
+    const response = await fetchWithAuth(path, opts);
     if (!response.ok) throw new Error(errorMsg);
     return response.json();
 }
@@ -78,21 +79,11 @@ export function useCronJobs() {
  * Hook to fetch execution history for a specific cron job.
  */
 export function useCronJobExecutions(jobId: number | null) {
-    const getHeaders = () => ({
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${getAuthToken() || ''}`,
-    });
-
     return useQuery<CronJobExecutionDto[]>({
         queryKey: ['admin', 'cron-jobs', jobId, 'executions'],
-        queryFn: async () => {
-            const response = await nativeFetch(
-                `${API_BASE_URL}/admin/cron-jobs/${jobId}/executions?limit=50`,
-                { headers: getHeaders() },
-            );
-            if (!response.ok) throw new Error('Failed to fetch execution history');
-            return response.json();
-        },
+        queryFn: () => cronFetch(
+            `/admin/cron-jobs/${jobId}/executions?limit=50`, 'GET', 'Failed to fetch execution history',
+        ),
         enabled: !!getAuthToken() && jobId !== null,
         staleTime: 10_000,
     });

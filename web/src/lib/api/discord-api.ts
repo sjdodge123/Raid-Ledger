@@ -49,7 +49,7 @@ export async function updatePugSlot(
     pugId: string,
     dto: UpdatePugSlotDto,
 ): Promise<PugSlotResponseDto> {
-    return fetchApi(`/events/${eventId}/pugs/${pugId}`, {
+    return fetchApi(`/events/${eventId}/pugs/${encodePathSegment(pugId)}`, {
         method: 'PATCH',
         body: JSON.stringify(dto),
     });
@@ -60,7 +60,7 @@ export async function deletePugSlot(
     eventId: number,
     pugId: string,
 ): Promise<void> {
-    return fetchApi(`/events/${eventId}/pugs/${pugId}`, {
+    return fetchApi(`/events/${eventId}/pugs/${encodePathSegment(pugId)}`, {
         method: 'DELETE',
     });
 }
@@ -156,7 +156,7 @@ export async function regeneratePugInviteCode(
     pugId: string,
 ): Promise<PugSlotResponseDto> {
     return fetchApi(
-        `/events/${eventId}/pugs/${pugId}/regenerate-code`,
+        `/events/${eventId}/pugs/${encodePathSegment(pugId)}/regenerate-code`,
         { method: 'POST' },
     );
 }

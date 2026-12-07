@@ -68,7 +68,7 @@
   "pages/profile/appearance-components.tsx": "Theme/scheme picker: selected-option emerald border + tint + check (selection accent on scheme preview swatches)",
   "pages/profile/appearance-panel.tsx": "Theme/mode picker: selected-option emerald border + tint + check (selection accent on scheme preview swatches)",
   "pages/profile/characters-panel.tsx": "Primary bg-emerald-600 CTA fill (Button primary) and brand spinner",
-  "pages/profile/identity-sections.tsx": "Avatar ring brand emerald, auto-heart toggle on-fill bg-emerald-600 + brand focus ring (brand toggle); linked/unlink/private-profile states on tokens (S7b)",
+  "pages/profile/identity-sections.tsx": "Auto-heart toggle on-fill bg-emerald-600 + brand focus ring (brand toggle); linked/unlink/private-profile states on tokens (S7b)",
   "pages/user-profile-page.tsx": "\"Show All\" brand link (brand accent, promises nothing)",
   "pages/user-profile/activity-modal.tsx": "\"Most Played\" marker chip + \"Show All\" brand link (brand accent, promises nothing)",
   "pages/user-profile/steam-wishlist-section.tsx": "\"Show All\" brand link (brand accent, promises nothing)",
