@@ -5,8 +5,6 @@ import type {
 import {
   isTextPurpose,
   QUICK_PLAY_ANNOUNCE_HELP,
-  STREAM_ANNOUNCE_HELP,
-  STREAM_SERIES_EDIT_ERROR,
 } from "@raid-ledger/contract";
 import { purposeTakesGame } from "./binding-form.helpers";
 import {
@@ -60,13 +58,12 @@ function PurposeConfigSections({ f }: { f: BindingForm }) {
   );
 }
 
-/** One-line help per announcement purpose (ROK-1766, ROK-2412); plain Announcements has none. */
+/** One-line help per announcement purpose (ROK-1766); plain Announcements has none. */
 const ANNOUNCE_HELP: Partial<Record<BindingForm["purpose"], string>> = {
   "quick-play-announcements": QUICK_PLAY_ANNOUNCE_HELP,
-  "stream-announcements": STREAM_ANNOUNCE_HELP,
 };
 
-/** Announcement purposes have no config; Quick Play and Stream add their help line. */
+/** Announcement purposes have no config; Quick Play adds its help line. */
 function AnnouncementNotes({ purpose }: { purpose: BindingForm["purpose"] }) {
   if (!isTextPurpose(purpose)) return null;
   const help = ANNOUNCE_HELP[purpose];
@@ -98,7 +95,6 @@ export function BindingConfigForm({
   const f = useBindingConfigForm(binding);
   // The game maps to a purpose for a monitor / announcement channel; a General
   // Lobby auto-detects it, so the field is hidden there (wireframe B1).
-  // ROK-2412: nor does Stream Announcements, which announces every stream.
   const showGameField = purposeTakesGame(f.purpose);
   const purposeId = `binding-purpose-${binding.id}`;
   const gameFieldId = `binding-game-${binding.id}`;
@@ -136,11 +132,6 @@ export function BindingConfigForm({
         value={f.purpose}
         onChange={f.setPurpose}
       />
-      {f.seriesStream && (
-        <p className="text-sm text-danger" role="alert">
-          {STREAM_SERIES_EDIT_ERROR}
-        </p>
-      )}
       {showGameField && (
         <GameField
           id={gameFieldId}
@@ -157,7 +148,7 @@ export function BindingConfigForm({
         </p>
       )}
       <FormActions
-        saveDisabled={showGameError || f.seriesStream || saveLocked}
+        saveDisabled={showGameError || saveLocked}
         isSaving={isSaving}
         onCancel={onCancel}
       />
