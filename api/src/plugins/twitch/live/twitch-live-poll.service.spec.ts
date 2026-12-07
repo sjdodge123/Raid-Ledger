@@ -378,19 +378,22 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
   });
 });
 
+/** Helix answers "bravo is live" for every request. */
+function mockHelixBravoLive(): jest.SpyInstance {
+  const body = JSON.stringify({ data: [helixStream('222', 'bravo', 'sB')] });
+  return jest
+    .spyOn(global, 'fetch')
+    .mockImplementation(() =>
+      Promise.resolve(new Response(body, { status: 200 })),
+    );
+}
+
 describe('ROK-2425 the publish is fenced on the lock in one script', () => {
   let fetchSpy: jest.SpyInstance;
   let warnSpy: jest.SpyInstance;
   beforeEach(() => {
-    fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({ data: [helixStream('222', 'bravo', 'sB')] }),
-        { status: 200 },
-      ),
-    );
-    warnSpy = jest
-      .spyOn(Logger.prototype, 'warn')
-      .mockImplementation(() => undefined);
+    fetchSpy = mockHelixBravoLive();
+    warnSpy = jest.spyOn(Logger.prototype, 'warn').mockReturnValue(undefined);
   });
   afterEach(() => {
     fetchSpy.mockRestore();
@@ -418,7 +421,8 @@ describe('ROK-2425 the publish is fenced on the lock in one script', () => {
       expect.anything(),
       expect.anything(),
     );
-    expect((await t.svc.getLiveSnapshot())?.at).toBe('2026-12-07T10:00:00.000Z');
+    const stored = await t.svc.getLiveSnapshot();
+    expect(stored?.at).toBe('2026-12-07T10:00:00.000Z');
     expect(t.log.filter((l) => !l.includes(TWITCH_LIVE_LOCK_KEY))).toEqual([
       `SET ${TWITCH_LIVE_KEY} EX 300`,
       `EMIT ${TWITCH_STREAM_EVENTS.WENT_LIVE} 2`,

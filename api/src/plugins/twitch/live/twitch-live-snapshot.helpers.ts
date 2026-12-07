@@ -43,8 +43,7 @@ export async function readLiveSnapshot(
 }
 
 export type LivePublishResult =
-  | { written: false }
-  | { written: true; prev: TwitchLiveSnapshot | null };
+  { written: false } | { written: true; prev: TwitchLiveSnapshot | null };
 
 /**
  * ROK-2425 — SET the snapshot EX 300 only while `twitch:live:lock` still holds
