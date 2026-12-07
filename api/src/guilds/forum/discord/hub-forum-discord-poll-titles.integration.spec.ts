@@ -2,7 +2,8 @@
  * ROK-2422 (backlog L4629) — the reconnect poll-title catch-up's read,
  * `findLivePollThreads`, against a real database. The unit spec mocks the
  * db, so the live filter (attached, not detached, writable or inside its
- * close grace), the thread-kind link join and the newest-first order are
+ * close grace), the thread-kind link join (a reply-kind link on the same
+ * thread is seeded and must not surface) and the newest-first order are
  * only proven here.
  */
 import { nonEmpty } from '../../../common/testing/narrow';
@@ -55,7 +56,40 @@ async function sentLink(g: number, threadId: number) {
     discordThreadId: discordId,
     discordMessageId: discordId,
     origin: 'raidledger',
-    syncState: 'sent',
+    // The link check allows only pending/synced/failed (migration 0306).
+    syncState: 'synced',
+    attempts: 0,
+  });
+  return discordId;
+}
+
+/**
+ * Review MINOR 2: a `kind='reply'` link on the same thread — the join's
+ * `kind='thread'` filter must keep it out (no extra row, no wrong link).
+ */
+async function replyLink(g: number, threadId: number) {
+  const [reply] = nonEmpty(
+    await ctx.testApp.db
+      .insert(schema.hubForumReplies)
+      .values({
+        guildId: g,
+        threadId,
+        body: 'reply',
+        authorId: ctx.userIds.officerA,
+      })
+      .returning(),
+    'reply',
+  );
+  const discordId = `9423${Date.now()}${(seq += 1)}`;
+  await ctx.testApp.db.insert(schema.hubForumDiscordLinks).values({
+    guildId: g,
+    kind: 'reply',
+    threadId,
+    replyId: reply.id,
+    discordThreadId: `9424${Date.now()}${seq}`,
+    discordMessageId: discordId,
+    origin: 'raidledger',
+    syncState: 'synced',
     attempts: 0,
   });
   return discordId;
@@ -67,7 +101,9 @@ describe('ROK-2301 findLivePollThreads (real DB)', () => {
     const now = new Date();
     const linked = await pollThread(g, { matchId: BASE + 1 });
     const postId = await sentLink(g, linked.id);
-    await pollThread(g, { matchId: BASE + 2 });
+    const linkedReplyId = await replyLink(g, linked.id);
+    const unlinked = await pollThread(g, { matchId: BASE + 2 });
+    const unlinkedReplyId = await replyLink(g, unlinked.id);
     await pollThread(g, {
       matchId: BASE + 3,
       writeClosesAt: new Date(now.getTime() + HOUR),
@@ -98,5 +134,8 @@ describe('ROK-2301 findLivePollThreads (real DB)', () => {
       kind: 'thread',
       threadId: linked.id,
     });
+    const seen = rows.map((r) => r.link?.discordMessageId);
+    expect(seen).not.toContain(linkedReplyId);
+    expect(seen).not.toContain(unlinkedReplyId);
   });
 });
