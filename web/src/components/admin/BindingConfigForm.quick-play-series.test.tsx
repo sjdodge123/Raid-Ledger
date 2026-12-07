@@ -116,6 +116,30 @@ describe("BindingConfigForm — a series binding never becomes Quick Play (ROK-2
     expect(saveButton()).toBeEnabled();
   });
 
+  it("a legacy Quick Play + series row opens refused; Save waits for another purpose", async () => {
+    renderForm({
+      bindingPurpose: "quick-play-announcements",
+      recurrenceGroupId: SERIES_ID,
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      QUICK_PLAY_SERIES_EDIT_ERROR,
+    );
+    expect(saveButton()).toBeDisabled();
+    await userEvent.click(saveButton());
+    expect(onSave).not.toHaveBeenCalled();
+
+    choosePurpose("game-announcements");
+    expect(
+      screen.queryByText(QUICK_PLAY_SERIES_EDIT_ERROR),
+    ).not.toBeInTheDocument();
+    expect(saveButton()).toBeEnabled();
+    await userEvent.click(saveButton());
+    expect(onSave).toHaveBeenCalledWith(
+      "uuid-qs",
+      expect.objectContaining({ bindingPurpose: "game-announcements" }),
+    );
+  });
+
   it("a stale form's API refusal shows the rule sentence once", () => {
     const body = {
       message: "Invalid channel binding",
