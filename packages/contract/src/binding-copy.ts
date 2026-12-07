@@ -79,6 +79,25 @@ export const QUICK_PLAY_ANNOUNCE_HELP =
   "or activity-monitor channel. The lobby's live room card is unaffected.";
 
 /**
+ * ROK-2413: the 400 code an admin edit gets when it would leave a series-scoped
+ * binding with the Quick Play Announcements purpose.
+ */
+export const QUICK_PLAY_FORBIDS_SERIES_CODE =
+  'BINDING_QUICK_PLAY_FORBIDS_SERIES' as const;
+
+/**
+ * Refusal for editing a series-scoped binding into Quick Play Announcements
+ * (ROK-2413): the Quick Play lookup reads only non-series rows, so the edit
+ * would leave a binding that posts nothing and no longer routes the series.
+ * Shown by the admin edit form and returned by the PATCH (400
+ * `BINDING_QUICK_PLAY_FORBIDS_SERIES`). `/bind` refuses the series option
+ * separately (`QP_WITH_SERIES_ERROR`).
+ */
+export const QUICK_PLAY_SERIES_EDIT_ERROR =
+  "A series binding can't become Quick Play Announcements. Add a separate " +
+  'Quick Play Announcements binding for this channel instead.';
+
+/**
  * The consequence an operator would otherwise file as a bug (ROK-1448).
  * Intentionally states the number so it reads as a worked example.
  */
