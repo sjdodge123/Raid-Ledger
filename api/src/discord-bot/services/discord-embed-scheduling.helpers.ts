@@ -29,26 +29,22 @@ import type {
   SchedulingPollSlot,
   SchedulingPollStatus,
 } from './discord-embed-scheduling.types';
+import {
+  eventCancelledLines,
+  expiredHint,
+  formatSlotTimestamp,
+  leadingTimeLines,
+  reasonLines,
+  unixSeconds,
+} from './discord-embed-scheduling-terminal.helpers';
+
+/** ROK-2295: re-exported — callers import the slot format from here. */
+export { formatSlotTimestamp };
 
 const MAX_DISPLAY_SLOTS = 3;
 
 /** Names shown per slot before the rest collapse into `+N more` (F-15). */
 const MAX_VOTER_NAMES = 4;
-
-/** ROK-1549 (S1-AC3): longest cancellation reason rendered before `…`. */
-const MAX_REASON_CHARS = 300;
-
-/** ROK-1604 (S3-AC3): mirrors the web expired banner's sentence family. */
-const EXPIRED_HINT =
-  '*The deadline passed without a lock-in \u2014 start a new poll to pick a time.*';
-
-/**
- * ROK-1607: the other way a poll ends \u2014 the deadline may still be hours away,
- * but every time on it is in the past, so there is nothing left to vote for.
- * Suggesting IS still open (the match is `scheduling`), hence the ask.
- */
-const TIMES_PASSED_HINT =
-  '*Every proposed time has passed \u2014 suggest a new time or start a new poll.*';
 
 /** Author-line glyphs, spelled out so a mojibake diff stays readable. */
 const OPEN = '\u25B8'; // ▸
@@ -67,19 +63,6 @@ const CHROME_STATES: Record<SchedulingPollStatus, EmbedState> = {
   closed: 'done',
 };
 
-/** Unix seconds for an ISO instant. */
-function unixSeconds(iso: string): number {
-  return Math.floor(new Date(iso).getTime() / 1000);
-}
-
-/**
- * Format a slot time as a Discord timestamp (description surface only).
- * ROK-2295: exported so a poll's voted lines use the embed's one format.
- */
-export function formatSlotTimestamp(iso: string): string {
-  return `<t:${unixSeconds(iso)}:f>`;
-}
-
 /**
  * Terminal author labels — mirror the web banner (`SchedulingTerminalBanner`
  * `closed: 'Poll expired'`). The status itself comes from the shared
@@ -89,6 +72,24 @@ const TERMINAL_LABELS: Record<'cancelled' | 'closed', string> = {
   cancelled: `${SQUARE} POLL CANCELLED`,
   closed: `${SQUARE} POLL EXPIRED`,
 };
+
+/**
+ * ROK-2418: a lock-in whose linked event was cancelled afterwards. A modifier
+ * on `locked_in` (as ROK-2330 on the web), never a fifth status.
+ */
+function isEventCancelled(data: SchedulingPollEmbedData): boolean {
+  return data.status === 'locked_in' && data.linkedEventCancelled === true;
+}
+
+/**
+ * The chrome state that owns the bar colour. ROK-2418: an event-cancelled
+ * lock-in is greyed out — slate `done`, like the poll's own endings; red
+ * stays reserved for the cancelled event's own card.
+ */
+function chromeState(data: SchedulingPollEmbedData): EmbedState {
+  if (isEventCancelled(data)) return 'done';
+  return CHROME_STATES[data.status ?? 'open'];
+}
 
 /**
  * Slots in the ONE shared order (ROK-1548): votes desc, then earliest time,
@@ -155,20 +156,31 @@ export function schedulingPollAuthorLine(
   if (status === 'closed' || status === 'cancelled') {
     return TERMINAL_LABELS[status];
   }
-  if (status === 'locked_in') {
-    // The selected slot wins; the top-voted one is only a fallback for rows
-    // locked in before the time was carried (or with no linked event).
-    const chosen =
-      data.lockedInTime ?? sortedSlots(data.slots)[0]?.proposedTime;
-    // Operator walk 2026-09-02: an author line is NOT a `<t:…>` render
-    // surface, so the locked-in time is formatted server-side instead of
-    // handed to Discord as markup.
-    return chosen
-      ? `${SOLID} LOCKED IN ${SEP} ${formatEpoch(unixSeconds(chosen), timezone ?? undefined)}`
-      : `${SOLID} LOCKED IN`;
-  }
+  if (status === 'locked_in') return lockedInAuthorLine(data, timezone);
   const count = data.uniqueVoterCount;
   return `${OPEN} POLL OPEN ${SEP} ${count} voter${count === 1 ? '' : 's'}`;
+}
+
+/**
+ * `● LOCKED IN · <time>`, or (ROK-2418) `■ EVENT CANCELLED · <time>` once the
+ * linked event was cancelled. ` · <time>` is dropped when no time is known.
+ */
+function lockedInAuthorLine(
+  data: SchedulingPollEmbedData,
+  timezone?: string | null,
+): string {
+  const label = isEventCancelled(data)
+    ? `${SQUARE} EVENT CANCELLED`
+    : `${SOLID} LOCKED IN`;
+  // The selected slot wins; the top-voted one is only a fallback for rows
+  // locked in before the time was carried (or with no linked event).
+  const chosen = data.lockedInTime ?? sortedSlots(data.slots)[0]?.proposedTime;
+  // Operator walk 2026-09-02: an author line is NOT a `<t:…>` render
+  // surface, so the locked-in time is formatted server-side instead of
+  // handed to Discord as markup.
+  return chosen
+    ? `${label} ${SEP} ${formatEpoch(unixSeconds(chosen), timezone ?? undefined)}`
+    : label;
 }
 
 /** Top-3 slot lines, or the empty state when nobody suggested a time. */
@@ -188,32 +200,6 @@ function deadlineLines(deadline: string | null | undefined): string[] {
   if (!deadline) return [];
   const at = unixSeconds(deadline);
   return [`Closes <t:${at}:R> (<t:${at}:f>)`];
-}
-
-/**
- * ROK-1549 (S1-AC3): the persisted cancellation reason, capped then escaped
- * (mentions defanged, markdown + masked-link markers escaped). A blank reason
- * yields no line — never `Reason: null`.
- */
-function reasonLines(reason: string | null | undefined): string[] {
-  const trimmed = reason?.trim();
-  if (!trimmed) return [];
-  const capped =
-    trimmed.length > MAX_REASON_CHARS
-      ? `${sanitizeName(trimmed.slice(0, MAX_REASON_CHARS))}\u2026`
-      : sanitizeName(trimmed);
-  return ['', `**Reason:** ${capped}`];
-}
-
-/** ROK-1604 (S3-AC3): the leading time, only when some slot drew a vote. */
-function leadingTimeLines(slots: SchedulingPollSlot[]): string[] {
-  // ROK-1617: the first slot SOMEBODY picked, in the shared order. An
-  // unanswered slot (net 0) outranks one that is 1 yes / 2 no (net -1), and
-  // lock-in only ever offers yes-supported slots — so taking `[0]` here could
-  // name no time at all while the lock-in button still offered one.
-  const leader = sortedSlots(slots).find((slot) => slot.voteCount > 0);
-  if (!leader) return [];
-  return ['', `Leading time was ${formatSlotTimestamp(leader.proposedTime)}`];
 }
 
 /**
@@ -247,24 +233,6 @@ function openDescription(
 }
 
 /**
- * ROK-1607: which ending to name on an expired card. The deadline sentence
- * only applies when the deadline is what shut the poll; a poll killed by its
- * own times running out says so instead.
- */
-function expiredHint(data: SchedulingPollEmbedData): string {
-  const now = Date.now();
-  const deadlinePassed = data.deadline
-    ? new Date(data.deadline).getTime() <= now
-    : false;
-  const someSlotIsFuture = data.slots.some(
-    (s) => new Date(s.proposedTime).getTime() > now,
-  );
-  return !deadlinePassed && data.slots.length > 0 && !someSlotIsFuture
-    ? TIMES_PASSED_HINT
-    : EXPIRED_HINT;
-}
-
-/**
  * Terminal bodies (Q6): slots without the voting intro, then the reason
  * (cancelled) or leading time + hint (expired), then `View poll ↗`.
  * No tie rule, no deadline.
@@ -279,6 +247,20 @@ function terminalDescription(
   } else {
     lines.push(...leadingTimeLines(data.slots), '', expiredHint(data));
   }
+  lines.push('', pollLinks(`View poll ${ARROW}`, data, gameUrl));
+  return lines;
+}
+
+/**
+ * ROK-2418: the lock-in held, but its event was cancelled — slots without the
+ * voting intro (the terminal shape), the cancelled note, then `View poll ↗`.
+ */
+function eventCancelledDescription(
+  data: SchedulingPollEmbedData,
+  gameUrl: string | null,
+): string[] {
+  const lines = slotBlock(data.slots);
+  lines.push(...eventCancelledLines(data.lockedInTime));
   lines.push('', pollLinks(`View poll ${ARROW}`, data, gameUrl));
   return lines;
 }
@@ -300,6 +282,9 @@ function statusLines(
 ): string[] {
   const status = data.status ?? 'open';
   if (status === 'open') return openDescription(data, gameUrl);
+  if (status === 'locked_in' && isEventCancelled(data)) {
+    return eventCancelledDescription(data, gameUrl);
+  }
   if (status === 'locked_in') {
     // ROK-1607: the time is settled — a locked-in card must never invite a
     // vote. Only `open` says "Vote now".
@@ -330,7 +315,7 @@ export function buildSchedulingPollEmbedBody(
   context: EmbedContext,
 ): ChannelEmbed {
   const embed = createChannelEmbed({
-    state: CHROME_STATES[data.status ?? 'open'],
+    state: chromeState(data),
     ...(context.communityName !== undefined
       ? { communityName: context.communityName }
       : {}),

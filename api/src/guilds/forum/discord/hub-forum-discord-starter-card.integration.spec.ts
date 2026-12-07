@@ -85,11 +85,21 @@ function announce(eventId: number): Promise<void> {
     .onAnnounced({ eventId });
 }
 
-/** A live RL reply (the lazy creator); waits until it reached Discord. */
-async function reply(s: Scene, body: string, replies: number): Promise<void> {
+/** A live RL reply (the lazy creator); does not wait for Discord. */
+async function postReply(s: Scene, body: string): Promise<void> {
   const path = `/events/${s.eventId}/discussion/replies`;
   const res = await as(ctx, 'signed', 'post', path, { body });
   expect(res.status).toBe(201);
+}
+
+/** A live RL reply (the lazy creator); waits until it reached Discord. */
+async function reply(s: Scene, body: string, replies: number): Promise<void> {
+  await postReply(s, body);
+  await sentReplies(replies);
+}
+
+/** Waits until `replies` replies reached Discord and their jobs settled. */
+async function sentReplies(replies: number): Promise<void> {
   await waitFor(async () => {
     expect(out.spies.createReply).toHaveBeenCalledTimes(replies);
     return Promise.resolve();
@@ -158,7 +168,11 @@ describe('ROK-2292 D8 hub event post on announce', () => {
 
   it('a concurrent announce and first reply make exactly one post', async () => {
     const s = await boundScene();
-    await Promise.all([announce(s.eventId), reply(s, 'Racing', 1)]);
+    // ROK-2427: a reply that lost the race is held and sent when the post
+    // lands, so its 2 s wait starts only once the announce has finished (a
+    // slow post send ate that window on CI: `Received: 0`).
+    await Promise.all([announce(s.eventId), postReply(s, 'Racing')]);
+    await sentReplies(1);
     const threadId = await expectOneCardedPost(s);
     expect(out.spies.createReply).toHaveBeenCalledTimes(1);
     expect(out.spies.createReply.mock.calls[0]?.[1]).toBe(threadId);
