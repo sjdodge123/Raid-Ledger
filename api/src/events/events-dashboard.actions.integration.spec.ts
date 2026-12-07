@@ -281,7 +281,7 @@ async function testReschedulePerfBatch() {
   expect(notifs).toHaveLength(userCount);
 }
 
-async function testRescheduleResetsTentativeStatus() {
+async function testRescheduleKeepsTentativeStatus() {
   const eventId = await createFutureEvent(testApp, adminToken, {
     title: 'Tentative Reset Raid',
   });
@@ -303,7 +303,9 @@ async function testRescheduleResetsTentativeStatus() {
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ startTime: newStart.toISOString(), endTime: newEnd.toISOString() });
   const signup = await signupOf(userId);
-  expect(signup.status).toBe('signed_up');
+  // ROK-2417 (operator ruling 2026-12-07): a reschedule keeps a tentative
+  // signup tentative; only the confirmation is reset.
+  expect(signup.status).toBe('tentative');
   expect(signup.confirmationStatus).toBe('pending');
 }
 
@@ -784,8 +786,8 @@ describe('Events — reschedule', () => {
     testRescheduleClearsReminders());
   it('should create notifications on reschedule', () =>
     testRescheduleNotifications());
-  it('should reset tentative signups to signed_up on reschedule (ROK-759)', () =>
-    testRescheduleResetsTentativeStatus());
+  it('keeps a tentative signup tentative on reschedule, confirmation reset (ROK-759, ROK-2417)', () =>
+    testRescheduleKeepsTentativeStatus());
   it('should not reset declined signups on reschedule (ROK-759)', () =>
     testRescheduleDoesNotResetDeclined());
   it('reschedule with 12 signups notifies every signup in one batch (ROK-1043, ROK-1290)', () =>

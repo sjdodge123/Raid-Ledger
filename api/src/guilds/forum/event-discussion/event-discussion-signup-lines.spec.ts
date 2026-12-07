@@ -135,11 +135,11 @@ describe('ROK-2274 planRlLines — lines', () => {
 });
 
 describe('ROK-2274 planRlLines — reset resync', () => {
-  it('a reset moving tentative → signed_up is written silently', () => {
+  it('ROK-2417: tentative → signed_up during a resync is a real line', () => {
+    // The reset keeps tentative rows tentative, so this move is the member's.
     const bob2 = member('u:8', 'Bob', { status: 'signed_up' });
     const out = plan(prior(BOB), members(bob2), true);
-    expect(out.lines).toEqual([]);
-    expect(out.upsert.get('u:8')?.status).toBe('signed_up');
+    expect(out.lines.map((l) => l.memberKey)).toEqual(['u:8']);
   });
 
   it('without the flag the same move is a real line', () => {

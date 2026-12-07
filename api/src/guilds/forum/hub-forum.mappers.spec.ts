@@ -172,6 +172,47 @@ describe('toThreadSummary', () => {
     expect(out).toMatchObject({ title: '', preview: '', deleted: 'moderator' });
   });
 
+  it('ROK-2417: shows a banned author as "Blocked user" with no avatar', () => {
+    const banned: HubPostPersonRow = {
+      ...person,
+      displayName: 'Thrall the Real',
+      customAvatarUrl: 'https://cdn.example/thrall.png',
+      bannedAt: AT,
+    };
+    const out = toThreadSummary({ thread: thread(), author: banned });
+    expect(out.author).toEqual({
+      userId: 5,
+      displayName: 'Blocked user',
+      avatarUrl: null,
+      blocked: 'banned',
+    });
+    expect(HubForumThreadSummarySchema.parse(out)).toEqual(out);
+  });
+
+  it('ROK-2417: shows a deactivated reply author as "Blocked user"', () => {
+    const gone: HubPostPersonRow = {
+      ...person,
+      displayName: 'Jaina',
+      customAvatarUrl: 'https://cdn.example/jaina.png',
+      deactivatedAt: AT,
+    };
+    const out = toForumReply({ reply: reply(), author: gone }, CAN);
+    expect(out.author?.displayName).toBe('Blocked user');
+    expect(out.author?.avatarUrl).toBeNull();
+    expect(out.author?.blocked).toBe('deactivated');
+  });
+
+  it('ROK-2417 control: an active author keeps their name and avatar', () => {
+    const live: HubPostPersonRow = {
+      ...person,
+      customAvatarUrl: 'https://cdn.example/thrall.png',
+    };
+    const out = toThreadSummary({ thread: thread(), author: live });
+    expect(out.author?.displayName).toBe('thrall');
+    expect(out.author?.avatarUrl).toBe('https://cdn.example/thrall.png');
+    expect(out.author?.blocked).toBeUndefined();
+  });
+
   it('maps a wiped author to null and a pin to its ISO time', () => {
     const pinned = thread({ authorId: null, pinnedAt: LATER, pinnedBy: 7 });
     const out = toThreadSummary({ thread: pinned, author: null });
