@@ -120,8 +120,13 @@ export function seedFields(
   return fields;
 }
 
-/** Statuses a confirmation reset moves to `signed_up` (its only effect). */
-const RESET_FROM = new Set(['tentative', 'roached_out']);
+/**
+ * Statuses a confirmation reset moves to `signed_up`. None since ROK-2417:
+ * the reset leaves roached-out (ROK-2406) and tentative rows at their status
+ * (`writeConfirmationReset`), so a move out of either is the member's own and
+ * posts its line.
+ */
+const RESET_FROM: ReadonlySet<string> = new Set<string>();
 
 /** True when a reset (not the member) moved `was` → `now` (ROK-2274 reuses it). */
 export function isResetMove(was: string, now: string | undefined): boolean {
@@ -130,7 +135,8 @@ export function isResetMove(was: string, now: string | undefined): boolean {
 
 /**
  * Review MAJOR-1 — after a reschedule reset, a posted member whose STATUS
- * went tentative/roached-out → signed_up (the reset's own effect) is moved
+ * went from a `RESET_FROM` status → signed_up (the reset's own effect; none
+ * since ROK-2417) is moved
  * to it silently (role, character and late are kept, so a real change of
  * those still posts). Any other status change (a decline, a roach-out, a
  * tentative, a re-signup) is real and still posts its line (review round 3,

@@ -63,25 +63,20 @@ const member = (id: string, s: SignupLineState): SignupLineMember => ({
 });
 
 describe('review MAJOR-1 resyncStatusFields (reschedule reset)', () => {
-  it('moves only the STATUS of posted members whose status changed', () => {
+  it('ROK-2417: tentative/roached-out → signed_up is the member, not the reset', () => {
+    // The reset leaves both statuses alone (ROK-2406, ROK-2417), so either
+    // move after a reschedule is the member confirming: it must post a line.
     const posted = new Map<string, PostedMember>([
       ['1', { name: 'A', state: st({ status: 'tentative' }) }],
       ['2', { name: 'B', state: st({ status: 'roached_out' }) }],
       ['3', { name: 'C', state: st() }],
-      ['4', { name: 'D', state: st({ status: 'tentative' }) }],
     ]);
     const members = new Map([
-      ['1', member('1', st({ role: 'healer' }))],
+      ['1', member('1', st())],
       ['2', member('2', st())],
       ['3', member('3', st())],
     ]);
-    const fields = resyncStatusFields(posted, members);
-    expect(Object.keys(fields).sort()).toEqual(['1', '2']);
-    // Role kept as POSTED, so A's real role change still posts a line.
-    expect(JSON.parse(fields['1'] ?? 'null')).toEqual({
-      name: 'A',
-      state: st({ status: 'signed_up', role: 'tank' }),
-    });
+    expect(resyncStatusFields(posted, members)).toEqual({});
   });
 
   it('review round 3 MAJOR-D1: real changes after the reset are NOT re-synced', () => {
