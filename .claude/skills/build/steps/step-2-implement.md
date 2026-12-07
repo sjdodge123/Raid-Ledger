@@ -102,6 +102,12 @@ Update state: `status: "worktree_ready"`.
 
 ---
 
+## 2a½. Codex plan review — conditional
+
+If the spec header says `plan-review: yes`, run it now per `../SKILL.md` "Codex plan review" (`/lead` §4 step 3b) and fold every P1/P2 into the spec before 2d. `no` → skip.
+
+---
+
 ## 2b. Planner — STRICT gating
 
 **Skip the planner unless:**
