@@ -255,6 +255,39 @@ describe('ROK-2266 S6 — Classic roster sync applies a fetched roster', () => {
     expect(dings.map((d) => [d.fromLevel, d.toLevel])).toEqual([[58, 60]]);
   });
 
+  it('a departed member who re-joins is matched to their old row, not inserted (ROK-2422)', async () => {
+    const hub = await seedHub();
+    rosterSpy.mockResolvedValue(
+      roster([
+        member('Char01', 'whitemane', 101),
+        member('Char02', 'whitemane', 102),
+      ]),
+    );
+    await sync(hub.id);
+    const [, departedRow] = await memberRows(hub.id);
+    const departedId = departedRow?.id;
+    expect(departedId).toEqual(expect.any(Number));
+    rosterSpy.mockResolvedValue(roster([member('Char01', 'whitemane', 101)]));
+    expect(await sync(hub.id)).toMatchObject({ departed: 1 });
+    expect(await liveNames(hub.id)).toEqual(['Char01']);
+
+    // Char02 is back: `loadExisting` must still see the departed row.
+    rosterSpy.mockResolvedValue(
+      roster([
+        member('Char01', 'whitemane', 101),
+        member('Char02', 'whitemane', 102),
+      ]),
+    );
+    const res = await sync(hub.id);
+    expect(res).toEqual({ status: 'ok', updated: 2, inserted: 0, departed: 0 });
+    const rows = await memberRows(hub.id);
+    expect(rows.map((r) => [r.id, r.characterName])).toEqual([
+      [expect.any(Number), 'Char01'],
+      [departedId, 'Char02'],
+    ]);
+    expect(await liveNames(hub.id)).toEqual(['Char01', 'Char02']);
+  });
+
   it('AC7: a mass drop (≥5 and >25%) raises the shared staff flag', async () => {
     const hub = await seedHub();
     const all = Array.from({ length: 8 }, (_, i) =>
