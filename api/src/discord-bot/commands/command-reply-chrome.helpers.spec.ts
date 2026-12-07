@@ -179,18 +179,6 @@ describe('settingsFields (D6)', () => {
     ).toEqual([]);
   });
 
-  // ROK-2412: a text purpose with no game — no voice fields, no Game field.
-  it('gives a Stream Announcements bind no voice or Game fields', () => {
-    expect(
-      settingsFields({
-        channelName: 'live',
-        purpose: 'stream-announcements',
-        config: { minPlayers: 9, gracePeriod: 9, autoClose: true },
-        gameName: 'Valheim',
-      }),
-    ).toEqual([]);
-  });
-
   it('omits Series and Game when they are not set', () => {
     const names = settingsFields({
       channelName: 'announcements',
@@ -255,7 +243,6 @@ describe('shared copy nouns (AC6)', () => {
       'game-announcements': 'per game',
       'lfg-board': 'per forming group',
       'quick-play-announcements': 'per game',
-      'stream-announcements': 'per game',
     });
     expect(AUTO_CLOSE_TRIGGER_NOUN).toBe('after group empties');
   });
@@ -267,7 +254,6 @@ describe('shared copy nouns (AC6)', () => {
       'general-lobby': 'General Lobby',
       'lfg-board': 'LFG board',
       'quick-play-announcements': 'Quick Play Announcements',
-      'stream-announcements': 'Stream Announcements',
     });
   });
 });

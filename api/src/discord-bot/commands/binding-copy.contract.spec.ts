@@ -20,7 +20,6 @@ import {
   MIN_PLAYERS_CONSEQUENCE,
   MIN_PLAYERS_HELP,
   QUICK_PLAY_ANNOUNCE_HELP,
-  STREAM_ANNOUNCE_HELP,
   classifyBindingTriple,
   deriveBindingPurpose,
 } from '@raid-ledger/contract';
@@ -140,18 +139,6 @@ describe('binding copy covers the LFG board (ROK-1471)', () => {
       /one thread per forming group/,
     );
     expect(MIN_PLAYERS_HELP['lfg-board']).toMatch(/bind one only to override/);
-  });
-});
-
-describe('binding copy covers Stream Announcements (ROK-2412)', () => {
-  it('labels it and explains who gets announced', () => {
-    expect(BINDING_PURPOSE_LABELS['stream-announcements']).toBe(
-      'Stream Announcements',
-    );
-    expect(MIN_PLAYERS_HELP['stream-announcements']).toBe('');
-    expect(STREAM_ANNOUNCE_HELP).toBe(
-      'Posts a message here when a player who opted in on their profile goes live on Twitch. Only players who verified their Twitch account are announced.',
-    );
   });
 });
 
