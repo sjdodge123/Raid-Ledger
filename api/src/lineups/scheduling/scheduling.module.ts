@@ -29,6 +29,7 @@ import { SchedulingPollExpiryService } from './scheduling-poll-expiry.service';
 import { SchedulingUnanimousService } from './scheduling-unanimous.service';
 import { SchedulingLockInRecoveryService } from './scheduling-lockin-recovery.service';
 import { SchedulingLockInRecoveryController } from './scheduling-lockin-recovery.controller';
+import { SchedulingPollEventCancelListener } from './scheduling-poll-event-cancel.listener';
 
 @Module({
   imports: [
@@ -67,6 +68,8 @@ import { SchedulingLockInRecoveryController } from './scheduling-lockin-recovery
     SchedulingUnanimousService,
     // ROK-2033: reopen polls whose lock-in claim never linked an event.
     SchedulingLockInRecoveryService,
+    // ROK-2418: re-render a locked-in poll's card when its event is cancelled.
+    SchedulingPollEventCancelListener,
   ],
   // ROK-1604: SchedulingPollExpiryService is exported for the DEMO_MODE
   // run-now hook in AdminModule's DemoTestStandalonePollController.

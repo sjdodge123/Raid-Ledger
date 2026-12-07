@@ -5,6 +5,7 @@ import type {
     UpdateAvailabilityDto,
 } from '@raid-ledger/contract';
 import { fetchApi } from './fetch-api';
+import { encodePathSegment } from './path-segment';
 
 export interface AvailabilityQueryParams {
     from?: string;
@@ -41,7 +42,7 @@ export async function updateAvailability(
     id: string,
     dto: UpdateAvailabilityDto,
 ): Promise<AvailabilityWithConflicts> {
-    return fetchApi(`/users/me/availability/${id}`, {
+    return fetchApi(`/users/me/availability/${encodePathSegment(id)}`, {
         method: 'PATCH',
         body: JSON.stringify(dto),
     });
@@ -51,7 +52,7 @@ export async function updateAvailability(
 export async function deleteAvailability(
     id: string,
 ): Promise<void> {
-    return fetchApi(`/users/me/availability/${id}`, {
+    return fetchApi(`/users/me/availability/${encodePathSegment(id)}`, {
         method: 'DELETE',
     });
 }
