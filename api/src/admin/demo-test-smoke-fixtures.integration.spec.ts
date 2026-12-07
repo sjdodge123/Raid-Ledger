@@ -87,7 +87,12 @@ function describeSmokeFixtures() {
       const res = await testApp.request
         .post('/admin/test/link-discord')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ userId, discordId: '100000000000001628', username: 'SmokeOperator', quietDms: true });
+        .send({
+          userId,
+          discordId: '100000000000001628',
+          username: 'SmokeOperator',
+          quietDms: true,
+        });
       expect(res.status).toBe(200);
       expect((await loadUser(userId)).discordId).toBe('100000000000001628');
       const prefs = await loadPrefs(userId);
@@ -102,7 +107,11 @@ function describeSmokeFixtures() {
       const res = await testApp.request
         .post('/admin/test/link-discord')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ userId, discordId: '123456789012345678', username: 'SmokeTestBot' });
+        .send({
+          userId,
+          discordId: '123456789012345678',
+          username: 'SmokeTestBot',
+        });
       expect(res.status).toBe(200);
       expect(await loadPrefs(userId)).toBeUndefined();
     });
@@ -110,27 +119,70 @@ function describeSmokeFixtures() {
 
   describe('repairSmokeFixtureUsers', () => {
     it('reactivates + unlinks exact harness pairs only', async () => {
-      const operator = await insertUser({ username: 'SmokeOperator', discordId: '100000000000001628', deactivatedAt: DEACTIVATED });
-      const roster = await insertUser({ username: 'smoke-user-3', discordId: '9000000000000000003' });
-      const realSameId = await insertUser({ username: 'RealMember', discordId: '9000000000000000001', deactivatedAt: DEACTIVATED });
-      const realSameName = await insertUser({ username: 'SmokeOperator', discordId: '223456789012345678', deactivatedAt: DEACTIVATED });
-      const plain = await insertUser({ username: 'left-the-guild', deactivatedAt: DEACTIVATED });
+      const operator = await insertUser({
+        username: 'SmokeOperator',
+        discordId: '100000000000001628',
+        deactivatedAt: DEACTIVATED,
+      });
+      const roster = await insertUser({
+        username: 'smoke-user-3',
+        discordId: '9000000000000000003',
+      });
+      const realSameId = await insertUser({
+        username: 'RealMember',
+        discordId: '9000000000000000001',
+        deactivatedAt: DEACTIVATED,
+      });
+      const realSameName = await insertUser({
+        username: 'SmokeOperator',
+        discordId: '223456789012345678',
+        deactivatedAt: DEACTIVATED,
+      });
+      const plain = await insertUser({
+        username: 'left-the-guild',
+        deactivatedAt: DEACTIVATED,
+      });
 
-      const repair = await repairSmokeFixtureUsers(testApp.db, new Logger('spec'));
+      const repair = await repairSmokeFixtureUsers(
+        testApp.db,
+        new Logger('spec'),
+      );
 
       expect(repair.reactivated).toEqual([operator]);
-      expect([...repair.unlinked].sort((a, b) => a - b)).toEqual([operator, roster].sort((a, b) => a - b));
-      expect(await loadUser(operator)).toMatchObject({ deactivatedAt: null, discordId: null });
-      expect(await loadUser(roster)).toMatchObject({ deactivatedAt: null, discordId: null });
+      expect([...repair.unlinked].sort((a, b) => a - b)).toEqual(
+        [operator, roster].sort((a, b) => a - b),
+      );
+      expect(await loadUser(operator)).toMatchObject({
+        deactivatedAt: null,
+        discordId: null,
+      });
+      expect(await loadUser(roster)).toMatchObject({
+        deactivatedAt: null,
+        discordId: null,
+      });
       // Non-fixture rows: still deactivated, still linked.
-      expect(await loadUser(realSameId)).toMatchObject({ deactivatedAt: DEACTIVATED, discordId: '9000000000000000001' });
-      expect(await loadUser(realSameName)).toMatchObject({ deactivatedAt: DEACTIVATED, discordId: '223456789012345678' });
+      expect(await loadUser(realSameId)).toMatchObject({
+        deactivatedAt: DEACTIVATED,
+        discordId: '9000000000000000001',
+      });
+      expect(await loadUser(realSameName)).toMatchObject({
+        deactivatedAt: DEACTIVATED,
+        discordId: '223456789012345678',
+      });
       expect((await loadUser(plain)).deactivatedAt).toEqual(DEACTIVATED);
     });
 
     it('never reactivates a banned row, even one carrying a harness pair', async () => {
-      const banned = await insertUser({ username: 'smoke-user-4', discordId: '9000000000000000004', deactivatedAt: DEACTIVATED, bannedAt: DEACTIVATED });
-      const repair = await repairSmokeFixtureUsers(testApp.db, new Logger('spec'));
+      const banned = await insertUser({
+        username: 'smoke-user-4',
+        discordId: '9000000000000000004',
+        deactivatedAt: DEACTIVATED,
+        bannedAt: DEACTIVATED,
+      });
+      const repair = await repairSmokeFixtureUsers(
+        testApp.db,
+        new Logger('spec'),
+      );
       expect(repair.reactivated).toEqual([]);
       expect((await loadUser(banned)).deactivatedAt).toEqual(DEACTIVATED);
     });
@@ -138,14 +190,22 @@ function describeSmokeFixtures() {
 
   describe('POST /admin/test/reset-to-seed', () => {
     it('reactivates a harness fixture user a previous run left deactivated', async () => {
-      const operator = await insertUser({ username: 'SmokeOperator', discordId: '100000000000001628', deactivatedAt: DEACTIVATED });
+      const operator = await insertUser({
+        username: 'SmokeOperator',
+        discordId: '100000000000001628',
+        deactivatedAt: DEACTIVATED,
+      });
       const res = await testApp.request
         .post('/admin/test/reset-to-seed')
         .set('Authorization', `Bearer ${adminToken}`);
       expect(res.status).toBe(200);
-      expect(await loadUser(operator)).toMatchObject({ deactivatedAt: null, discordId: null });
+      expect(await loadUser(operator)).toMatchObject({
+        deactivatedAt: null,
+        discordId: null,
+      });
     });
   });
 }
 
-describe('Demo-test smoke fixture users (ROK-2421)', () => describeSmokeFixtures());
+describe('Demo-test smoke fixture users (ROK-2421)', () =>
+  describeSmokeFixtures());

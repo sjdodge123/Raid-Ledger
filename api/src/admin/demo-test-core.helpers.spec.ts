@@ -151,7 +151,13 @@ describe('demo-test-core.helpers - prefs, Discord link, game-time confirmation',
 
   it('linkDiscordForTest with quietDms skips the mute when no user matched', async () => {
     db.returning.mockResolvedValue([]);
-    const updated = await linkDiscordForTest(db as unknown as Db, 3, 'd-1', 'smoke', true);
+    const updated = await linkDiscordForTest(
+      db as unknown as Db,
+      3,
+      'd-1',
+      'smoke',
+      true,
+    );
     expect(updated).toBeUndefined();
     expect(db.insert).not.toHaveBeenCalled();
   });
