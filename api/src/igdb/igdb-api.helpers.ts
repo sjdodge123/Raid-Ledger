@@ -49,6 +49,8 @@ export async function fetchTwitchToken(
 
   if (!response.ok) {
     logger.warn(`Failed to get IGDB access token: status=${response.status}`);
+    // Release the socket: an unread body holds it until garbage collection.
+    await response.body?.cancel();
     throw new Error(`Failed to get IGDB access token: ${response.statusText}`);
   }
 
