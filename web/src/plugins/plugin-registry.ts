@@ -62,7 +62,9 @@ export type PluginSlotName =
     /** Extra control on one Pelican admin server row (ROK-1833); context `{ serverId, gameId, serverName, inline? }` — `inline` in the ≥1024px table cell, absent in the phone card. */
     | 'pelican-server:row-extras'
     /** A member's LIVE badge, an external link to their stream (ROK-2410); context `{ userId, username, placement: 'profile' | 'player-card' | 'roster' }` — `username` names the link. Signed-in only. */
-    | 'user:live-badge';
+    | 'user:live-badge'
+    /** Extra channel pickers on Admin → Discord → Channels, under Lineup Channel and only while the bot is connected (ROK-2415); context `{ channels }` — the guild's text channels. */
+    | 'admin-discord-channels:selectors';
 
 export interface PluginBadgeMeta {
     /** Emoji string, or image URL (starting with "/" or "http") */

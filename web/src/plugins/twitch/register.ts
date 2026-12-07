@@ -9,6 +9,7 @@ import { registerPlugin } from '../plugin-registry';
 import { TwitchLiveBadgeSlot } from './twitch-live-badge-slot';
 import { StreamLinksCard } from './stream-links-card';
 import { ProfileStreamLinkIcons } from './profile-stream-link-icons';
+import { StreamAnnounceChannelSelector } from './stream-announce-channel-selector';
 
 /** Neutral registry colour, like Valheim, BG3 and Minecraft. */
 const twitch = registerPlugin(TWITCH_PLUGIN_ID, {
@@ -25,3 +26,6 @@ twitch.registerSlot('user:live-badge', TwitchLiveBadgeSlot);
  * not the plugin is on (spec OQ1); only the live tint inside the icons is gated.
  */
 twitch.registerProfileStreamLinks({ Card: StreamLinksCard, LinkIcons: ProfileStreamLinkIcons });
+
+/** ROK-2415 — the go-live channel picker on Admin → Discord → Channels (gone while the plugin is off). */
+twitch.registerSlot('admin-discord-channels:selectors', StreamAnnounceChannelSelector);
