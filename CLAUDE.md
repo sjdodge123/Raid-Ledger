@@ -9,7 +9,7 @@ Monorepo: `api` (NestJS), `web` (React/Vite), `packages/contract` (shared types)
 - **Tech debt backlog:** `TECH-DEBT-BACKLOG.md` — append reviewer findings here, do NOT auto-file Linear `tech-debt:` stories. Operator triages and files manually. See file header for format.
 - **Design system:** `docs/design-system.md` (+ `docs/design-system-tokens.md`) — read before any UI change.
 - **Runbooks** (reference detail extracted from this file 2026-09-18): `docs/runbooks/local-ci-gate.md`, `docs/runbooks/local-dev-env.md`, `docs/runbooks/migrations-and-backups.md`, `docs/runbooks/discord-testing.md`, `docs/runbooks/fleet-test-plans.md`, `docs/runbooks/releasing.md`. Rules stay here; the runbooks hold the how.
-- **Full rule text moved out 2026-11-24 (ROK-2307):** `docs/runbooks/lead-and-lanes.md` (post-merge reconciliation, pending approval, agent spawn discipline, Lead context discipline), `docs/runbooks/trivial-fix-lane.md`, `docs/runbooks/reference-designs.md`, `docs/runbooks/mcp-tools.md`, plus "Moved from CLAUDE.md" sections at the end of `fleet-test-plans.md`, `local-ci-gate.md`, `local-dev-env.md` and `migrations-and-backups.md`. Each section below keeps its binding rule; open the runbook when you are doing that kind of work.
+- **Full rule text moved out 2026-11-24 (ROK-2307):** `docs/runbooks/lead-and-lanes.md` (post-merge reconciliation, pending approval, agent spawn discipline, Lead context discipline), `docs/runbooks/trivial-fix-lane.md`, `docs/runbooks/reference-designs.md`, `docs/runbooks/mcp-tools.md`, plus "Moved from CLAUDE.md" sections at the end of `fleet-test-plans.md`, `local-ci-gate.md`, `local-dev-env.md` and `migrations-and-backups.md`; round 2 (2026-12-04): `docs/runbooks/dev-lane-rules.md` (code size, TS flags, infra, migrations, games INSERTs, tests, Discord). Each section below keeps its binding rule; open the runbook when you are doing that kind of work.
 - **Lead sessions:** `/lead` (`.claude/skills/lead/SKILL.md`): boot sequence, role and working method for the top-level orchestrating session. Start any "drive the cycle" session with it instead of pasting `NEXT-LEAD-PROMPT.md`, which now carries state only. Sub-agents don't use it.
 - **Dev bridge (in-game facts):** `docs/runbooks/dev-bridge.md` — query rl-companion's LAN `/dev/v1/*` and queue WoW probes via skeleton-key; never ask the operator to paste probe output. Contract: `packages/contract/companion/dev-bridge/v1/`.
 - **Fleet:** `rl-infra/README.md` → "Agent MCP tool reference" (canonical per-tool detail); `.claude/skills/_shared/rl-infra-fleet.md` (legacy→remote mapping).
@@ -113,7 +113,7 @@ Sub-agents die at a **50-turn harness cap** that is NOT configurable — the goa
 2. **The Lead does not poll.** PR/CI waits are `scripts/pr-watch.sh <prs>` with `run_in_background`, never a lane. Fleet gates, env deploys and image builds go to ONE `sonnet` ops lane (`fleet-ops`) that waits with blocking `rl_task_wait`, **never background `sleep` tasks**, and replies once with PASS/FAIL.
 3. **Fewer, fatter turns** — batch independent calls; no "still running" turns.
 4. **Keep bulk out of the Lead's context** — smallest slices; bulk reading goes to a sub-agent.
-5. **Starting context target: about 100k** (operator ruling 2026-11-24, ROK-2307) — ≈38k is the app's own tool schemas; cut connectors a Lead never uses and keep this file lean.
+5. **Starting context target: about 100k** (operator ruling 2026-11-24, ROK-2307) — ≈38k is the app's own tool schemas; cut connectors a Lead never uses and keep this file lean. **Measured 2026-12-04 (ROK-2307 round 2, tokens ≈ bytes/4):** this file ≈6.7k (was ≈8.4k), the MEMORY.md index ≈2.5k (was ≈3.2k), `/lead` ≈4.2k, `/overnight` ≈2.2k (was ≈3.5k) — ≈15.6k together, down from ≈19.3k.
 
 Measurements and detail: `docs/runbooks/lead-and-lanes.md` → "Lead context discipline".
 
@@ -172,69 +172,7 @@ The `rl-infra` VM fleet is the preferred path when reachable: **heavy test runs 
 
 The local dev env is a single shared lease: `env_lock_status` → `env_lock_acquire({ purpose })` → `deploy_dev.sh --ci --rebuild` → `env_lock_release` **as soon as env-needing work ends**. **Never bypass** (no starting API/web manually); ask the operator before `env_lock_force_release`. Operator priority (`/opt`) always preempts — don't fight it.
 
-## Code Size Limits (STRICT — enforced by ESLint)
-
-- **Max 300 lines per file** (`max-lines: error`, skipBlankLines + skipComments) — CI lint fails on violations. Run `npm run lint -w api` AND `npm run lint -w web` locally before pushing; both `--static` and `--full` run both. Counts are after stripping blanks + comments, so a raw file may exceed 300 (`wc -l` 360 → counted 295 is fine).
-- **Max 30 lines per function** (`max-lines-per-function: warn`, skipBlankLines + skipComments) — upgrades to `error` once existing violations are resolved.
-- **Design small from the start** — do not write large files and refactor after. Plan focused modules; extract helpers/sub-services/child components proactively.
-- Test files (`*.spec.ts`, `*.test.tsx`) get a relaxed **750-line** limit. Migration files are exempt from both.
-
-## TypeScript strict flags (STRICT — non-negotiable)
-
-`noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` are on in every workspace: contract, web (app + specs), api (app + specs), `scripts/smoke` and `tools/*`. CI typechecks each one (`tools/*` via `tools-test-shard` + `tools-typecheck-test-bot`). Never turn either flag off, add an override, or route around an error with `!`, an `as` dodge, `any` or `@ts-expect-error`/`@ts-ignore`. Fix it with a narrowing guard, an early return, `??` with a meaningful default, or a conditional spread for optional keys. In specs an indexed read may use `?.` only inside `expect(...)`; anywhere else a missing element must fail loudly (a `must(x, 'label')` helper). History: ROK-1161 phases 1–8 + tools.
-
-## Infrastructure Changes (STRICT — Dockerfiles, entrypoints, nginx)
-
-**Two deployment topologies exist — understand BOTH before changing either:**
-- `api/Dockerfile` — API-only image for docker-compose dev/test (user: `nestjs`, Redis via TCP)
-- `Dockerfile.allinone` — Production monolith for Synology NAS (user: `app`, supervisor, Redis via Unix socket at `/tmp/redis.sock` with `770` perms)
-
-**Mandatory before pushing ANY infrastructure change:**
-1. Read BOTH Dockerfiles to understand what your change affects
-2. Build the allinone image locally: `docker build -f Dockerfile.allinone -t rl:test .`
-3. Start it: `docker run --rm -d --name rl-test -p 8080:80 rl:test`
-4. Verify: `curl http://127.0.0.1:8080/api/health` returns `{"status":"ok"}`
-5. Cleanup: `docker stop rl-test`
-
-**Rules:**
-- Infrastructure changes get their OWN PR — never bundle with code changes (a bundled, unvalidated one caused a 1.5hr prod outage)
-- Never merge infrastructure PRs without CI passing (container-startup job)
-- One fix per outage attempt. If a hotfix fails, REVERT to last known good state — do not stack more fixes
-- The allinone entrypoint runs as root (supervisor manages child process users) — do NOT add privilege dropping to `docker-entrypoint.sh`
-
-### Migration Generation Rules
-
-- **Always run `./scripts/fix-migration-order.sh --check`** after generating a migration; a migration-number collision → `git fetch origin && ./scripts/renumber-branch-migrations.sh`.
-- **Validate against a real Postgres before pushing:** `./scripts/validate-migrations.sh`.
-- **Never hand-edit migration SQL** unless fixing a known Drizzle codegen bug (document it in the commit message). **One migration per schema change.**
-- **Migrations must be self-contained (STRICT)** — never depend on data populated by app-side code.
-- **Boot-time scripts must instrument errors via Sentry (STRICT)** — import `../src/sentry/instrument` first; on error `Sentry.captureException` → `await Sentry.flush(2000)` → `process.exit(1)` (copy `run-migrations-with-sentry.ts::reportBootFailure`).
-- **`npm run db:migrate -w api` uses the programmatic migrator, NOT `drizzle-kit migrate` CLI (ROK-1343).**
-
-Each rule in full: `docs/runbooks/migrations-and-backups.md` → "Moved from CLAUDE.md"; recovery procedures are earlier in the same runbook.
-
-### Games-table INSERT paths must use the name-dedup guard (STRICT)
-
-Postgres UNIQUE constraints treat NULL as never-equal, so `ON CONFLICT (igdb_id)` does NOT fire when an existing row has `igdb_id IS NULL`. Any new code inserting into `games` MUST first call `findGameByNormalizedName(db, name)` (or batch `findGameIdsByNormalizedName`) and merge into the existing row on a match — otherwise the next dedup migration is silently undone on the next deploy.
-
-That guard is a READ then a separate WRITE, so alone it loses a race (ROK-1438, confirmed in prod). It MUST run inside `withGameNameLock(db, name, (tx) => ...)` (`api/src/igdb/games-name-lock.helpers.ts`), which holds `pg_advisory_xact_lock` on the normalized name for the whole find-then-insert. **Use the `tx` it hands you** — work issued against the outer `db` runs on another connection and is not covered. Two consequences inside that transaction:
-
-- **No catch-and-retry around a failing statement.** Under postgres.js a failed statement poisons the whole transaction, savepoints included (memory `reference_postgres_savepoint_does_not_contain_violations.md`). Pre-check for the collision and issue one statement that cannot violate — see `steam-itad-discovery.helpers.ts::hasUniqueKeyCollision`.
-- **Fire success callbacks after the call returns,** not inside it. A rolled-back transaction must not have announced writes that never landed.
-
-Path inventory + reproduction history: memory `reference_games_insert_paths.md`. **Append there when adding a new INSERT-into-`games` path.**
-
-## Testing
-
-- **Backend:** `npm run test -w api` (Jest). Coverage: `npm run test:cov -w api`
-- **Frontend:** `npm run test -w web` (Vitest). Coverage: `cd web && npx vitest run --coverage`
-- **Smoke tests:** `npx playwright test` (Playwright, requires DEMO_MODE=true for auth flows)
-- **Read `TESTING.md` before writing or modifying any test file.**
-- Shared test infra: `api/src/common/testing/` (drizzle-mock, factories), `web/src/test/` (MSW handlers, render helpers, factories)
-
-### Flake investigation (STRICT — reproduce BEFORE designing a fix)
-
-For ANY fix to a flaky/intermittent integration test, FIRST reproduce in isolation: `./scripts/spec-loop.sh <carrier-spec> 50`. **If it doesn't reproduce in 50+ runs, STOP** — do not ship a global fix on an unreproduced hypothesis. Design the fix only after measurable signal, validate at the same scale (bar: **0 hits in 50 runs**), then run the full integration suite. Doesn't apply to pure unit tests, CI-only environmental flakes, or Discord/browser flakes (companion bot / Playwright loops instead). In ambiguous cases run it anyway — 7 minutes vs days of rework. Harness + protocol detail: `TESTING.md` → "Cheap validation harness" + "Flake-investigation protocol".
+## Pre-push gate (STRICT)
 
 ### Local CI — lite gate by default (STRICT)
 
@@ -248,34 +186,15 @@ For ANY fix to a flaky/intermittent integration test, FIRST reproduce in isolati
 
 **The fleet never runs the full Playwright suite (operator ruling 2026-10-14)** — only the specs the branch adds or changes (`--only-e2e` + `e2e_specs`), even when `scope-specs.sh` prints `ALL`; GitHub CI runs every spec. **When you do run it, run BOTH projects — never narrow with `--project=desktop`.** Fix a failing test BEFORE pushing; do NOT use CI as a debugger; **NEVER re-run CI hoping it passes.** In `/build`, `/fix-batch`, `/bulk` the operator-facing browser check is the **Chrome MCP e2e gate**. Sentinel tiers and the exact call shape: `docs/runbooks/local-ci-gate.md` → "Moved from CLAUDE.md".
 
-### Test Failure Rules (STRICT — applies to ALL agents)
+## Dev-lane rules (STRICT — implementers and reviewers)
 
-- **NEVER dismiss test failures as "pre-existing" or "unrelated to this change."** Every failure must be investigated and either fixed or tracked in a Linear story with root cause.
-- **NEVER use `sleep()` in smoke tests.** Use deterministic wait helpers (`waitForEmbedUpdate`, `pollForCondition`, etc.).
-- **NEVER skip or weaken a test assertion to make CI pass.** Fix the code or fix the test infrastructure.
-- **Every feature/fix MUST include a test at the lightest tier that actually covers the change** — pick by the surface touched, not by reflex:
-  - UI changes (new or changed rendered flow) → Playwright smoke test (desktop + mobile)
-  - Discord bot/notification changes (new or changed embed/dispatch/voice path) → Discord companion bot smoke test
-  - API-only behavior change → Integration test (Jest, real DB)
-  - Pure logic → Unit test
-  - **Behavior-neutral diff** (copy/constant/comment/null-guard with no observable change — including a `trivial`-tier fix) → **no new test is required.** Add a single unit assertion if one naturally applies. "No new test for a behavior-neutral change" is an allowed, documented outcome, not a rule violation. Do NOT author a full Playwright/Discord-smoke spec for a one-liner that changes no rendered flow or bot output.
+Each line below is binding. Full text, commands and history: **`docs/runbooks/dev-lane-rules.md`** — `fleet-dev-lane` and `fleet-spec-lane` load it at the start of every lane; a Lead doing a trivial fix itself reads the section it touches first.
 
-## Discord User Deactivation
-
-When a user leaves the Discord guild, `users.deactivated_at` must flip so they stop receiving DMs, get cancelled from upcoming signups, and disappear from the Players list. There is **no `GuildMemberRemove` listener** — three other layers (50278 classifier / GuildMemberAdd / daily cron) cover the gap. **The 50278 classifier and the daily sweep only deactivate users with `users.guild_member_seen_at` set** (stamped by GuildMemberAdd, by the sweep itself, and on Discord sign-in/link when the bot confirms membership — ROK-1749/1759) — a Discord-OAuth guest never in the guild (poll link / PUG invite) stays active. Every `deactivateUser(userId, reason)` caller passes a reason, shown in the admin notification. **Before adding a 4th, confirm one of the existing three is insufficient.** Layer table + line-level pointers: memory `reference_discord_deactivation_layers.md`.
-
-## Discord Testing (tools/)
-
-Two tools test Discord bot functionality: the **companion bot** (`tools/test-bot/`, discord.js, API-level, CI-safe) and **mcp-discord** (`tools/mcp-discord/`, Playwright-over-CDP, UI-level, local-only — needs `./scripts/launch-discord.sh`). **Use them when testing any Discord-related feature** (events, attendance, notifications, embeds, voice). Helper inventories, the which-tool-when table and the `/admin/test/*` fixture endpoints: `docs/runbooks/discord-testing.md`. Authoring standards: `TESTING.md`.
-
-**When modifying Discord bot code, you MUST:**
-
-1. Run the smoke suite locally before pushing: `cd tools/test-bot && npm run smoke`
-2. If a test fails due to an intentional behavior change, update the test to match — do NOT delete or weaken the assertion
-3. If adding new Discord functionality, add a corresponding smoke test
-4. Never modify a smoke test just to make CI pass — investigate why it broke first
-5. Run the no-sleep lint before pushing: `npm run lint:no-sleep` (from `tools/test-bot/`)
-
-**Files that trigger smoke test review:** `api/src/discord-bot/**` · `api/src/notifications/**` · `api/src/events/signups*` · `api/src/events/event-lifecycle*` · `api/src/lineups/standalone-poll/**` (ROK-1392) · `api/src/lineups/scheduling/**` (ROK-1547) · `api/src/guilds/forum/discord/**` (ROK-2272) · `api/src/admin/demo-test*` · `tools/test-bot/src/smoke/**` · `tools/test-bot/src/helpers/polling.ts`
-
-**Key limitation:** bots cannot interact with other bots' message components. Test button/interaction handlers directly in NestJS integration tests instead.
+- **Code size (ESLint):** ≤300 lines per file (`error`), ≤30 per function (`warn`), counted without blanks/comments; tests 750, migrations exempt. Design small from the start; run `npm run lint -w api` AND `-w web` before pushing.
+- **TypeScript strict flags:** `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes` are on in every workspace. Never turn them off or route around an error with `!`, an `as` dodge, `any` or `@ts-expect-error`/`@ts-ignore`; in specs `?.` on an indexed read only inside `expect(...)`.
+- **Infrastructure (Dockerfiles, entrypoints, nginx):** understand BOTH topologies (`api/Dockerfile`, `Dockerfile.allinone`); build, start and health-check the allinone image locally before pushing; infra gets its OWN PR and never merges without green CI; one fix per outage, else REVERT; no privilege dropping in `docker-entrypoint.sh`.
+- **Migrations:** `./scripts/fix-migration-order.sh --check` after generating; `./scripts/validate-migrations.sh` before pushing; never hand-edit SQL (except a documented Drizzle codegen bug); one migration per schema change; self-contained (no app-populated data); boot-time scripts report errors via Sentry; `db:migrate` is the programmatic migrator, not `drizzle-kit migrate`.
+- **Games-table INSERTs:** `findGameByNormalizedName` (or the batch form) inside `withGameNameLock(db, name, (tx) => …)`, using that `tx`; no catch-and-retry inside it; fire success callbacks after it returns; append a new path to memory `reference_games_insert_paths.md`.
+- **Tests (ALL agents):** read `TESTING.md` before writing or changing a test. **Never dismiss a failure as "pre-existing"/"unrelated"** — fix it or track it with a root cause. Never `sleep()` in smoke tests; never skip or weaken an assertion to pass CI. Every feature/fix carries a test at the lightest tier that covers it (UI → Playwright desktop + mobile; Discord → companion-bot smoke; API → integration; logic → unit; behaviour-neutral → none required). A flaky integration test is reproduced in isolation first (`./scripts/spec-loop.sh <spec> 50`) — no reproduction in 50+ runs, no fix.
+- **Discord bot code:** use the companion bot (`tools/test-bot/`) and `mcp-discord` for any Discord-facing change; before pushing run `cd tools/test-bot && npm run smoke` and `npm run lint:no-sleep`; update (never delete or weaken) a test an intentional change breaks; new Discord functionality gets a smoke test. Trigger paths and the bot-to-bot limitation: the runbook.
+- **Discord user deactivation:** there is no `GuildMemberRemove` listener — three layers (50278 classifier / GuildMemberAdd / daily cron) cover it, the classifier and sweep only touch users with `guild_member_seen_at`; every `deactivateUser(userId, reason)` passes a reason. Confirm the three are insufficient before adding a 4th.
