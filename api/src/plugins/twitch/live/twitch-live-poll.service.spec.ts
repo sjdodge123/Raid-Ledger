@@ -4,11 +4,13 @@ import type { SQL } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../../drizzle/schema';
+import { userStreamLinks } from '../../../drizzle/schema';
 import { COMPARE_AND_DELETE_LUA } from '../../../common/redis-lease';
 import {
   createDrizzleMock,
   type MockDb,
 } from '../../../common/testing/drizzle-mock';
+import { must } from '../../../common/testing/narrow';
 import type { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import type { TwitchAppTokenService } from './twitch-app-token.service';
 import { TwitchLivePollService } from './twitch-live-poll.service';
@@ -46,13 +48,6 @@ function fakeRedis(log: Log, store: Map<string, string>) {
       return Promise.resolve(1);
     }),
   };
-}
-
-function must<T>(value: T | null | undefined, label: string): T {
-  if (value === null || value === undefined) {
-    throw new Error(`expected ${label} to be present`);
-  }
-  return value;
 }
 
 function helixStream(userId: string, login: string, id: string) {
@@ -302,7 +297,15 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
     expect(t.db.set).toHaveBeenCalledWith(
       expect.objectContaining({ handle: 'bravo' }),
     );
-    const where = t.db.where.mock.calls[1]?.[0] as SQL;
+    expect(t.db.update).toHaveBeenCalledWith(userStreamLinks);
+    // The rename's WHERE is the first `.where` issued after its `.set`, not
+    // a fixed call index (the load query's `.where` comes before it).
+    const setAt = must(t.db.set.mock.invocationCallOrder[0], 'rename set');
+    const whereIdx = t.db.where.mock.invocationCallOrder.findIndex(
+      (order) => order > setAt,
+    );
+    const whereCall = must(t.db.where.mock.calls[whereIdx], 'rename where');
+    const where = whereCall[0] as SQL;
     const { sql, params } = new PgDialect().sqlToQuery(where);
     expect({ sql, params }).toEqual({
       sql: '("user_stream_links"."id" = $1 and "user_stream_links"."twitch_user_id" = $2)',
