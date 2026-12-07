@@ -235,6 +235,15 @@ async function lockedPost(eventId: number, closesAt: Date) {
   return { row, setReadOnly };
 }
 
+/** Move the event (2 h long) so it ends at `end`. */
+async function endEventAt(eventId: number, end: Date): Promise<void> {
+  const duration: [Date, Date] = [new Date(end.getTime() - 2 * HOUR), end];
+  await db()
+    .update(schema.events)
+    .set({ duration })
+    .where(eq(schema.events.id, eventId));
+}
+
 describe('ROK-2272 S4 Codex P2-1 — a locked post rescheduled into the future', () => {
   it('the flush reopens it (Discord first, then the row) and mentions the member', async () => {
     const eventId = await nonHubEvent();
@@ -269,6 +278,10 @@ describe('ROK-2272 S4 Codex P2-1 — a locked post rescheduled into the future',
       eventId,
       new Date(Date.now() - HOUR),
     );
+    // ROK-2419 F3: the flush re-derives `closes_at` from the event before it
+    // reopens, so "genuinely past" means the EVENT ended past its grace — a
+    // stale row alone is the closed-early case F3 reopens.
+    await endEventAt(eventId, new Date(Date.now() - 2 * HOUR));
     expect(await flush(eventId)).toBe('closed');
     expect(setReadOnly).not.toHaveBeenCalled();
     expect(out.spies.mention).toHaveBeenCalledTimes(1);
