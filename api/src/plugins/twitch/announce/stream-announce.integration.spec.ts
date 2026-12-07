@@ -363,3 +363,46 @@ describe('quiet failure (AC5)', () => {
     expect(await redis.exists(claimKey('s-1100', CH_B))).toBe(1);
   });
 });
+
+/**
+ * ROK-2415 — the channel comes from the Stream Announcements Channel setting
+ * (`PUT /plugins/twitch/admin/stream-announce-channel`), not from bindings.
+ * Ruling 2: no channel set ⇒ nothing posts, even with a legacy stream row.
+ */
+describe('ROK-2415 — channel from the setting (AC3, AC4)', () => {
+  const SETTING = '/plugins/twitch/admin/stream-announce-channel';
+  const CH_SET = '241500000000000001';
+
+  async function putChannel(channelId: string | null): Promise<void> {
+    const res = await testApp.request
+      .put(SETTING)
+      .set(auth(adminToken))
+      .send({ channelId });
+    expect(res.status).toBe(200);
+  }
+
+  it('no channel set → went-live posts nothing and claims nothing, even with a legacy stream row', async () => {
+    await seedLink(streamer.id);
+    await bindStream(CH_A);
+    await putChannel(null);
+
+    await wentLive(payload('s-2415-1'));
+
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(await announceKeys()).toEqual([]);
+  });
+
+  it('channel set via the setting, no binding row → posts exactly once, in that channel', async () => {
+    await seedLink(streamer.id);
+    await putChannel(CH_SET);
+    try {
+      await wentLive(payload('s-2415-2'));
+      await wentLive(payload('s-2415-2'));
+
+      expect(sentChannels()).toEqual([CH_SET]);
+      expect(await announceKeys()).toEqual([claimKey('s-2415-2', CH_SET)]);
+    } finally {
+      await putChannel(null);
+    }
+  });
+});
