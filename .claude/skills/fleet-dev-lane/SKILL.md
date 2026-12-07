@@ -9,6 +9,14 @@ Invoke at the START of an implementer/reviewer spawn. Your brief then carries **
 its context** — not the rules. This exists because pasted rules drift: on 2026-09-03 a Lead ruling was
 relayed with an error, and separately a stale runbook line told a dev to delete a user-facing toggle.
 
+## Read the dev-lane rules first (STRICT)
+
+Before your first edit, read **`docs/runbooks/dev-lane-rules.md`** in full: code size limits, the
+TypeScript strict flags, infrastructure, migration and games-table INSERT rules, test-tier and
+test-failure rules, Discord bot testing. CLAUDE.md keeps only one binding line per rule (`## Dev-lane
+rules`); the runbook is the text you implement and review against. A reviewer cites the runbook section
+a finding breaks.
+
 ## Laptop command gotchas
 
 - **`npx tsc --noEmit` from `api/` picks up the WRONG tsconfig** and emits ~40k spurious
