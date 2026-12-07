@@ -19,6 +19,7 @@ import { Textarea } from '../ui/textarea';
 import { useUpdateLineupMetadata } from '../../hooks/use-lineups';
 import { useDirtyCloseGuard } from '../../hooks/use-dirty-close-guard';
 import { toast } from '../../lib/toast';
+import { isConflictError } from '../../lib/api/api-error';
 import { EditTargetSection, type EditableTarget } from './edit-lineup-target-section';
 
 interface Props {
@@ -104,7 +105,9 @@ function EditActions({ onCancel, saveDisabled, isPending }: {
  * at that moment (Codex round 4), or every edit to the shown control would be
  * silently dropped from the PATCH. Once touched, an edit survives the section
  * disappearing again (the lineup left building): it keeps the dirty-close
- * guard armed and is sent, so the API's 409 reaches the user.
+ * guard armed and is sent, so the API's 409 reaches the user. ROK-2424: once
+ * that 409 has been shown, `dropRejected` abandons the hidden edit so the next
+ * Save carries only title + description instead of 409ing forever.
  */
 function useTargetEdit(target: EditableTarget | undefined) {
     const [opened, setOpened] = useState(target);
@@ -126,7 +129,17 @@ function useTargetEdit(target: EditableTarget | undefined) {
     const changed = opened !== undefined && touched
         && (pct !== opened.initialPct || opened.disarmed);
     const bodyPatch: { nominationTargetPct?: number | null } = changed ? { nominationTargetPct: pct } : {};
-    return { pct, setPct, changed, bodyPatch };
+    /** After the server refused a hidden target (409), forget the edit. */
+    const dropRejected = (): void => setTouched(false);
+    return { pct, setPct, changed, bodyPatch, dropRejected };
+}
+
+/**
+ * The 409 for a target edit whose section is gone (the lineup left building)
+ * was just shown; drop that edit so the user's next Save can land (ROK-2424).
+ */
+function dropTargetAfterConflict(err: unknown, liveTarget: EditableTarget | undefined, drop: () => void): void {
+    if (isConflictError(err) && liveTarget === undefined) drop();
 }
 
 /** Form state + save. A blank title surfaces inline; only server errors toast. */
@@ -154,6 +167,7 @@ function useEditLineupForm({ lineupId, initialTitle, initialDescription, target,
             onClose();
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to update lineup');
+            dropTargetAfterConflict(err, target, targetEdit.dropRejected);
         }
     }
 
