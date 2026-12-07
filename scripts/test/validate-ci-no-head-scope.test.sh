@@ -157,6 +157,12 @@ assert_file_matches 'run smoke' "$npm_argv_file" "--with-e2e still forces the Di
 assert_out_matches "${DC_ROW}PASS$" "Discord row PASS"
 
 # N4 — the Discord tier is in scope for a real reason on a normal checkout.
+# Inside a fleet runner /workspace is a one-way Mutagen mirror: an untracked
+# probe written there is deleted by the next sync, so N4 is only testable
+# off-runner (same guard as validate-ci-integration-shards.test.sh).
+if [ -d /workspace ]; then
+    echo "SKIP [N4] /workspace exists (fleet runner) — the untracked probe does not survive Mutagen sync."
+else
 echo '// ROK-2423 test probe — created and removed by validate-ci-no-head-scope.test.sh' >"$DISCORD_PROBE"
 
 CURRENT_TEST_NAME="N4a: Discord in scope + --only-e2e + E2E_SPECS skips the Discord tier"
@@ -182,6 +188,7 @@ assert_file_matches 'run smoke' "$npm_argv_file" "--with-e2e forces the Discord 
 assert_out_matches "${DC_ROW}PASS$" "Discord row PASS"
 
 rm -f "$DISCORD_PROBE"
+fi
 
 echo "$CURRENT_TEST_FILE: $TEST_PASS_COUNT passed, $TEST_FAIL_COUNT failed"
 if [ "$TEST_FAIL_COUNT" -gt 0 ]; then
