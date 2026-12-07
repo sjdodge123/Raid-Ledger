@@ -5,7 +5,7 @@
  * file cap once the sync path gained the deadline + cancel reason inputs.
  */
 import { Logger } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../../drizzle/schema';
 import type {
@@ -17,6 +17,7 @@ import {
   findScheduleVotes,
 } from './scheduling-query.helpers';
 import { buildEmbedSlots, buildPollUrl } from './scheduling-poll-embed.helpers';
+import { loadLinkedEvent } from './scheduling-poll-state.helpers';
 import { resolveGameHubLinkSafe } from '../../discord-bot/channel-lifecycle/hub-link.resolver';
 import { hubLinkPart } from '../../discord-bot/channel-lifecycle/embed-hub-link.helpers';
 import type { HubLink } from '../../discord-bot/embeds/hub-link-button.helpers';
@@ -43,6 +44,8 @@ export interface EmbedDataInput {
   deadline?: string | null;
   /** ROK-1549 AC3: persisted `community_lineup_matches.cancellation_reason`. */
   cancelReason?: string | null;
+  /** ROK-2418: the lock-in's linked event was cancelled afterwards. */
+  linkedEventCancelled?: boolean;
 }
 
 /**
@@ -67,34 +70,40 @@ export async function loadLineupLifecycle(
   return lineup;
 }
 
+/** What the card needs from a lock-in's linked event. */
+export interface LockedInEvent {
+  lockedInTime: string | null;
+  /** ROK-2418: the linked event was cancelled after the lock-in. */
+  linkedEventCancelled: boolean;
+}
+
 /**
  * ISO start time of the event a lock-in produced (ROK-1461 review
- * follow-up). Lock-in may select a slot that is NOT the top-voted one, so
- * the linked event's start is the only trustworthy "locked in at" value.
+ * follow-up), plus (ROK-2418) whether that event was cancelled. Lock-in may
+ * select a slot that is NOT the top-voted one, so the linked event's start
+ * is the only trustworthy "locked in at" value. Reads the row through the
+ * page's own `loadLinkedEvent`, so the card and the page cannot disagree.
  *
  * @param db - Drizzle handle.
  * @param linkedEventId - The match's linked event, when it has one.
  * @param status - The poll status the embed is about to render.
- * @returns The ISO start time, or null when there is nothing to announce.
+ * @returns Nothing to announce (null / false) unless locked in and linked.
  */
-export async function loadLockedInTime(
+export async function loadLockedInEvent(
   db: Db,
   linkedEventId: number | null,
   status: SchedulingPollStatus,
-): Promise<string | null> {
-  if (status !== 'locked_in' || !linkedEventId) return null;
-  // `events.duration` is a tsrange — its lower bound is the start time.
-  // It is zone-less UTC, and a raw `sql` read hands back a bare string that
-  // `new Date()` parses as LOCAL time (TDB:1489: off by the host's offset
-  // off-UTC) — `to_char` spells the `Z` out, as the column's `fromDriver` does.
-  const [event] = await db
-    .select({
-      startTime: sql<string>`to_char(lower(${schema.events.duration}), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
-    })
-    .from(schema.events)
-    .where(eq(schema.events.id, linkedEventId))
-    .limit(1);
-  return event?.startTime ? new Date(event.startTime).toISOString() : null;
+): Promise<LockedInEvent> {
+  if (status !== 'locked_in' || !linkedEventId) {
+    return { lockedInTime: null, linkedEventCancelled: false };
+  }
+  const event = await loadLinkedEvent(db, linkedEventId);
+  return {
+    lockedInTime: event?.startTime
+      ? new Date(event.startTime).toISOString()
+      : null,
+    linkedEventCancelled: event?.cancelledAt != null,
+  };
 }
 
 /**
@@ -172,6 +181,7 @@ export async function loadEmbedData(
     lockedInTime: input.lockedInTime ?? null,
     deadline: input.deadline ?? null,
     cancelReason: input.cancelReason ?? null,
+    linkedEventCancelled: input.linkedEventCancelled ?? false,
     gameName: game.name,
     gameCoverUrl: game.coverUrl,
     pollUrl: buildPollUrl(input.clientUrl, input.lineupId, input.matchId),

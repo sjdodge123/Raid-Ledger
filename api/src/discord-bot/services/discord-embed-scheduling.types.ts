@@ -49,6 +49,11 @@ export interface SchedulingPollEmbedData {
   lockedInTime?: string | null;
   /** ROK-1549 AC3 (F-04): ISO poll deadline (`community_lineups.phase_deadline`). */
   deadline?: string | null;
+  /**
+   * ROK-2418: the lock-in's linked event was cancelled afterwards. A modifier
+   * on `locked_in` (greys the card, names the cancel) — never a fifth status.
+   */
+  linkedEventCancelled?: boolean;
   /** ROK-1549 AC3 (F-02): persisted cancellation reason, shown on a cancelled card. */
   cancelReason?: string | null;
   slots: SchedulingPollSlot[];
