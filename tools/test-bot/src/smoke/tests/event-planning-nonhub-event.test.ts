@@ -27,11 +27,13 @@ export async function expectResolvedForum(ctx: TestContext, forumId: string): Pr
   if (dto.resolvedChannelId !== forumId) fail(`precondition: event-planning forum should resolve to ${forumId}`, dto);
 }
 
-async function syncPlanningPost(ctx: TestContext, eventId: number): Promise<void> {
+/** Re-derive the event's planning post now (`syncEvent`). */
+export async function syncPlanningPost(ctx: TestContext, eventId: number): Promise<void> {
   await ctx.api.post(`${FIXTURES}/events/${String(eventId)}/sync-planning-post`, {});
 }
 
-async function expectOnlyEventTag(forumId: string, post: ThreadChannel): Promise<void> {
+/** The post carries exactly one tag, the forum's `Event` tag (no hub tag). */
+export async function expectOnlyEventTag(forumId: string, post: ThreadChannel): Promise<void> {
   const forum = await getGuild().channels.fetch(forumId, { force: true });
   if (forum?.type !== ChannelType.GuildForum) return fail(`forum ${forumId}: not a forum channel`, forum?.type);
   const tags = forum.availableTags;
@@ -43,14 +45,16 @@ async function expectOnlyEventTag(forumId: string, post: ThreadChannel): Promise
   }
 }
 
-function expectDatedTitle(post: ThreadChannel, title: string): void {
+/** The post title is `<event title> — <date>`. */
+export function expectDatedTitle(post: ThreadChannel, title: string): void {
   const prefix = `${title}${DASH}`;
   if (!post.name.startsWith(prefix) || post.name.length <= prefix.length) {
     fail(`ROK-2272: post title should be "${prefix}<date>"`, post.name);
   }
 }
 
-async function expectSignupLine(post: ThreadChannel, me: string): Promise<void> {
+/** Poll the post for a bot line naming `<@me>` as "signed up". */
+export async function expectSignupLine(post: ThreadChannel, me: string): Promise<void> {
   let seen: string[] = [];
   try {
     await pollForCondition(async () => {
@@ -64,7 +68,7 @@ async function expectSignupLine(post: ThreadChannel, me: string): Promise<void> 
 }
 
 /** End the event 2 h ago, re-sync its post, run the lock sweep now. */
-async function closeEvent(ctx: TestContext, eventId: number): Promise<void> {
+export async function closeEvent(ctx: TestContext, eventId: number): Promise<void> {
   await ctx.api.post("/admin/test/set-event-times", { eventId, startTime: futureTime(-180), endTime: futureTime(-120) });
   await syncPlanningPost(ctx, eventId);
   const res = await ctx.api.post<{ changed?: unknown }>(`${FIXTURES}/lock-sweep`, {});
@@ -72,7 +76,8 @@ async function closeEvent(ctx: TestContext, eventId: number): Promise<void> {
   if (typeof res.changed !== "number") fail("lock-sweep fixture: expected { changed: number }", res);
 }
 
-async function expectLockedArchived(postId: string): Promise<void> {
+/** Poll Discord until the post is locked AND archived. */
+export async function expectLockedArchived(postId: string): Promise<void> {
   let last: unknown = null;
   try {
     await pollForCondition(async () => {
@@ -85,7 +90,8 @@ async function expectLockedArchived(postId: string): Promise<void> {
   }
 }
 
-async function deletePost(postId: string | null): Promise<void> {
+/** Teardown: delete this test's Discord post by id; best-effort. */
+export async function deletePost(postId: string | null): Promise<void> {
   if (postId === null) return;
   const ch = await getGuild().channels.fetch(postId, { force: true }).catch(() => null);
   await ch?.delete("ROK-2272 smoke teardown").catch((err: unknown) => {
