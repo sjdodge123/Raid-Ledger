@@ -4,8 +4,10 @@
  */
 import type Redis from 'ioredis';
 import { z } from 'zod';
+import { SET_IF_LEASE_HELD_LUA } from '../../../common/redis-lease';
 import {
   TWITCH_LIVE_KEY,
+  TWITCH_LIVE_LOCK_KEY,
   TWITCH_LIVE_TTL_SECONDS,
 } from './twitch-live.constants';
 import type { TwitchLiveSnapshot } from './twitch-live.types';
@@ -24,11 +26,8 @@ const SnapshotSchema = z.object({
   ),
 });
 
-export async function readLiveSnapshot(
-  redis: Redis,
-): Promise<TwitchLiveSnapshot | null> {
-  const raw = await redis.get(TWITCH_LIVE_KEY);
-  if (!raw) return null;
+function parseLiveSnapshot(raw: unknown): TwitchLiveSnapshot | null {
+  if (typeof raw !== 'string' || !raw) return null;
   try {
     const parsed = SnapshotSchema.safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : null;
@@ -37,14 +36,36 @@ export async function readLiveSnapshot(
   }
 }
 
-export async function writeLiveSnapshot(
+export async function readLiveSnapshot(
   redis: Redis,
+): Promise<TwitchLiveSnapshot | null> {
+  return parseLiveSnapshot(await redis.get(TWITCH_LIVE_KEY));
+}
+
+export type LivePublishResult =
+  | { written: false }
+  | { written: true; prev: TwitchLiveSnapshot | null };
+
+/**
+ * ROK-2425 — SET the snapshot EX 300 only while `twitch:live:lock` still holds
+ * `lockValue`, in ONE Lua script (check + read previous + write), so a tick
+ * whose Helix fetch outlived its lease can never overwrite a newer tick's set.
+ * `prev` is exactly the value this write replaced, for the transition diff.
+ */
+export async function publishLiveSnapshotIfLockHeld(
+  redis: Redis,
+  lockValue: string,
   snapshot: TwitchLiveSnapshot,
-): Promise<void> {
-  await redis.set(
+): Promise<LivePublishResult> {
+  const reply: unknown = await redis.eval(
+    SET_IF_LEASE_HELD_LUA,
+    2,
+    TWITCH_LIVE_LOCK_KEY,
     TWITCH_LIVE_KEY,
+    lockValue,
     JSON.stringify(snapshot),
-    'EX',
     TWITCH_LIVE_TTL_SECONDS,
   );
+  if (!Array.isArray(reply) || reply[0] !== 1) return { written: false };
+  return { written: true, prev: parseLiveSnapshot(reply[1]) };
 }
