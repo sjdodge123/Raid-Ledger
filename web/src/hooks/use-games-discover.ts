@@ -15,12 +15,19 @@ async function getOrThrow<T>(path: string, errorMsg: string): Promise<T> {
 }
 
 /**
+ * Prefix of every viewer's discover query — invalidate it when the rows the
+ * server returns change (e.g. a plugin owning a row is toggled, ROK-2426).
+ */
+export const GAMES_DISCOVER_QUERY_KEY = ['games', 'discover'] as const;
+
+/**
  * Hook for fetching game discovery rows (carousels).
  */
 export function useGamesDiscover() {
     // ROK-1314: viewer-scoped — the response carries personalization.
     const viewer = useViewerCacheScope();
     return useQuery<GameDiscoverResponseDto>({
+        // Literal, not the constant spread: viewer-scoped-cache.test.ts pins it.
         queryKey: ['games', 'discover', viewer],
         queryFn: () => getOrThrow('/games/discover', 'Failed to load game discovery'),
         staleTime: 1000 * 60 * 5,
