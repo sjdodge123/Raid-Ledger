@@ -43,7 +43,7 @@ async function insertRow(o: {
   createdAt: Date;
   archived?: boolean;
   gameId?: number;
-}): Promise<number> {
+}): Promise<string> {
   const [r] = nonEmpty(
     await testApp.db
       .insert(cb)
