@@ -574,11 +574,11 @@ detect_scope() {
   # index the untracked leg above already lists every file. Make that the
   # DEFINED behaviour, and say so: every path counts as changed, so the
   # diff-gated (auto) tiers widen — the safe default for a full gate. Explicit
-  # narrowing still holds: --only-*, --no-e2e, --static, --scoped, and E2E_SPECS
-  # under --only-e2e (run_discord_smoke).
+  # narrowing still holds: --only-*, --no-e2e, --static, and E2E_SPECS
+  # under --only-e2e (run_discord_smoke); --scoped refuses (exit 2).
   if ! git rev-parse --verify -q 'HEAD^{commit}' >/dev/null 2>&1; then
     changed_files="$(git ls-files --cached --others --exclude-standard 2>/dev/null | sort -u)"
-    echo -e "  ${YELLOW}No usable HEAD — changed files unknown; every path counts as changed (auto-scoped tiers widen; --only-*, --no-e2e, --static, --scoped and E2E_SPECS still narrow).${NC}"
+    echo -e "  ${YELLOW}No usable HEAD — changed files unknown; every path counts as changed (auto-scoped tiers widen; --only-*, --no-e2e, --static and E2E_SPECS still narrow; --scoped refuses).${NC}"
   fi
 
   if grep -q -e 'drizzle/migrations' <<<"$changed_files"; then

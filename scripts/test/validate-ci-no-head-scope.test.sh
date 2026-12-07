@@ -20,6 +20,14 @@
 #      changed, so the auto-scoped Discord smoke still runs (safe widening).
 #   N3 --only-e2e --with-e2e + E2E_SPECS on a normal checkout → unchanged: the
 #      explicit force still runs the Discord smoke.
+#   N4 normal checkout (resolvable HEAD) where the Discord tier is in scope for
+#      a REAL reason (an untracked api/src/discord-bot/ probe file, removed on
+#      exit): plain --only-e2e + E2E_SPECS SKIPs the Discord row and never runs
+#      it; the same scope without E2E_SPECS, or with --with-e2e, still runs it.
+#      N1 alone cannot catch a regression on bash 3.2 (macOS): there the old
+#      script read the no-HEAD file list as "no match" (SIGPIPE under
+#      pipefail), so "Discord never runs" held for the wrong reason. N4's list
+#      is small, so it catches the bug on every platform.
 #
 # Dry-run harness: npm/npx/docker/curl are stubbed (argv recorded to temp
 # files) and git passes through to the real binary except `fetch`.
@@ -84,7 +92,9 @@ perf_log=$(mktemp -t rl-nohead-perf.XXXXXX)
 # The runner's state: a fresh `git init` — unborn HEAD, empty index.
 empty_git=$(mktemp -d -t rl-nohead-git.XXXXXX)
 "$REAL_GIT" init -q "$empty_git/w"
-trap 'rm -rf "$stub_bin" "$npx_argv_file" "$npm_argv_file" "$perf_log" "${perf_log}.errors" "$empty_git"' EXIT
+# N4's probe: an untracked file under a Discord-smoke trigger path.
+DISCORD_PROBE="$REPO_ROOT/api/src/discord-bot/rok2423-scope-probe.test-only.ts"
+trap 'rm -rf "$stub_bin" "$npx_argv_file" "$npm_argv_file" "$perf_log" "${perf_log}.errors" "$empty_git" "$DISCORD_PROBE"' EXIT
 
 INVOKE_OUT=""
 INVOKE_RC=0
@@ -145,6 +155,33 @@ assert_out_absent 'No usable HEAD' "a normal checkout never takes the no-HEAD fa
 assert_file_matches "playwright test .*${SPEC}" "$npx_argv_file" "Playwright runs the named spec"
 assert_file_matches 'run smoke' "$npm_argv_file" "--with-e2e still forces the Discord smoke"
 assert_out_matches "${DC_ROW}PASS$" "Discord row PASS"
+
+# N4 — the Discord tier is in scope for a real reason on a normal checkout.
+echo '// ROK-2423 test probe — created and removed by validate-ci-no-head-scope.test.sh' >"$DISCORD_PROBE"
+
+CURRENT_TEST_NAME="N4a: Discord in scope + --only-e2e + E2E_SPECS skips the Discord tier"
+invoke 0 "$SPEC" --only-e2e
+assert_rc 0 "--only-e2e + E2E_SPECS with a Discord-relevant diff"
+assert_out_absent 'No usable HEAD' "a normal checkout never takes the no-HEAD fallback"
+assert_out_matches 'Discord-smoke-relevant changes: yes' "the probe puts the Discord tier in scope"
+assert_file_matches "playwright test .*${SPEC}" "$npx_argv_file" "Playwright runs the named spec"
+assert_out_matches "${DC_ROW}SKIPPED — E2E_SPECS narrows --only-e2e" "Discord row SKIPPED with its reason"
+assert_file_absent 'run smoke' "$npm_argv_file" "the Discord smoke never runs"
+
+CURRENT_TEST_NAME="N4b: Discord in scope + --only-e2e without E2E_SPECS still runs the Discord tier"
+invoke 0 "" --only-e2e
+assert_rc 0 "--only-e2e with a Discord-relevant diff"
+assert_out_matches 'Discord-smoke-relevant changes: yes' "the probe puts the Discord tier in scope"
+assert_file_matches 'run smoke' "$npm_argv_file" "the diff-gated Discord smoke runs"
+assert_out_matches "${DC_ROW}PASS$" "Discord row PASS"
+
+CURRENT_TEST_NAME="N4c: Discord in scope + --only-e2e --with-e2e + E2E_SPECS still runs the Discord tier"
+invoke 0 "$SPEC" --only-e2e --with-e2e
+assert_rc 0 "--only-e2e --with-e2e + E2E_SPECS with a Discord-relevant diff"
+assert_file_matches 'run smoke' "$npm_argv_file" "--with-e2e forces the Discord smoke"
+assert_out_matches "${DC_ROW}PASS$" "Discord row PASS"
+
+rm -f "$DISCORD_PROBE"
 
 echo "$CURRENT_TEST_FILE: $TEST_PASS_COUNT passed, $TEST_FAIL_COUNT failed"
 if [ "$TEST_FAIL_COUNT" -gt 0 ]; then
