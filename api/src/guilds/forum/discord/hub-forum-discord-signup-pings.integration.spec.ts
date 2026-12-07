@@ -283,9 +283,15 @@ describe('ROK-2260 signup pings — the real cancel path (review m8)', () => {
 });
 
 describe('ROK-2260 signup pings — no-ops', () => {
-  it('an unbound hub posts and pings nothing', async () => {
+  it('an unbound, hidden hub posts and pings nothing', async () => {
     const s = await bareScene(ctx);
     await signUp(ctx, s.eventId, 'signed', 'signed_up');
+    // ROK-2419: an unbound VISIBLE hub falls back to the event-planning post
+    // (event-planning-posts.unbound-hub spec); a hidden one gets nothing (F1).
+    await ctx.posts.testApp.db
+      .update(schema.guilds)
+      .set({ hiddenAt: new Date() })
+      .where(eq(schema.guilds.id, s.guildId));
     expect(await flush(s.eventId)).toBe('unbound');
     expect(out.spies.createPost).not.toHaveBeenCalled();
     expect(out.spies.mention).not.toHaveBeenCalled();
