@@ -32,6 +32,6 @@
         "@playwright/test": "^1.64.0"
     },
     "dependencies": {
-        "chrono-node": "^2.10.2"
+        "chrono-node": "^2.10.3"
     }
 }
