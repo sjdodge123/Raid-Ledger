@@ -15,7 +15,7 @@
  * `game_server` hub belongs to Pelican, so this test turns Pelican on first
  * and puts it back afterwards (as `embed-hub-link.test.ts` does). The fallback
  * post for a hub whose plugin is INACTIVE (Q3: still posted, hub not named) is
- * covered by an api unit/integration test, not here.
+ * NOT tested yet — neither here nor in the api specs (follow-up).
  * `finally` deletes this test's Discord post and event by id.
  */
 import type { Message } from "discord.js";
