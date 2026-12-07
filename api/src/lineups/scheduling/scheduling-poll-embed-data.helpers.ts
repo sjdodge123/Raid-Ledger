@@ -169,10 +169,8 @@ export async function loadEmbedData(
   if (!game) return null;
   const slots = await findScheduleSlots(db, input.matchId);
   const hub = await loadPollHubLink(db, input);
-  const votes = await findScheduleVotes(
-    db,
-    slots.map((s) => s.id),
-  );
+  const slotIds = slots.map((s) => s.id);
+  const votes = await findScheduleVotes(db, slotIds);
   return {
     matchId: input.matchId,
     lineupId: input.lineupId,
