@@ -88,9 +88,10 @@ export class DemoTestService {
     userId: number,
     discordId: string,
     username: string,
+    quietDms = false,
   ): Promise<typeof schema.users.$inferSelect | undefined> {
     await this.assertDemoMode();
-    return linkDiscord(this.db, userId, discordId, username);
+    return linkDiscord(this.db, userId, discordId, username, quietDms);
   }
 
   /** Enable Discord DM notifications for a user -- DEMO_MODE only. */

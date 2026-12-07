@@ -6,8 +6,9 @@ import { getTestApp, type TestApp } from '../common/testing/test-app';
 import { truncateAllTables } from '../common/testing/integration-helpers';
 import * as schema from '../drizzle/schema';
 import { at } from '../common/testing/narrow';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
+  insertNewInterests,
   updateExistingPlaytime,
   type PlaytimeUpdateEntry,
 } from './steam-playtime.helpers';
@@ -216,6 +217,64 @@ function describeAccountGuard(get: GetCtx): void {
   });
 }
 
+/** A STEAM_A sync inserting 3 newly-owned games after the link became `steamId`. */
+async function insertAfterRelink(
+  ctx: PlaytimeCtx,
+  steamId: string | null,
+): Promise<{ inserted: number; rows: number }> {
+  await setSteamId(ctx.testApp, ctx.userId, steamId);
+  const newIds = await seedGames(ctx.testApp, 3, 'New', 9000);
+  const inserted = await insertNewInterests(
+    ctx.testApp.db,
+    ctx.userId,
+    STEAM_A,
+    newIds.map((gameId) => ({
+      gameId,
+      playtimeForever: 60,
+      playtime2weeks: null,
+    })),
+  );
+  const rows = await ctx.testApp.db
+    .select({ id: schema.gameInterests.id })
+    .from(schema.gameInterests)
+    .where(
+      and(
+        eq(schema.gameInterests.userId, ctx.userId),
+        inArray(schema.gameInterests.gameId, newIds),
+      ),
+    );
+  return { inserted, rows: rows.length };
+}
+
+function describeInsertGuard(get: GetCtx): void {
+  it('a sync for the still-linked account inserts every new game', async () => {
+    const result = await insertAfterRelink(get(), STEAM_A);
+    expect(result).toEqual({ inserted: 3, rows: 3 });
+  });
+
+  it('a sync for account A after the user swapped to B inserts nothing', async () => {
+    const result = await insertAfterRelink(get(), STEAM_B);
+    expect(result).toEqual({ inserted: 0, rows: 0 });
+  });
+
+  it('a sync for an account the user has since unlinked inserts nothing', async () => {
+    const result = await insertAfterRelink(get(), null);
+    expect(result).toEqual({ inserted: 0, rows: 0 });
+  });
+
+  it('skips games the user already has a steam_library row for', async () => {
+    const { testApp, userId, gameIds } = get();
+    const entries = gameIds.map((gameId) => ({
+      gameId,
+      playtimeForever: 1,
+      playtime2weeks: null,
+    }));
+    expect(await insertNewInterests(testApp.db, userId, STEAM_A, entries)).toBe(
+      0,
+    );
+  });
+}
+
 describe('Steam Playtime Batch Update (integration)', () => {
   let app: TestApp | undefined;
   let ctx: PlaytimeCtx | undefined;
@@ -237,4 +296,6 @@ describe('Steam Playtime Batch Update (integration)', () => {
   describe('batch UPDATE ... FROM VALUES', () => describeBatchUpdates(get));
   describe('edge cases', () => describeBatchEdgeCases(get));
   describe('linked-account guard', () => describeAccountGuard(get));
+  describe('linked-account guard on insert (L3871)', () =>
+    describeInsertGuard(get));
 });

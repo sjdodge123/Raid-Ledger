@@ -569,28 +569,39 @@ detect_scope() {
     git diff --name-only origin/main 2>/dev/null || true
     git ls-files --others --exclude-standard 2>/dev/null || true; } | sort -u)"
 
-  if echo "$changed_files" | grep -q 'drizzle/migrations'; then
+  # ROK-2423 — no usable HEAD (unborn, e.g. a fleet runner whose `git init` +
+  # fetch scaffold failed): there is no diff to compare, and with an empty
+  # index the untracked leg above already lists every file. Make that the
+  # DEFINED behaviour, and say so: every path counts as changed, so the
+  # diff-gated (auto) tiers widen — the safe default for a full gate. Explicit
+  # narrowing still holds: --only-*, --no-e2e, --static, and E2E_SPECS
+  # under --only-e2e (run_discord_smoke); --scoped refuses (exit 2).
+  if ! git rev-parse --verify -q 'HEAD^{commit}' >/dev/null 2>&1; then
+    changed_files="$(git ls-files --cached --others --exclude-standard 2>/dev/null | sort -u)"
+    echo -e "  ${YELLOW}No usable HEAD — changed files unknown; every path counts as changed (auto-scoped tiers widen; --only-*, --no-e2e, --static and E2E_SPECS still narrow; --scoped refuses).${NC}"
+  fi
+
+  if grep -q -e 'drizzle/migrations' <<<"$changed_files"; then
     migrations_changed=true
     echo -e "  Migrations changed: ${YELLOW}yes${NC}"
   else
     echo -e "  Migrations changed: no"
   fi
 
-  if echo "$changed_files" | grep -qE 'Dockerfile|nginx/|docker-entrypoint|^docker/allinone/'; then
+  if grep -qE -e 'Dockerfile|nginx/|docker-entrypoint|^docker/allinone/' <<<"$changed_files"; then
     container_changed=true
     echo -e "  Container files changed: ${YELLOW}yes${NC}"
   else
     echo -e "  Container files changed: no"
   fi
 
-  if echo "$changed_files" \
-    | grep -qE '^relay-hub/|^packages/contract/|^package(-lock)?\.json$|^scripts/check-relay-hub-deps\.|^scripts/(fix-migration-order\.sh|check-migration-merge-order\.mjs|validate-migrations\.sh)$|^\.github/workflows/ci\.yml$|^scripts/validate-ci\.sh$'; then
+  if grep -qE '^relay-hub/|^packages/contract/|^package(-lock)?\.json$|^scripts/check-relay-hub-deps\.|^scripts/(fix-migration-order\.sh|check-migration-merge-order\.mjs|validate-migrations\.sh)$|^\.github/workflows/ci\.yml$|^scripts/validate-ci\.sh$' <<<"$changed_files"; then
     relay_hub_changed=true
     echo -e "  Relay-hub-relevant changes: ${YELLOW}yes${NC}"
   else
     echo -e "  Relay-hub-relevant changes: no"
   fi
-  if echo "$changed_files" | grep -q '^relay-hub/drizzle/migrations/'; then
+  if grep -q -e '^relay-hub/drizzle/migrations/' <<<"$changed_files"; then
     relay_hub_migrations_changed=true
   fi
 
@@ -598,9 +609,11 @@ detect_scope() {
   # playwright config, and the smoke specs themselves. Exclude web/src/test/**
   # and web/src/dev/** (unit-test scaffolding and DEMO_MODE wireframes don't
   # ship to the smoke surface).
-  if echo "$changed_files" \
-    | grep -vE '^web/src/(test|dev)/' \
-    | grep -qE '^web/|^api/src/auth/|^api/src/admin/demo-test|^playwright\.config\.|^scripts/smoke/'; then
+  # ROK-2423: here-strings, never `echo | grep -q` (SIGPIPE under pipefail
+  # read a large diff as NO match — see _fleet_test_scope_for).
+  local shipped_files
+  shipped_files="$(grep -vE '^web/src/(test|dev)/' <<<"$changed_files" || true)"
+  if grep -qE '^web/|^api/src/auth/|^api/src/admin/demo-test|^playwright\.config\.|^scripts/smoke/' <<<"$shipped_files"; then
     playwright_relevant=true
     echo -e "  Playwright-relevant changes: ${YELLOW}yes${NC}"
   else
@@ -614,8 +627,7 @@ detect_scope() {
   # standalone-poll, which enqueues embed syncs at reschedule-poll lock-in, and
   # scheduling, home of scheduling-poll-embed.service.ts (ROK-1547), and the
   # event-planning forum's Discord code (ROK-2272).
-  if echo "$changed_files" \
-    | grep -qE '^api/src/discord-bot/|^api/src/notifications/|^api/src/events/signups|^api/src/events/event-lifecycle|^api/src/admin/demo-test|^tools/test-bot/src/smoke/|^tools/test-bot/src/helpers/polling\.ts$|^api/src/lineups/standalone-poll/|^api/src/lineups/scheduling/|^api/src/guilds/forum/discord/'; then
+  if grep -qE '^api/src/discord-bot/|^api/src/notifications/|^api/src/events/signups|^api/src/events/event-lifecycle|^api/src/admin/demo-test|^tools/test-bot/src/smoke/|^tools/test-bot/src/helpers/polling\.ts$|^api/src/lineups/standalone-poll/|^api/src/lineups/scheduling/|^api/src/guilds/forum/discord/' <<<"$changed_files"; then
     discord_smoke_relevant=true
     echo -e "  Discord-smoke-relevant changes: ${YELLOW}yes${NC}"
   else
@@ -629,10 +641,11 @@ detect_scope() {
   # vitest/playwright config). Anything purely under api/ → "api"; purely under
   # web/ → "web". Conservative: unknown/empty diffs fall back to "all".
   local touches_api=false touches_web=false touches_shared=false
-  echo "$changed_files" | grep -qE '^api/' && touches_api=true
-  echo "$changed_files" | grep -qE '^web/' && touches_web=true
-  if echo "$changed_files" | grep -vE '^(api|web)/' \
-       | grep -qE '^packages/|(^|/)package(-lock)?\.json$|(^|/)tsconfig|(^|/)\.eslintrc|vitest\.config|playwright\.config'; then
+  grep -qE -e '^api/' <<<"$changed_files" && touches_api=true
+  grep -qE -e '^web/' <<<"$changed_files" && touches_web=true
+  local non_ws_files
+  non_ws_files="$(grep -vE '^(api|web)/' <<<"$changed_files" || true)"
+  if grep -qE '^packages/|(^|/)package(-lock)?\.json$|(^|/)tsconfig|(^|/)\.eslintrc|vitest\.config|playwright\.config' <<<"$non_ws_files"; then
     touches_shared=true
   fi
   if $touches_shared || { $touches_api && $touches_web; }; then
@@ -1273,7 +1286,7 @@ _lint_node_opts() {
 # api/package.json's `lint` glob.
 API_LINT_GLOB='{src,apps,libs,test}/**/*.ts'
 API_LINT_SHARDS=('src/plugins' 'src/discord-bot' 'src/lineups src/guilds' 'src/admin src/events src/drizzle src/calendar-sync'
-  'src/notifications src/igdb src/companion src/common' 'src/users src/auth src/lfg src/ai src/hub-media src/steam')
+  'src/notifications src/igdb src/companion src/common' 'src/users src/auth src/lfg src/hub-media src/steam')
 
 _api_lint_shards_for() {
   local spec="$1" kind_flag shard dir rest_ignores=() globs
@@ -2651,6 +2664,16 @@ run_discord_smoke() {
       return 0
       ;;
     auto)
+      # ROK-2423: `--only-e2e` + E2E_SPECS is an explicit Playwright spec list,
+      # not a diff inference — it must not pick up the Discord tier from the
+      # diff (on a runner with no HEAD every path looks changed). --with-e2e
+      # (e2e_mode=on) still forces it, and child C (RL_GATE_DISCORD=only) keeps it.
+      if $only_e2e && [ -n "${E2E_SPECS_LIST:-}" ] && [ "${gate_discord:-}" != "only" ]; then
+        STEP_SKIP_REASON="E2E_SPECS narrows --only-e2e to the named Playwright specs (--with-e2e forces it)"
+        echo -e "${YELLOW}Not run: ${STEP_SKIP_REASON}.${NC}"
+        skip_step
+        return 0
+      fi
       if ! $discord_smoke_relevant; then
         echo -e "No Discord-smoke-relevant files changed — skipping"
         skip_step

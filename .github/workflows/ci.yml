@@ -164,8 +164,10 @@ jobs:
               # ROK-1846: the allinone's supervisor config + boot scripts (ex-heredocs).
               - 'docker/allinone/**'
               - 'nginx/**'
-              - 'api/src/ai/providers/ollama-docker*'
-              - 'api/src/ai/providers/ollama-setup*'
+              - 'api/src/plugins/ai/providers/ollama-docker*'
+              - 'api/src/plugins/ai/providers/ollama-setup*'
+              # TDB:4842: container-release-upgrade's health-wait helper.
+              - 'scripts/ci/allinone-wait-healthy.sh'
               # ROK-2382: as for smoke (ROK-1904), an edit to this workflow
               # must run the container jobs it may have changed.
               - '.github/workflows/ci.yml'
@@ -1661,6 +1663,237 @@ jobs:
           docker stop rl-upgrade-test 2>/dev/null || true
           docker rm rl-upgrade-test 2>/dev/null || true
           docker volume rm rl-priv-test 2>/dev/null || true
+
+  # ─── Published Image → PR Image Upgrade (TDB:4842) ─────────────────
+  # container-startup boots the PR image on a FRESH volume and
+  # container-upgrade-path on a SYNTHETIC one; neither proves that a volume a
+  # real published image wrote still boots under the PR image (ROK-2341 PR B's
+  # Postgres auth change on existing volumes was only hand-tested). Here the
+  # previous image initialises a named volume, then the PR image boots on that
+  # same volume, survives `supervisorctl restart api`, and boots a second time
+  # (the entrypoint re-run on an already-upgraded volume, as on every restart).
+  # Two legs:
+  #   release: the highest plain vX.Y.Z tag, the same rule docker-publish.yml
+  #            uses to move :stable, so it is what self-hosters on the deploy
+  #            templates upgrade from. Resolved from the tags (not :stable) so
+  #            the log names the version.
+  #   main:    :main, what production's Watchtower pulls; the upgrade this
+  #            PR's merge actually performs.
+  # The PR image is built here, like the two jobs above (read-only GHA cache):
+  # handing a ~1 GB image tarball between jobs costs about what the cached
+  # build does. NOT a required context; the operator decides that.
+  container-release-upgrade:
+    needs: detect-changes
+    if: >-
+      github.event_name == 'pull_request' &&
+      needs.detect-changes.outputs.container == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        previous: [release, main]
+    env:
+      VOLUME: rl-release-upgrade
+      PR_IMAGE: raid-ledger:ci-release-upgrade
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Resolve the previous image
+        id: prev
+        env:
+          PREVIOUS: ${{ matrix.previous }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [ "$PREVIOUS" = "release" ]; then
+            # The image tag drops the leading v (metadata-action semver).
+            version=$(git ls-remote --tags --refs origin 'v*' \
+              | sed 's|.*refs/tags/v||' \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+            if [ -z "$version" ]; then
+              echo "::error::No plain vX.Y.Z release tag found on origin"
+              exit 1
+            fi
+            tag="$version"
+          else
+            tag="main"
+          fi
+          echo "ref=$image:$tag" >> "$GITHUB_OUTPUT"
+          echo "Previous image ($PREVIOUS leg): \`$image:$tag\`" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull the previous image
+        env:
+          PREV_REF: ${{ steps.prev.outputs.ref }}
+        run: |
+          docker pull "$PREV_REF"
+          docker image inspect "$PREV_REF" \
+            --format 'digest {{index .RepoDigests 0}} · revision {{index .Config.Labels "org.opencontainers.image.revision"}}' || true
+
+      # ROK-2382: buildx + read-only GHA layer cache from the main-branch
+      # publish (scope=allinone). No cache-to: PR builds never write it.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build allinone image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile.allinone
+          build-args: |
+            COMMIT_SHA=${{ github.sha }}
+          tags: ${{ env.PR_IMAGE }}
+          cache-from: type=gha,scope=allinone
+          load: true
+          push: false
+
+      - name: Boot the previous image on a fresh volume
+        env:
+          PREV_REF: ${{ steps.prev.outputs.ref }}
+        run: |
+          docker volume create "$VOLUME"
+          docker run -d --name rl-up-prev \
+            -v "$VOLUME":/data \
+            -p 8080:80 \
+            -e ADMIN_PASSWORD=ci-test-password \
+            -e ENABLE_TELEMETRY=false \
+            "$PREV_REF"
+          bash scripts/ci/allinone-wait-healthy.sh rl-up-prev 8080 180
+
+      - name: Fingerprint the volume the previous image wrote
+        run: |
+          jwt_fp=$(docker exec rl-up-prev sha256sum /data/.jwt_secret | cut -d' ' -f1)
+          if [ -z "$jwt_fp" ] || [ "$jwt_fp" = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ]; then
+            echo "❌ The previous image left /data/.jwt_secret empty"
+            exit 1
+          fi
+          # Best effort on the old image: a non-numeric answer skips the
+          # matching comparison below instead of failing the job.
+          migrations=$(docker exec rl-up-prev sh -c 'psql "$DATABASE_URL" -tAc "SELECT count(*) FROM drizzle.__drizzle_migrations"' 2>/dev/null || echo unknown)
+          users=$(docker exec rl-up-prev sh -c 'psql "$DATABASE_URL" -tAc "SELECT count(*) FROM users"' 2>/dev/null || echo unknown)
+          echo "previous image: migrations=$migrations users=$users"
+          {
+            echo "JWT_FP=$jwt_fp"
+            echo "PREV_MIGRATIONS=$migrations"
+            echo "PREV_USERS=$users"
+          } >> "$GITHUB_ENV"
+          # Plain docker stop (10s grace), as Watchtower and `docker compose
+          # pull && up` stop it.
+          docker stop rl-up-prev
+
+      - name: Boot the PR image on the same volume (boot 1)
+        run: |
+          docker run -d --name rl-up-pr1 \
+            -v "$VOLUME":/data \
+            -p 8080:80 \
+            -e ADMIN_PASSWORD=ci-test-password \
+            -e ENABLE_TELEMETRY=false \
+            "$PR_IMAGE"
+          # Longer than a fresh boot: every migration since the previous
+          # image runs here.
+          bash scripts/ci/allinone-wait-healthy.sh rl-up-pr1 8080 300
+
+      - name: Assert the volume survived the upgrade
+        run: |
+          jwt_fp=$(docker exec rl-up-pr1 sha256sum /data/.jwt_secret | cut -d' ' -f1)
+          if [ "$jwt_fp" != "$JWT_FP" ]; then
+            echo "❌ /data/.jwt_secret changed across the upgrade (sessions and encrypted settings would break)"
+            exit 1
+          fi
+          migrations=$(docker exec rl-up-pr1 sh -c 'psql "$DATABASE_URL" -tAc "SELECT count(*) FROM drizzle.__drizzle_migrations"')
+          users=$(docker exec rl-up-pr1 sh -c 'psql "$DATABASE_URL" -tAc "SELECT count(*) FROM users"')
+          echo "PR image boot 1: migrations=$migrations (was $PREV_MIGRATIONS) users=$users (was $PREV_USERS)"
+          case "$migrations" in ''|*[!0-9]*) echo "❌ Could not count applied migrations"; exit 1 ;; esac
+          case "$users" in ''|*[!0-9]*) echo "❌ Could not count users"; exit 1 ;; esac
+          # Every migration this PR ships must have run on the upgraded volume.
+          journal=$(jq '.entries | length' api/src/drizzle/migrations/meta/_journal.json)
+          if [ "$migrations" -lt "$journal" ]; then
+            echo "❌ $migrations migrations applied, but the PR's journal has $journal entries"; exit 1
+          fi
+          if [ "$users" -lt 1 ]; then
+            echo "❌ No users after the upgrade (the bootstrap admin is gone)"
+            exit 1
+          fi
+          case "$PREV_MIGRATIONS" in ''|*[!0-9]*) ;; *)
+            if [ "$migrations" -lt "$PREV_MIGRATIONS" ]; then
+              echo "❌ Fewer applied migrations than the previous image recorded"; exit 1
+            fi ;;
+          esac
+          case "$PREV_USERS" in ''|*[!0-9]*) ;; *)
+            if [ "$users" -lt "$PREV_USERS" ]; then
+              echo "❌ Users were lost across the upgrade"; exit 1
+            fi ;;
+          esac
+          echo "PR1_MIGRATIONS=$migrations" >> "$GITHUB_ENV"
+          echo "✅ Same JWT secret, data and migration history carried over"
+
+      - name: Restart the api under supervisor
+        run: |
+          before=$(docker exec rl-up-pr1 supervisorctl -c /etc/supervisor.d/raid-ledger.ini pid api)
+          docker exec rl-up-pr1 supervisorctl -c /etc/supervisor.d/raid-ledger.ini restart api
+          after=$(docker exec rl-up-pr1 supervisorctl -c /etc/supervisor.d/raid-ledger.ini pid api)
+          echo "api pid: $before -> $after"
+          case "$after" in ''|0|*[!0-9]*) echo "❌ api is not running after the restart"; exit 1 ;; esac
+          if [ "$before" = "$after" ]; then
+            echo "❌ api pid did not change; supervisorctl restart did nothing"
+            exit 1
+          fi
+          docker exec rl-up-pr1 supervisorctl -c /etc/supervisor.d/raid-ledger.ini status api | grep -q RUNNING
+          bash scripts/ci/allinone-wait-healthy.sh rl-up-pr1 8080 120
+          docker stop rl-up-pr1
+
+      - name: Boot the PR image again on the same volume (boot 2)
+        run: |
+          docker run -d --name rl-up-pr2 \
+            -v "$VOLUME":/data \
+            -p 8080:80 \
+            -e ADMIN_PASSWORD=ci-test-password \
+            -e ENABLE_TELEMETRY=false \
+            "$PR_IMAGE"
+          bash scripts/ci/allinone-wait-healthy.sh rl-up-pr2 8080 180
+          jwt_fp=$(docker exec rl-up-pr2 sha256sum /data/.jwt_secret | cut -d' ' -f1)
+          if [ "$jwt_fp" != "$JWT_FP" ]; then
+            echo "❌ /data/.jwt_secret changed on the second boot"
+            exit 1
+          fi
+          migrations=$(docker exec rl-up-pr2 sh -c 'psql "$DATABASE_URL" -tAc "SELECT count(*) FROM drizzle.__drizzle_migrations"')
+          if [ "$migrations" != "$PR1_MIGRATIONS" ]; then
+            echo "❌ The second boot changed the migration count ($PR1_MIGRATIONS -> $migrations)"
+            exit 1
+          fi
+          echo "✅ Second boot healthy, nothing re-migrated"
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: |
+          for c in rl-up-prev rl-up-pr1 rl-up-pr2; do
+            docker inspect "$c" >/dev/null 2>&1 || continue
+            echo "::group::docker logs $c (tail 300)"
+            docker logs "$c" --tail 300 2>&1 || true
+            echo "::endgroup::"
+          done
+          echo "::group::/data/logs on the volume (tail 100 each)"
+          docker run --rm -v "$VOLUME":/data:ro alpine sh -c '
+            for f in /data/logs/api.log /data/logs/postgresql.log /data/logs/redis.log; do
+              echo "── $f"; tail -n 100 "$f" 2>/dev/null || true
+            done' || true
+          echo "::endgroup::"
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f rl-up-prev rl-up-pr1 rl-up-pr2 2>/dev/null || true
+          docker volume rm "$VOLUME" 2>/dev/null || true
 
   # ─── Docker Image Build (main only) ───────────────────────────────
   docker-build:

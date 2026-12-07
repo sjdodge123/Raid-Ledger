@@ -484,51 +484,54 @@ describe('ROK-2271 HubForumDiscordSignupPings.flush — state lines', () => {
 });
 
 describe('review MAJOR-1 HubForumDiscordSignupPings — reschedule resync', () => {
-  it('after a reset, tentative → signed_up posts nothing; the flag is used once; a later real change posts', async () => {
+  it('ROK-2417: after a reset tentative and signed_up lines are unchanged; the flag is used once; a later confirm posts', async () => {
     mockedLq.loadSignupLineStates.mockResolvedValue(
-      rows(row('tentative', A, 'tank')),
+      rows(row('tentative', A, 'tank'), row('signed_up', B, 'dps')),
     );
     const t = setup();
     await t.svc.flush(5);
-    // The reschedule reset flips Alice to signed_up and flags the event.
-    mockedLq.loadSignupLineStates.mockResolvedValue(
-      rows(row('signed_up', A, 'tank')),
-    );
+    // The reschedule reset keeps both statuses (ROK-2417) and flags the event.
     await t.svc.requestResync(5);
     expect(await t.svc.flush(5)).toBe('unchanged');
     expect(t.gateway.mention).toHaveBeenCalledTimes(1);
-    // The flag is gone: her next real change is a normal line.
+    expect(t.strings.has(lineResyncKey(5))).toBe(false);
+    expect(t.hash(postedLinesKey(5, REF))[A]).toContain('"status":"tentative"');
+    // Alice's own confirm is a real line, not swallowed as the reset's.
     mockedLq.loadSignupLineStates.mockResolvedValue(
-      rows(row('tentative', A, 'healer')),
+      rows(row('signed_up', A, 'tank'), row('signed_up', B, 'dps')),
     );
     expect(await t.svc.flush(5)).toBe('pinged');
     expect(t.gateway.mention).toHaveBeenLastCalledWith(
       'dthread',
-      expect.stringMatching(/tentative[^\n]*Tank → Healer/),
+      expect.stringContaining('Alice is confirmed'),
       [],
+    );
+    expect(t.gateway.mention).not.toHaveBeenLastCalledWith(
+      'dthread',
+      expect.stringContaining('Bob'),
+      expect.anything(),
     );
   });
 });
 
 describe('ROK-2271 fix round 2 — the flag is up before the reset write', () => {
-  it('flag set, flush, reset lands, flush ⇒ still no line; LANDED then takes the flag', async () => {
+  it('ROK-2417: flag set, flush, reset lands, flush ⇒ the tentative line is unchanged; LANDED then takes the flag', async () => {
     mockedLq.loadSignupLineStates.mockResolvedValue(
       rows(row('tentative', A, 'tank')),
     );
     const t = setup();
     await t.svc.flush(5);
     await t.svc.markResetPending(5);
-    // A flush racing the write still reads the old status: nothing to post.
+    // A flush racing the write reads tentative: nothing to post.
     expect(await t.svc.flush(5)).toBe('unchanged');
-    // The write lands; a flush before the LANDED signal keeps quiet too.
-    mockedLq.loadSignupLineStates.mockResolvedValue(
-      rows(row('signed_up', A, 'tank')),
-    );
+    // The write lands and keeps her tentative; the PENDING flag is kept.
     expect(await t.svc.flush(5)).toBe('unchanged');
+    expect(t.strings.get(lineResyncKey(5))).toBe('pending');
     await t.svc.requestResync(5);
     expect(await t.svc.flush(5)).toBe('unchanged');
     expect(t.gateway.mention).toHaveBeenCalledTimes(1);
     expect(t.strings.has(lineResyncKey(5))).toBe(false);
+    expect(t.hash(postedLinesKey(5, REF))[A]).toContain('"status":"tentative"');
   });
 
   it('an aborted reset drops the pending flag: a later real change posts', async () => {
@@ -548,31 +551,36 @@ describe('ROK-2271 fix round 2 — the flag is up before the reset write', () =>
 });
 
 describe('Codex P2-5 — a reset landing during the signup read', () => {
-  it('a flag that appears between the reads still makes the flush a silent resync, and is kept', async () => {
+  it('ROK-2417: a confirm read while a flag appears between the reads still posts, and the flag is kept', async () => {
     mockedLq.loadSignupLineStates.mockResolvedValue(
       rows(row('tentative', A, 'tank')),
     );
     const t = setup();
     await t.svc.flush(5);
-    // The reset writes + lands while the flush reads the signups.
+    // The reset writes + lands while the flush reads Alice's own confirm.
     mockedLq.loadSignupLineStates.mockImplementationOnce(async () => {
       await t.svc.requestResync(5);
       return rows(row('signed_up', A, 'tank'));
     });
-    expect(await t.svc.flush(5)).toBe('unchanged');
-    expect(t.gateway.mention).toHaveBeenCalledTimes(1);
-    // Not used up: the next flush (re-armed by LANDED) takes it.
+    expect(await t.svc.flush(5)).toBe('pinged');
+    expect(t.gateway.mention).toHaveBeenLastCalledWith(
+      'dthread',
+      expect.stringContaining('Alice is confirmed'),
+      [],
+    );
+    // Not used up: the next flush (re-armed by LANDED) takes it, posting nothing.
     expect(t.strings.has(lineResyncKey(5))).toBe(true);
     mockedLq.loadSignupLineStates.mockResolvedValue(
       rows(row('signed_up', A, 'tank')),
     );
     expect(await t.svc.flush(5)).toBe('unchanged');
+    expect(t.gateway.mention).toHaveBeenCalledTimes(2);
     expect(t.strings.has(lineResyncKey(5))).toBe(false);
   });
 });
 
 describe('review round 3 MAJOR-D1 — real changes during a resync still post', () => {
-  it('a decline after the reset, before the flush, posts its line', async () => {
+  it('ROK-2417: a decline after the reset posts its line; the tentative member posts nothing', async () => {
     mockedLq.loadSignupLineStates.mockResolvedValue(
       rows(row('tentative', A, 'tank'), row('signed_up', B, 'dps')),
     );
@@ -580,7 +588,7 @@ describe('review round 3 MAJOR-D1 — real changes during a resync still post', 
     await t.svc.flush(5);
     await t.svc.requestResync(5);
     mockedLq.loadSignupLineStates.mockResolvedValue(
-      rows(row('signed_up', A, 'tank'), row('declined', B, 'dps')),
+      rows(row('tentative', A, 'tank'), row('declined', B, 'dps')),
     );
     expect(await t.svc.flush(5)).toBe('pinged');
     expect(t.gateway.mention).toHaveBeenCalledTimes(2);
@@ -589,6 +597,7 @@ describe('review round 3 MAJOR-D1 — real changes during a resync still post', 
       '👋 Bob declined',
       [],
     );
+    expect(t.hash(postedLinesKey(5, REF))[A]).toContain('"status":"tentative"');
   });
 });
 

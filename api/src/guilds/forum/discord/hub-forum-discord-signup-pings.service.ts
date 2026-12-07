@@ -17,11 +17,9 @@ import {
   parsePosted,
   planLineFlush,
   postedValue,
-  resyncStatusFields,
   seedFields,
   SEEDED_FIELD,
   type LineFlushPlan,
-  type PostedMember,
 } from './hub-forum-discord-signup-lines.flush';
 import {
   signupLineEmoji,
@@ -171,13 +169,11 @@ export class HubForumDiscordSignupPings {
   ): Promise<SignupPingOutcome> {
     const { members, flags } = await this.readMembers(eventId);
     const pinged = await this.redis.smembers(keys.pinged);
-    let posted = await this.postedOrSeed(keys.lines, pinged, members);
-    if (flags.some((f) => f !== null)) {
-      posted = await this.resync(keys.lines, posted, members);
-      // Codex P2-2: used up only once the RL pass re-synced with it too.
-      const flag = flagBothPassesSaw(flags, rl);
-      if (flag !== null) await this.takeLanded(eventId, flag);
-    }
+    const posted = await this.postedOrSeed(keys.lines, pinged, members);
+    // ROK-2417: a reset moves no status, so nothing is re-synced here; the
+    // flag is still used up once both passes saw it (Codex P2-2).
+    const flag = flagBothPassesSaw(flags, rl);
+    if (flag !== null) await this.takeLanded(eventId, flag);
     const plan = planLineFlush(pinged, posted, members, this.lineEmoji);
     if (ref.cancelled) plan.lines = []; // review r1 m4: removals only
     if (plan.lines.length === 0 && plan.remove.length === 0) return 'unchanged';
@@ -231,18 +227,6 @@ export class HubForumDiscordSignupPings {
     const fields = seedFields(pinged, members);
     await this.redis.hset(key, fields);
     return parsePosted(fields);
-  }
-
-  /** Moves posted statuses to the reset ones; posts and pings nothing. */
-  private async resync(
-    key: string,
-    posted: Map<string, PostedMember>,
-    members: Map<string, SignupLineMember>,
-  ): Promise<Map<string, PostedMember>> {
-    const fields = resyncStatusFields(posted, members);
-    if (Object.keys(fields).length === 0) return posted;
-    await this.redis.hset(key, fields);
-    return new Map([...posted, ...parsePosted(fields)]);
   }
 
   /** The post to write in (S4b: the one step the two targets differ on). */

@@ -14,6 +14,7 @@ import { and, eq, ne, sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../../../drizzle/schema';
 import { isUniqueViolation } from '../../../auth/google-signin/google-signin-errors.helpers';
+import { pgErrorCode } from '../../../common/pg-error.helpers';
 import type { TwitchIdentity } from './twitch-link-oauth.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
@@ -22,18 +23,9 @@ const { userStreamLinks: links, users } = schema;
 
 export type TwitchVerifyWrite = 'ok' | 'taken';
 
-/** Postgres SQLSTATE on the error or its `cause` (drizzle wraps it). */
-function sqlStateOf(err: unknown): unknown {
-  if (typeof err !== 'object' || err === null) return undefined;
-  if ('code' in err && err.code !== undefined) return err.code;
-  const cause: unknown = 'cause' in err ? err.cause : undefined;
-  if (typeof cause !== 'object' || cause === null) return undefined;
-  return 'code' in cause ? cause.code : undefined;
-}
-
-/** 23503: the caller's `users` row vanished before the write. */
+/** 23503 (raw or drizzle-wrapped): the caller's `users` row vanished. */
 export function isForeignKeyViolation(err: unknown): boolean {
-  return sqlStateOf(err) === '23503';
+  return pgErrorCode(err) === '23503';
 }
 
 async function heldByAnotherUser(

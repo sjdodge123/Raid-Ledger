@@ -2,7 +2,7 @@
  * ITAD/Steam tags that indicate multiplayer capability (ROK-931, ROK-1939).
  *
  * The ONE list both lineup-pool paths share: the wildcard picks
- * (`lineups/ai-suggestions/wildcard.helpers.ts`, exact-case `?|` match) and
+ * (`plugins/ai/ai-suggestions/wildcard.helpers.ts`, exact-case `?|` match) and
  * the taste-matched `multiplayerOnly` eligibility
  * (`game-taste/queries/multiplayer-eligibility.sql.ts`, case-insensitive).
  * Add a tag here, never to either caller.

@@ -19,6 +19,7 @@ import { QueueHealthService } from '../queue/queue-health.service';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import { SettingsService } from '../settings/settings.service';
 import { wipeAllTestData, type WipeCounts } from './demo-test-reset.helpers';
+import { repairSmokeFixtureUsers } from './demo-test-smoke-fixtures.helpers';
 
 /** Result returned from `POST /admin/test/reset-to-seed`. */
 export interface ResetToSeedResult {
@@ -51,6 +52,7 @@ export class DemoTestResetService {
     this.clearRosterNotificationBuffer();
     const deleted = await wipeAllTestData(this.db);
     await this.flushDedupRedisCache();
+    await this.repairSmokeFixtures();
     this.logger.log(
       `reset-to-seed: wiped ${describeCounts(deleted)} — reseeding...`,
     );
@@ -58,6 +60,18 @@ export class DemoTestResetService {
     await this.drainQueues();
     this.logger.log('reset-to-seed: complete');
     return { success: reseed.ok, deleted, reseed };
+  }
+
+  /**
+   * ROK-2421: reactivate + unlink the companion smoke's own synthetic-snowflake
+   * users a previous run left deactivated (exact-pair scope — see helpers).
+   */
+  private async repairSmokeFixtures(): Promise<void> {
+    const repair = await repairSmokeFixtureUsers(this.db, this.logger);
+    if (repair.unlinked.length === 0) return;
+    this.logger.log(
+      `reset-to-seed: smoke fixture users unlinked [${repair.unlinked.join(', ')}], reactivated [${repair.reactivated.join(', ')}]`,
+    );
   }
 
   /**

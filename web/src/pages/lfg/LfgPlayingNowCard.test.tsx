@@ -81,3 +81,19 @@ describe('LfgPlayingNowCard', () => {
         expect(screen.queryByTestId('lfg-playing-now-voice')).toBeNull();
     });
 });
+
+describe('LfgPlayingNowCard — voice invite URL scheme (ROK-2429)', () => {
+    it('a javascript: voice invite URL renders no voice link (no href)', () => {
+        const { container } = renderWithProviders(
+            <LfgPlayingNowCard
+                playingNow={createMockLfgPlayingNow({
+                    voiceInviteUrl: 'javascript:alert(document.cookie)',
+                })}
+            />,
+        );
+
+        expect(screen.getByTestId('lfg-playing-now')).toBeInTheDocument();
+        expect(screen.queryByTestId('lfg-playing-now-voice')).toBeNull();
+        expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+    });
+});

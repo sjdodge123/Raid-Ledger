@@ -117,6 +117,8 @@ Three review channels run in parallel during this phase. They have different bli
 
 **Run all three concurrently** — security-review + the devedup-rl fan-out can launch in the same message as the Codex pass. They produce separate artifacts; aggregate after.
 
+Every devedup-rl reviewer brief carries the ROK-2302 checklist: (a) callers/readers outside the diff · (b) Discord thread/post lifecycle · (c) migration/backfill · (d) interleavings (claim-then-send, lock, timer/grace job, state machine) · (e) rl-infra/deploy/CI/entrypoint blast radius · (f) module relocation or rule-doc fallout.
+
 Reminder: per `feedback_security_review_vs_code_review.md`, `/security-review` (Codex-driven security focus) is NOT a substitute for `/rl-review` (devedup-rl). Both run. The Codex pass below is the GENERAL reviewer; the security pass is the SECURITY-focused reviewer; the devedup-rl fan-out is the WORKSPACE-AWARE reviewer.
 
 **Skip the reviewer entirely if:**

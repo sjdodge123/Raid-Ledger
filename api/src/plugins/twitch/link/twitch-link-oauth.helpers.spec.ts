@@ -110,6 +110,18 @@ describe('U3 — signed state', () => {
     expect(verifyTwitchLinkState(jwt, foreign)).toBeNull();
   });
 
+  it('a state signed with the raw JWT_SECRET (not the purpose key) is refused', () => {
+    const raw = jwt.sign(
+      { r: 'bind', n: 'seed', uid: 42 },
+      {
+        secret: process.env.JWT_SECRET ?? 'unit-secret-rok-2411',
+        expiresIn: 600,
+        jwtid: 'raw-secret-jti',
+      },
+    );
+    expect(verifyTwitchLinkState(jwt, raw)).toBeNull();
+  });
+
   it('an expired state is refused', () => {
     const expired = signPurposeJwt(
       jwt,

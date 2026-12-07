@@ -106,12 +106,14 @@ interface DiscoverDeps {
 export async function buildPersonalizedDiscover(
   service: DiscoverDeps,
   viewerId: number | null,
+  includeAiRows: boolean,
 ): Promise<GameDiscoverResponseDto> {
   const rows = await buildDiscoverRows(
     buildDiscoverCategories(),
     service.database,
     service.redisClient,
     service.config.DISCOVER_CACHE_TTL,
+    includeAiRows,
   );
   return {
     rows: await personalizeDiscoverRows(service.database, viewerId, rows),

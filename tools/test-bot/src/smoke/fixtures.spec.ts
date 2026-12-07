@@ -18,6 +18,7 @@ import {
   channelForTest,
   channelForGame,
   enableScheduledEvents,
+  linkDiscord,
 } from './fixtures.js';
 import type { ChannelSlot } from './types.js';
 
@@ -183,6 +184,36 @@ await testAsync('rejects when the enable POST fails', async () => {
     /boom/,
     'enableScheduledEvents must surface a failed POST, not swallow it',
   );
+});
+
+// --- linkDiscord body (ROK-2421) ---
+
+console.log('\nfixtures.spec.ts — linkDiscord quietDms\n');
+
+/** ApiClient stub that records every POST body. */
+function recordingApi(bodies: unknown[]): ApiClient {
+  return {
+    post: async (_path: string, body: unknown) => {
+      bodies.push(body);
+      return {};
+    },
+  } as unknown as ApiClient;
+}
+
+await testAsync('sends quietDms: true for a synthetic snowflake', async () => {
+  const bodies: unknown[] = [];
+  await linkDiscord(recordingApi(bodies), 7, '100000000000001628', 'SmokeOperator', { quietDms: true });
+  assert.deepEqual(bodies, [
+    { userId: 7, discordId: '100000000000001628', username: 'SmokeOperator', quietDms: true },
+  ]);
+});
+
+await testAsync('omits quietDms when not asked (the real companion bot keeps DMs)', async () => {
+  const bodies: unknown[] = [];
+  await linkDiscord(recordingApi(bodies), 7, '123456789012345678', 'SmokeTestBot');
+  assert.deepEqual(bodies, [
+    { userId: 7, discordId: '123456789012345678', username: 'SmokeTestBot' },
+  ]);
 });
 
 // --- Summary ---
