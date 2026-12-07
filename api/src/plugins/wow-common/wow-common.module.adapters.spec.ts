@@ -11,7 +11,7 @@ const SLUGS = ['world-of-warcraft', 'world-of-warcraft-classic'];
 
 function buildModule() {
   const registry = {
-    registerAdapter: jest.fn(),
+    registerAdapter: jest.fn<void, unknown[]>(),
     registerManifest: jest.fn(),
     ensureInstalled: jest.fn().mockResolvedValue(undefined),
   };

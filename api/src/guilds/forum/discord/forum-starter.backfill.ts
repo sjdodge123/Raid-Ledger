@@ -242,7 +242,8 @@ export class ForumStarterBackfill {
       await this.cards.record(eventId, discordThreadId, state);
       return true;
     } catch (err) {
-      if (isStarterGoneError(err)) rememberBounded(this.unfixable, discordThreadId);
+      if (isStarterGoneError(err))
+        rememberBounded(this.unfixable, discordThreadId);
       this.logger.warn(
         `Starter card backfill skipped post ${discordThreadId} (event ${eventId}): ${describe(err)}`,
       );

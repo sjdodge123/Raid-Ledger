@@ -25,7 +25,11 @@ function deferredCreate() {
         fail = reject;
       }),
   );
-  return { create, land: (id: string) => settle({ id }), fail: (e: Error) => fail(e) };
+  return {
+    create,
+    land: (id: string) => settle({ id }),
+    fail: (e: Error) => fail(e),
+  };
 }
 
 const lateLines = (warn: jest.Mock<void, [string]>): string[] =>
@@ -52,7 +56,8 @@ describe('ROK-2422 createWebhookBounded — one late-arrival line per shared cre
   it('three joiners time out, the create lands late: exactly one "Late webhook" warning', async () => {
     const { warn, d, outcomes } = await joinersTimeOut(3);
     expect(d.create).toHaveBeenCalledTimes(1);
-    for (const o of outcomes) expect(o).toBeInstanceOf(WebhookCreateTimeoutError);
+    for (const o of outcomes)
+      expect(o).toBeInstanceOf(WebhookCreateTimeoutError);
     d.land('wh-late');
     await jest.advanceTimersByTimeAsync(0);
     expect(lateLines(warn)).toEqual([
