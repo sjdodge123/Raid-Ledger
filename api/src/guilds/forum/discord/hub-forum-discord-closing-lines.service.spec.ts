@@ -320,13 +320,20 @@ describe('subject entry points (ROK-2272 S8)', () => {
     const { svc, gateway } = build(true, noEvent);
     findPoll.mockResolvedValue(thread);
     findLink.mockResolvedValue(sentLink() as never);
-    jest.mocked(findPollForSync).mockResolvedValueOnce({
+    const poll = {
+      guildId: 3,
       gameName: 'Valheim',
       linkedEventId: null,
       linkedEventTitle: null,
       followupOfEventTitle: null,
       lineupTitle: 'Standalone Scheduling Poll',
-    } as never);
+    } as never;
+    // ROK-2419 AC6: the target reads the poll's hub fact first (an unreadable
+    // hub keeps its thread), then the line text reads the poll again.
+    jest
+      .mocked(findPollForSync)
+      .mockResolvedValueOnce(poll)
+      .mockResolvedValueOnce(poll);
     await svc.pollLockedIn(4, 99);
     const [call] = gateway.mention.mock.calls;
     expect(call?.[1]).toContain('Valheim');
