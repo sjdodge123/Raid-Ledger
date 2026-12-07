@@ -9,6 +9,8 @@ import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import { EXTENSION_POINTS } from '../plugins/plugin-host/extension-points';
 import type { PluginRegistryService } from '../plugins/plugin-host/plugin-registry.service';
+import type { InviteCodeResolveResponseDto } from '@raid-ledger/contract';
+import type { ClaimRole } from './invite-share.helpers';
 
 type SlotRow = typeof schema.pugSlots.$inferSelect;
 type EventRow = typeof schema.events.$inferSelect;
@@ -214,4 +216,52 @@ export async function checkNotAlreadySignedUp(
     await db.delete(schema.pugSlots).where(eq(schema.pugSlots.id, slotId));
     throw new ConflictException('You are already signed up for this event');
   }
+}
+
+/** What the resolve body reads besides the slot and event (ROK-2422). */
+export interface ResolveResponseDeps {
+  db: PostgresJsDatabase<typeof schema>;
+  registry: InviteAdapterLookup;
+  communityName: () => Promise<string | null>;
+}
+
+/** The invite's game block; the plugin registry decides the import offer. */
+function resolveGame(
+  deps: ResolveResponseDeps,
+  event: typeof schema.events.$inferSelect,
+  createdBy: number,
+) {
+  return resolveGameInfo(deps.db, deps.registry, event, createdBy);
+}
+
+/** The invite landing page's resolve body (moved from InviteService, ROK-2422). */
+export async function buildResolveResponse(
+  deps: ResolveResponseDeps,
+  slot: Awaited<ReturnType<typeof findSlotByCode>>,
+  event: typeof schema.events.$inferSelect,
+): Promise<InviteCodeResolveResponseDto> {
+  const game = await resolveGame(
+    deps,
+    event,
+    slot?.createdBy ?? event.creatorId,
+  );
+  const communityName = await deps.communityName();
+  return {
+    valid: true,
+    event: {
+      id: event.id,
+      title: event.title,
+      startTime: event.duration[0].toISOString(),
+      endTime: event.duration[1].toISOString(),
+      game,
+    },
+    slot: slot
+      ? {
+          id: slot.id,
+          role: slot.role as ClaimRole,
+          status: slot.status as 'pending' | 'invited' | 'accepted' | 'claimed',
+        }
+      : undefined,
+    communityName: communityName ?? undefined,
+  };
 }
