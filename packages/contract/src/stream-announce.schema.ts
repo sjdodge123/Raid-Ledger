@@ -17,3 +17,27 @@ export const UpdateTwitchAnnounceOptInSchema = z
 export type UpdateTwitchAnnounceOptInDto = z.infer<
   typeof UpdateTwitchAnnounceOptInSchema
 >;
+
+// ============================================================
+// Go-live announcement channel (ROK-2415)
+// ============================================================
+// Body/answer of `GET`/`PUT /plugins/twitch/admin/stream-announce-channel`.
+// One setting replaces the removed `stream-announcements` binding purpose;
+// `null` clears it, which turns go-live posts off.
+
+/** A Discord snowflake id (17-20 digits). */
+const snowflake = z.string().regex(/^\d{17,20}$/);
+
+export const StreamAnnounceChannelUpdateSchema = z.object({
+  channelId: snowflake.nullable(),
+});
+export type StreamAnnounceChannelUpdateDto = z.infer<
+  typeof StreamAnnounceChannelUpdateSchema
+>;
+
+export const StreamAnnounceChannelResponseSchema = z.object({
+  channelId: z.string().nullable(),
+});
+export type StreamAnnounceChannelResponseDto = z.infer<
+  typeof StreamAnnounceChannelResponseSchema
+>;
