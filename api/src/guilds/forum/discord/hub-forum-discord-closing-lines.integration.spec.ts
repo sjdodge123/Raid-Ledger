@@ -27,6 +27,9 @@ import { LineupDiscussionReplyThrottleGuard } from '../subject-discussion/lineup
 import { syncLineupDiscussion } from '../subject-discussion/lineup-discussion.sync';
 import { PollDiscussionReplyThrottleGuard } from '../subject-discussion/poll-discussion-throttle.guard';
 import { syncPollDiscussion } from '../subject-discussion/poll-discussion.sync';
+import { EventPlanningForumResolver } from './event-planning-forum.resolver';
+import { EventPlanningPostsGateway } from './event-planning-posts.discord';
+import { EventPlanningSubjectPosts } from './event-planning-posts.subjects';
 import { ForumChatCopyQueue } from './forum-chat-copy.queue';
 import { neutralise } from './hub-forum-discord-closing-lines';
 import { CLOSING_LINE_COPY } from './hub-forum-discord-closing-lines.copy';
@@ -34,8 +37,9 @@ import {
   stubOutbound,
   type FakeOutbound,
 } from './hub-forum-discord-outbound.test-fixtures';
+import { findThreadLink } from './hub-forum-discord-links.queries';
 import { HubForumDiscordSubjectListener } from './hub-forum-discord-subject.listener';
-import { stubForumGateway } from './hub-forum-discord.test-fixtures';
+import { snowflake, stubForumGateway } from './hub-forum-discord.test-fixtures';
 
 const HOUR = 3_600_000;
 let ctx: DiscussionCtx;
@@ -347,6 +351,95 @@ describe('ROK-2272 S8 closing lines in the Discord post', () => {
       standalone: false,
     });
     expect(out.spies.mention).not.toHaveBeenCalled();
+  });
+});
+
+/** The Discord post id of an RL thread's sent hub post. */
+async function hubPostOf(threadId: number): Promise<string> {
+  const row = await findThreadLink(db(), threadId);
+  if (!row?.discordThreadId) throw new Error('expected a sent hub post');
+  return row.discordThreadId;
+}
+
+/**
+ * Unbind the hub through the API, then pin the event-planning resolver to
+ * the forum it used (the shared forum) and stub registry post creation.
+ */
+async function unbindToFallback(guildId: number): Promise<void> {
+  const b = schema.hubForumDiscordBindings;
+  const [bound] = nonEmpty(
+    await db().select().from(b).where(eq(b.guildId, guildId)),
+    'binding',
+  );
+  const f = schema.hubForumDiscordForums;
+  const [row] = nonEmpty(
+    await db().select().from(f).where(eq(f.id, bound.forumId)),
+    'forum',
+  );
+  const res = await ctx.posts.testApp.request
+    .delete(`/guilds/${guildId}/forum-discord`)
+    .set('Authorization', `Bearer ${ctx.tokens.admin}`);
+  expect(res.status).toBe(204);
+  const forum = {
+    forumId: row.id,
+    channelId: row.channelId,
+    managed: true,
+    webhookId: null,
+  };
+  jest
+    .spyOn(app().get(EventPlanningForumResolver), 'resolve')
+    .mockResolvedValue({ forum, candidates: [], warning: null });
+  const gw = app().get(EventPlanningPostsGateway);
+  jest.spyOn(gw, 'isOnline').mockReturnValue(true);
+  jest.spyOn(gw, 'renameThread').mockResolvedValue('ok');
+  jest
+    .spyOn(gw, 'createPost')
+    .mockImplementation(() => Promise.resolve(snowflake()));
+}
+
+/** The Discord post ids the closing lines were sent into. */
+async function lineTargets(count: number): Promise<unknown[]> {
+  await mentions(count);
+  return out.spies.mention.mock.calls.map((c: unknown[]) => c[0]);
+}
+
+describe('ROK-2419 AC6: an unbound hub closes in its event-planning post', () => {
+  it('a bound hub poll closes in its hub post', async () => {
+    const guildId = await boundHub();
+    const { matchId, lineupId } = await hubPoll(guildId);
+    const hubPost = await hubPostOf(await openThread(pollRoute(matchId), true));
+    await listener().onPollCancelled({ matchId, lineupId, reason: 'Gone' });
+    expect(await lineTargets(1)).toEqual([hubPost]);
+  });
+
+  it('an unbound hub poll with an RL thread closes in its registry post', async () => {
+    const guildId = await boundHub();
+    const { matchId, lineupId } = await hubPoll(guildId);
+    const hubPost = await hubPostOf(await openThread(pollRoute(matchId), true));
+    await unbindToFallback(guildId);
+    const ref = await app().get(EventPlanningSubjectPosts).ensurePollPost(matchId);
+    if (!ref) throw new Error('expected a registry poll post');
+    await listener().onPollCancelled({ matchId, lineupId, reason: 'Gone' });
+    const targets = await lineTargets(1);
+    expect(targets).toEqual([ref.discordThreadId]);
+    expect(targets).not.toContain(hubPost);
+  });
+
+  it('an unbound hub lineup with an RL thread closes in its registry post', async () => {
+    const guildId = await boundHub();
+    const lineup = await newLineup(guildId, 'voting');
+    await nominate(lineup.id);
+    const hubPost = await hubPostOf(
+      await openThread(lineupRoute(lineup.id), true),
+    );
+    await unbindToFallback(guildId);
+    const posts = app().get(EventPlanningSubjectPosts);
+    const ref = await posts.ensureLineupPost(lineup.id);
+    if (!ref) throw new Error('expected a registry lineup post');
+    await listener().onLineupDecided({ lineupId: lineup.id });
+    const targets = await lineTargets(1);
+    expect(targets).toEqual([ref.discordThreadId]);
+    expect(targets).not.toContain(hubPost);
   });
 });
 
