@@ -64,7 +64,7 @@
     "graphology-types": "^0.24.8",
     "helmet": "^8.3.0",
     "ical.js": "^2.2.1",
-    "ioredis": "^6.0.0",
+    "ioredis": "^6.1.1",
     "passport": "^0.7.0",
     "passport-discord": "^0.1.4",
     "passport-jwt": "^4.0.1",
