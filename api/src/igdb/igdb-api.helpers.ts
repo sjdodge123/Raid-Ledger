@@ -25,6 +25,9 @@ function parseTokenResponse(data: {
 
 /**
  * Fetch a new OAuth2 token from Twitch.
+ * The Twitch live poll reuses this every 2 minutes, so a refusal (e.g. bad
+ * credentials) logs one warn line with the status only — never the response
+ * body — and a hung request is cut by the timeout (ROK-2416).
  * @param clientId - Twitch Client ID
  * @param clientSecret - Twitch Client Secret
  * @returns Token string and expiry date
@@ -41,13 +44,11 @@ export async function fetchTwitchToken(
       client_secret: clientSecret,
       grant_type: 'client_credentials',
     }),
+    signal: AbortSignal.timeout(IGDB_CONFIG.TWITCH_API_TIMEOUT_MS),
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    logger.error(
-      `Failed to get IGDB access token: ${response.status} ${errorText}`,
-    );
+    logger.warn(`Failed to get IGDB access token: status=${response.status}`);
     throw new Error(`Failed to get IGDB access token: ${response.statusText}`);
   }
 
