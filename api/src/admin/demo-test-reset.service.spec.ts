@@ -8,6 +8,14 @@ import { SettingsService } from '../settings/settings.service';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import { at } from '../common/testing/narrow';
+import { repairSmokeFixtureUsers } from './demo-test-smoke-fixtures.helpers';
+
+// ROK-2421: the fixture repair has its own integration spec; here it is a seam.
+jest.mock('./demo-test-smoke-fixtures.helpers', () => ({
+  repairSmokeFixtureUsers: jest.fn(() =>
+    Promise.resolve({ reactivated: [], unlinked: [] }),
+  ),
+}));
 
 /**
  * Build a mock drizzle db whose `.execute()` returns the given snapshot
@@ -288,6 +296,21 @@ describe('DemoTestResetService', () => {
     expect(redis.del).toHaveBeenCalledWith(
       'lineup-reminder:1:99:24h',
       'lineup-poll-closing:1',
+    );
+  });
+});
+
+describe('DemoTestResetService — smoke fixture repair (ROK-2421)', () => {
+  it('repairs the harness fixture users before reseeding, even on an empty DB', async () => {
+    const { db } = buildExecMockDb(EMPTY_SNAPSHOT);
+    const demoData = buildMockDemoData();
+    const service = await buildService(db, demoData, buildMockQueue());
+    const repair = jest.mocked(repairSmokeFixtureUsers);
+    repair.mockClear();
+    await service.resetToSeed();
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(repair.mock.invocationCallOrder[0] ?? Infinity).toBeLessThan(
+      demoData.installDemoData.mock.invocationCallOrder[0] ?? -Infinity,
     );
   });
 });

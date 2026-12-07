@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import {
   buildChannelPools,
   isEphemeralChannelName,
+  isTransientSmokeChannelName,
   requireTextChannel,
 } from './channel-filter.js';
 import { selectChannelSet } from './channel-set.js';
@@ -109,6 +110,32 @@ test('a slot whose only channels are ephemeral still throws "matched no channels
     () => selectChannelSet([{ id: 'e3', name: 'smoke-slot-9-ephemeral-1' }], 'smoke-slot-9'),
     /no channels/i,
   );
+});
+
+// ROK-2421: another run's channel-lifecycle fixture (deleted ~10 s later) was
+// pooled on GitHub CI, then join-post smokes hit 10003 Unknown Channel.
+test('ROK-2421: a transient smoke-lc-* channel never reaches a pool', () => {
+  const p = buildChannelPools(
+    [{ id: 'lc1', name: 'smoke-lc-mx91koqe-lc' }, { id: 't1', name: 'general' }],
+    () => 0,
+  );
+  assert.deepEqual(p.textChannels.map((c) => c.id), ['t1']);
+  assert.deepEqual(p.skipped, [
+    { id: 'lc1', name: 'smoke-lc-mx91koqe-lc', reason: 'transient-lifecycle' },
+  ]);
+});
+
+test('ROK-2421: selectChannelSet drops smoke-lc-* when no set is configured', () => {
+  const list = [{ id: 'lc1', name: 'smoke-lc-abc-lc' }, { id: 't9', name: 'general' }];
+  assert.deepEqual(selectChannelSet(list, undefined).map((c) => c.id), ['t9']);
+});
+
+test('isTransientSmokeChannelName matches smoke-lc-* only; not ephemeral', () => {
+  assert.equal(isTransientSmokeChannelName('smoke-lc-mx91koqe-lc'), true);
+  for (const name of ['general', 'slot-1-smoke-lc', 'smoke-lcx']) {
+    assert.equal(isTransientSmokeChannelName(name), false, `expected NOT transient: ${name}`);
+  }
+  assert.equal(isEphemeralChannelName('smoke-lc-mx91koqe-lc'), false);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
