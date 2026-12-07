@@ -29,6 +29,12 @@ printf 'TECH-DEBT-BACKLOG.md merge=union\n' > "$tmp/w/.gitattributes"
 printf '# Backlog\n- base entry\n' > "$tmp/w/TECH-DEBT-BACKLOG.md"
 printf 'line one\nline two\n' > "$tmp/w/src.txt"
 g add -A && g commit -qm base
+# git < 2.38 has no `merge-tree --write-tree` (the fleet runner image ships
+# 2.34): the merge cases cannot run there, so skip loudly instead of failing.
+if ! git -C "$tmp/w" merge-tree --write-tree HEAD HEAD >/dev/null 2>&1; then
+  echo "SKIP rebase-union-backlog merge cases: $(git --version) has no merge-tree --write-tree (needs >= 2.38)"
+  if [ "$fails" -eq 0 ]; then exit 0; else exit 1; fi
+fi
 branch() { # $1 = name; stdin = shell run in the work tree on top of base
   g checkout -q -b "$1" "$(cat "$tmp/base")"
   (cd "$tmp/w" && bash -e) && g add -A && g commit -qm "$1" && g rev-parse HEAD
