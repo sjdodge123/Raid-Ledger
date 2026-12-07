@@ -5,6 +5,7 @@ import type {
     PollResultsResponse,
 } from '@raid-ledger/contract';
 import { fetchApi } from './fetch-api';
+import { encodePathSegment } from './path-segment';
 
 /** Get smart time suggestions for poll-based scheduling */
 export async function getTimeSuggestions(params?: {
@@ -43,14 +44,14 @@ export async function getMyEventPlans(): Promise<EventPlanResponseDto[]> {
 export async function getEventPlan(
     planId: string,
 ): Promise<EventPlanResponseDto> {
-    return fetchApi(`/event-plans/${planId}`);
+    return fetchApi(`/event-plans/${encodePathSegment(planId)}`);
 }
 
 /** Cancel an active event plan */
 export async function cancelEventPlan(
     planId: string,
 ): Promise<EventPlanResponseDto> {
-    return fetchApi(`/event-plans/${planId}/cancel`, {
+    return fetchApi(`/event-plans/${encodePathSegment(planId)}/cancel`, {
         method: 'PATCH',
     });
 }
@@ -59,14 +60,14 @@ export async function cancelEventPlan(
 export async function getEventPlanPollResults(
     planId: string,
 ): Promise<PollResultsResponse> {
-    return fetchApi(`/event-plans/${planId}/poll-results`);
+    return fetchApi(`/event-plans/${encodePathSegment(planId)}/poll-results`);
 }
 
 /** Restart a cancelled or expired event plan */
 export async function restartEventPlan(
     planId: string,
 ): Promise<EventPlanResponseDto> {
-    return fetchApi(`/event-plans/${planId}/restart`, {
+    return fetchApi(`/event-plans/${encodePathSegment(planId)}/restart`, {
         method: 'PATCH',
     });
 }

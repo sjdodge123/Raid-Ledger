@@ -127,17 +127,23 @@ export async function rescheduleEvent(
   });
 }
 
-/** Link a Discord ID to a user (DEMO_MODE only). */
+/**
+ * Link a Discord ID to a user (DEMO_MODE only). ROK-2421: pass
+ * `{ quietDms: true }` for every SYNTHETIC snowflake — a DM to a fake id
+ * 10013s and the API deactivates the user. Never for the real companion bot.
+ */
 export async function linkDiscord(
   api: ApiClient,
   userId: number,
   discordId: string,
   username: string,
+  opts: { quietDms?: boolean } = {},
 ) {
   return api.post("/admin/test/link-discord", {
     userId,
     discordId,
     username,
+    ...(opts.quietDms === undefined ? {} : { quietDms: opts.quietDms }),
   });
 }
 

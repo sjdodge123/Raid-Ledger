@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import type { Response } from 'supertest';
+import { sql } from 'drizzle-orm';
 import { COMPANION_WEBP_MAX_BYTES } from '@raid-ledger/contract';
 import { getTestApp, type TestApp } from '../../common/testing/test-app';
 import { truncateAllTables } from '../../common/testing/integration-helpers';
@@ -150,5 +151,55 @@ describe('Codex P1 the global disk cap → 413 blob_quota_exceeded', () => {
     });
     expect(await storedBytes()).toBe(first.length + second.length);
     expect(await leftovers()).toEqual({ holds: 0, temps: [] });
+  });
+});
+
+/** Insert a hold of `bytes` that was taken `ageMinutes` ago. */
+async function seedHold(bytes: number, ageMinutes: number): Promise<number> {
+  const [row] = await testApp.db
+    .insert(schema.companionBlobReservations)
+    .values({
+      bytes,
+      createdAt: sql`now() - make_interval(mins => ${ageMinutes})`,
+    })
+    .returning({ id: schema.companionBlobReservations.id });
+  if (!row) throw new Error('hold insert returned no row');
+  return row.id;
+}
+
+async function holdIds(): Promise<number[]> {
+  const rows = await testApp.db
+    .select({ id: schema.companionBlobReservations.id })
+    .from(schema.companionBlobReservations);
+  return rows.map((r) => r.id);
+}
+
+describe('TDB L3696 an expired reservation stops counting toward the cap', () => {
+  it('a 16-minute-old hold that fills the cap does not block a declared upload, and is removed', async () => {
+    const token = await deviceToken('cb-cap-expired');
+    const bytes = await webp(40);
+    const cap = bytes.length * 2;
+    const staleId = await seedHold(cap, 16);
+    const res = await withEnv(
+      { COMPANION_BLOB_TOTAL_MAX_BYTES: String(cap) },
+      () => putDeclared(token, bytes),
+    );
+    expect([res.status, codeOf(res) ?? null]).toEqual([201, null]);
+    expect(await holdIds()).not.toContain(staleId);
+    expect(await storedBytes()).toBe(bytes.length);
+  });
+
+  it('a fresh hold of the same size still refuses the upload and is kept', async () => {
+    const token = await deviceToken('cb-cap-fresh');
+    const bytes = await webp(80);
+    const cap = bytes.length * 2;
+    const freshId = await seedHold(cap, 0);
+    const res = await withEnv(
+      { COMPANION_BLOB_TOTAL_MAX_BYTES: String(cap) },
+      () => putDeclared(token, bytes),
+    );
+    expect([res.status, codeOf(res)]).toEqual([413, 'blob_quota_exceeded']);
+    expect(await holdIds()).toEqual([freshId]);
+    expect(await storedBytes()).toBe(0);
   });
 });

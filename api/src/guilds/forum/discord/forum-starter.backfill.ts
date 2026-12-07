@@ -158,6 +158,30 @@ export async function starterBackfillTargets(
     .slice(0, limit);
 }
 
+/**
+ * ROK-2422: most unfixable thread ids remembered per process. Past it the
+ * oldest is forgotten (Set order is insertion order); a forgotten post is
+ * tried once more on a later connect and remembered again if still gone.
+ * Forgotten ids are the lowest event ids, so with the memory full a pass
+ * that restarted at event 0 could spend its whole cap re-probing them; a
+ * full pass then resumes past its last event instead (`nextResumeAfter`).
+ */
+export const UNFIXABLE_MEMORY_CAP = 1000;
+
+/** Add `id`, evicting the oldest entries so `set` stays within `cap`. */
+export function rememberBounded(
+  set: Set<string>,
+  id: string,
+  cap: number = UNFIXABLE_MEMORY_CAP,
+): void {
+  set.delete(id);
+  set.add(id);
+  for (const oldest of set) {
+    if (set.size <= cap) break;
+    set.delete(oldest);
+  }
+}
+
 function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -169,8 +193,10 @@ export class ForumStarterBackfill {
   readonly hubBehaviourKind = 'ingest-source';
   readonly ownerPluginId = CORE_PLUGIN_ID;
   private readonly logger = new Logger(ForumStarterBackfill.name);
-  /** Posts that can never take the card (never persisted: no schema). */
+  /** Posts that can never take the card (never persisted: no schema; bounded). */
   private readonly unfixable = new Set<string>();
+  /** Event id the next connect's pass starts after (0 = from the start). */
+  private resumeAfter = 0;
 
   constructor(
     @Inject(DrizzleAsyncProvider) private readonly db: ForumDiscordDb,
@@ -183,7 +209,7 @@ export class ForumStarterBackfill {
   @OnEvent(DISCORD_BOT_EVENTS.CONNECTED, { async: true })
   async onConnected(): Promise<void> {
     try {
-      const edited = await this.run();
+      const edited = await this.run(this.resumeAfter);
       if (edited > 0) this.logger.log(`Starter cards backfilled: ${edited}`);
     } catch (err) {
       this.logger.warn(`Starter card backfill failed: ${describe(err)}`);
@@ -206,7 +232,20 @@ export class ForumStarterBackfill {
       if (this.unfixable.has(target.discordThreadId)) continue;
       if (await this.backfillOne(target)) edited += 1;
     }
+    this.resumeAfter = this.nextResumeAfter(targets);
     return edited;
+  }
+
+  /**
+   * ROK-2422 review MINOR 1: while the unfixable memory is full, a full pass
+   * resumes from its last event (ties kept: `- 1`) so evicted gone posts with
+   * low event ids cannot starve later ones; a short pass wraps to the start.
+   */
+  private nextResumeAfter(targets: StarterBackfillTarget[]): number {
+    const last = targets.at(-1);
+    const full = this.unfixable.size >= UNFIXABLE_MEMORY_CAP;
+    if (!full || !last || targets.length < STARTER_BACKFILL_CAP) return 0;
+    return last.eventId - 1;
   }
 
   /** Edit one starter to the card, then track it; false when skipped. */
@@ -221,7 +260,8 @@ export class ForumStarterBackfill {
       await this.cards.record(eventId, discordThreadId, state);
       return true;
     } catch (err) {
-      if (isStarterGoneError(err)) this.unfixable.add(discordThreadId);
+      if (isStarterGoneError(err))
+        rememberBounded(this.unfixable, discordThreadId);
       this.logger.warn(
         `Starter card backfill skipped post ${discordThreadId} (event ${eventId}): ${describe(err)}`,
       );
@@ -230,7 +270,7 @@ export class ForumStarterBackfill {
   }
 
   private giveUp(discordThreadId: string): false {
-    this.unfixable.add(discordThreadId);
+    rememberBounded(this.unfixable, discordThreadId);
     return false;
   }
 }
