@@ -294,10 +294,11 @@ describe('IgdbForm — Fields and panels (ROK-1652)', () => {
         expect(screen.getByLabelText('Client Secret')).toHaveAttribute('id', 'igdbClientSecret');
     });
 
-    it('names the Redirect URI field and its copy button', () => {
+    it('names the OAuth Redirect URL field and its copy button (ROK-2415: server value, not http://localhost)', () => {
         render(<IgdbForm />);
-        expect(screen.getByLabelText('Redirect URI')).toHaveValue('http://localhost');
-        expect(screen.getByRole('button', { name: 'Copy Redirect URI' })).toBeInTheDocument();
+        expect(screen.getByLabelText('OAuth Redirect URL')).toHaveValue(SERVER_REDIRECT_URI);
+        expect(screen.queryByLabelText('Redirect URI')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Copy OAuth Redirect URL' })).toBeInTheDocument();
     });
 
     it('renders the setup instructions as a neutral token panel', () => {

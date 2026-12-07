@@ -1,0 +1,18 @@
+/**
+ * ROK-2415 — the Twitch OAuth redirect URL the api actually sends to Twitch
+ * (`GET /plugins/twitch/admin/redirect-uri` → `{ redirectUri }`), shown on the
+ * IGDB / Twitch panel so the admin can paste it into the Twitch console.
+ */
+import { useQuery } from '@tanstack/react-query';
+import type { TwitchRedirectUriResponseDto } from '@raid-ledger/contract';
+import { adminFetch } from './admin-fetch';
+import { getAuthToken } from '../use-auth';
+
+export function useTwitchRedirectUri() {
+    return useQuery<TwitchRedirectUriResponseDto>({
+        queryKey: ['admin', 'twitch', 'redirect-uri'],
+        queryFn: () => adminFetch('/plugins/twitch/admin/redirect-uri'),
+        enabled: !!getAuthToken(),
+        staleTime: 5 * 60_000,
+    });
+}
