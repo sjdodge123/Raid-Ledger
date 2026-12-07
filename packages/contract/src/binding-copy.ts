@@ -15,18 +15,18 @@
  *   member set empties, not when the channel does
  *   (`api/src/discord-bot/services/ad-hoc-event.service.ts`).
  */
-import type { z } from "zod";
-import type { BindingPurposeEnum } from "./channel-bindings.schema.js";
+import type { z } from 'zod';
+import type { BindingPurposeEnum } from './channel-bindings.schema.js';
 
 type BindingPurpose = z.infer<typeof BindingPurposeEnum>;
 
 /** Purpose labels, worded identically in the reply and the form's purpose select. */
 export const BINDING_PURPOSE_LABELS: Record<BindingPurpose, string> = {
-  "game-announcements": "Announcements",
-  "game-voice-monitor": "Activity Monitor",
-  "general-lobby": "General Lobby",
-  "lfg-board": "LFG board",
-  "quick-play-announcements": "Quick Play Announcements",
+  'game-announcements': 'Announcements',
+  'game-voice-monitor': 'Activity Monitor',
+  'general-lobby': 'General Lobby',
+  'lfg-board': 'LFG board',
+  'quick-play-announcements': 'Quick Play Announcements',
 };
 
 /**
@@ -35,47 +35,47 @@ export const BINDING_PURPOSE_LABELS: Record<BindingPurpose, string> = {
  * game-scoped, so it counts everyone in the channel.
  */
 export const MIN_PLAYERS_UNIT: Record<BindingPurpose, string> = {
-  "general-lobby": "per game",
-  "game-voice-monitor": "in channel",
+  'general-lobby': 'per game',
+  'game-voice-monitor': 'in channel',
   // Announcements never render the field; kept total so the map cannot drift.
-  "game-announcements": "per game",
+  'game-announcements': 'per game',
   // The board has no threshold; its unit noun names what it posts instead.
-  "lfg-board": "per forming group",
+  'lfg-board': 'per forming group',
   // Quick Play announcements never render the field (ROK-1766).
-  "quick-play-announcements": "per game",
+  'quick-play-announcements': 'per game',
 };
 
 /** Field/label noun for the minimum-player threshold. */
-export const MIN_PLAYERS_LABEL = "Minimum players";
+export const MIN_PLAYERS_LABEL = 'Minimum players';
 
 /** Field/label noun for the auto-close setting. */
-export const AUTO_CLOSE_LABEL = "Auto-close";
+export const AUTO_CLOSE_LABEL = 'Auto-close';
 
 /** What auto-close waits for. Per event group, never per channel. */
-export const AUTO_CLOSE_TRIGGER_NOUN = "after group empties";
+export const AUTO_CLOSE_TRIGGER_NOUN = 'after group empties';
 
 /** Field/label noun for the general-lobby "Just Chatting" allowance. */
-export const JUST_CHATTING_LABEL = "Just Chatting";
+export const JUST_CHATTING_LABEL = 'Just Chatting';
 
 /** Purpose-aware explanation of what the threshold counts (ROK-1448). */
 export const MIN_PLAYERS_HELP: Record<BindingPurpose, string> = {
-  "general-lobby":
-    "Counted per detected game, not per channel. Members whose game Discord " +
+  'general-lobby':
+    'Counted per detected game, not per channel. Members whose game Discord ' +
     'cannot see are not counted at all unless "Just Chatting" is allowed.',
-  "game-voice-monitor":
-    "Counted in the channel. Everyone connected counts toward the bound game, " +
-    "including members whose game Discord cannot see.",
-  "game-announcements": "",
-  "lfg-board":
-    "A forum channel the bot posts one thread per forming group into. The bot " +
-    "normally creates and manages this channel itself — bind one only to " +
-    "override that with an existing forum.",
-  "quick-play-announcements": "",
+  'game-voice-monitor':
+    'Counted in the channel. Everyone connected counts toward the bound game, ' +
+    'including members whose game Discord cannot see.',
+  'game-announcements': '',
+  'lfg-board':
+    'A forum channel the bot posts one thread per forming group into. The bot ' +
+    'normally creates and manages this channel itself — bind one only to ' +
+    'override that with an existing forum.',
+  'quick-play-announcements': '',
 };
 
 /** One-line description of a Quick Play Announcements binding (ROK-1766). */
 export const QUICK_PLAY_ANNOUNCE_HELP =
-  "Posts a message for every Quick Play session of this game, from any lobby " +
+  'Posts a message for every Quick Play session of this game, from any lobby ' +
   "or activity-monitor channel. The lobby's live room card is unaffected.";
 
 /**
@@ -83,7 +83,7 @@ export const QUICK_PLAY_ANNOUNCE_HELP =
  * binding with the Quick Play Announcements purpose.
  */
 export const QUICK_PLAY_FORBIDS_SERIES_CODE =
-  "BINDING_QUICK_PLAY_FORBIDS_SERIES" as const;
+  'BINDING_QUICK_PLAY_FORBIDS_SERIES' as const;
 
 /**
  * Refusal for editing a series-scoped binding into Quick Play Announcements
@@ -95,22 +95,22 @@ export const QUICK_PLAY_FORBIDS_SERIES_CODE =
  */
 export const QUICK_PLAY_SERIES_EDIT_ERROR =
   "A series binding can't become Quick Play Announcements. Add a separate " +
-  "Quick Play Announcements binding for this channel instead.";
+  'Quick Play Announcements binding for this channel instead.';
 
 /**
  * The consequence an operator would otherwise file as a bug (ROK-1448).
  * Intentionally states the number so it reads as a worked example.
  */
 export const MIN_PLAYERS_CONSEQUENCE =
-  "At a minimum of 2 per game, a channel where everyone is playing something " +
-  "different produces no events at all — five people across three games is " +
-  "zero events. That is intended, not a fault.";
+  'At a minimum of 2 per game, a channel where everyone is playing something ' +
+  'different produces no events at all — five people across three games is ' +
+  'zero events. That is intended, not a fault.';
 
 /** Auto-close scope, in the words both surfaces use (ROK-1448). */
 export const AUTO_CLOSE_HELP =
-  "Closing is per event group, not per channel: an event closes once its own " +
-  "group empties, after the grace period below. Other groups in the same " +
-  "channel keep running.";
+  'Closing is per event group, not per channel: an event closes once its own ' +
+  'group empties, after the grace period below. Other groups in the same ' +
+  'channel keep running.';
 
 /**
  * The minimum-players form label for a purpose, e.g. `Minimum players (per game)`.
