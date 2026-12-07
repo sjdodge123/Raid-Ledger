@@ -2,7 +2,8 @@ import { LinkStartResponseSchema } from '@raid-ledger/contract';
 import { API_BASE_URL } from '../config';
 import { fetchWithAuth } from './fetch-api';
 
-export type LinkProvider = 'discord' | 'steam' | 'google';
+/** ROK-2411 adds `twitch` (stream-channel verification, the twitch plugin). */
+export type LinkProvider = 'discord' | 'steam' | 'google' | 'twitch';
 
 /** POST /auth/{provider}/link/start did not hand back a usable nonce. */
 export class LinkStartError extends Error {

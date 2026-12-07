@@ -8,10 +8,10 @@
  *
  * 1. Candidates:
  *    db.select({userId, gameId})
- *      .from(gameActivitySessions)
- *      .where(and(isNotNull(gameId), isNotNull(endedAt)))
+ *      .from(gameActivityRollups)
+ *      .where(eq(period, 'month'))            (ROK-2396)
  *      .groupBy(userId, gameId)
- *      .having(gte(sum(duration), threshold))
+ *      .having(gte(sum(totalSeconds), threshold))
  *    → terminates at .having()
  *
  * 2. Opted-out users:

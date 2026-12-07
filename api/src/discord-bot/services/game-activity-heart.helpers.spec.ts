@@ -2,12 +2,16 @@ import {
   createDrizzleMock,
   type MockDb,
 } from '../../common/testing/drizzle-mock';
-import { autoHeartCheck } from './game-activity-heart.helpers';
+import * as schema from '../../drizzle/schema';
+import {
+  AUTO_HEART_ROLLUP_PERIOD,
+  autoHeartCheck,
+} from './game-activity-heart.helpers';
 
 /**
  * Build a where mock that chains for the first N calls (Discord query),
  * then resolves to data for subsequent calls (Steam query + exclusions).
- * Discord: select→from→where(chain)→groupBy→having(terminal)
+ * Discord: select→from(month rollups)→where(chain)→groupBy→having(terminal)
  * Steam:   select→from→where(terminal)
  * Exclusion queries each end with where(terminal).
  */
@@ -111,5 +115,16 @@ describe('autoHeartCheck', () => {
 
     await autoHeartCheck(db as any, logger as any);
     expect(db.insert).not.toHaveBeenCalled();
+  });
+
+  it('reads the Discord total from month rollups, never the session table (ROK-2396)', async () => {
+    db.having.mockResolvedValueOnce([]);
+    buildWhereMock(db, [], [], [], []);
+
+    await autoHeartCheck(db as any, logger as any);
+
+    expect(AUTO_HEART_ROLLUP_PERIOD).toBe('month');
+    expect(db.from).toHaveBeenNthCalledWith(1, schema.gameActivityRollups);
+    expect(db.from).not.toHaveBeenCalledWith(schema.gameActivitySessions);
   });
 });

@@ -28,9 +28,7 @@ import { SignupsService } from '../../events/signups.service';
 import { writeSlotTap } from './scheduling-vote-write.helpers';
 import {
   insertScheduleSlot,
-  insertScheduleVote,
   deleteAllUserVotesForMatch,
-  ensureMatchMember,
 } from './scheduling-query.helpers';
 import {
   loadSchedulePollInputs,
@@ -48,7 +46,7 @@ import { LineupNotificationService } from '../lineup-notification.service';
 import { SchedulingPollEmbedService } from './scheduling-poll-embed.service';
 import { SchedulingUnanimousService } from './scheduling-unanimous.service';
 import { syncSchedulingSubmittedAt } from './scheduling-submitted-at.helpers';
-import { lockMatchMember } from './scheduling-member-lock.helpers';
+import { autoVoteForSlot } from './scheduling-auto-vote.helpers';
 import {
   findSlotOrThrow,
   createLockedInEvent,
@@ -66,10 +64,10 @@ import {
   normalizeReason,
 } from './scheduling-cancel.helpers';
 import { NotificationService } from '../../notifications/notification.service';
-import { errorStack } from '../../common/error-format.helpers';
 import { GuildAccessService } from '../../guilds/guild-access.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitPollVotedFor } from '../lineup-lifecycle-emit.helpers';
+import { PluginRegistryService } from '../../plugins/plugin-host/plugin-registry.service';
 
 @Injectable()
 export class SchedulingService {
@@ -87,6 +85,8 @@ export class SchedulingService {
     private readonly guildAccess: GuildAccessService,
     @Optional() private readonly nudge?: GameActivityNudge,
     @Optional() private readonly events?: EventEmitter2,
+    // ROK-2372: the LFG grouping adapters (global PluginHostModule).
+    @Optional() private readonly pluginRegistry?: PluginRegistryService,
   ) {}
 
   /**
@@ -106,7 +106,10 @@ export class SchedulingService {
     if (match.lineupId !== lineupId)
       throw new NotFoundException('Match not found in this lineup');
     const { pollMatch, lineup, members, slots, voterCount } =
-      await loadSchedulePollInputs(this.db, match, matchId);
+      await loadSchedulePollInputs(this.db, match, matchId, {
+        lfgGrouping: this.pluginRegistry,
+        logger: this.logger,
+      });
     const viewer = userId === null ? null : { id: userId, role: callerRole };
     if (lineup) await assertCallerMayViewPoll(this.db, lineup, viewer);
     // ROK-1302: a lineup that opted out of the scheduling phase has no poll —
@@ -172,44 +175,19 @@ export class SchedulingService {
     userId: number,
     source: ScheduleVoteSource,
   ): Promise<void> {
-    if (!(await this.autoVoteForSlot(slotId, match.id, userId, source))) return;
+    if (
+      !(await autoVoteForSlot(
+        this.db,
+        this.logger,
+        slotId,
+        match.id,
+        userId,
+        source,
+      ))
+    )
+      return;
     GameActivityNudge.safeTouch(this.nudge, match.gameId);
     emitPollVotedFor(this.events, match, userId, 'yes'); // ROK-2272 S6
-  }
-
-  /**
-   * Auto-vote for a newly suggested slot and enroll the suggester as a
-   * member — atomically, so a partial failure can't leave a voter without
-   * membership (they couldn't self-heal: re-suggesting 400s on the 15-min
-   * duplicate window). A failure never blocks the suggest itself; the
-   * suggester can still tap the slot to vote, which enrolls them.
-   *
-   * @returns true once the vote's transaction committed.
-   */
-  private async autoVoteForSlot(
-    slotId: number,
-    matchId: number,
-    userId: number,
-    source: ScheduleVoteSource = 'web',
-  ): Promise<boolean> {
-    try {
-      await this.db.transaction(async (tx) => {
-        // ROK-2020: serialise with a concurrent participant removal.
-        await lockMatchMember(tx, matchId, userId);
-        await insertScheduleVote(tx, slotId, userId, 'yes', source);
-        await ensureMatchMember(tx, matchId, userId);
-        // ROK-1544: the auto-vote is a real vote, so it stamps like one —
-        // on the SAME tx, so the stamp can never outlive a rolled-back vote.
-        await syncSchedulingSubmittedAt(tx, matchId, userId);
-      });
-      return true;
-    } catch (err) {
-      this.logger.warn(
-        `Auto-vote failed for slot ${slotId} user ${userId}`,
-        errorStack(err),
-      );
-      return false;
-    }
   }
 
   /**
@@ -343,6 +321,7 @@ export class SchedulingService {
           pollEmbed: this.pollEmbed,
           logger: this.logger,
           events: this.events,
+          lfgGrouping: this.pluginRegistry,
         },
         match,
         slot,

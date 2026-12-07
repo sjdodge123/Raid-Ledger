@@ -53,8 +53,25 @@ vi.mock('../../hooks/use-admin-settings', () => ({
     }),
 }));
 
+// ROK-2415 (AC1): the panel's OAuth Redirect URL comes from the server
+// (`GET /admin/settings/igdb/twitch-redirect-uri`) through this hook — a TanStack
+// query result. Default: loaded with the server value.
+const SERVER_REDIRECT_URI = 'https://raid.example.com/api/auth/twitch/link/callback';
+const mockTwitchRedirectUri = {
+    data: { redirectUri: SERVER_REDIRECT_URI } as undefined | { redirectUri: string },
+    isLoading: false,
+    isError: false,
+};
+
+vi.mock('../../hooks/admin/use-twitch-redirect-uri', () => ({
+    useTwitchRedirectUri: () => mockTwitchRedirectUri,
+}));
+
 function resetMocks() {
     vi.clearAllMocks();
+    mockTwitchRedirectUri.data = { redirectUri: SERVER_REDIRECT_URI };
+    mockTwitchRedirectUri.isLoading = false;
+    mockTwitchRedirectUri.isError = false;
     mockIgdbStatus.data = null;
     mockIgdbSyncStatus.data = null;
     mockUpdateIgdb.isPending = false;
@@ -277,10 +294,11 @@ describe('IgdbForm — Fields and panels (ROK-1652)', () => {
         expect(screen.getByLabelText('Client Secret')).toHaveAttribute('id', 'igdbClientSecret');
     });
 
-    it('names the Redirect URI field and its copy button', () => {
+    it('names the OAuth Redirect URL field and its copy button (ROK-2415: server value, not http://localhost)', () => {
         render(<IgdbForm />);
-        expect(screen.getByLabelText('Redirect URI')).toHaveValue('http://localhost');
-        expect(screen.getByRole('button', { name: 'Copy Redirect URI' })).toBeInTheDocument();
+        expect(screen.getByLabelText('OAuth Redirect URL')).toHaveValue(SERVER_REDIRECT_URI);
+        expect(screen.queryByLabelText('Redirect URI')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Copy OAuth Redirect URL' })).toBeInTheDocument();
     });
 
     it('renders the setup instructions as a neutral token panel', () => {
@@ -323,5 +341,48 @@ describe('IgdbForm — action triad layout (ROK-1652 B)', () => {
         mockIgdbStatus.data = { configured: true };
         render(<IgdbForm />);
         expectIntegrationActionTriad();
+    });
+});
+
+describe('IgdbForm — server-supplied Twitch OAuth Redirect URL (ROK-2415 AC1)', () => {
+    beforeEach(resetMocks);
+
+    it('renders the server redirect URL in the copyable OAuth Redirect URL field', () => {
+        render(<IgdbForm />);
+        expect(screen.getByLabelText('OAuth Redirect URL')).toHaveValue(SERVER_REDIRECT_URI);
+        expect(screen.getByRole('button', { name: 'Copy OAuth Redirect URL' })).toBeInTheDocument();
+    });
+
+    it('never shows http://localhost anywhere on the panel', () => {
+        const { container } = render(<IgdbForm />);
+        expect(container.textContent ?? '').not.toContain('http://localhost');
+        const values = Array.from(container.querySelectorAll('input')).map((i) => i.value);
+        expect(values.some((v) => v.includes('http://localhost'))).toBe(false);
+    });
+
+    it('explains the redirect URL is for verifying Twitch channels', () => {
+        render(<IgdbForm />);
+        expect(screen.getByText(/Players use it to verify their Twitch channel/)).toBeInTheDocument();
+    });
+
+    it('lists adding the OAuth Redirect URL in the setup instructions', () => {
+        render(<IgdbForm />);
+        expect(screen.getByText(/Add the OAuth Redirect URL below to the app/)).toBeInTheDocument();
+    });
+
+    it('shows "Could not load the redirect URL" (and no localhost) when the request fails', () => {
+        mockTwitchRedirectUri.data = undefined;
+        mockTwitchRedirectUri.isError = true;
+        const { container } = render(<IgdbForm />);
+        expect(screen.getByText('Could not load the redirect URL')).toBeInTheDocument();
+        expect(container.textContent ?? '').not.toContain('http://localhost');
+        expect(screen.queryByDisplayValue('http://localhost')).not.toBeInTheDocument();
+    });
+
+    it('shows no localhost value while the redirect URL is loading', () => {
+        mockTwitchRedirectUri.data = undefined;
+        mockTwitchRedirectUri.isLoading = true;
+        render(<IgdbForm />);
+        expect(screen.queryByDisplayValue('http://localhost')).not.toBeInTheDocument();
     });
 });

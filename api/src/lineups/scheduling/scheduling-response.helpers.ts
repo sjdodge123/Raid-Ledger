@@ -3,6 +3,7 @@
  * Pure functions that transform DB rows into response DTOs.
  */
 import type {
+  LfgPollGroupDto,
   SchedulePollPageResponseDto,
   MatchDetailResponseDto,
   ScheduleSlotWithVotesDto,
@@ -44,6 +45,7 @@ export function buildMatchDetailDto(
   lineupCreatedById: number | null = null,
   playerCap: number | null = null,
   followupForEventId: number | null = null,
+  lfgGroup: LfgPollGroupDto | null = null,
 ): MatchDetailResponseDto {
   return {
     id: match.id,
@@ -64,6 +66,8 @@ export function buildMatchDetailDto(
     playerCap,
     // The ended event this follow-up poll came from; null for ordinary polls.
     followupForEventId,
+    // ROK-2372: the LFG group the poll came from; omitted when none.
+    ...(lfgGroup !== null ? { lfgGroup } : {}),
     ...(lineupCreatedById !== null ? { lineupCreatedById } : {}),
     members: members.map((m) => ({
       id: m.id,
@@ -191,6 +195,7 @@ export function buildPollResponse(
     lineupCreatedById?: number | null;
     playerCap?: number | null;
     followupForEventId?: number | null;
+    lfgGroup?: LfgPollGroupDto | null;
   },
   members: MatchMemberRow[],
   slots: SlotRow[],
@@ -213,6 +218,7 @@ export function buildPollResponse(
       lineupCreatedById,
       playerCap,
       match.followupForEventId ?? null,
+      match.lfgGroup ?? null,
     ),
     slots: mapSlotsWithVotes(slots, votes),
     myVotedSlotIds: extractMySlotIds(votes, userId, 'yes'),

@@ -259,3 +259,24 @@ describe('Quick Play Announcements — lookup + game delete (ROK-1766)', () => {
     expect(left).toEqual([]);
   });
 });
+
+describe('stream-announcements purpose removed (ROK-2415, AC5)', () => {
+  it('POST with bindingPurpose stream-announcements → 400 and no row; a text announcement on the same channel → 201', async () => {
+    const res = await postBinding({
+      channelId: CH_B,
+      channelType: 'text',
+      bindingPurpose: 'stream-announcements',
+    });
+
+    expect(res.status).toBe(400);
+    expect(await rowsOn(CH_B)).toHaveLength(0);
+
+    const ok = await postBinding({
+      channelId: CH_B,
+      channelType: 'text',
+      bindingPurpose: 'game-announcements',
+      gameId: gameId(),
+    });
+    expect(ok.status).toBe(201);
+  });
+});

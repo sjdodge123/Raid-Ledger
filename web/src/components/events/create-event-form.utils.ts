@@ -1,7 +1,7 @@
 import type { CreateEventDto, UpdateEventDto, RecurrenceDto, EventResponseDto, SlotConfigDto } from '@raid-ledger/contract';
 import { TZDate } from '@date-fns/tz';
 import { DURATION_PRESETS, MMO_DEFAULTS, GENERIC_DEFAULTS } from './shared/event-form-constants';
-import type { FormState, FormErrors } from './create-event-form.types';
+import type { FormState, FormErrors, LockInPrefill, RosterPrefill } from './create-event-form.types';
 
 function getEditModeState(editEvent: EventResponseDto, resolved: string): FormState {
     const start = new Date(editEvent.startTime);
@@ -82,6 +82,22 @@ export function getInitialState(
         state.startDate = dateFmt.format(d);
         state.startTime = timeFmt.format(d);
     }
+    return state;
+}
+
+/** ROK-2372: an mmo roster pre-fill as form fields; max attendees = its total. */
+export function rosterPrefillPatch(roster: RosterPrefill): Partial<FormState> {
+    const total = roster.tank + roster.healer + roster.dps;
+    return { slotType: 'mmo', slotTank: roster.tank, slotHealer: roster.healer, slotDps: roster.dps, slotFlex: 0, maxAttendees: String(total) };
+}
+
+/** ROK-2372 (D6, Q4): seed a fresh form's title and roster from a poll lock-in; absent parts keep the defaults. */
+export function applyLockInPrefill(state: FormState, prefill: LockInPrefill): FormState {
+    if (prefill.title) {
+        state.title = prefill.title;
+        state.titleIsAutoSuggested = false;
+    }
+    if (prefill.roster) Object.assign(state, rosterPrefillPatch(prefill.roster));
     return state;
 }
 

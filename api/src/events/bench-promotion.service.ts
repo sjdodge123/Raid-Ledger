@@ -7,6 +7,7 @@ import { eq, and, asc } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
+import { rosterJoinOnSignupInEvent } from './roster-assignment-scope.helpers';
 import { NotificationService } from '../notifications/notification.service';
 import { SIGNUP_EVENTS } from '../discord-bot/discord-bot.constants';
 import type { SignupEventPayload } from '../discord-bot/discord-bot.constants';
@@ -203,10 +204,7 @@ export class BenchPromotionProcessor
         userId: schema.eventSignups.userId,
       })
       .from(schema.rosterAssignments)
-      .innerJoin(
-        schema.eventSignups,
-        eq(schema.rosterAssignments.signupId, schema.eventSignups.id),
-      )
+      .innerJoin(schema.eventSignups, rosterJoinOnSignupInEvent())
       .where(
         and(
           eq(schema.rosterAssignments.eventId, eventId),

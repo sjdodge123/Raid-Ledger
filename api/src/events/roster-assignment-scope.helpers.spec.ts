@@ -8,6 +8,7 @@ import type { SQL } from 'drizzle-orm';
 import {
   assignmentOfSignupInEvent,
   hasAssignmentInEvent,
+  rosterJoinOnSignupInEvent,
 } from './roster-assignment-scope.helpers';
 import { getAssignedSlotRole } from './signups-roster-query.helpers';
 import { findAssignmentForSignup } from './signups-cancel.helpers';
@@ -94,5 +95,15 @@ describe('hasAssignmentInEvent (ROK-2321)', () => {
       sql: SCOPED_SQL,
       params: [11, 42],
     });
+  });
+});
+
+describe('rosterJoinOnSignupInEvent (ROK-2409)', () => {
+  it("joins a roster row only within its signup's own event", () => {
+    const { sql, params } = render(rosterJoinOnSignupInEvent());
+    expect(sql).toBe(
+      '("roster_assignments"."signup_id" = "event_signups"."id" and "roster_assignments"."event_id" = "event_signups"."event_id")',
+    );
+    expect(params).toEqual([]);
   });
 });

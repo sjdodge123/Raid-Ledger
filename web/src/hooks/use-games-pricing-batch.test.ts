@@ -15,6 +15,10 @@ vi.mock('../lib/api-client', () => ({
 
 import { getGamePricingBatch } from '../lib/api-client';
 
+// ROK-2398: the hook only fetches for a signed-in viewer.
+const authState = vi.hoisted(() => ({ isAuthenticated: true }));
+vi.mock('./use-auth', () => ({ useAuth: () => authState }));
+
 const mockGetBatch = vi.mocked(getGamePricingBatch);
 
 function createWrapper(): ({ children }: { children: ReactNode }) => ReactNode {
@@ -37,6 +41,18 @@ function sharedClientWrapper(): ({ children }: { children: ReactNode }) => React
 describe('useGamesPricingBatch', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        authState.isAuthenticated = true;
+    });
+
+    it('fires no request and returns an empty map when signed out (ROK-2398)', async () => {
+        authState.isAuthenticated = false;
+        const { result } = renderHook(() => useGamesPricingBatch([1, 2]), {
+            wrapper: createWrapper(),
+        });
+
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mockGetBatch).not.toHaveBeenCalled();
+        expect(result.current.size).toBe(0);
     });
 
     it('returns empty map when no game IDs provided', () => {

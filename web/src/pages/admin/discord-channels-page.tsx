@@ -7,6 +7,7 @@ import { ChannelBindingList } from '../../components/admin/ChannelBindingList';
 import { BindingCreateForm, type BindingChannelOption } from '../../components/admin/BindingCreateForm';
 import { ChannelSelector } from '../../components/admin/channel-selector';
 import { bindingErrorMessage } from '../../components/admin/binding-error.helpers';
+import { PluginSlot } from '../../plugins/plugin-slot';
 import type { UpdateChannelBindingDto, CreateChannelBindingDto } from '@raid-ledger/contract';
 
 export function DiscordChannelsPage() {
@@ -113,6 +114,9 @@ function DiscordChannelsContent() {
             {isBotConnected && <TextChannelSelector settings={settings} />}
             {isBotConnected && <VoiceChannelSelector settings={settings} />}
             {isBotConnected && <LineupChannelSelector settings={settings} />}
+            {isBotConnected && (
+                <PluginSlot name="admin-discord-channels:selectors" context={{ channels: settings.discordChannels.data ?? [] }} />
+            )}
             <RoutingPriorityInfo />
             <ChannelBindingsSection handlers={handlers} channels={channels} />
         </div>

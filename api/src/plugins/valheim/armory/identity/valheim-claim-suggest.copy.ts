@@ -5,6 +5,8 @@
  * (the REC wording); the operator has not ruled Q2 yet, so every string the
  * player reads lives in `CLAIM_SUGGEST_COPY` and nowhere else.
  */
+import { escapeMarkdown } from 'discord.js';
+import { escapeDmName } from '../../../../notifications/notification-embed.discord-text';
 import {
   VALHEIM_CLAIM_BUTTON_IDS,
   VALHEIM_CLAIM_BUTTON_LABELS,
@@ -95,15 +97,26 @@ export function buildClaimCharacterUrl(
   return `${clientUrl}/valheim/characters/${profileId}`;
 }
 
-/** The DM's after-press edits (L3; placeholder until Q2 is ruled). */
+/**
+ * A character name inside a masked-link label (ROK-2409): brackets dropped,
+ * since an escaped `]` can still close a label, then markdown escaped.
+ */
+function linkLabelName(name: string): string {
+  return escapeMarkdown(name.replace(/[[\]]/g, ''));
+}
+
+/**
+ * The DM's after-press edits (L3; placeholder until Q2 is ruled). The
+ * character name is player text, so it is escaped where it enters (ROK-2409).
+ */
 export const CLAIM_REPLY_COPY = {
   claimed: (name: string, url: string): string =>
-    `Claimed — ${name} is yours. [View ${name}](${url})`,
+    `Claimed — ${escapeDmName(name)} is yours. [View ${linkLabelName(name)}](${url})`,
   takenByOther: (name: string): string =>
-    `Someone already claimed ${name}. If that's wrong, ask a hub leader.`,
+    `Someone already claimed ${escapeDmName(name)}. If that's wrong, ask a hub leader.`,
   alreadyYours: 'You already claimed it.',
   declined: (name: string): string =>
-    `Got it — we won't ask you about ${name} again.`,
+    `Got it — we won't ask you about ${escapeDmName(name)} again.`,
   /** Ephemeral: the clicker is not the user this DM asked. */
   notForYou: "This question wasn't for you, so nothing changed.",
   /** Ephemeral: the Valheim plugin is turned off (ROK-2356). */

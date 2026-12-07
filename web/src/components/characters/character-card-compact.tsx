@@ -33,7 +33,7 @@ interface CharacterCardCompactProps {
     professions?: CharacterProfessionsDto | null | undefined;
     /** Visual size variant: 'default' for standard, 'sm' for compact/onboarding. */
     size?: 'default' | 'sm';
-    /** ROK-1761: the character's own game / variant / ruleset for a flat-props card (event attendees), so a plugin's portrait fallback can claim it. Portrait only. */
+    /** ROK-1761: the character's own game / variant / ruleset for a flat-props card (event attendees), so a plugin's portrait fallback can claim it. Portrait only — except `portraitGameId`, which also gates the class icon (ROK-2407). */
     portraitGameId?: number | null | undefined;
     portraitGameVariant?: string | null | undefined;
     portraitRuleset?: string | null | undefined;
@@ -96,8 +96,10 @@ function NameRow({ charName, isMain, faction, gameVariant, ruleset, gameId, text
     );
 }
 
-function MetadataRow({ level, race, charClass, spec, role, itemLevel, professions, textSize }: {
+function MetadataRow({ level, race, charClass, spec, role, itemLevel, professions, gameId, textSize }: {
     level?: number | null | undefined; race?: string | null | undefined; charClass?: string | null | undefined;
+    /** ROK-2407: the character's game, so the class-icon slot renders only for a WoW game. */
+    gameId: number | null;
     spec?: string | null | undefined; role?: string | null | undefined; itemLevel?: number | null | undefined;
     professions?: CharacterProfessionsDto | null | undefined; textSize: string;
 }) {
@@ -108,7 +110,7 @@ function MetadataRow({ level, race, charClass, spec, role, itemLevel, profession
             {race && charClass && <span>•</span>}
             {charClass && (
                 <span className="inline-flex items-center gap-1 truncate max-w-[120px] sm:max-w-none">
-                    <PluginSlot name="character-card:class-icon" context={{ characterClass: charClass, iconClassName: 'w-4 h-4 rounded-sm flex-shrink-0' }} />
+                    <PluginSlot name="character-card:class-icon" context={{ characterClass: charClass, iconClassName: 'w-4 h-4 rounded-sm flex-shrink-0', gameId }} />
                     {charClass}
                 </span>
             )}
@@ -133,7 +135,7 @@ export function CharacterCardCompact(props: CharacterCardCompactProps) {
             </CharacterPortraitFallback>
             <div className="min-w-0 overflow-hidden">
                 <NameRow charName={c.charName} isMain={c.isMain} faction={c.faction} gameVariant={c.gameVariant} ruleset={c.ruleset} gameId={c.gameId} textSize={isSm ? 'text-sm' : ''} />
-                <MetadataRow level={c.level} race={c.race} charClass={c.charClass} spec={c.spec} role={c.role} itemLevel={c.itemLevel} professions={c.professions} textSize={isSm ? 'text-xs' : 'text-sm'} />
+                <MetadataRow level={c.level} race={c.race} charClass={c.charClass} spec={c.spec} role={c.role} itemLevel={c.itemLevel} professions={c.professions} gameId={c.portraitGameId} textSize={isSm ? 'text-xs' : 'text-sm'} />
             </div>
         </Link>
     );

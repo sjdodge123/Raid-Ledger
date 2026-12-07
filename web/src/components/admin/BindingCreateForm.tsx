@@ -10,7 +10,7 @@ import { GameSearchInput } from '../events/game-search-input';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { Select } from '../ui/select';
-import { PURPOSE_BY_TYPE, PURPOSE_OPTIONS } from './binding-form.helpers';
+import { PURPOSE_BY_TYPE, PURPOSE_OPTIONS, purposeTakesGame } from './binding-form.helpers';
 
 export interface BindingChannelOption {
     id: string;
@@ -113,7 +113,7 @@ function CreateBindingFields({ channels, onCreate, isCreating, createError, onCl
             <ChannelSelect channels={channels} value={f.channelId} onChange={f.handleChannelChange} />
             <PurposeSelect channelType={f.channelType} value={f.purpose} onChange={f.setPurpose} />
             {f.purpose === 'quick-play-announcements' && <p className="text-xs text-muted">{QUICK_PLAY_ANNOUNCE_HELP}</p>}
-            {f.purpose !== 'general-lobby' && (
+            {purposeTakesGame(f.purpose) && (
                 <GameSearchInput id="new-binding-game" value={f.game} onChange={f.setGame}
                     error={f.violation?.field === 'gameId' ? f.violation.message : undefined} />
             )}
