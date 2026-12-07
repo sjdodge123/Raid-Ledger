@@ -13,7 +13,7 @@ export const TWITCH_SETUP = {
       kind: 'admin_setting',
       title: 'Twitch app client ID and secret',
       instructions:
-        '1. Create an app at dev.twitch.tv/console (its OAuth redirect URL is the next step).\n2. Paste its Client ID and Client Secret into Admin → Integrations → IGDB / Twitch (the same keys power game data).\n3. Without them players can still add channel links, but nobody shows as live.',
+        '1. Create an app at dev.twitch.tv/console.\n2. Paste its Client ID and Client Secret into Admin → Integrations → IGDB / Twitch (the same keys power game data).\n3. Without them players can still add channel links, but nobody shows as live.',
       required: false,
       links: [
         {
@@ -26,9 +26,9 @@ export const TWITCH_SETUP = {
       // ROK-2411. No `check`: a redirect URL registered on Twitch cannot be read from here.
       id: 'twitch-oauth-redirect',
       kind: 'other',
-      title: 'Twitch redirect URL for channel verification',
+      title: 'Twitch OAuth redirect URL',
       instructions:
-        '1. Open your Twitch app (the one whose Client ID is in Admin → Integrations → IGDB / Twitch).\n2. Add OAuth Redirect URL: <your Raid Ledger address>/api/auth/twitch/link/callback (https only).\n3. Without it players cannot verify their channel, so go-live announcements stay off; links and live icons still work.',
+        '1. Copy the OAuth Redirect URL from Admin → Integrations → IGDB / Twitch.\n2. In your Twitch app (dev.twitch.tv/console), add it under OAuth Redirect URLs and save. Twitch only accepts https addresses (or localhost).\n3. Without it players cannot verify their Twitch channel, so go-live announcements stay off; links and live icons still work.',
       required: false,
       links: [
         {
@@ -38,12 +38,12 @@ export const TWITCH_SETUP = {
       ],
     },
     {
-      // ROK-2412. No `check`: per-requirement setup checks are not wired yet.
+      // ROK-2412 / ROK-2415. No `check`: per-requirement setup checks are not wired yet.
       id: 'twitch-stream-announcements-channel',
       kind: 'discord_channel',
       title: 'Discord channel for go-live announcements',
       instructions:
-        '1. Pick a Discord text channel for "now live" posts.\n2. Bind it with the Stream Announcements purpose: /bind in that channel, or Admin → Discord → Channel Bindings.\n3. Without a bound channel, go-live posts have nowhere to go; links and live icons still work.',
+        '1. Open Admin → Discord → Channels (the Discord bot must be connected).\n2. Pick a text channel in Stream Announcements Channel.\n3. Leave it on None to turn go-live posts off; links and live icons still work.',
       required: false,
     },
   ],

@@ -1,16 +1,13 @@
 /**
- * ROK-2412 — the announcer's reads (D5, D9): the streamer's Twitch link row
- * (re-read, never trusted from the event) and the guild's plain
- * `stream-announcements` text channels.
+ * ROK-2412 — the announcer's read (D5, D9): the streamer's Twitch link row
+ * (re-read, never trusted from the event). ROK-2415: the channel now comes
+ * from the Stream Announcements Channel setting, not from bindings.
  */
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../../../drizzle/schema';
 
 export type AnnounceDb = PostgresJsDatabase<typeof schema>;
-
-/** The binding purpose the announcer posts to. */
-export const STREAM_ANNOUNCE_PURPOSE = 'stream-announcements';
 
 export interface AnnounceLinkRow {
   username: string;
@@ -59,27 +56,4 @@ export function eligibleAuthor(
   if (row.twitchUserId !== twitchUserId) return null;
   if (!row.announceOptIn) return null;
   return row.displayName ?? row.username;
-}
-
-/** Active, game-less, series-less text bindings of the purpose, oldest first. */
-export async function streamAnnounceChannels(
-  db: AnnounceDb,
-  guildId: string,
-): Promise<string[]> {
-  const b = schema.channelBindings;
-  const rows = await db
-    .select({ channelId: b.channelId })
-    .from(b)
-    .where(
-      and(
-        eq(b.guildId, guildId),
-        eq(b.bindingPurpose, STREAM_ANNOUNCE_PURPOSE),
-        eq(b.channelType, 'text'),
-        isNull(b.gameId),
-        isNull(b.recurrenceGroupId),
-        eq(b.lifecycleState, 'active'),
-      ),
-    )
-    .orderBy(asc(b.createdAt));
-  return [...new Set(rows.map((r) => r.channelId))];
 }

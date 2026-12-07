@@ -1,16 +1,17 @@
 import { EmbedBuilder } from 'discord.js';
 import type Redis from 'ioredis';
 import type { DiscordBotClientService } from '../../../discord-bot/discord-bot-client.service';
+import type { SettingsService } from '../../../settings/settings.service';
 import type { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import type { TwitchWentLiveEvent } from '../live/twitch-live.types';
 import {
   ANNOUNCE_CLAIM_TTL_SECONDS,
   announceClaimKey,
 } from './stream-announce.dedupe';
+import { getStreamAnnounceChannel } from './stream-announce-channel.helpers';
 import {
   eligibleAuthor,
   loadAnnounceEligibility,
-  streamAnnounceChannels,
   type AnnounceDb,
   type AnnounceLinkRow,
 } from './stream-announce.queries';
@@ -19,10 +20,13 @@ import { StreamAnnounceService } from './stream-announce.service';
 jest.mock('./stream-announce.queries', () => ({
   ...jest.requireActual<object>('./stream-announce.queries'),
   loadAnnounceEligibility: jest.fn(),
-  streamAnnounceChannels: jest.fn(),
+}));
+// ROK-2415: the channel comes from the Stream Announcements Channel setting.
+jest.mock('./stream-announce-channel.helpers', () => ({
+  getStreamAnnounceChannel: jest.fn(),
 }));
 const loadRow = jest.mocked(loadAnnounceEligibility);
-const loadChannels = jest.mocked(streamAnnounceChannels);
+const loadChannel = jest.mocked(getStreamAnnounceChannel);
 
 const event: TwitchWentLiveEvent = {
   userId: 7,
@@ -60,6 +64,7 @@ function setup() {
     client as unknown as DiscordBotClientService,
     {} as AnnounceDb,
     redis as unknown as Redis,
+    {} as SettingsService,
   );
   return { svc, isActive, client, redis };
 }
@@ -67,7 +72,7 @@ function setup() {
 beforeEach(() => {
   jest.clearAllMocks();
   loadRow.mockResolvedValue(goodRow);
-  loadChannels.mockResolvedValue(['c-a', 'c-b']);
+  loadChannel.mockResolvedValue('c-a');
 });
 
 describe('StreamAnnounceService eligibility order', () => {
@@ -100,14 +105,14 @@ describe('StreamAnnounceService eligibility order', () => {
     const t = setup();
     loadRow.mockResolvedValue(null);
     await t.svc.announce(event);
-    expect(loadChannels).not.toHaveBeenCalled();
+    expect(loadChannel).not.toHaveBeenCalled();
     expect(t.redis.set).not.toHaveBeenCalled();
     expect(t.client.sendEmbed).not.toHaveBeenCalled();
   });
 
-  it('no bound channel → no claim, no send', async () => {
+  it('no channel set → no claim, no send', async () => {
     const t = setup();
-    loadChannels.mockResolvedValue([]);
+    loadChannel.mockResolvedValue(null);
     await t.svc.announce(event);
     expect(t.redis.set).not.toHaveBeenCalled();
     expect(t.client.sendEmbed).not.toHaveBeenCalled();
@@ -134,40 +139,38 @@ describe('eligibleAuthor (each failing field)', () => {
   });
 });
 
-describe('StreamAnnounceService fan-out', () => {
-  it('two channels → two claims (EX 72000 NX) and two sends', async () => {
+describe('StreamAnnounceService post (ROK-2415: one channel)', () => {
+  it('channel set → one claim (EX 72000 NX) and one send, in that channel', async () => {
     const t = setup();
     await t.svc.announce(event);
     expect(t.redis.set.mock.calls).toEqual([
       [announceClaimKey('s-1', 'c-a'), '1', 'EX', 72000, 'NX'],
-      [announceClaimKey('s-1', 'c-b'), '1', 'EX', 72000, 'NX'],
     ]);
     expect(t.client.sendEmbed.mock.calls.map((c: unknown[]) => c[0])).toEqual([
       'c-a',
-      'c-b',
     ]);
     const embed: unknown = t.client.sendEmbed.mock.calls[0]?.[1];
     if (!(embed instanceof EmbedBuilder)) throw new Error('no embed sent');
     expect(embed.toJSON().author?.name).toBe('alice');
   });
 
-  it('claim already held for A → only B is sent', async () => {
+  it('claim already held → no send', async () => {
     const t = setup();
-    t.redis.set.mockResolvedValueOnce(null).mockResolvedValueOnce('OK');
+    t.redis.set.mockResolvedValueOnce(null);
     await t.svc.announce(event);
-    expect(t.client.sendEmbed).toHaveBeenCalledTimes(1);
-    expect(t.client.sendEmbed.mock.calls[0]?.[0]).toBe('c-b');
+    expect(t.redis.set).toHaveBeenCalledTimes(1);
+    expect(t.client.sendEmbed).not.toHaveBeenCalled();
   });
 
-  it('send failure on A → A released, B still sent, resolves', async () => {
+  it('send failure → claim released, resolves', async () => {
     const t = setup();
-    t.client.sendEmbed
-      .mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 10003 }))
-      .mockResolvedValueOnce({ id: 'm' });
+    t.client.sendEmbed.mockRejectedValueOnce(
+      Object.assign(new Error('gone'), { code: 10003 }),
+    );
     await expect(t.svc.announce(event)).resolves.toBeUndefined();
     expect(t.redis.del).toHaveBeenCalledWith(announceClaimKey('s-1', 'c-a'));
     expect(t.redis.del).toHaveBeenCalledTimes(1);
-    expect(t.client.sendEmbed).toHaveBeenCalledTimes(2);
+    expect(t.client.sendEmbed).toHaveBeenCalledTimes(1);
   });
 });
 

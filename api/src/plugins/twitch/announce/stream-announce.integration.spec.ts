@@ -11,10 +11,14 @@
  * fixture answered `200 { emitted: true }` and, where it costs one call, a
  * positive control in the same test — a missing route can never satisfy it.
  *
- * Covers AC2 (one embed per bound channel, content), AC3 (unverified, opted
- * out, twitchUserId mismatch, deactivated), AC4 (dedupe + key TTL), AC5
- * (plugin inactive, bot offline, no binding, a failing channel), AC6 (opt-out
- * then a new stream id), and series/game-scoped stream rows being ignored.
+ * Covers AC2 (one embed in the chosen channel, content), AC3 (unverified,
+ * opted out, twitchUserId mismatch, deactivated), AC4 (dedupe + key TTL), AC5
+ * (plugin inactive, bot offline, no channel set, a failing channel) and AC6
+ * (opt-out then a new stream id).
+ *
+ * ROK-2415: the channel is the Stream Announcements Channel setting (written
+ * with the same helper the admin route uses), not a `stream-announcements`
+ * binding; a legacy binding row alone never posts.
  *
  * Lifecycle per TESTING.md: `getTestApp()` once, `truncateAllTables()` in
  * `beforeEach`, no `afterAll` truncate.
@@ -32,6 +36,7 @@ import { REDIS_CLIENT } from '../../../redis/redis.module';
 import { SettingsService } from '../../../settings/settings.service';
 import { DiscordBotClientService } from '../../../discord-bot/discord-bot-client.service';
 import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
+import { setStreamAnnounceChannel } from './stream-announce-channel.helpers';
 
 const FIXTURE = '/admin/test/twitch/went-live';
 const GUILD = 'rok2412-announce-guild';
@@ -80,17 +85,20 @@ async function seedLink(
   });
 }
 
-async function bindStream(
-  channelId: string,
-  o: { gameId?: number; recurrenceGroupId?: string } = {},
-): Promise<void> {
+/** ROK-2415: choose the go-live channel (the admin setting). */
+async function setChannel(channelId: string | null): Promise<void> {
+  await setStreamAnnounceChannel(testApp.app.get(SettingsService), channelId);
+}
+
+/** A legacy `stream-announcements` binding row (no longer read). */
+async function insertLegacyStreamRow(channelId: string): Promise<void> {
   await testApp.db.insert(schema.channelBindings).values({
     guildId: GUILD,
     channelId,
     channelType: 'text',
     bindingPurpose: STREAM,
-    gameId: o.gameId ?? null,
-    recurrenceGroupId: o.recurrenceGroupId ?? null,
+    gameId: null,
+    recurrenceGroupId: null,
     config: {},
   });
 }
@@ -182,15 +190,14 @@ afterEach(async () => {
   else process.env.DEMO_MODE = ORIGINAL_DEMO_MODE;
 });
 
-describe('went-live → one embed per bound channel (AC2, AC4)', () => {
-  it('an eligible streamer with two stream bindings gets exactly one post per channel', async () => {
+describe('went-live → one embed in the chosen channel (AC2, AC4)', () => {
+  it('an eligible streamer with the channel set gets exactly one post, in that channel', async () => {
     await seedLink(streamer.id);
-    await bindStream(CH_A);
-    await bindStream(CH_B);
+    await setChannel(CH_A);
 
     await wentLive(payload('s-100'));
 
-    expect(sentChannels()).toEqual([CH_A, CH_B].sort());
+    expect(sentChannels()).toEqual([CH_A]);
     for (const [, embed] of sendSpy.mock.calls) {
       const json = embed.toJSON();
       expect(JSON.stringify(json)).toContain(streamer.username);
@@ -204,45 +211,27 @@ describe('went-live → one embed per bound channel (AC2, AC4)', () => {
     }
   });
 
-  it('the same streamId again posts nothing more; each claim key has a TTL in (0, 72000]', async () => {
+  it('the same streamId again posts nothing more; the claim key has a TTL in (0, 72000]', async () => {
     await seedLink(streamer.id);
-    await bindStream(CH_A);
-    await bindStream(CH_B);
+    await setChannel(CH_A);
 
     await wentLive(payload('s-200'));
-    expect(sendSpy).toHaveBeenCalledTimes(2);
+    expect(sendSpy).toHaveBeenCalledTimes(1);
     await wentLive(payload('s-200'));
     await wentLive(payload('s-200'));
 
-    expect(sendSpy).toHaveBeenCalledTimes(2);
-    expect(await announceKeys()).toEqual(
-      [claimKey('s-200', CH_A), claimKey('s-200', CH_B)].sort(),
-    );
-    for (const ch of [CH_A, CH_B]) {
-      const ttl = await redis.ttl(claimKey('s-200', ch));
-      expect(ttl).toBeGreaterThan(0);
-      expect(ttl).toBeLessThanOrEqual(72000);
-    }
-  });
-
-  it('a series-scoped or game-scoped stream row is ignored; the plain row still posts', async () => {
-    await seedLink(streamer.id);
-    await bindStream(CH_A);
-    await bindStream('rok2412-series', {
-      recurrenceGroupId: '11111111-1111-4111-8111-111111111111',
-    });
-    await bindStream('rok2412-game', { gameId: testApp.seed.game.id });
-
-    await wentLive(payload('s-300'));
-
-    expect(sentChannels()).toEqual([CH_A]);
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+    expect(await announceKeys()).toEqual([claimKey('s-200', CH_A)]);
+    const ttl = await redis.ttl(claimKey('s-200', CH_A));
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(72000);
   });
 });
 
 describe('never announced (AC3, AC6)', () => {
   it('opted out + a NEW streamId → nothing; opted in again + another id → posts', async () => {
     await seedLink(streamer.id, { optIn: false });
-    await bindStream(CH_A);
+    await setChannel(CH_A);
 
     await wentLive(payload('s-400'));
     expect(sendSpy).not.toHaveBeenCalled();
@@ -258,7 +247,7 @@ describe('never announced (AC3, AC6)', () => {
 
   it('an unverified link → nothing, even when opted in; a verified peer posts', async () => {
     await seedLink(streamer.id, { verified: false, optIn: true });
-    await bindStream(CH_A);
+    await setChannel(CH_A);
 
     await wentLive(payload('s-500'));
     expect(sendSpy).not.toHaveBeenCalled();
@@ -273,7 +262,7 @@ describe('never announced (AC3, AC6)', () => {
 
   it('a twitchUserId that does not match the stored one → nothing; the matching id posts', async () => {
     await seedLink(streamer.id);
-    await bindStream(CH_A);
+    await setChannel(CH_A);
 
     await wentLive(payload('s-600', { twitchUserId: 'tw-someone-else' }));
     expect(sendSpy).not.toHaveBeenCalled();
@@ -285,7 +274,7 @@ describe('never announced (AC3, AC6)', () => {
 
   it('a deactivated user → nothing; reactivated + new id → posts', async () => {
     await seedLink(streamer.id);
-    await bindStream(CH_A);
+    await setChannel(CH_A);
     await testApp.db
       .update(schema.users)
       .set({ deactivatedAt: new Date() })
@@ -306,7 +295,7 @@ describe('never announced (AC3, AC6)', () => {
 describe('quiet failure (AC5)', () => {
   it('plugin inactive → nothing and no claim key; active again + same id → posts', async () => {
     await seedLink(streamer.id);
-    await bindStream(CH_A);
+    await setChannel(CH_A);
     await setPluginActive(false);
     try {
       await wentLive(payload('s-800'));
@@ -322,7 +311,7 @@ describe('quiet failure (AC5)', () => {
 
   it('bot offline → nothing and no claim key; online again + same id → posts', async () => {
     await seedLink(streamer.id);
-    await bindStream(CH_A);
+    await setChannel(CH_A);
     connectedSpy.mockReturnValue(false);
 
     await wentLive(payload('s-900'));
@@ -334,22 +323,21 @@ describe('quiet failure (AC5)', () => {
     expect(sentChannels()).toEqual([CH_A]);
   });
 
-  it('no stream binding → 200 and nothing; once bound, a new id posts', async () => {
+  it('no channel set → 200 and nothing; once set, a new id posts', async () => {
     await seedLink(streamer.id);
 
     await wentLive(payload('s-1000'));
     expect(sendSpy).not.toHaveBeenCalled();
     expect(await announceKeys()).toEqual([]);
 
-    await bindStream(CH_A);
+    await setChannel(CH_A);
     await wentLive(payload('s-1001'));
     expect(sentChannels()).toEqual([CH_A]);
   });
 
-  it('sendEmbed rejecting for channel A → B still posts, A’s claim is released, fixture 200', async () => {
+  it('sendEmbed rejecting → A’s claim is released, fixture 200; a working channel then posts', async () => {
     await seedLink(streamer.id);
-    await bindStream(CH_A);
-    await bindStream(CH_B);
+    await setChannel(CH_A);
     sendSpy.mockImplementation((channelId) =>
       channelId === CH_A
         ? Promise.reject(new Error('Unknown Channel (10003)'))
@@ -358,8 +346,55 @@ describe('quiet failure (AC5)', () => {
 
     await wentLive(payload('s-1100'));
 
-    expect(sentChannels()).toEqual([CH_A, CH_B].sort());
+    expect(sentChannels()).toEqual([CH_A]);
     expect(await redis.exists(claimKey('s-1100', CH_A))).toBe(0);
-    expect(await redis.exists(claimKey('s-1100', CH_B))).toBe(1);
+
+    await setChannel(CH_B);
+    await wentLive(payload('s-1101'));
+    expect(sentChannels()).toEqual([CH_A, CH_B].sort());
+    expect(await redis.exists(claimKey('s-1101', CH_B))).toBe(1);
+  });
+});
+
+/**
+ * ROK-2415 — the channel comes from the Stream Announcements Channel setting
+ * (`PUT /plugins/twitch/admin/stream-announce-channel`), not from bindings.
+ * Ruling 2: no channel set ⇒ nothing posts, even with a legacy stream row.
+ */
+describe('ROK-2415 — channel from the setting (AC3, AC4)', () => {
+  const SETTING = '/plugins/twitch/admin/stream-announce-channel';
+  const CH_SET = '241500000000000001';
+
+  async function putChannel(channelId: string | null): Promise<void> {
+    const res = await testApp.request
+      .put(SETTING)
+      .set(auth(adminToken))
+      .send({ channelId });
+    expect(res.status).toBe(200);
+  }
+
+  it('no channel set → went-live posts nothing and claims nothing, even with a legacy stream row', async () => {
+    await seedLink(streamer.id);
+    await insertLegacyStreamRow(CH_A);
+    await putChannel(null);
+
+    await wentLive(payload('s-2415-1'));
+
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(await announceKeys()).toEqual([]);
+  });
+
+  it('channel set via the setting, no binding row → posts exactly once, in that channel', async () => {
+    await seedLink(streamer.id);
+    await putChannel(CH_SET);
+    try {
+      await wentLive(payload('s-2415-2'));
+      await wentLive(payload('s-2415-2'));
+
+      expect(sentChannels()).toEqual([CH_SET]);
+      expect(await announceKeys()).toEqual([claimKey('s-2415-2', CH_SET)]);
+    } finally {
+      await putChannel(null);
+    }
   });
 });

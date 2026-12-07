@@ -11,7 +11,13 @@ import {
   signPurposeJwt,
   verifyPurposeJwt,
 } from '../../../auth/purpose-jwt.helpers';
-import { apiBaseFromDiscordCallback } from '../../../settings/settings-google-signin.helpers';
+import {
+  TWITCH_LINK_CALLBACK_PATH,
+  twitchLinkRedirectUri,
+} from '../../../settings/twitch-redirect-uri.helpers';
+
+/** The redirect URL derivation lives in core (ROK-2415); re-exported here. */
+export { TWITCH_LINK_CALLBACK_PATH, twitchLinkRedirectUri };
 
 /**
  * Operator ruling (2026-12-05): the authorize request asks for NO scope.
@@ -20,7 +26,6 @@ import { apiBaseFromDiscordCallback } from '../../../settings/settings-google-si
 export const TWITCH_LINK_SCOPE = '';
 
 export const TWITCH_AUTHORIZE_URL = 'https://id.twitch.tv/oauth2/authorize';
-export const TWITCH_LINK_CALLBACK_PATH = '/auth/twitch/link/callback';
 export const TWITCH_LINK_STATE_TTL_SECONDS = 600;
 /** Redis key prefix of the single-use state seed (`SET NX EX 600`). */
 export const TWITCH_LINK_SEED_PREFIX = 'twitch-link-state:';
@@ -58,15 +63,6 @@ export function buildTwitchAuthorizeUrl(p: {
     force_verify: 'true',
   });
   return `${TWITCH_AUTHORIZE_URL}?${query.toString()}`;
-}
-
-/** The API base the Discord callback uses + `/auth/twitch/link/callback`. */
-export function twitchLinkRedirectUri(
-  discordCallbackUrl: string,
-  clientUrl: string,
-): string {
-  const base = apiBaseFromDiscordCallback(discordCallbackUrl, clientUrl);
-  return `${base}${TWITCH_LINK_CALLBACK_PATH}`;
 }
 
 /** Sign a `twitch-link-state` JWT (10 min) with a fresh single-use seed. */

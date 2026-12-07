@@ -5,7 +5,6 @@ import {
   explicitPurposeError,
   parsePurposeOption,
   QP_WITH_SERIES_ERROR,
-  STREAM_WITH_SERIES_ERROR,
 } from './bind.purpose';
 
 type ParseParam = Parameters<typeof parsePurposeOption>[0];
@@ -22,13 +21,12 @@ describe('parsePurposeOption (ROK-1768)', () => {
     expect(parsePurposeOption(withPurpose(null))).toBeNull();
   });
 
-  it.each([
-    'game-announcements',
-    'quick-play-announcements',
-    'stream-announcements',
-  ])('returns %s as chosen', (value) => {
-    expect(parsePurposeOption(withPurpose(value))).toBe(value);
-  });
+  it.each(['game-announcements', 'quick-play-announcements'])(
+    'returns %s as chosen',
+    (value) => {
+      expect(parsePurposeOption(withPurpose(value))).toBe(value);
+    },
+  );
 
   it('returns null for a value that is not one of the choices', () => {
     expect(parsePurposeOption(withPurpose('general-lobby'))).toBeNull();
@@ -87,40 +85,6 @@ describe('explicitPurposeError (ROK-1768)', () => {
   });
 });
 
-describe('explicitPurposeError — Stream Announcements (ROK-2412)', () => {
-  const base = {
-    purpose: 'stream-announcements' as const,
-    channelType: 'text' as const,
-    gameId: null,
-    hasSeries: false,
-  };
-
-  it('accepts a text channel with no game and no series', () => {
-    expect(explicitPurposeError(base)).toBeNull();
-  });
-
-  it('refuses a series before anything is written', () => {
-    expect(explicitPurposeError({ ...base, hasSeries: true })).toBe(
-      STREAM_WITH_SERIES_ERROR,
-    );
-    expect(STREAM_WITH_SERIES_ERROR).toBe(
-      'Stream Announcements are not tied to a series — drop the series option.',
-    );
-  });
-
-  it('refuses a game with the contract BINDING_STREAM_FORBIDS_GAME sentence', () => {
-    expect(explicitPurposeError({ ...base, gameId: 7 })).toBe(
-      'A Stream Announcements binding cannot have a game. It announces every stream of opted-in players.',
-    );
-  });
-
-  it('refuses a voice channel with the wrong-channel-type copy', () => {
-    expect(explicitPurposeError({ ...base, channelType: 'voice' })).toMatch(
-      /cannot use the 'stream-announcements' purpose/,
-    );
-  });
-});
-
 describe('bindErrorReply (ROK-1768)', () => {
   it('names the channel that already posts Quick Play for a 409', () => {
     const err = new ConflictException({
@@ -141,5 +105,11 @@ describe('bindErrorReply (ROK-1768)', () => {
   it('returns null for anything else', () => {
     expect(bindErrorReply(new Error('boom'))).toBeNull();
     expect(bindErrorReply(new ConflictException('plain'))).toBeNull();
+  });
+});
+
+describe('parsePurposeOption — stream-announcements removed (ROK-2415, AC5)', () => {
+  it('returns null for the retired stream-announcements value', () => {
+    expect(parsePurposeOption(withPurpose('stream-announcements'))).toBeNull();
   });
 });

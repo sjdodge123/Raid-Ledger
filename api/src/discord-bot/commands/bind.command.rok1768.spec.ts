@@ -121,8 +121,8 @@ describe('/bind purpose (ROK-1768)', () => {
     );
     expect(reply(interaction)).toBe(
       "A voice channel cannot use the 'quick-play-announcements' purpose. " +
-        'Text channels use Announcements, Quick Play Announcements or ' +
-        'Stream Announcements; voice channels use Game Voice Monitor or General Lobby; ' +
+        'Text channels use Announcements or Quick Play Announcements; ' +
+        'voice channels use Game Voice Monitor or General Lobby; ' +
         'forum channels use LFG board.',
     );
     expect(bindMock).not.toHaveBeenCalled();
@@ -178,13 +178,12 @@ describe('/bind purpose (ROK-1768)', () => {
 });
 
 describe('/bind definition — purpose option (ROK-1768)', () => {
-  it('offers exactly the three text purposes in the admin form words', () => {
+  it('offers exactly the two text purposes in the admin form words', () => {
     const def = buildBindDefinition();
     const purpose = def.options?.find((o) => o.name === 'purpose');
     expect(purpose && 'choices' in purpose ? purpose.choices : null).toEqual([
       { name: 'Announcements', value: 'game-announcements' },
       { name: 'Quick Play Announcements', value: 'quick-play-announcements' },
-      { name: 'Stream Announcements', value: 'stream-announcements' },
     ]);
     expect(def.default_member_permissions).toBe(
       String(PermissionFlagsBits.ManageGuild),
