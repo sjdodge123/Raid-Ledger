@@ -16,15 +16,17 @@ function buildModule() {
     ensureInstalled: jest.fn().mockResolvedValue(undefined),
   };
   const characterSyncAdapter = { gameSlugs: SLUGS };
+  const contentProvider = { gameSlugs: SLUGS };
+  const identityProvider = { gameSlugs: ['world-of-warcraft-forever'] };
   const args = [
     registry,
     { on: jest.fn(), removeListener: jest.fn() },
     characterSyncAdapter,
-    { gameSlugs: [] },
+    contentProvider,
     {},
     {},
     {},
-    { gameSlugs: [] },
+    identityProvider,
     { kind: 'wow_guild' },
     { register: jest.fn() },
     {},
@@ -35,6 +37,8 @@ function buildModule() {
     mod: new WowCommonModule(...args),
     registry,
     characterSyncAdapter,
+    contentProvider,
+    identityProvider,
   };
 }
 
@@ -54,5 +58,47 @@ describe('WowCommonModule — CHARACTER_SYNC ownership (ROK-2333)', () => {
       ]),
     );
     expect(WOW_COMMON_MANIFEST.id).toBe('blizzard');
+  });
+});
+
+describe('WowCommonModule — content + identity ownership (ROK-2422)', () => {
+  const owned = { ownerPluginId: WOW_COMMON_MANIFEST.id };
+  const callsFor = (calls: unknown[][], point: string) =>
+    calls.filter((call) => call[0] === point);
+
+  it('registers every content-provider slug owned by the blizzard plugin', async () => {
+    const { mod, registry, contentProvider } = buildModule();
+    await mod.onModuleInit();
+    expect(
+      callsFor(
+        registry.registerAdapter.mock.calls,
+        EXTENSION_POINTS.CONTENT_PROVIDER,
+      ),
+    ).toEqual(
+      SLUGS.map((slug) => [
+        EXTENSION_POINTS.CONTENT_PROVIDER,
+        slug,
+        contentProvider,
+        owned,
+      ]),
+    );
+  });
+
+  it('registers the Forever identity provider owned by the blizzard plugin', async () => {
+    const { mod, registry, identityProvider } = buildModule();
+    await mod.onModuleInit();
+    expect(
+      callsFor(
+        registry.registerAdapter.mock.calls,
+        EXTENSION_POINTS.CHARACTER_IDENTITY,
+      ),
+    ).toEqual([
+      [
+        EXTENSION_POINTS.CHARACTER_IDENTITY,
+        'world-of-warcraft-forever',
+        identityProvider,
+        owned,
+      ],
+    ]);
   });
 });
