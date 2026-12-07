@@ -19,8 +19,8 @@ import {
   type MappedLiveSet,
 } from './twitch-live-map.helpers';
 import {
+  publishLiveSnapshotIfLockHeld,
   readLiveSnapshot,
-  writeLiveSnapshot,
 } from './twitch-live-snapshot.helpers';
 import {
   TWITCH_LIVE_KEY,
@@ -43,7 +43,9 @@ export type TwitchPollOutcome =
  * ROK-2410 — one tick of the Twitch live poll. Gates in order: plugin
  * inactive, no credentials (both also DEL the live key, no events), lock held.
  * Then load → Helix → map → SET `twitch:live:v1` EX 300 → diff → events.
- * A failed Helix batch keeps the previous key and emits nothing.
+ * A failed Helix batch keeps the previous key and emits nothing. The SET is
+ * fenced on the lock in one Lua script (ROK-2425): a tick whose Helix fetch
+ * outlived the 110 s lease publishes nothing and emits nothing.
  */
 @Injectable()
 export class TwitchLivePollService {
@@ -94,13 +96,22 @@ export class TwitchLivePollService {
   ): Promise<TwitchPollOutcome> {
     const mapped = await this.fetchMapped();
     if (!mapped) return { status: 'failed' };
-    if (!(await this.stillHoldsLock(lockValue))) return { status: 'locked' };
-    const prev = await readLiveSnapshot(this.redis);
-    await writeLiveSnapshot(this.redis, {
-      at: now.toISOString(),
-      entries: mapped.entries,
-    });
+    const published = await publishLiveSnapshotIfLockHeld(
+      this.redis,
+      lockValue,
+      { at: now.toISOString(), entries: mapped.entries },
+    );
+    if (!published.written) {
+      this.logger.warn(
+        'Twitch live poll lost its lock during the Helix fetch; not publishing',
+      );
+      return { status: 'locked' };
+    }
+    // Only the Redis write is fenced. The renames (Postgres) and the
+    // in-process emits below run after the script returned and cannot join
+    // it; they are ordered after a write that won, which is what matters.
     await this.applyRenames(mapped.renames);
+    const prev = published.prev;
     const transitions = diffLiveSets(prev?.entries ?? [], mapped.entries);
     for (const t of transitions) {
       if (t.kind === 'offline') this.emitOffline(t.entry);
@@ -179,20 +190,6 @@ export class TwitchLivePollService {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.warn(`Listener of ${name} threw: ${msg}`);
     }
-  }
-
-  /**
-   * Fence before publishing: a Helix fetch that outlived the 110 s lease may
-   * have lost the lock to a newer tick, whose result must win. This narrows the
-   * window to one Redis round trip; it does not close it atomically.
-   */
-  private async stillHoldsLock(value: string): Promise<boolean> {
-    const holder = await this.redis.get(TWITCH_LIVE_LOCK_KEY);
-    if (holder === value) return true;
-    this.logger.warn(
-      'Twitch live poll lost its lock during the Helix fetch; not publishing',
-    );
-    return false;
   }
 
   /** One atomic compare-and-delete: a lock that expired and was re-taken by another tick stays. */

@@ -16,6 +16,7 @@ import { CORE_PLUGIN_ID } from '@raid-ledger/contract';
 import * as Sentry from '@sentry/nestjs';
 import { APP_EVENT_EVENTS } from '../../../discord-bot/discord-bot.constants';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
+import { lifecycleEventId } from '../../../events/event-lifecycle-payload.helpers';
 import type { Db } from '../hub-forum.queries';
 import { closeCatchUp } from './event-discussion.close-catch-up';
 import {
@@ -23,12 +24,8 @@ import {
   syncEventDiscussion,
 } from './event-discussion.sync';
 
-/** The `eventId` every APP_EVENT_EVENTS payload carries, or null. */
-export function lifecycleEventId(payload: unknown): number | null {
-  if (typeof payload !== 'object' || payload === null) return null;
-  const id: unknown = Reflect.get(payload, 'eventId');
-  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null;
-}
+/** Re-exported so the forum listeners that import it from here are untouched. */
+export { lifecycleEventId };
 
 @Injectable()
 export class EventDiscussionListener implements OnApplicationBootstrap {
