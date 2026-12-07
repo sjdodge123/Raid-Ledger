@@ -114,7 +114,7 @@ describe('ROK-2419 F3 ensureEventPost back on the fallback', () => {
     jest.mocked(findPlanningEvent).mockResolvedValue(ev);
     const { svc, create } = service();
     const ref = await svc.ensureEventPost(7);
-    expect(ref).toEqual({ postId: 1, discordThreadId: '900' });
+    expect(ref).toEqual({ postId: 1, forumId: 3, discordThreadId: '900' });
     expect(create).not.toHaveBeenCalled();
     expect(setPlanningPostClosesAt).toHaveBeenCalledWith(
       expect.anything(),
