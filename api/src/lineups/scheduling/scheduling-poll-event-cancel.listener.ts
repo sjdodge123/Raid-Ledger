@@ -14,7 +14,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { APP_EVENT_EVENTS } from '../../discord-bot/discord-bot.constants';
 import { DrizzleAsyncProvider } from '../../drizzle/drizzle.module';
 import * as schema from '../../drizzle/schema';
-import { lifecycleEventId } from '../../guilds/forum/event-discussion/event-discussion.listener';
+import { lifecycleEventId } from '../../events/event-lifecycle-payload.helpers';
 import { SchedulingPollEmbedService } from './scheduling-poll-embed.service';
 
 type Db = PostgresJsDatabase<typeof schema>;
