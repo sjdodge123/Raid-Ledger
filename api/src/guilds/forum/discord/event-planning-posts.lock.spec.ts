@@ -115,7 +115,8 @@ describe('ROK-2314 MINOR-1: a reopened registry event post re-arms its flush', (
   it('ROK-2419 F3: a failing poll card refresh still counts the reopen', async () => {
     const { sweep, subjects } = setup([due({ subjectKind: 'poll' })]);
     subjects.refreshPollCard.mockRejectedValueOnce(new Error('redis down'));
-    expect(await sweep.sweepEvent(42, NOW)).toBe(1);
+    await expect(sweep.sweepEvent(42, NOW)).resolves.toBe(1);
+    expect(subjects.refreshPollCard).toHaveBeenCalledWith(42);
   });
 
   it('a reopen Discord refused schedules no flush', async () => {
