@@ -43,6 +43,7 @@ import { EventPlanningPostsGateway } from './event-planning-posts.discord';
 import { EventPlanningPostsService } from './event-planning-posts.service';
 import { EventPlanningPostsListener } from './event-planning-posts.listener';
 import { EventPlanningPostsLockSweep } from './event-planning-posts.lock';
+import { EventPlanningBindClose } from './event-planning-posts.bind-close';
 import { EventPlanningPostCreator } from './event-planning-posts.create';
 import { EventPlanningSubjectPosts } from './event-planning-posts.subjects';
 import { EventPlanningSubjectsListener } from './event-planning-subjects.listener';
@@ -155,6 +156,7 @@ import { EventRosterRoleService } from './event-roster-role.service';
     EventPlanningPostsService,
     EventPlanningPostsListener,
     EventPlanningPostsLockSweep,
+    EventPlanningBindClose,
     EventPlanningPostCreator,
     EventPlanningSubjectPosts,
     EventPlanningSubjectsListener,

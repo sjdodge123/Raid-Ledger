@@ -87,8 +87,10 @@ const core = {
     { id: 'event-discussion', kind: 'event-tagger', label: 'Opens a forum thread for each hub-tagged event' },
     // ROK-2272 S7 — scheduling-poll (and, S7b, lineup) Raid Ledger threads.
     { id: 'poll-discussion', kind: 'event-tagger', label: 'Opens a forum thread for each hub-tagged scheduling poll and lineup' },
-    // ROK-2272 S4a — Discord-only posts for non-hub events, polls and lineups.
-    { id: 'event-planning.discord-posts', kind: 'event-tagger', label: 'Posts non-hub events, polls and lineups into the event-planning Discord forum' },
+    // ROK-2272 S4a — Discord-only posts for non-hub events, polls and lineups;
+    // ROK-2419/2434 — and for hub ones whose hub has no bound Discord forum
+    // (the schema caps a behaviour label at 80 characters).
+    { id: 'event-planning.discord-posts', kind: 'event-tagger', label: 'Posts no-hub and unbound-hub events, polls and lineups to event planning' },
     { id: 'hub-media.upload', kind: 'ingest-source', label: 'Members upload pictures to the hub Gallery' },
     // ROK-2208 — the hub Forum ↔ Discord forum channel sync.
     { id: 'hub-forum.discord-sync', kind: 'ingest-source', label: 'Syncs the hub Forum with a Discord forum channel' },

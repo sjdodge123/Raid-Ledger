@@ -34,6 +34,7 @@ import {
   setPlanningPostClosesAt,
   type PlanningEventSource,
 } from './event-planning-posts.queries';
+import { setPlanningPostClosesAtIfOnPath } from './event-planning-posts.closes-at.guard';
 import { eventPostTitle } from './hub-forum-discord-event-outbound';
 import { isArchivedError } from './hub-forum-discord-outbound.discord';
 import type { ForumDiscordDb } from './hub-forum-discord.queries';
@@ -122,7 +123,13 @@ export class EventPlanningPostsService {
     if (!ev.hubAllowsPost || ev.isAdHoc) return this.closeNow(post);
     const closesAt = planningEventClosesAt(ev);
     if (post.closesAt?.getTime() !== closesAt.getTime()) {
-      await setPlanningPostClosesAt(this.db, post.id, closesAt);
+      // ROK-2434 finding 1: never reopen a post a bind just closed.
+      await setPlanningPostClosesAtIfOnPath(
+        this.db,
+        post.id,
+        closesAt,
+        new Date(),
+      );
     }
     if (post.discordLockedAt === null) await this.retitle(post, ev);
   }
