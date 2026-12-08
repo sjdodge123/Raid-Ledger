@@ -25,6 +25,8 @@ import {
     apiDelete,
     apiPatch,
     apiPut,
+    apiRequest,
+    apiError,
     pollForCondition,
 } from './api-helpers';
 import {
@@ -2616,10 +2618,28 @@ test.describe('Scheduling poll read-only mode', () => {
             `/lineups/${lineupId}/schedule/${matchId}`,
         );
         if (slotRes?.slots?.[0]?.id) {
-            // Vote on the slot first (required to create event)
-            await apiPost(adminToken, `/lineups/${lineupId}/schedule/${matchId}/vote`, {
-                slotId: slotRes.slots[0].id,
-            });
+            // Vote on the slot first (required to create event). ROK-2438:
+            // when an earlier test (AC8, or a retry of this one) already
+            // locked the match in, the vote is refused with exactly this 400 —
+            // the state this test wants, so tolerate that refusal and no other.
+            const vote = await apiRequest(
+                'POST',
+                adminToken,
+                `/lineups/${lineupId}/schedule/${matchId}/vote`,
+                { slotId: slotRes.slots[0].id },
+            );
+            const alreadyLocked =
+                vote.status === 400 &&
+                JSON.stringify(vote.body).includes(
+                    'This match is no longer accepting changes',
+                );
+            if (!vote.ok && !alreadyLocked) {
+                throw apiError(
+                    'POST',
+                    `/lineups/${lineupId}/schedule/${matchId}/vote`,
+                    vote,
+                );
+            }
             await apiPost(adminToken, `/lineups/${lineupId}/schedule/${matchId}/create-event`, {
                 slotId: slotRes.slots[0].id,
             }).catch(() => {/* Already created — ignore */});
