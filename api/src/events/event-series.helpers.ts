@@ -19,6 +19,7 @@ import {
   resetSignupConfirmations,
 } from './event-lifecycle.helpers';
 import { buildUpdateData } from './event-update.helpers';
+import { assertEventGameChangeAllowed } from './event-game-eligibility';
 import {
   signalResetAborted,
   signalResetLanded,
@@ -95,6 +96,8 @@ export async function updateSeriesEvents(
   const anchor = await findExistingOrThrow(db, id);
   assertOwnerOrAdmin(anchor, userId, isAdmin, 'update');
   const targets = await resolveTargetEvents(db, anchor, scope);
+  const currentGames = targets.map((e) => e.gameId);
+  await assertEventGameChangeAllowed(db, currentGames, dto.gameId);
   const timeDelta = dto.startTime
     ? computeTimeDelta(anchor.duration[0], dto.startTime)
     : null;
