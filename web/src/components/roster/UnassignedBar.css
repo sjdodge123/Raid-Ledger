@@ -123,7 +123,7 @@
 }
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .unassigned-bar__label {
-    color: #64748b;
+    color: var(--color-muted); /* AA on the light bar in every light scheme (ROK-2445) */
 }
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .unassigned-bar__avatar {
@@ -131,6 +131,6 @@
 }
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .unassigned-bar__overflow {
-    color: #64748b;
+    color: var(--color-muted); /* "+N" — was #64748b, 3.98–4.00:1 (ROK-2445) */
     background: rgba(226, 232, 240, 0.7);
 }
