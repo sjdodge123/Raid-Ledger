@@ -142,11 +142,6 @@ const ALLOWLIST: ScheduleAllowlist = {
       plugin: 'blizzard',
       reason: 'gap: settles an interrupted quest-import report while off',
     },
-  // runTick checks isActive (twitch-live-poll.service.ts:69) inside executeWithTracking.
-  'plugins/twitch/live/twitch-live-poll.cron.ts#tick': {
-    plugin: 'twitch',
-    reason: 'gap: enters executeWithTracking every 2 min while twitch is off',
-  },
 };
 
 describe('ROK-2436 — plugin crons and boot hooks check that their plugin is active', () => {
