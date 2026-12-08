@@ -92,10 +92,10 @@ describe('LfgOverlapPanel — window rows', () => {
         );
 
         expect(
-            screen.getByText('Wed 7–10 PM · 2 of 2 free'),
+            screen.getByText('Wed 2 Sep 7–10 PM · 2 of 2 free'),
         ).toBeInTheDocument();
         expect(
-            screen.getByText('Thu 8–10 PM · 2 of 3 free'),
+            screen.getByText('Thu 3 Sep 8–10 PM · 2 of 3 free'),
         ).toBeInTheDocument();
         const rows = screen.getAllByTestId('lfg-lockin');
         expect(rows).toHaveLength(2);
