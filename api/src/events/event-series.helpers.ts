@@ -85,11 +85,8 @@ export async function resolveTargetEvents(
 
 /**
  * The series targets, after the ROK-2431 hidden/banned game-change rule.
- * `buildUpdateForTarget` writes `dto.gameId` onto EVERY target, so the game
- * counts as unchanged only when every target already has it (the web sends
- * the series' game back on a title-only edit). If one occurrence was moved to
- * another game, sending a hidden/banned game would move it onto that game,
- * so the edit is refused like any other move to such a game.
+ * The series' game is the anchor's: sending the anchor's game back (the web
+ * does on a title-only edit) is "unchanged", even when an occurrence was moved.
  */
 async function resolveCheckedTargets(
   db: PostgresJsDatabase<typeof schema>,
@@ -98,11 +95,7 @@ async function resolveCheckedTargets(
   dto: UpdateEventDto,
 ): ReturnType<typeof resolveTargetEvents> {
   const targets = await resolveTargetEvents(db, anchor, scope);
-  await assertEventGameChangeAllowed(
-    db,
-    targets.map((e) => e.gameId),
-    dto.gameId,
-  );
+  await assertEventGameChangeAllowed(db, [anchor.gameId], dto.gameId);
   return targets;
 }
 
