@@ -175,7 +175,7 @@ describe('PATCH /events/:id/series game change (ROK-2431)', () => {
     expect(await storedGameIds(ids)).toEqual([target, target, target]);
   });
 
-  it('refuses sending the anchor\'s hidden game when another occurrence is on a different game, and moves nothing onto it', async () => {
+  it('refuses sending back the anchor game, now hidden, when another occurrence is on a different game, and moves nothing onto it', async () => {
     const home = testApp.seed.game.id;
     const ids = await insertSeries(home);
     const [anchor] = nonEmpty(ids, 'ids');
