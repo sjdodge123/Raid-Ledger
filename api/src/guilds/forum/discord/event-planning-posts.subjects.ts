@@ -36,6 +36,7 @@ import {
   markPlanningPostDeleted,
   setPlanningPostClosesAt,
 } from './event-planning-posts.queries';
+import { setPlanningPostClosesAtIfOnPath } from './event-planning-posts.closes-at.guard';
 import { liveOpenPollPosts, syncEach } from './event-planning-posts.reconcile';
 import type { PollSyncRow } from '../subject-discussion/poll-discussion.queries';
 import {
@@ -191,7 +192,8 @@ export class EventPlanningSubjectPosts {
     if (!post) return;
     const poll = await findPlanningPoll(this.db, matchId);
     if (!poll || !pollOnPlanningPath(poll)) return this.closeNow(post, now);
-    await this.writeClosesAt(post, pollWriteClosesAt(poll, post.closesAt, now));
+    const closesAt = pollWriteClosesAt(poll, post.closesAt, now);
+    await this.writeClosesAt(post, closesAt, now);
     if (post.discordLockedAt === null) await this.retitlePoll(post, poll, now);
   }
 
@@ -218,7 +220,7 @@ export class EventPlanningSubjectPosts {
       return this.closeNow(post, now);
     }
     const closesAt = lineupWriteClosesAt(lineup, post.closesAt, now);
-    await this.writeClosesAt(post, closesAt);
+    await this.writeClosesAt(post, closesAt, now);
   }
 
   /**
@@ -256,12 +258,14 @@ export class EventPlanningSubjectPosts {
     await setPlanningPostClosesAt(this.db, post.id, now);
   }
 
+  /** ROK-2434 finding 1: guarded, so a stale sync never reopens a bound hub's post. */
   private async writeClosesAt(
     post: EventPlanningPostSelect,
     closesAt: Date | null,
+    now: Date,
   ): Promise<void> {
     if (post.closesAt?.getTime() === closesAt?.getTime()) return;
-    await setPlanningPostClosesAt(this.db, post.id, closesAt);
+    await setPlanningPostClosesAtIfOnPath(this.db, post.id, closesAt, now);
   }
 
   /**
