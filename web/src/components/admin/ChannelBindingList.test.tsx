@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ChannelBindingList } from './ChannelBindingList';
 import type { ChannelBindingDto } from '@raid-ledger/contract';
+import { BINDING_PURPOSE_LABELS, BindingPurposeEnum } from '@raid-ledger/contract';
 import { at } from '../../test/defined';
 
 // BindingConfigForm is rendered inline — mock it to keep unit tests focused
@@ -635,7 +636,7 @@ describe('ChannelBindingList — phone stacking + INERT badge tokens', () => {
 });
 
 describe('ChannelBindingList — Quick Play Announcements (ROK-1766)', () => {
-  it('shows the "Quick Play" badge in its categorical teal and the purpose label', () => {
+  it('shows the "Quick Play Announcements" purpose chip on the neutral token tone and the purpose label', () => {
     render(
       <ChannelBindingList
         bindings={[makeBinding({ bindingPurpose: 'quick-play-announcements', gameId: 42, gameName: 'Valheim' })]}
@@ -645,7 +646,26 @@ describe('ChannelBindingList — Quick Play Announcements (ROK-1766)', () => {
         isDeleting={false}
       />,
     );
-    expect(screen.getByText('Quick Play')).toHaveClass('bg-teal-500/15', 'text-teal-400');
+    const chip = screen.getByTitle('Purpose: Quick Play Announcements');
+    expect(chip).toHaveTextContent(/^Quick Play Announcements$/);
+    expect(chip).toHaveAttribute('data-tone', 'neutral');
+    expect(chip.className).not.toMatch(/(?:bg|text)-teal-/);
     expect(screen.getByText('Valheim · Quick Play Announcements')).toBeInTheDocument();
+  });
+
+  it.each(BindingPurposeEnum.options)('the %s purpose chip uses the contract label on token classes only', (purpose) => {
+    const label = BINDING_PURPOSE_LABELS[purpose];
+    render(
+      <ChannelBindingList
+        bindings={[makeBinding({ bindingPurpose: purpose, gameId: 42, gameName: 'Valheim' })]}
+        onUpdate={onUpdate}
+        onDelete={onDelete}
+        isUpdating={false}
+        isDeleting={false}
+      />,
+    );
+    const chip = screen.getByTitle(`Purpose: ${label}`);
+    expect(chip).toHaveAttribute('data-tone', 'neutral');
+    expect(chip.className, 'a purpose chip must not hardcode a Tailwind hue').not.toMatch(/(?:bg|text|border)-[a-z]+-\d{2,3}/);
   });
 });
