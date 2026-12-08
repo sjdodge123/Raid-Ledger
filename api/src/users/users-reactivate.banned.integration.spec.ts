@@ -73,7 +73,7 @@ it('still reactivates a non-banned user', async () => {
 });
 
 it('keeps the not-found error for a missing user', async () => {
-  await expect(
-    reactivateUserById(testApp.db, 999_999, logger),
-  ).rejects.toThrow('reactivateUserById: user 999999 not found');
+  await expect(reactivateUserById(testApp.db, 999_999, logger)).rejects.toThrow(
+    'reactivateUserById: user 999999 not found',
+  );
 });
