@@ -57,7 +57,10 @@ test.describe('Activity Timeline on event detail', () => {
         // "signed up" timeline assertion below would fail deterministically.
         // Explicit signup; the activity_log row is committed before the
         // response returns (signups.service.ts ~line 100).
-        await apiPost(adminToken, `/events/${eventId}/signups`, {});
+        // ROK-2438: the route is `POST /events/:id/signup` (singular,
+        // events-signups.controller.ts). The old `/signups` path 404'd and the
+        // lenient helper swallowed it, so the admin was never signed up.
+        await apiPost(adminToken, `/events/${eventId}/signup`, {});
     });
 
     test.afterAll(async () => {
