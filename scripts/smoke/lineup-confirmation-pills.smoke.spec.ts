@@ -6,17 +6,13 @@
  * Playwright projects exercise these tests per CLAUDE.md.
  *
  * Setup: per-worker prefixed lineup created in `beforeAll`. The admin user
- * is the creator and therefore resolves to the **organizer** persona (per
- * `getLineupPersona`: `isOperatorOrAdmin && creator → 'organizer'`). These
- * smoke tests assert organizer-persona hero copy + CTA wiring + the
- * confirmation pill rendering when the organizer themselves nominates/votes.
- * Invitee-acted / invitee-not-acted persona resolution is covered by the
- * vitest unit suites for `getLineupPersona` (lib/lineup-persona.test.ts)
- * and `hasUserActedInPhase` (lib/lineup-acted.test.ts); the legacy hero
- * hook and its copy helper were deleted as dead code in ROK-2430 —
- * smoke does not exercise them because there is no non-admin fixture user
- * available to the smoke harness today (tracked in TECH-DEBT-BACKLOG.md
- * 2026-05-09).
+ * is the creator and therefore acts as the organizer. These smoke tests
+ * assert the organizer's CTA wiring + the confirmation pill rendering when
+ * the organizer themselves nominates/votes. The legacy hero hook and its
+ * persona/acted/phase-state helpers were deleted as dead code (ROK-2430,
+ * ROK-2447); invitee views are not exercised because there is no non-admin
+ * fixture user available to the smoke harness today (tracked in
+ * TECH-DEBT-BACKLOG.md 2026-05-09).
  *
  * NOTE: dev-brief and build-state.yaml referenced the path
  * `web/playwright/lineup-confirmation-pills.spec.ts`. The repo's
