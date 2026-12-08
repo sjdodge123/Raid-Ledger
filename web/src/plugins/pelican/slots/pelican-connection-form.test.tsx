@@ -143,6 +143,38 @@ describe('PelicanPluginContent — refetched config (ROK-2447)', () => {
         save();
         await waitFor(() => expect(puts).toEqual([{ apiKey: 'pacc_new' }]));
     });
+
+    it('an identical background refetch keeps the URL the admin is typing', async () => {
+        await renderPanel(pelicanConfiguredFixture);
+        fireEvent.change(urlInput(), { target: { value: 'https://typing.example.test' } });
+        await queryClient.invalidateQueries({ queryKey: [...PELICAN_CONFIG_KEY] });
+        await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+        expect(urlInput().value).toBe('https://typing.example.test');
+    });
+
+    it('a refetch with a changed URL follows it but keeps the key the admin is typing', async () => {
+        await renderPanel(pelicanConfiguredFixture);
+        fireEvent.change(keyInput(), { target: { value: 'pacc_typing' } });
+        server.use(http.get(PELICAN_CONFIG_URL, () =>
+            HttpResponse.json({ ...pelicanConfiguredFixture, panelUrl: 'https://other.example.test' })));
+        await queryClient.invalidateQueries({ queryKey: [...PELICAN_CONFIG_KEY] });
+        await waitFor(() => expect(urlInput().value).toBe('https://other.example.test'));
+        expect(keyInput().value).toBe('pacc_typing');
+    });
+
+    it("the admin's own Save that changes the URL does not remount the form, so focus stays on Save", async () => {
+        const puts = await renderPanel(pelicanConfiguredFixture);
+        const input = urlInput();
+        const saveButton = screen.getByRole('button', { name: 'Save Configuration' });
+        fireEvent.change(input, { target: { value: 'https://new.example.test' } });
+        saveButton.focus();
+        fireEvent.click(saveButton);
+        await waitFor(() => expect(puts).toEqual([{ panelUrl: 'https://new.example.test' }]));
+        await waitFor(() => expect(screen.queryByTestId('pelican-unsaved')).toBeNull());
+        expect(urlInput()).toBe(input);
+        expect(urlInput().value).toBe('https://new.example.test');
+        expect(document.activeElement).toBe(saveButton);
+    });
 });
 
 describe('PelicanPluginContent — Test Connection banners', () => {

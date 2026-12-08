@@ -25,9 +25,9 @@ export function PelicanPanel() {
                 {config && (
                     <>
                         <PelicanSetupSteps />
-                        {/* ROK-2447: a refetch that changes the stored config remounts the form, so its
-                            draft never diffs a stale value against the new config and writes it back. */}
-                        <PelicanConnectionForm key={`${config.panelUrl ?? ''}|${String(config.apiKeySet)}`} config={config} />
+                        {/* ROK-2447: no `key` — the form rebases its draft on a changed config itself
+                            (`useRebasedDraft`), so a refetch or the admin's own Save never remounts it. */}
+                        <PelicanConnectionForm config={config} />
                     </>
                 )}
             </section>

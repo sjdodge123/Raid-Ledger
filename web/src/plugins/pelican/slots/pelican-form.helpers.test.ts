@@ -1,12 +1,24 @@
 import { describe, it, expect } from 'vitest';
 import type { PelicanConfig } from '@raid-ledger/contract';
-import { buildUpdateBody, draftFromConfig, isApplicationKey, isDirty, isPelicanConfigured } from './pelican-form.helpers';
+import {
+    buildUpdateBody, draftFromConfig, isApplicationKey, isDirty, isPelicanConfigured, rebaseDraft,
+} from './pelican-form.helpers';
 
 const SAVED: PelicanConfig = {
     panelUrl: 'https://panel.example.test', apiKeySet: true,
 };
 
 describe('pelican-form.helpers', () => {
+    it('rebaseDraft: untouched fields follow the new config, edited fields keep their typing (ROK-2447)', () => {
+        const now: PelicanConfig = { panelUrl: 'https://other.example.test', apiKeySet: false };
+        const untouched = { ...draftFromConfig(SAVED), apiKey: 'pacc_typing' };
+        expect(rebaseDraft(untouched, SAVED, now)).toEqual({
+            panelUrl: 'https://other.example.test', apiKey: 'pacc_typing', removeKey: false,
+        });
+        const editing = { ...draftFromConfig(SAVED), panelUrl: 'https://typing.example.test' };
+        expect(rebaseDraft(editing, SAVED, now).panelUrl).toBe('https://typing.example.test');
+    });
+
     it('never prefills the key from the server', () => {
         expect(draftFromConfig(SAVED)).toEqual({
             panelUrl: 'https://panel.example.test', apiKey: '', removeKey: false,
