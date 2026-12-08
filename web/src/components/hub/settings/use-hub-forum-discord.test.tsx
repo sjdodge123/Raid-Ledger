@@ -11,7 +11,7 @@
 import type { ReactNode } from 'react';
 import { describe, it, expect } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../test/mocks/server';
 import {
@@ -20,7 +20,7 @@ import {
 import { EVENT_PLANNING_FORUM_URL, planningForumCandidate, planningForumSettings } from '../../../test/mocks/event-planning-forum-handlers';
 import { EVENT_PLANNING_FORUM_KEY, useEventPlanningForum } from '../../../hooks/admin/use-event-planning-forum';
 import {
-    hubForumDiscordBindKey, hubForumDiscordStatusKey, useBindHubForumDiscord, useHubForumDiscordBindJob, useUnlinkHubForumDiscord,
+    BIND_POLL_MS, hubForumDiscordBindKey, hubForumDiscordStatusKey, useBindHubForumDiscord, useHubForumDiscordBindJob, useUnlinkHubForumDiscord,
 } from './use-hub-forum-discord';
 import { useBindFlow } from './use-hub-forum-discord-bind-flow';
 
@@ -71,6 +71,26 @@ describe('hub forum bind/unlink refresh the event planning forum read', () => {
         await waitFor(() => expect(planning.result.current.data?.candidates).toEqual([planningForumCandidate()]), POLL_WAIT);
         expect(client.getQueryData(hubForumDiscordStatusKey(9, 'anon'))).toEqual({ binding: forumDiscordBinding() });
     });
+
+    it('a bind followed after its form unmounts reads nothing while the tab is hidden (AC11)', async () => {
+        const { client, gets, wrapper } = setup({ after: [doneBindJob()] });
+        const form = renderHook(() => useBindFlow(9), { wrapper });
+        await waitFor(() => expect(client.getQueryData(JOB_KEY)).toEqual(forumDiscordBindJob()));
+        act(() => form.result.current.start({ mode: 'existing', channelId: '423456789012345678', ack: true }));
+        await waitFor(() => expect(client.getQueryData(JOB_KEY)).toEqual(runningBindJob()));
+        focusManager.setFocused(false);
+        try {
+            form.unmount();
+            const before = gets();
+            // Proving an absence needs a window: two follower periods with the tab hidden.
+            await new Promise((resolve) => setTimeout(resolve, BIND_POLL_MS * 2 + 300));
+            expect(gets(), 'no bind-job GET while hidden').toBe(before);
+            expect(client.getQueryData(JOB_KEY)).toEqual(runningBindJob());
+        } finally {
+            focusManager.setFocused(undefined);
+        }
+        await waitFor(() => expect(client.getQueryData(JOB_KEY)).toEqual(doneBindJob()), POLL_WAIT);
+    }, 15_000);
 
     it('unlink marks the event planning forum query stale', async () => {
         const { client, wrapper } = setup();

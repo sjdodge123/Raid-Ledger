@@ -16,7 +16,7 @@
  * candidates refresh even when the sheet was closed mid-bind (Codex P2).
  */
 import {
-    useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult, type UseQueryResult,
+    focusManager, useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult, type UseQueryResult,
 } from '@tanstack/react-query';
 import { useViewerCacheScope } from '../../../hooks/use-auth';
 import { guildPageKey } from '../api/use-guild';
@@ -106,6 +106,7 @@ async function followBindJob(queryClient: QueryClient, guildId: number, viewer: 
         const query = queryClient.getQueryCache().find<HubForumDiscordBindJob>({ queryKey, exact: true });
         if (query?.state.data?.state !== 'running') return; // settled, or the cache was dropped
         if (query.getObserversCount() > 0) continue; // the mounted form polls it
+        if (!focusManager.isFocused()) continue; // AC11: no reads while the tab is hidden
         const job = await queryClient.fetchQuery({ queryKey, queryFn: () => readBindJob(queryClient, guildId, viewer), staleTime: 0 }).catch(() => null);
         if (!job) return;
     }
