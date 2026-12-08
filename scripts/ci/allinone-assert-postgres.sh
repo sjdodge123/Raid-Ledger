@@ -51,7 +51,8 @@ vdist=$(q "SELECT '[1,2,3]'::vector <-> '[1,2,4]'::vector")
 vso=$(q "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'")
 echo "✅ pgvector installed=$vext available=$vso"
 
-preload=$(q "SHOW shared_preload_libraries")
+# Superuser: the app role lacks pg_read_all_settings for this GUC.
+preload=$(qsu -c "SHOW shared_preload_libraries")
 case ",$preload," in *pg_stat_statements*) ;; *) fail "pg_stat_statements not preloaded (shared_preload_libraries='$preload')" ;; esac
 q "SELECT count(*) FROM pg_stat_statements" >/dev/null || fail "pg_stat_statements view is not queryable"
 echo "✅ pg_stat_statements preloaded and queryable"
