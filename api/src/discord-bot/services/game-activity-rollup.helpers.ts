@@ -3,6 +3,10 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../drizzle/schema';
 import * as tables from '../../drizzle/schema';
 import type { Logger } from '@nestjs/common';
+import {
+  catchUpWindows,
+  resolveRollupSince,
+} from './game-activity-rollup-watermark.helpers';
 
 /** A session only feeds a rollup once it is closed, matched and timed. */
 const COUNTABLE = sql`s.ended_at IS NOT NULL
@@ -13,9 +17,6 @@ const COUNTABLE = sql`s.ended_at IS NOT NULL
 const PERIODS = ['day', 'week', 'month'] as const;
 
 type Period = (typeof PERIODS)[number];
-
-/** How far back to look for sessions that dirty a rollup bucket. */
-const LOOKBACK_HOURS = 48;
 
 /**
  * Aggregate closed sessions into day/week/month rollup rows.
@@ -35,35 +36,37 @@ const LOOKBACK_HOURS = 48;
  * @param onGamesChanged - ROK-1082: fired once with the unique gameIds touched
  *                        by this rollup so the caller can enqueue one
  *                        taste-vector recompute per game (not per rollup row).
- * @param since - Overrides the lookback cutoff. Tests only; production uses
- *                the {@link LOOKBACK_HOURS} default.
+ * When `since` is omitted (the cron), the cutoff is the earlier of the 48 h
+ * lookback and the last completed run's watermark (ROK-2437), so a run after
+ * an outage catches up. A long catch-up runs in 7-day batches of short
+ * autocommitted statements — no long transaction.
+ *
+ * @param since - Overrides the cutoff. Tests only.
  */
 export async function aggregateRollups(
   db: PostgresJsDatabase<typeof schema>,
   logger: Logger,
   onGamesChanged?: (gameIds: number[]) => void,
-  since: Date = lookbackStart(),
+  since?: Date,
 ): Promise<void> {
-  const gameIds = await fetchDirtyGameIds(db, since);
+  const cutoff = since ?? (await resolveRollupSince(db));
+  const gameIds = await fetchDirtyGameIds(db, cutoff);
   if (gameIds.length === 0) return;
 
+  const windows = catchUpWindows(cutoff);
   let rowCount = 0;
-  for (const period of PERIODS) {
-    rowCount += await recomputePeriod(db, period, since);
+  for (const { from, until } of windows) {
+    for (const period of PERIODS) {
+      rowCount += await recomputePeriod(db, period, from, until);
+    }
   }
 
   logger.log(
-    `Recomputed ${rowCount} rollup row(s) across ${gameIds.length} game(s)`,
+    `Recomputed ${rowCount} rollup row(s) across ${gameIds.length} game(s)` +
+      (windows.length > 1 ? ` in ${windows.length} catch-up batch(es)` : ''),
   );
 
   if (onGamesChanged) onGamesChanged(gameIds);
-}
-
-/** Start of the window used to detect buckets needing a recompute. */
-function lookbackStart(): Date {
-  const since = new Date();
-  since.setHours(since.getHours() - LOOKBACK_HOURS);
-  return since;
 }
 
 /** Only closed, game-matched, timed sessions ever feed a rollup. */
@@ -92,7 +95,8 @@ async function fetchDirtyGameIds(
 }
 
 /**
- * Recompute every `period` bucket touched by a session closed since `since`.
+ * Recompute every `period` bucket touched by a session closed in
+ * `[since, until)` (`until` null = open-ended).
  *
  * The CTE names the dirty buckets; the INSERT then re-sums each one from the
  * full session history, so the hard `SET` on conflict is a true recompute and
@@ -108,14 +112,16 @@ async function recomputePeriod(
   db: PostgresJsDatabase<typeof schema>,
   period: Period,
   since: Date,
+  until: Date | null,
 ): Promise<number> {
   const bucket = sql`date_trunc(${period}::text, s.started_at)::date`;
+  const upper = until ? sql`AND s.ended_at < ${until.toISOString()}` : sql``;
 
   const rows = await db.execute(sql`
     WITH dirty AS (
       SELECT DISTINCT s.user_id, s.game_id, ${bucket} AS period_start
       FROM game_activity_sessions s
-      WHERE ${COUNTABLE} AND s.ended_at >= ${since.toISOString()}
+      WHERE ${COUNTABLE} AND s.ended_at >= ${since.toISOString()} ${upper}
     )
     INSERT INTO game_activity_rollups
       (user_id, game_id, period, period_start, total_seconds)
