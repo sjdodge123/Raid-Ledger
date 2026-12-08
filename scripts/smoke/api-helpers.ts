@@ -218,55 +218,107 @@ export async function apiGet(token: string, path: string) {
     return text ? JSON.parse(text) : null;
 }
 
-/** POST — body is optional, returns parsed JSON. */
-export async function apiPost(
+/**
+ * What the write helpers resolve to: the same untyped JSON `res.json()` gave
+ * callers before ROK-2438, so the 400+ existing call sites keep compiling.
+ */
+type ApiJson = Awaited<ReturnType<Response['json']>>;
+
+/** A raw API response — see {@link apiRequest}. */
+export interface ApiResponse {
+    status: number;
+    ok: boolean;
+    /** Parsed JSON, the raw text when it is not JSON, or null when empty. */
+    body: ApiJson;
+}
+
+type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+async function readBody(res: Response): Promise<ApiJson> {
+    const text = await res.text();
+    if (!text) return null;
+    try {
+        return JSON.parse(text);
+    } catch {
+        return text;
+    }
+}
+
+/**
+ * The escape hatch (ROK-2438): one request that NEVER throws on an HTTP
+ * status and resolves to `{ status, ok, body }`. Use it ONLY where a spec
+ * deliberately expects a refusal or a collision and asserts on it; every
+ * other caller wants `apiPost`/`apiPut`/`apiPatch`/`apiGetOrThrow`, which
+ * fail loudly at the refused setup call instead of as a UI timeout later.
+ */
+export async function apiRequest(
+    method: ApiMethod,
     token: string,
     path: string,
     body?: Record<string, unknown>,
-) {
+): Promise<ApiResponse> {
+    const json = method !== 'GET' && method !== 'DELETE';
     const res = await fetchWithRetry(`${API_BASE}${path}`, {
-        method: 'POST',
+        method,
         headers: {
-            'Content-Type': 'application/json',
+            ...(json ? { 'Content-Type': 'application/json' } : {}),
             Authorization: `Bearer ${token}`,
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    return res.json();
+    return { status: res.status, ok: res.ok, body: await readBody(res) };
 }
 
-/** PATCH — returns parsed JSON. */
+/** The error a refused call throws: method, path, status, ≤300-char body excerpt. */
+export function apiError(method: ApiMethod, path: string, res: ApiResponse): Error {
+    const text = typeof res.body === 'string' ? res.body : JSON.stringify(res.body);
+    return new Error(`${method} ${path} → HTTP ${res.status}: ${(text ?? '').slice(0, 300)}`);
+}
+
+async function requestOrThrow(
+    method: ApiMethod,
+    token: string,
+    path: string,
+    body?: Record<string, unknown>,
+): Promise<ApiJson> {
+    const res = await apiRequest(method, token, path, body);
+    if (!res.ok) throw apiError(method, path, res);
+    return res.body;
+}
+
+/** GET that throws on a non-2xx (see {@link apiError}); null for an empty body. */
+export async function apiGetOrThrow(token: string, path: string): Promise<ApiJson> {
+    return requestOrThrow('GET', token, path);
+}
+
+/**
+ * POST — body is optional. Returns parsed JSON (null for an empty 2xx body)
+ * and THROWS on a non-2xx (ROK-2438); use {@link apiRequest} to assert on a refusal.
+ */
+export async function apiPost(
+    token: string,
+    path: string,
+    body?: Record<string, unknown>,
+): Promise<ApiJson> {
+    return requestOrThrow('POST', token, path, body);
+}
+
+/** PATCH — like {@link apiPost}: parsed JSON, throws on a non-2xx. */
 export async function apiPatch(
     token: string,
     path: string,
     body: Record<string, unknown>,
-) {
-    const res = await fetchWithRetry(`${API_BASE}${path}`, {
-        method: 'PATCH',
-        headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(body),
-    });
-    return res.json();
+): Promise<ApiJson> {
+    return requestOrThrow('PATCH', token, path, body);
 }
 
-/** PUT — returns parsed JSON. */
+/** PUT — like {@link apiPost}: parsed JSON, throws on a non-2xx. */
 export async function apiPut(
     token: string,
     path: string,
     body: Record<string, unknown>,
-) {
-    const res = await fetchWithRetry(`${API_BASE}${path}`, {
-        method: 'PUT',
-        headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(body),
-    });
-    return res.json();
+): Promise<ApiJson> {
+    return requestOrThrow('PUT', token, path, body);
 }
 
 /** DELETE — fire-and-forget (no return value). */

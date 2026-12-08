@@ -16,7 +16,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { test, expect } from './base';
-import { apiGet, apiPost, getAdminToken } from './api-helpers';
+import { apiGet, apiPost, apiRequest, getAdminToken } from './api-helpers';
 import { seedCommunityHubs } from './hub-seed';
 import { signInOnboardedMember } from './browser-session';
 
@@ -66,12 +66,9 @@ async function threadDetail(jwt: string, hubId: number, threadId: number): Promi
     return (await apiGet(jwt, `/guilds/${hubId}/forum/${threadId}`)) as ThreadDetail | null;
 }
 
-/** Ban through the real moderation route and fail on any error body. */
+/** Ban through the real moderation route; `apiPost` throws on a refusal (ROK-2438). */
 async function banAuthor(admin: string, authorId: number): Promise<void> {
-    const res = (await apiPost(admin, `/users/${authorId}/ban`, { reason: 'ROK-2328 smoke' })) as { statusCode?: number } | null;
-    if (typeof res?.statusCode === 'number' && res.statusCode >= 400) {
-        throw new Error(`[forum-blocked-author] POST /users/${authorId}/ban: ${JSON.stringify(res)}`);
-    }
+    await apiPost(admin, `/users/${authorId}/ban`, { reason: 'ROK-2328 smoke' });
 }
 
 /** The seeded author's real name, read before the ban so the UI can be checked against it. */
@@ -112,7 +109,9 @@ test.describe('hub forum — banned author', () => {
             await expect(row, 'the thread row never shows the banned name').not.toContainText(realName);
             await expect(row.locator('img'), 'the thread row has no avatar image').toHaveCount(0);
         } finally {
-            await apiPost(fx.admin, `/users/${fx.authorId}/unban`);
+            // apiRequest, not apiPost (ROK-2438): when the ban itself was refused the
+            // unban is refused too, and a throw here would mask the test's own error.
+            await apiRequest('POST', fx.admin, `/users/${fx.authorId}/unban`);
         }
     });
 });
