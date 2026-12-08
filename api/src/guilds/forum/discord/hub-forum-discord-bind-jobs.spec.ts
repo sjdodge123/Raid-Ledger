@@ -225,7 +225,9 @@ describe('HubForumDiscordBindJobs — the detached promise (P2-1, AC14)', () => 
     });
     expect(captureException).not.toHaveBeenCalled();
   });
+});
 
+describe('HubForumDiscordBindJobs — Sentry for unexpected failures (Codex P2)', () => {
   it('a POST-only unexpected failure logs its stack and reaches Sentry', async () => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const error = jest
