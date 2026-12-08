@@ -1,7 +1,8 @@
 /**
  * ROK-2272 S10 — pure rules for Discord-only posts of NON-HUB polls and
- * lineups. The registry path is the exact complement of S7's hub path
- * (`guildId !== null`), so a subject lands on exactly one of them. Private
+ * lineups. The registry path is the exact complement of S7's hub path (a
+ * bound hub; ROK-2419: an unbound hub joins the registry path), so a
+ * subject lands on exactly one of them. Private
  * subjects never get a post (R6); a standalone poll's carrier lineup row is
  * never a lineup subject.
  */
@@ -11,26 +12,35 @@ import { pollEndedAt } from '../subject-discussion/poll-discussion.sync';
 
 const ABSOLUTE = /^https?:\/\//i;
 
-/** Still belongs on the registry path (non-hub, not private). */
-export function pollOnPlanningPath(
-  poll: Pick<PollSyncRow, 'guildId' | 'visibility'>,
-): boolean {
-  return poll.guildId === null && poll.visibility !== 'private';
+/**
+ * ROK-2419: `hubAllowsPost` (see `event-planning-posts.hub.ts`) lets an
+ * unbound, visible hub's subject in; absent, only a no-hub subject is.
+ */
+type HubFact = { guildId: number | null; hubAllowsPost?: boolean };
+
+function hubOnPath(s: HubFact): boolean {
+  return s.hubAllowsPost ?? s.guildId === null;
 }
 
-/** Still belongs on the registry path (non-hub, not private, not a carrier). */
+/** Still belongs on the registry path (hub allows it, not private). */
+export function pollOnPlanningPath(
+  poll: Pick<PollSyncRow, 'guildId' | 'visibility'> & HubFact,
+): boolean {
+  return hubOnPath(poll) && poll.visibility !== 'private';
+}
+
+/** Still belongs on the registry path (hub allows, not private, not a carrier). */
 export function lineupOnPlanningPath(
-  lineup: Pick<LineupSyncRow, 'guildId' | 'visibility' | 'standalone'>,
+  lineup: Pick<LineupSyncRow, 'guildId' | 'visibility' | 'standalone'> &
+    HubFact,
 ): boolean {
   return (
-    lineup.guildId === null &&
-    lineup.visibility !== 'private' &&
-    !lineup.standalone
+    hubOnPath(lineup) && lineup.visibility !== 'private' && !lineup.standalone
   );
 }
 
-/** A non-hub, public poll that is open (scheduling, not ended). */
-export function pollEligible(poll: PollSyncRow, now: Date): boolean {
+/** A public poll on the path that is open (scheduling, not ended). */
+export function pollEligible(poll: PollSyncRow & HubFact, now: Date): boolean {
   return (
     pollOnPlanningPath(poll) &&
     poll.status === 'scheduling' &&
@@ -38,8 +48,8 @@ export function pollEligible(poll: PollSyncRow, now: Date): boolean {
   );
 }
 
-/** A non-hub, public, real lineup in its voting phase. */
-export function lineupEligible(lineup: LineupSyncRow): boolean {
+/** A public, real lineup on the path in its voting phase. */
+export function lineupEligible(lineup: LineupSyncRow & HubFact): boolean {
   return lineupOnPlanningPath(lineup) && lineup.status === 'voting';
 }
 

@@ -30,9 +30,14 @@ const LIVE_LINK = {
   discordLockedAt: null,
 };
 
-function planningRef(locked: boolean | null): PlanningPingThreadRef {
+function planningRef(
+  locked: boolean | null,
+  closesAt: Date | null = null,
+): PlanningPingThreadRef {
   const post =
-    locked === null ? null : { id: 11, discordThreadId: 'd-post', locked };
+    locked === null
+      ? null
+      : { id: 11, discordThreadId: 'd-post', locked, closesAt };
   return { ...TIMING, kind: 'planning', eventId: 42, post };
 }
 
@@ -50,12 +55,17 @@ function outboundWith(): {
 function planningWith(): {
   planning: EventPlanningPostsService;
   ensureEventPost: jest.Mock;
+  syncEvent: jest.Mock;
 } {
   const ensureEventPost = jest
     .fn()
     .mockResolvedValue({ postId: 12, discordThreadId: 'd-new' });
-  const planning = { ensureEventPost } as unknown as EventPlanningPostsService;
-  return { planning, ensureEventPost };
+  const syncEvent = jest.fn().mockResolvedValue(undefined);
+  const planning = {
+    ensureEventPost,
+    syncEvent,
+  } as unknown as EventPlanningPostsService;
+  return { planning, ensureEventPost, syncEvent };
 }
 
 const rescheduling = (): Promise<boolean> => Promise.resolve(true);
@@ -126,5 +136,51 @@ describe('resolvePlanningPost — reschedule poll running (ROK-2314)', () => {
       discordThreadId: 'd-post',
       scope: { planningPostId: 11 },
     });
+  });
+});
+
+describe('resolvePlanningPost — back on the fallback (ROK-2419 F3)', () => {
+  it('re-derives a locked post before its reopen check', async () => {
+    const { planning, syncEvent } = planningWith();
+    const order: string[] = [];
+    syncEvent.mockImplementation(() => {
+      order.push('sync');
+      return Promise.resolve();
+    });
+    const reopen = jest.fn(() => {
+      order.push('reopen');
+      return Promise.resolve('open' as const);
+    });
+    await expect(
+      resolvePlanningPost(planning, reopen, planningRef(true), true, settled),
+    ).resolves.toEqual({
+      discordThreadId: 'd-post',
+      scope: { planningPostId: 11 },
+    });
+    expect(syncEvent).toHaveBeenCalledWith(42);
+    expect(order).toEqual(['sync', 'reopen']);
+  });
+
+  it('a due, not yet locked post is re-derived and stays closed (MINOR-1)', async () => {
+    const { planning, syncEvent } = planningWith();
+    const reopen = jest.fn(() => Promise.resolve('closed' as const));
+    const due = planningRef(false, new Date(Date.now() - 60_000));
+    await expect(
+      resolvePlanningPost(planning, reopen, due, true, settled),
+    ).resolves.toBe('closed');
+    expect(syncEvent).toHaveBeenCalledWith(42);
+    expect(reopen).toHaveBeenCalledWith(11);
+  });
+
+  it('does not re-derive an unlocked post', async () => {
+    const { planning, syncEvent } = planningWith();
+    await resolvePlanningPost(
+      planning,
+      jest.fn(),
+      planningRef(false),
+      true,
+      settled,
+    );
+    expect(syncEvent).not.toHaveBeenCalled();
   });
 });

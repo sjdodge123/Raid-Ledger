@@ -6,6 +6,7 @@ import { DrizzleAsyncProvider } from '../drizzle/drizzle.module';
 import * as schema from '../drizzle/schema';
 import { NotificationService } from './notification.service';
 import { isSlotVacatedRelevant } from './slot-vacated-relevance.helpers';
+import { rosterJoinOnSignupInEvent } from '../events/roster-assignment-scope.helpers';
 
 /** Grace period before flushing a buffered roster notification (ms). */
 export const ROSTER_NOTIFY_GRACE_MS = 3 * 60 * 1000; // 3 minutes
@@ -168,15 +169,16 @@ export class RosterNotificationBufferService implements OnModuleDestroy {
     return isSlotVacatedRelevant(event, action.vacatedRole, count);
   }
 
-  /** Look up the user's current roster assignment for this event. */
+  /**
+   * Look up the user's current roster assignment for this event. Scoped to
+   * the event: a legacy row another event holds for the signup must not pass
+   * for its current role here (ROK-2433).
+   */
   private async lookupCurrentAssignment(action: BufferedRosterAction) {
     return this.db
       .select({ role: schema.rosterAssignments.role })
       .from(schema.rosterAssignments)
-      .innerJoin(
-        schema.eventSignups,
-        eq(schema.rosterAssignments.signupId, schema.eventSignups.id),
-      )
+      .innerJoin(schema.eventSignups, rosterJoinOnSignupInEvent())
       .where(
         and(
           eq(schema.eventSignups.eventId, action.eventId),

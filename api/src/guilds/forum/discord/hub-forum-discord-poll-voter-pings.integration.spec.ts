@@ -220,6 +220,7 @@ describe('ROK-2272 S10 voter pings — hub poll', () => {
 
 describe('ROK-2272 S10 voter pings — non-hub poll (registry post)', () => {
   let createPost: jest.SpyInstance;
+  let forumId: number;
 
   beforeEach(async () => {
     const gw = app().get(EventPlanningPostsGateway);
@@ -236,6 +237,7 @@ describe('ROK-2272 S10 voter pings — non-hub poll (registry post)', () => {
         .returning(),
       'forum',
     );
+    forumId = f.id;
     const forum = { forumId: f.id, channelId, managed: true, webhookId: null };
     jest
       .spyOn(app().get(EventPlanningForumResolver), 'resolve')
@@ -315,8 +317,13 @@ describe('ROK-2272 S10 voter pings — non-hub poll (registry post)', () => {
     expect(mentions()).toHaveLength(0);
   });
 
-  it('a hub poll never reaches the registry arm (arms are disjoint)', async () => {
+  it('a bound hub poll never reaches the registry arm (arms are disjoint)', async () => {
     const guildId = await newHub(ctx.posts);
+    // ROK-2419: only a BOUND hub keeps its poll off the registry arm.
+    const at = new Date();
+    await db()
+      .insert(schema.hubForumDiscordBindings)
+      .values({ guildId, forumId, tagId: null, ackAt: at, boundAt: at });
     const poll = await newPoll(guildId, [ctx.ids.signed]);
     const r = await pings.planningVote(voteBy(poll, ctx.ids.signed));
     expect(r).toBe('no-post');

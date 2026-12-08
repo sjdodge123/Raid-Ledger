@@ -419,6 +419,50 @@ describe('ROK-2025 (f) the fan-out re-checks the pick against its own voters', (
     );
     expect(kept ? [...kept] : 'dropped').toBe('dropped');
   });
+
+  it('ignores a roster row another event holds for the same signup (ROK-2433)', async () => {
+    const lock = await seedLock('standalone');
+    const [creatorSignup] = nonEmpty(
+      await testApp.db
+        .select({ id: schema.eventSignups.id })
+        .from(schema.eventSignups)
+        .where(
+          and(
+            eq(schema.eventSignups.eventId, lock.eventId),
+            eq(schema.eventSignups.userId, lock.creator),
+          ),
+        ),
+      'creator signup',
+    );
+    const [other] = nonEmpty(
+      await testApp.db
+        .insert(schema.events)
+        .values({
+          title: 'Other event',
+          creatorId: lock.creator,
+          duration: [SLOT, SLOT_END] as [Date, Date],
+          gameId: testApp.seed.game.id,
+        })
+        .returning({ id: schema.events.id }),
+      'other event',
+    );
+    // A legacy (pre-ROK-2141) non-bench row the OTHER event holds for the
+    // creator's signup. Counted here it would fill the last open spot.
+    await testApp.db.insert(schema.rosterAssignments).values({
+      eventId: other.id,
+      signupId: creatorSignup.id,
+      role: 'player',
+      position: 2,
+    });
+    const pick = new Set([lock.a, lock.b]);
+    const kept = await revalidateBenchPick(
+      testApp.db,
+      lock.eventId,
+      [lock.creator, lock.a, lock.b, lock.c],
+      pick,
+    );
+    expect(kept ? [...kept] : 'dropped').toEqual([lock.a, lock.b]);
+  });
 });
 
 /**

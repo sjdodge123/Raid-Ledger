@@ -76,6 +76,7 @@ export function planningEventChanged(
     was.start.getTime() !== now.start.getTime() ||
     was.end.getTime() !== now.end.getTime() ||
     was.guildId !== now.guildId ||
+    was.hubAllowsPost !== now.hubAllowsPost ||
     was.isAdHoc !== now.isAdHoc ||
     time(was.cancelledAt) !== time(now.cancelledAt)
   );

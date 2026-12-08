@@ -71,6 +71,19 @@ async function pinForum(): Promise<void> {
     .mockResolvedValue({ forum, candidates: [], warning: null });
 }
 
+/**
+ * ROK-2419: a hub WITH a bound forum (its own route wins). An unbound hub
+ * now posts in event-planning like no hub (see the unbound-hub spec).
+ */
+async function boundHub(): Promise<number> {
+  const guildId = await newHub(ctx.posts);
+  const at = new Date();
+  await db()
+    .insert(schema.hubForumDiscordBindings)
+    .values({ guildId, forumId, tagId: null, ackAt: at, boundAt: at });
+  return guildId;
+}
+
 interface LineupOver {
   guildId?: number;
   visibility?: 'public' | 'private';
@@ -197,7 +210,7 @@ describe('ROK-2272 S10 non-hub poll posts', () => {
   });
 
   it.each([
-    ['hub-tagged', async () => newPoll({ guildId: await newHub(ctx.posts) })],
+    ['bound-hub-tagged', async () => newPoll({ guildId: await boundHub() })],
     ['private', () => newPoll({ visibility: 'private' })],
   ])('a %s poll gets no registry post', async (_, make) => {
     const { matchId } = await make();
@@ -286,8 +299,8 @@ describe('ROK-2272 S10 non-hub lineup posts', () => {
     expect(await rows('lineup', lineupId)).toEqual([]);
   });
 
-  it('a hub-tagged lineup gets no post', async () => {
-    const guildId = await newHub(ctx.posts);
+  it('a bound-hub-tagged lineup gets no post', async () => {
+    const guildId = await boundHub();
     const lineupId = await newLineup({
       standalone: false,
       status: 'voting',
@@ -364,7 +377,7 @@ describe('ROK-2287 fix: lineup post catch-up after an offline voting edge', () =
   });
 
   it.each<[string, () => Promise<LineupOver>]>([
-    ['hub-tagged', async () => ({ guildId: await newHub(ctx.posts) })],
+    ['bound-hub-tagged', async () => ({ guildId: await boundHub() })],
     ['private', () => Promise.resolve({ visibility: 'private' })],
     ['standalone-carrier', () => Promise.resolve({ standalone: true })],
     ['building', () => Promise.resolve({ status: 'building' })],
