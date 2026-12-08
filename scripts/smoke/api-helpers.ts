@@ -146,8 +146,8 @@ export async function getAdminToken(): Promise<string> {
 // ---------------------------------------------------------------------------
 
 // The lineup-confirmation-pills smoke tests need a non-admin persona to
-// exercise the invitee branches of `getLineupPersona`. The admin user always
-// resolves to `organizer` when they're the creator. We mint a stable
+// exercise the invitee (non-organizer) views. The admin user is always the
+// organizer when they're the creator. We mint a stable
 // `role: 'member'` fixture user via `/admin/test/seed-fixture-user` and
 // cache its JWT for the lifetime of the worker process — same shape as
 // `getAdminToken` above so call-sites are interchangeable.
