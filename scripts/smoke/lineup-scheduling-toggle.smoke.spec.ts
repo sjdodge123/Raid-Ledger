@@ -12,6 +12,7 @@ import {
     getAdminToken,
     apiGet,
     apiPatch,
+    apiRequest,
     createLineupOrRetry,
     API_BASE,
 } from './api-helpers';
@@ -74,10 +75,14 @@ async function setupDecidedLineup(
         workerPrefix,
     );
     // Tolerate a 409 (already nominated) so a flaky duplicate can't break setup.
-    try {
-        await apiPost(token, `/lineups/${lineupId}/nominate`, { gameId });
-    } catch (err) {
-        if (!String(err).includes('409')) throw err;
+    // Checked on the status, not the error text (the path holds the lineup id).
+    const nominate = await apiRequest('POST', token, `/lineups/${lineupId}/nominate`, {
+        gameId,
+    });
+    if (!nominate.ok && nominate.status !== 409) {
+        throw new Error(
+            `POST /lineups/${lineupId}/nominate failed: ${nominate.status} ${JSON.stringify(nominate.body)}`,
+        );
     }
     await apiPatch(token, `/lineups/${lineupId}/status`, { status: 'voting' });
     await apiPost(token, `/lineups/${lineupId}/vote`, { gameId });
