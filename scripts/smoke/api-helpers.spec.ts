@@ -286,3 +286,61 @@ describe('waitForLineupStatus (ROK-1286)', () => {
         await expect(promise).rejects.toThrow(/building/);
     });
 });
+
+describe('write helpers throw on a refusal (ROK-2438)', () => {
+    let fetchSpy: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+        vi.resetModules();
+        fetchSpy = vi.fn();
+        vi.stubGlobal('fetch', fetchSpy);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it.each(['apiPost', 'apiPut', 'apiPatch'] as const)(
+        '%s throws with method, path, status and the body excerpt on a 403',
+        async (name) => {
+            fetchSpy.mockResolvedValueOnce(jsonRes({ statusCode: 403, message: 'Plugin wow is not active' }, 403));
+            const helpers = await import('./api-helpers');
+            const promise = helpers[name]('tok', '/plugins/wow/thing', { a: 1 });
+            await expect(promise).rejects.toThrow(/^(POST|PUT|PATCH) \/plugins\/wow\/thing → HTTP 403: .*Plugin wow is not active/);
+        },
+    );
+
+    it('caps the body excerpt at 300 characters', async () => {
+        fetchSpy.mockResolvedValueOnce(textRes('x'.repeat(1000), 400));
+        const { apiPost } = await import('./api-helpers');
+        const err = await apiPost('tok', '/p').catch((e: unknown) => e as Error);
+        expect(err).toBeInstanceOf(Error);
+        expect((err as Error).message).toBe(`POST /p → HTTP 400: ${'x'.repeat(300)}`);
+    });
+
+    it('apiPost returns null for an empty 204 body and parsed JSON for a 201', async () => {
+        fetchSpy.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        fetchSpy.mockResolvedValueOnce(jsonRes({ id: 7 }, 201));
+        const { apiPost } = await import('./api-helpers');
+        expect(await apiPost('tok', '/empty')).toBeNull();
+        expect(await apiPost('tok', '/created', { b: 1 })).toEqual({ id: 7 });
+    });
+
+    it('apiGet stays nullable on a non-2xx while apiGetOrThrow throws', async () => {
+        fetchSpy.mockResolvedValueOnce(textRes('nope', 404));
+        fetchSpy.mockResolvedValueOnce(textRes('nope', 404));
+        const { apiGet, apiGetOrThrow } = await import('./api-helpers');
+        expect(await apiGet('tok', '/missing')).toBeNull();
+        await expect(apiGetOrThrow('tok', '/missing')).rejects.toThrow('GET /missing → HTTP 404: nope');
+    });
+
+    it('apiRequest never throws on a status and exposes status + body', async () => {
+        fetchSpy.mockResolvedValueOnce(jsonRes({ message: 'already exists' }, 409));
+        const { apiRequest } = await import('./api-helpers');
+        const res = await apiRequest('POST', 'tok', '/dupe', { a: 1 });
+        expect(res).toEqual({ status: 409, ok: false, body: { message: 'already exists' } });
+        const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+        expect(init.method).toBe('POST');
+        expect(init.body).toBe(JSON.stringify({ a: 1 }));
+    });
+});

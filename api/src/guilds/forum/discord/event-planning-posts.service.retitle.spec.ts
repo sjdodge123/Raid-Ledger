@@ -16,6 +16,7 @@ import {
   markPlanningPostDeleted,
   setPlanningPostClosesAt,
 } from './event-planning-posts.queries';
+import { setPlanningPostClosesAtIfOnPath } from './event-planning-posts.closes-at.guard';
 import { EventPlanningPostsService } from './event-planning-posts.service';
 import type { ForumDiscordDb } from './hub-forum-discord.queries';
 
@@ -25,6 +26,11 @@ jest.mock('./event-planning-posts.queries', () => ({
   findPlanningEvent: jest.fn(),
   markPlanningPostDeleted: jest.fn(),
   setPlanningPostClosesAt: jest.fn(),
+}));
+// ROK-2434: a future closes_at goes through the on-path guard (its own spec).
+jest.mock('./event-planning-posts.closes-at.guard', () => ({
+  ...jest.requireActual<object>('./event-planning-posts.closes-at.guard'),
+  setPlanningPostClosesAtIfOnPath: jest.fn(() => Promise.resolve(true)),
 }));
 
 function discordError(code: number): DiscordAPIError {
@@ -92,7 +98,8 @@ describe('ROK-2409 syncEvent retitle of an archived event post', () => {
     const { service, renameThread } = setup(discordError(50083));
     await expect(service.syncEvent(7)).resolves.toBeUndefined();
     expect(renameThread).toHaveBeenCalledTimes(1);
-    expect(setPlanningPostClosesAt).toHaveBeenCalledTimes(1);
+    expect(setPlanningPostClosesAtIfOnPath).toHaveBeenCalledTimes(1);
+    expect(setPlanningPostClosesAt).not.toHaveBeenCalled();
     expect(markPlanningPostDeleted).not.toHaveBeenCalled();
   });
 

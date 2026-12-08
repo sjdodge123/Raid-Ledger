@@ -41,6 +41,7 @@ import {
 } from './hub-forum-discord.queries';
 import { HubForumDiscordRouteResolver } from './hub-forum-discord-route';
 import { EventPlanningForumResolver } from './event-planning-forum.resolver';
+import { EventPlanningBindClose } from './event-planning-posts.bind-close';
 import { shareForumTags } from './hub-forum-discord.share';
 import { HubForumDiscordDecor } from './hub-forum-discord-decor.apply';
 import { WebhookCreateTimeoutError } from './hub-forum-discord-webhook.create';
@@ -76,6 +77,7 @@ export class HubForumDiscordService {
     private readonly decor: HubForumDiscordDecor,
     private readonly binds: HubForumBindLock,
     private readonly planningForum: EventPlanningForumResolver,
+    private readonly bindClose: EventPlanningBindClose,
   ) {}
 
   /** `GET` — the hub's binding (null while unlinked) and its health. */
@@ -120,9 +122,11 @@ export class HubForumDiscordService {
     const input = parseBindBody(body);
     if (await findBinding(this.db, guildId)) throw alreadyBound();
     const discordGuildId = this.requireOnline();
-    return this.binds.run(discordGuildId, () =>
+    const status = await this.binds.run(discordGuildId, () =>
       this.bindLocked(actor, guildId, input, discordGuildId),
     );
+    this.bindClose.kickSweep(); // ROK-2434: lock what the bind closed
+    return status;
   }
 
   /** Codex P2: one bind per Discord guild at a time; rechecks inside. */
@@ -148,6 +152,7 @@ export class HubForumDiscordService {
     await this.insert(actor, guildId, forum.id, tagId);
     this.routes.invalidate(); // §5.4: inbound routing sees the new hub now
     this.planningForum.invalidate(); // ROK-2272 §3.2: candidates changed
+    await this.bindClose.closeAfterBind(guildId); // ROK-2434: never throws
     // ROK-2258: tags + 👍, best-effort. Awaited under the bind lock (a 2nd
     // bind must not rewrite the tag list mid-run); bounded to the joining
     // hub's event posts, and already-tagged posts cost no write.

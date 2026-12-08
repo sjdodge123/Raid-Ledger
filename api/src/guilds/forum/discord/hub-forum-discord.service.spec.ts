@@ -19,6 +19,7 @@ import * as queries from './hub-forum-discord.queries';
 import type { HubForumDiscordDecor } from './hub-forum-discord-decor.apply';
 import { HubForumDiscordService } from './hub-forum-discord.service';
 import type { EventPlanningForumResolver } from './event-planning-forum.resolver';
+import type { EventPlanningBindClose } from './event-planning-posts.bind-close';
 import { HubForumBindLock } from './hub-forum-discord.bind-lock';
 import * as share from './hub-forum-discord.share';
 import { WebhookCreateTimeoutError } from './hub-forum-discord-webhook.create';
@@ -107,7 +108,18 @@ function fakeGateway(store: ReturnType<typeof fakeStore>) {
   return { gw, created, gateway: gw as unknown as HubForumDiscordGateway };
 }
 
-function makeService(gateway: HubForumDiscordGateway) {
+/** ROK-2434: the bind hook (never throws by contract) + the sweep kick. */
+function fakeBindClose() {
+  return {
+    closeAfterBind: jest.fn(() => Promise.resolve(0)),
+    kickSweep: jest.fn(),
+  };
+}
+
+function makeService(
+  gateway: HubForumDiscordGateway,
+  bindClose = fakeBindClose(),
+) {
   const routes = { invalidate: jest.fn() };
   const resolver = routes as unknown as HubForumDiscordRouteResolver;
   const decor = {
@@ -120,6 +132,7 @@ function makeService(gateway: HubForumDiscordGateway) {
     decor,
     new HubForumBindLock(),
     { invalidate: jest.fn() } as unknown as EventPlanningForumResolver,
+    bindClose as unknown as EventPlanningBindClose,
   );
 }
 
@@ -274,5 +287,38 @@ describe('ROK-2337 bind — a webhook timeout discards a forum this bind made', 
     expect(gw.discardCreatedForum).not.toHaveBeenCalled();
     expect(q.deleteForumRow).not.toHaveBeenCalled();
     expect(store.binds.map((b) => b.guildId)).toEqual([101]);
+  });
+});
+
+describe("ROK-2434 bind — closes the hub's planning posts, then kicks the sweep", () => {
+  const OWN = { ack: true, mode: 'create', target: 'own', name: 'Raiders' };
+
+  it('runs the hook after the binding insert and the kick after the bind', async () => {
+    const store = fakeStore();
+    const { created, gateway } = fakeGateway(store);
+    created.resolve(forumInfo('chan-new', 'raiders'));
+    const hook = fakeBindClose();
+    await makeService(gateway, hook).bind(actor, 101, OWN);
+    expect(hook.closeAfterBind).toHaveBeenCalledWith(101);
+    expect(hook.kickSweep).toHaveBeenCalledTimes(1);
+    const insertAt = q.insertBinding.mock.invocationCallOrder[0] ?? Infinity;
+    const hookAt = hook.closeAfterBind.mock.invocationCallOrder[0] ?? -1;
+    const kickAt = hook.kickSweep.mock.invocationCallOrder[0] ?? -1;
+    expect(insertAt).toBeLessThan(hookAt);
+    expect(hookAt).toBeLessThan(kickAt);
+  });
+
+  it('a bind that fails before the insert neither closes nor kicks', async () => {
+    const store = fakeStore();
+    const t = fakeGateway(store);
+    t.gw.ensureWebhook.mockRejectedValue(new WebhookCreateTimeoutError());
+    q.deleteForumRow.mockResolvedValue();
+    t.created.resolve(forumInfo('chan-new', 'raiders'));
+    const hook = fakeBindClose();
+    await expect(
+      makeService(t.gateway, hook).bind(actor, 101, OWN),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(hook.closeAfterBind).not.toHaveBeenCalled();
+    expect(hook.kickSweep).not.toHaveBeenCalled();
   });
 });

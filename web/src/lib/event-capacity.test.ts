@@ -12,13 +12,13 @@ describe('resolveEventCapacity', () => {
         ).toBe(5);
     });
 
-    it('sums an MMO roster, filling missing roles with the api defaults (2/4/14/5)', () => {
+    it('sums an MMO roster, filling missing roles with the api defaults (2/4/14/0)', () => {
         expect(
             resolveEventCapacity({
                 slotConfig: { type: 'mmo' },
                 maxAttendees: null,
             }),
-        ).toBe(25);
+        ).toBe(20);
         expect(
             resolveEventCapacity({
                 slotConfig: {
@@ -58,5 +58,16 @@ describe('resolveEventCapacity', () => {
         expect(
             resolveEventCapacity({ slotConfig: null, maxAttendees: 0 }),
         ).toBe(0);
+    });
+});
+
+describe('resolveEventCapacity — unset flex (ROK-2435)', () => {
+    it('counts an unset flex as 0, not 5 (ROK-2435)', () => {
+        expect(
+            resolveEventCapacity({
+                slotConfig: { type: 'mmo', tank: 1, healer: 1, dps: 3 },
+                maxAttendees: 40,
+            }),
+        ).toBe(5);
     });
 });

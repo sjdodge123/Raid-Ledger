@@ -26,7 +26,9 @@
  * names those entries so a renamed chunk's entry can be renamed with it.
  * ROK-2388: a chunk named in `neverEager` fails the check when index.html
  * loads it or a chunk every page loads imports it statically (see
- * bundle-never-eager.mjs).
+ * bundle-never-eager.mjs). A `neverEager` / `eagerRoots` name that matches no
+ * chunk FAILS the check (ROK-2435): a renamed chunk would otherwise disable
+ * the guard silently. Unmatched budget entries stay warnings.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -198,8 +200,9 @@ function renameHints(failures, unmatched) {
 
 /**
  * Measure `distDir` against `budgets`. Returns `{ rows, eagerTotalBytes,
- * cssBytes, failures, neverEager, warnings, hints }` (`neverEager`: one message
- * per never-eager violation); throws BundleCheckError when the build is
+ * cssBytes, failures, neverEager, unknownNames, warnings, hints }`
+ * (`neverEager`: one message per never-eager violation; `unknownNames`: the
+ * `neverEager` / `eagerRoots` names that matched no chunk); throws BundleCheckError when the build is
  * unusable. `eagerTotalBytes` includes the linked CSS (`cssBytes`).
  */
 export function checkBundle(distDir, budgets) {
@@ -221,9 +224,10 @@ export function checkBundle(distDir, budgets) {
   const failures = rows.filter((r) => !r.ok);
   const unmatched = unmatchedEntries(rows, budgets);
   const never = checkNeverEager(build.assetsDir, { eager, css: [...cssSizes.keys()] }, budgets);
-  const warnings = [...unmatched, ...never.unmatched].map(warningFor);
+  const warnings = unmatched.map(warningFor);
   const hints = renameHints(failures, unmatched);
-  return { rows, eagerTotalBytes, cssBytes, failures, neverEager: never.violations, warnings, hints };
+  const unknownNames = never.unmatched;
+  return { rows, eagerTotalBytes, cssBytes, failures, neverEager: never.violations, unknownNames, warnings, hints };
 }
 
 const fmtKB = (bytes) => (bytes / KB).toFixed(1);
@@ -269,7 +273,15 @@ export function parseArgs(argv) {
   return opts;
 }
 
-function reportFailures({ failures, neverEager, hints }) {
+function reportUnknownNames(unknownNames) {
+  if (!unknownNames.length) return;
+  console.error(`\nFAIL — ${unknownNames.length} never-eager guard name(s) matched no chunk:`);
+  for (const name of unknownNames) console.error(`  ${name} matched no .js chunk — renamed or removed?`);
+  console.error('Rename the entry to the new chunk name in scripts/bundle-budget.config.mjs, or remove it; an unmatched name checks nothing.');
+}
+
+function reportFailures({ failures, neverEager, unknownNames, hints }) {
+  reportUnknownNames(unknownNames);
   if (failures.length) {
     console.error(`\nFAIL — ${failures.length} over budget: ${failures.map((r) => r.chunk).join(', ')}`);
     for (const hint of hints) console.error(`hint: ${hint}`);
@@ -290,7 +302,7 @@ export async function main(argv) {
     console.log(`Bundle size budget — ${opts.dist} (gzip -9, KB = 1024 B)\n`);
     console.log(formatTable(result.rows, { all: opts.all }));
     for (const warning of result.warnings) console.log(`WARN: ${warning}`);
-    if (!result.failures.length && !result.neverEager.length) {
+    if (!result.failures.length && !result.neverEager.length && !result.unknownNames.length) {
       console.log('\nPASS — every chunk is within budget and no never-eager chunk loads on every page.');
       return 0;
     }
