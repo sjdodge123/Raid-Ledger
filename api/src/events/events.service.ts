@@ -49,7 +49,6 @@ import {
   emitEventLifecycle,
   hubMemberCheckFrom,
 } from './event-create-flow.helpers';
-import { assertEventGameChangeAllowed } from './event-game-eligibility';
 import {
   findExistingEvent,
   assertCanUpdate,
@@ -146,7 +145,6 @@ export class EventsService {
   ): Promise<EventResponseDto> {
     const existing = await findExistingEvent(this.db, id);
     assertCanUpdate(existing, userId, isAdmin);
-    await assertEventGameChangeAllowed(this.db, [existing.gameId], dto.gameId);
     await persistEventUpdate(this.db, existing, dto);
     const res = await this.postMutate(
       id,

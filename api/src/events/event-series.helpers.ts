@@ -19,7 +19,6 @@ import {
   resetSignupConfirmations,
 } from './event-lifecycle.helpers';
 import { buildUpdateData } from './event-update.helpers';
-import { assertEventGameChangeAllowed } from './event-game-eligibility';
 import {
   signalResetAborted,
   signalResetLanded,
@@ -83,22 +82,6 @@ export async function resolveTargetEvents(
   return findSeriesEvents(db, anchor.recurrenceGroupId, fromStart);
 }
 
-/**
- * The series targets, after the ROK-2431 hidden/banned game-change rule.
- * The series' game is the anchor's: sending the anchor's game back (the web
- * does on a title-only edit) is "unchanged", even when an occurrence was moved.
- */
-async function resolveCheckedTargets(
-  db: PostgresJsDatabase<typeof schema>,
-  anchor: Parameters<typeof resolveTargetEvents>[1],
-  scope: SeriesScope,
-  dto: UpdateEventDto,
-): ReturnType<typeof resolveTargetEvents> {
-  const targets = await resolveTargetEvents(db, anchor, scope);
-  await assertEventGameChangeAllowed(db, [anchor.gameId], dto.gameId);
-  return targets;
-}
-
 /** Updates series events within a transaction. Returns affected IDs. */
 export async function updateSeriesEvents(
   db: PostgresJsDatabase<typeof schema>,
@@ -111,7 +94,7 @@ export async function updateSeriesEvents(
 ): Promise<number[]> {
   const anchor = await findExistingOrThrow(db, id);
   assertOwnerOrAdmin(anchor, userId, isAdmin, 'update');
-  const targets = await resolveCheckedTargets(db, anchor, scope, dto);
+  const targets = await resolveTargetEvents(db, anchor, scope);
   const timeDelta = dto.startTime
     ? computeTimeDelta(anchor.duration[0], dto.startTime)
     : null;

@@ -32,7 +32,6 @@ export {
 } from './bind.autocomplete';
 import { toEmbedGame } from '../services/embed-game.helpers';
 import { gameChangeStrandsGuildTag } from '../../events/event-guild-tag.rules';
-import { findGameChangeRefusal } from '../../events/event-game-eligibility';
 
 /**
  * The other slot's current state for a series bind (ROK-1351).
@@ -242,38 +241,32 @@ export async function setChannelOverride(
 const GUILD_TAG_GAME_LOCKED =
   'This event is tagged to a guild for its current game — untag it on the web first.';
 
-/**
- * Why moving the event to `nextGameId` is refused, or null: its guild tag
- * would be stranded, or the game is hidden/banned (ROK-2431).
- */
-async function gameChangeRefusal(
+/** Whether the event's guild tag forbids moving it to `nextGameId`. */
+async function guildTagBlocksGameChange(
   db: PostgresJsDatabase<typeof schemaType>,
   eventId: number,
   nextGameId: number | null,
-): Promise<string | null> {
-  const [row] = await db
+): Promise<boolean> {
+  const [tag] = await db
     .select({ guildId: schema.events.guildId, gameId: schema.events.gameId })
     .from(schema.events)
     .where(eq(schema.events.id, eventId))
     .limit(1);
-  if (!row) return null;
-  if (gameChangeStrandsGuildTag(row, nextGameId)) return GUILD_TAG_GAME_LOCKED;
-  return findGameChangeRefusal(db, [row.gameId], nextGameId);
+  return !!tag && gameChangeStrandsGuildTag(tag, nextGameId);
 }
 
-/** Set the event's game (null = General); returns the refusal, if any. */
+/** Set the event's game (null = General) unless its guild tag forbids it. */
 async function writeEventGame(
   db: PostgresJsDatabase<typeof schemaType>,
   eventId: number,
   gameId: number | null,
-): Promise<string | null> {
-  const refusal = await gameChangeRefusal(db, eventId, gameId);
-  if (refusal) return refusal;
+): Promise<boolean> {
+  if (await guildTagBlocksGameChange(db, eventId, gameId)) return false;
   await db
     .update(schema.events)
     .set({ gameId, updatedAt: new Date() })
     .where(eq(schema.events.id, eventId));
-  return null;
+  return true;
 }
 
 /** Apply a game change to an event. Returns a description string or null. */
@@ -284,8 +277,10 @@ export async function applyGameChange(
 ): Promise<{ change: string } | { error: string } | null> {
   const name = gameName.toLowerCase();
   if (name === 'none' || name === 'general') {
-    const error = await writeEventGame(db, eventId, null);
-    return error ? { error } : { change: 'Game removed (set to General)' };
+    if (!(await writeEventGame(db, eventId, null))) {
+      return { error: GUILD_TAG_GAME_LOCKED };
+    }
+    return { change: 'Game removed (set to General)' };
   }
 
   const [gameMatch] = await db
@@ -295,8 +290,9 @@ export async function applyGameChange(
     .limit(1);
 
   if (!gameMatch) return { error: `Game "${gameName}" not found.` };
-  const error = await writeEventGame(db, eventId, gameMatch.id);
-  if (error) return { error };
+  if (!(await writeEventGame(db, eventId, gameMatch.id))) {
+    return { error: GUILD_TAG_GAME_LOCKED };
+  }
   return { change: `Game reassigned to **${gameMatch.name}**` };
 }
 
