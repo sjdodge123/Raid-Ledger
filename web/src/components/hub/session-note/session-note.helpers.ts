@@ -7,7 +7,7 @@ import {
     type HubSessionNote, type HubSessionNoteClearAfter, type PutHubSessionNoteInput,
 } from '@raid-ledger/contract';
 import { formatEventTime } from '../../../lib/event-utils';
-import { moveRow } from '../arrange/arrange-draft';
+import { moveRow } from '../move-row';
 import { syncedAgo } from '../../../lib/synced-ago';
 
 /**
