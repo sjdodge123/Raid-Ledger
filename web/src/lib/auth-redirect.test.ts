@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { blockWebStorage } from '../test/block-web-storage';
-import { saveAuthRedirect, consumeAuthRedirect } from './auth-redirect';
+import { saveAuthRedirect, consumeAuthRedirect, clearAuthRedirect } from './auth-redirect';
 
 describe('consumeAuthRedirect — open-redirect guard (ROK-1757)', () => {
     beforeEach(() => sessionStorage.clear());
@@ -39,5 +39,17 @@ describe('auth redirect with blocked storage (TECH-DEBT L4009)', () => {
         restore = blockWebStorage();
         expect(() => saveAuthRedirect('/events/1')).not.toThrow();
         expect(consumeAuthRedirect()).toBeNull();
+    });
+});
+
+describe('clearAuthRedirect (ROK-2430)', () => {
+    beforeEach(() => sessionStorage.clear());
+
+    it('forgets a saved destination so a later consume returns nothing', () => {
+        saveAuthRedirect('/events/1');
+        clearAuthRedirect();
+        expect(consumeAuthRedirect(), 'a cleared redirect must not resume').toBeNull();
+        expect(sessionStorage.getItem('authRedirect')).toBeNull();
+        expect(sessionStorage.getItem('authRedirectSavedAt')).toBeNull();
     });
 });

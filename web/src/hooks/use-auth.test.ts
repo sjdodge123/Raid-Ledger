@@ -9,6 +9,7 @@ import { startMagicLinkRedeem } from '../lib/magic-link-redeem';
 import { getAccessToken } from '../lib/api/access-token-store';
 import { dropViewerPrivateCaches } from './viewer-private-caches';
 import { SIGNIN_CODE_STORAGE_KEY, readPendingSigninCode } from '../lib/signin-code';
+import { saveAuthRedirect, consumeAuthRedirect } from '../lib/auth-redirect';
 
 
 describe('setAuthToken / getAuthToken', () => {
@@ -192,6 +193,14 @@ describe('useAuth identity change — clears the whole query cache (ROK-1599, RO
         act(() => { result.current.logout(); });
         expect(sessionStorage.getItem(SIGNIN_CODE_STORAGE_KEY), 'an abandoned code must not survive sign-out').toBeNull();
         expect(readPendingSigninCode(Date.now()), 'the login page resumes from this read').toBeNull();
+    });
+
+    it('ROK-2430: logout forgets a saved sign-in redirect, so the next viewer is not sent to it', () => {
+        saveAuthRedirect('/events/42');
+        queryClient.setQueryData(['auth', 'me'], userA);
+        const { result } = renderHook(() => useAuth(), { wrapper });
+        act(() => { result.current.logout(); });
+        expect(consumeAuthRedirect(), 'a saved redirect must not survive sign-out').toBeNull();
     });
 
     it('ROK-2370: a password (or any other) sign-in forgets a pending sign-in code', async () => {
