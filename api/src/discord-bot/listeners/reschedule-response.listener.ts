@@ -57,6 +57,7 @@ import {
   type SelectCtx,
 } from './reschedule-roster.handlers';
 import { routeRescheduleBack } from './reschedule-back.handlers';
+import { replyIfStaleRescheduleDm } from './reschedule-response.stale-dm.helpers';
 import { emitSignupUpdated } from './reschedule-signup-emit.helpers';
 import { LFG_BLOCKED_REPLY } from '../commands/lfg.command.helpers';
 
@@ -194,6 +195,9 @@ export class RescheduleResponseListener {
     if (linkedUser && (linkedUser.bannedAt || linkedUser.deactivatedAt)) {
       await i.editReply({ content: LFG_BLOCKED_REPLY });
       return;
+    }
+    if (await replyIfStaleRescheduleDm(i, v.event, this.settingsService)) {
+      return; // ROK-2435
     }
     const ctx = {
       deps: this.deps,

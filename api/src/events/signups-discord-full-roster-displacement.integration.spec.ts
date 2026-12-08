@@ -27,7 +27,7 @@ import {
 } from './signups.integration.spec-helpers';
 import { SignupsService } from './signups.service';
 
-/** Capacity exactly 5 — `flex: 0` is explicit (omitting it defaults to 5). */
+/** Capacity exactly 5 — `flex: 0` is explicit (an unset flex is 0 too, ROK-2435). */
 const FULL_CONFIG = { type: 'mmo', tank: 1, healer: 1, dps: 3, flex: 0 };
 
 interface Member {

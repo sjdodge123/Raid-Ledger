@@ -48,9 +48,9 @@ describe('computeSlotCapacity', () => {
   });
 
   it('uses MMO defaults when role fields are missing', () => {
-    // defaults: tank=2, healer=4, dps=14, flex=5 (MMO_SLOT_DEFAULTS)
+    // defaults: tank=2, healer=4, dps=14, flex=0 (MMO_SLOT_DEFAULTS)
     const result = computeSlotCapacity({ type: 'mmo' });
-    expect(result).toBe(25);
+    expect(result).toBe(20);
   });
 
   it('returns player count for generic type', () => {
@@ -90,6 +90,14 @@ describe('computeSlotCapacity', () => {
       bench: 5,
     });
     expect(result).toBe(10);
+  });
+});
+
+describe('computeSlotCapacity — unset flex (ROK-2435)', () => {
+  it('counts an unset flex as 0, like the roster query', () => {
+    const noFlex = { type: 'mmo', tank: 1, healer: 1, dps: 3 };
+    expect(computeSlotCapacity(noFlex)).toBe(5);
+    expect(computeSlotCapacity({ ...noFlex, flex: 2 })).toBe(7);
   });
 });
 

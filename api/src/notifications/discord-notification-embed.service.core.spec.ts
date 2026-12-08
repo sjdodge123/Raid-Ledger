@@ -433,6 +433,27 @@ describe('DiscordNotificationEmbedService — core', () => {
       expect(json.timestamp.getTime()).toBe(eventStart.getTime());
     });
 
+    // ROK-2435 depends on this: a reschedule DM's Confirm/Tentative is refused
+    // when its embed timestamp is not the event's current start.
+    it('stamps an event_rescheduled embed with payload.newStartTime (ROK-2435)', async () => {
+      const newStartTime = '2026-12-20T15:00:00-05:00';
+      const { embed } = await service.buildNotificationEmbed(
+        {
+          notificationId: 'notif-ts-resched',
+          type: 'event_rescheduled',
+          title: 'Event Rescheduled',
+          message: 'Moved',
+          payload: { eventId: 42, newStartTime },
+        },
+        'Community',
+      );
+
+      const ts = (embed.toJSON() as { timestamp?: Date | string }).timestamp;
+      expect(ts && new Date(ts).toISOString()).toBe(
+        new Date(newStartTime).toISOString(),
+      );
+    });
+
     it('should use current time as timestamp for non-event types (ROK-545)', async () => {
       const before = Date.now();
       const { embed } = await service.buildNotificationEmbed(
