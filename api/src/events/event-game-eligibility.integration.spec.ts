@@ -3,7 +3,8 @@
  * game (400, code EVENT_GAME_UNAVAILABLE); an event already on such a game
  * stays editable, and a normal game change still passes.
  */
-import { eq } from 'drizzle-orm';
+import { randomUUID } from 'crypto';
+import { eq, inArray } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
 import {
   truncateAllTables,
@@ -11,7 +12,7 @@ import {
 } from '../common/testing/integration-helpers';
 import { createFutureEvent } from './signups.integration.spec-helpers';
 import * as schema from '../drizzle/schema';
-import { nonEmpty } from '../common/testing/narrow';
+import { must, nonEmpty } from '../common/testing/narrow';
 import { EVENT_GAME_UNAVAILABLE_CODE } from './event-game-eligibility';
 
 let testApp: TestApp;
@@ -110,5 +111,85 @@ describe('PATCH /events/:id game change (ROK-2431)', () => {
     const res = await patchEvent(eventId, { gameId: target });
     expect(res.status).toBe(200);
     expect(await storedGameId(eventId)).toBe(target);
+  });
+});
+
+const HOUR = 60 * 60 * 1000;
+
+/** Three weekly nights of one recurrence group, all on `gameId`. */
+async function insertSeries(gameId: number): Promise<number[]> {
+  const groupId = randomUUID();
+  const ids: number[] = [];
+  for (const week of [1, 2, 3]) {
+    const start = new Date(Date.now() + week * 7 * 24 * HOUR);
+    const end = new Date(start.getTime() + 3 * HOUR);
+    const [ev] = nonEmpty(
+      await testApp.db
+        .insert(schema.events)
+        .values({
+          title: `Series night ${week}`,
+          creatorId: testApp.seed.adminUser.id,
+          duration: [start, end] as [Date, Date],
+          recurrenceGroupId: groupId,
+          gameId,
+        })
+        .returning(),
+      `series night ${week}`,
+    );
+    ids.push(ev.id);
+  }
+  return ids;
+}
+
+function patchSeries(id: number, data: Record<string, unknown>) {
+  return testApp.request
+    .patch(`/events/${id}/series`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ scope: 'all', data });
+}
+
+async function storedGameIds(ids: number[]): Promise<(number | null)[]> {
+  const rows = await testApp.db
+    .select({ id: schema.events.id, gameId: schema.events.gameId })
+    .from(schema.events)
+    .where(inArray(schema.events.id, ids));
+  return ids.map((id) => rows.find((r) => r.id === id)?.gameId ?? null);
+}
+
+describe('PATCH /events/:id/series game change (ROK-2431)', () => {
+  it('refuses moving a whole series to a hidden game and changes no occurrence', async () => {
+    const home = testApp.seed.game.id;
+    const ids = await insertSeries(home);
+    const hidden = await insertGame('series-hidden', { hidden: true });
+    const res = await patchSeries(nonEmpty(ids, 'ids')[0], { gameId: hidden });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: EVENT_GAME_UNAVAILABLE_CODE });
+    expect(await storedGameIds(ids)).toEqual([home, home, home]);
+  });
+
+  it('moves every occurrence of a series to a normal game', async () => {
+    const ids = await insertSeries(testApp.seed.game.id);
+    const target = await insertGame('series-ok');
+    const res = await patchSeries(nonEmpty(ids, 'ids')[0], { gameId: target });
+    expect(res.status).toBe(200);
+    expect(await storedGameIds(ids)).toEqual([target, target, target]);
+  });
+
+  it('allows a title-only series edit that sends back the anchor game, now hidden, when one occurrence moved', async () => {
+    const home = testApp.seed.game.id;
+    const ids = await insertSeries(home);
+    const [anchor] = nonEmpty(ids, 'ids');
+    const moved = must(ids[2], 'third occurrence');
+    const other = await insertGame('series-moved');
+    await testApp.db
+      .update(schema.events)
+      .set({ gameId: other })
+      .where(eq(schema.events.id, moved));
+    await testApp.db
+      .update(schema.games)
+      .set({ hidden: true })
+      .where(eq(schema.games.id, home));
+    const res = await patchSeries(anchor, { title: 'Renamed', gameId: home });
+    expect(res.status).toBe(200);
   });
 });
