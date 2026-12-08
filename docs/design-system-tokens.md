@@ -144,8 +144,8 @@ descendant on the art keeps the dark shade (TDB:2480; the test fails if a pinned
 
 `--color-muted` is the most-used text tier, so each scheme's value must clear AA on its own
 surface and panel. Bloodmoon (`[data-scheme="bloodmoon"]`) declares `#B48383` — hsl(0 25% 61%),
-the old `#9E6060` hue lifted 11% lightness: 5.85 surface / 5.50 panel / 5.06 overlay / 4.62
-warning`/10` / 4.75 danger`/10` (was 3.86 / 3.62 / 3.33 / 3.05 / 3.13). Trade-off: it sits
+the old `#9E6060` hue lifted 11% lightness: 5.85 surface / 5.50 panel / 5.06 overlay / 4.61
+warning`/10` / 4.76 danger`/10` (was 3.86 / 3.62 / 3.33 / 3.05 / 3.13). Trade-off: it sits
 closer to its `--color-secondary` `#C89090` (1.20:1 apart, was 1.83). Its `--color-dim`
 `#7A4040` (2.22 on panel) and the decorative `--gt-hover-glow` / `--gt-proximity-line`
 (`158,96,96`) were left as they are. Guard: `web/src/styles/muted-text-aa.guard.test.ts`

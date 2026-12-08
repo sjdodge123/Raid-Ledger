@@ -131,6 +131,6 @@
 }
 
 :is([data-scheme="light"],[data-scheme="quest-log"],[data-scheme="sky"],[data-scheme="dawn"],[data-scheme="holy"],[data-scheme="celestial"]) .unassigned-bar__overflow {
-    color: var(--color-muted); /* "+N" — was #64748b, 3.98–4.00:1 (ROK-2445) */
+    color: var(--color-muted); /* "+N" — was #64748b, 3.98–4.00:1; now 5.10–6.38:1 (ROK-2445) */
     background: rgba(226, 232, 240, 0.7);
 }

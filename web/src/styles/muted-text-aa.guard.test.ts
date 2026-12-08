@@ -12,7 +12,8 @@ import { defined } from '../test/defined';
  * shipped `#9E6060` at 3.62:1 on panel; operator ruling 2026-12-08 lifted it to
  * `#B48383`, which also clears its overlay and the warning/danger `/10` alert tints.
  * Every dark scheme is held at AA on surface and panel; bloodmoon additionally on
- * overlay and both tints. The light family is covered by `faint-decorative.guard`.
+ * overlay and both tints. The light family is not covered here (`faint-decorative.guard`
+ * pins quest-log's muted only).
  *
  * Also pins the light roster "Unassigned" bar text to the muted token — it was a
  * hardcoded `#64748b` at 3.98–4.00:1 on the light "+N" disc.
@@ -27,8 +28,12 @@ const DARK_SCHEMES = ['space', 'underwater', 'obsidian', 'ember', 'arctic', 'blo
 function hexIn(selector: string, name: string): string | undefined {
     const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     for (const block of css.matchAll(new RegExp(`(?:^|[\\s}])${esc}\\s*\\{([^}]*)\\}`, 'g'))) {
-        const hex = new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block[1] ?? '');
+        const body = block[1] ?? '';
+        const hex = new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(body);
         if (hex) return defined(hex[1], `--color-${name} hex`).toLowerCase();
+        if (new RegExp(`--color-${name}\\s*:`).test(body)) {
+            throw new Error(`${selector} declares --color-${name} but not as a 6-digit hex; extend this guard rather than let it fall back`);
+        }
     }
     return undefined;
 }
