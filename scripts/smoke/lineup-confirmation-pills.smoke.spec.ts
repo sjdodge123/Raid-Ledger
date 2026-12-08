@@ -10,9 +10,8 @@
  * assert the organizer's CTA wiring + the confirmation pill rendering when
  * the organizer themselves nominates/votes. The legacy hero hook and its
  * persona/acted/phase-state helpers were deleted as dead code (ROK-2430,
- * ROK-2447); invitee views are not exercised because there is no non-admin
- * fixture user available to the smoke harness today (tracked in
- * TECH-DEBT-BACKLOG.md 2026-05-09).
+ * ROK-2447); invitee views live in
+ * `lineup-confirmation-pills-invitee.smoke.spec.ts`.
  *
  * NOTE: dev-brief and build-state.yaml referenced the path
  * `web/playwright/lineup-confirmation-pills.spec.ts`. The repo's

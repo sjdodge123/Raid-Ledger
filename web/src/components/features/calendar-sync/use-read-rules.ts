@@ -76,7 +76,8 @@ export function useReadSaving(): boolean {
 /**
  * The page-level mode control. One readable account: "on" = it reads, and a
  * `ReadChange` PUTs the mode first, then PATCHes read on/off, so a failed PUT
- * leaves reading as it was (ROK-2447). Two or more (`multi`): it only PUTs the mode,
+ * leaves reading as it was (ROK-2447). A failed PATCH after a successful PUT leaves the new mode
+ * stored with reading off; the mode is inert until reading is on. Two or more (`multi`): it only PUTs the mode,
  * shows as on, and never touches per-account on/off (cards own that).
  */
 export function useReadMode(readable: readonly CalendarConnection[], mode: CalendarReadMode) {

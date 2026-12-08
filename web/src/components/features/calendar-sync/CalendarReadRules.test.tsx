@@ -55,15 +55,23 @@ function renderWith(connection: Partial<CalendarConnection> = {}, mode: Calendar
     );
 }
 
-/** Records PUT settings + PATCH :id bodies (both 204). Registered after `renderWith`'s handlers, so it wins. */
+/**
+ * Records PUT settings + PATCH :id bodies (both 204) and the order they arrived in (`order`).
+ * Registered after `renderWith`'s handlers, so it wins.
+ */
 function recordWrites() {
     const puts: unknown[] = [];
     const patches: unknown[] = [];
+    const order: ('put' | 'patch')[] = [];
     server.use(
-        http.put(CALENDAR_READ_SETTINGS_URL, async ({ request }) => { puts.push(await request.json()); return new HttpResponse(null, { status: 204 }); }),
-        http.patch(CALENDAR_CONNECTION_URL, async ({ request }) => { patches.push(await request.json()); return new HttpResponse(null, { status: 204 }); }),
+        http.put(CALENDAR_READ_SETTINGS_URL, async ({ request }) => {
+            order.push('put'); puts.push(await request.json()); return new HttpResponse(null, { status: 204 });
+        }),
+        http.patch(CALENDAR_CONNECTION_URL, async ({ request }) => {
+            order.push('patch'); patches.push(await request.json()); return new HttpResponse(null, { status: 204 });
+        }),
     );
-    return { puts, patches };
+    return { puts, patches, order };
 }
 
 beforeEach(() => {
@@ -110,6 +118,7 @@ describe('K2 phone switches', () => {
         fireEvent.click(hours);
         await waitFor(() => expect(writes.patches).toEqual([{ read: { enabled: true } }]));
         expect(writes.puts).toEqual([{ mode: 'hours' }]);
+        expect(writes.order).toEqual(['put', 'patch']);
     });
 
     it('ROK-2447: read off, a failed mode PUT sends no enable PATCH, so reading stays off', async () => {
