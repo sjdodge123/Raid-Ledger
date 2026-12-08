@@ -35,16 +35,88 @@ RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 && r
     test -f /opt/glibc/lib/ld-linux.so
 
 # ====================
+# Stage 0b: PostgreSQL 16 donor (ROK-2439)
+# ====================
+# Alpine 3.25 has no postgresql16 package, and production's /data/postgresql is
+# a PG16 data directory. The official postgres:16-alpine3.25 image builds PG16
+# from source on the same Alpine (musl, --prefix=/usr/local, upstream-maintained
+# minor bumps until PG16's EOL 2028-11-09). Same major + same musl = the
+# existing data directory boots unchanged (no initdb, no pg_upgrade), and the
+# previous apk-built image can still boot a volume this image ran on.
+# Only PG's own files are staged into /pg16 and copied into the runtime stage:
+# never the donor's docker-entrypoint.sh / docker-ensure-initdb.sh /
+# docker-enforce-initdb.sh / gosu / su-exec (a gosu symlink that would shadow
+# Alpine's /sbin/su-exec on PATH). JIT is dropped (llvmjit + bitcode, so no
+# libLLVM runtime dep; supervisor also runs jit=off), as are the PL/Perl,
+# PL/Python and PL/Tcl modules (no perl/python/tcl in the runtime).
+FROM postgres:16-alpine3.25 AS pg16
+
+# pgvector v0.7.4 (ROK-948), the version production runs today, built against
+# the donor's PG16. with_llvm=no: the official build is --with-llvm, and PGXS
+# would otherwise also want clang to emit JIT bitcode. OPTFLAGS="" (no
+# -march=native) keeps the .so portable across CPUs, as before.
+RUN set -eux; \
+  apk add --no-cache --virtual .pgvector-build git build-base; \
+  git clone --branch v0.7.4 --depth 1 https://github.com/pgvector/pgvector.git /tmp/pgvector; \
+  cd /tmp/pgvector; \
+  make OPTFLAGS="" with_llvm=no PG_CONFIG=/usr/local/bin/pg_config; \
+  make install with_llvm=no PG_CONFIG=/usr/local/bin/pg_config; \
+  cd /; \
+  rm -rf /tmp/pgvector; \
+  apk del --no-network .pgvector-build; \
+  test -f /usr/local/lib/postgresql/vector.so; \
+  test -f /usr/local/share/postgresql/extension/vector.control
+
+# Stage PG16 into /pg16 (bin, lib, share) and record its runtime sonames.
+# The official image rewrites postgresql.conf.sample to listen_addresses='*'
+# for its own networked use; restore the pristine sample (kept as .orig) so a
+# FRESH initdb here keeps the stock localhost-only default, as the Alpine
+# package had. Existing clusters keep their own postgresql.conf either way.
+# /pg16-rundeps lists every NEEDED soname not shipped in /pg16/lib as an apk
+# `so:` dependency, the same scanelf rule the official image uses for itself;
+# both stages are Alpine 3.25, so the sonames resolve to the same packages.
+RUN set -eux; \
+  sample=/usr/local/share/postgresql/postgresql.conf.sample; \
+  if [ -f "$sample.orig" ]; then mv -f "$sample.orig" "$sample"; fi; \
+  if grep -Eq "^listen_addresses[[:space:]]*=[[:space:]]*'\*'" "$sample"; then \
+    echo "postgresql.conf.sample still listens on '*'" >&2; exit 1; \
+  fi; \
+  mkdir -p /pg16/bin /pg16/lib /pg16/share; \
+  cp -a /usr/local/bin/. /pg16/bin/; \
+  rm -f /pg16/bin/docker-entrypoint.sh /pg16/bin/docker-ensure-initdb.sh \
+        /pg16/bin/docker-enforce-initdb.sh /pg16/bin/gosu /pg16/bin/su-exec; \
+  cp -a /usr/local/lib/postgresql /pg16/lib/; \
+  cp -a /usr/local/lib/libpq.so* /usr/local/lib/libecpg*.so* /usr/local/lib/libpgtypes.so* /pg16/lib/; \
+  cp -a /usr/local/share/postgresql /pg16/share/; \
+  rm -rf /pg16/lib/postgresql/bitcode /pg16/lib/postgresql/llvmjit*; \
+  rm -f /pg16/lib/postgresql/*plperl* /pg16/lib/postgresql/*plpython* /pg16/lib/postgresql/*pltcl* \
+        /pg16/share/postgresql/extension/*plperl* /pg16/share/postgresql/extension/*plpython* \
+        /pg16/share/postgresql/extension/*pltcl*; \
+  for f in bin/postgres bin/initdb bin/pg_ctl bin/psql bin/pg_dump bin/pg_restore bin/pg_isready \
+           lib/postgresql/vector.so lib/postgresql/pg_stat_statements.so lib/postgresql/amcheck.so \
+           share/postgresql/extension/vector.control share/postgresql/extension/pg_stat_statements.control \
+           share/postgresql/extension/amcheck.control; do \
+    test -e "/pg16/$f"; \
+  done; \
+  scanelf --needed --nobanner --format '%n#p' --recursive /pg16 \
+    | tr ',' '\n' | sort -u \
+    | awk 'system("[ -e /pg16/lib/" $1 " ]") == 0 { next } { print "so:" $1 }' \
+    > /pg16-rundeps; \
+  echo "PG16 runtime sonames:"; cat /pg16-rundeps
+
+# ====================
 # Stage 1: Dependencies
 # ====================
-# Base image is pinned to Alpine 3.24 in all three Node stages. The floating
-# `node:22-alpine` tag moved to Alpine 3.25 on 2026-12-04, and 3.25 no longer
-# ships postgresql16 (main or community), so `apk add postgresql16` failed and
-# no :main image was published. Production's /data/postgresql is a PG16 data
-# directory: moving to a newer Alpine needs a PostgreSQL major upgrade path
-# first. Keep the three stages on the same Alpine so native modules built in
-# deps/prod-deps match the runtime's musl.
-FROM node:22-alpine3.24 AS deps
+# Base image is pinned explicitly to node:22-alpine3.25 in all three Node
+# stages (ROK-2439). Never float on `node:22-alpine`: the floating tag moved
+# from 3.24 to 3.25 on 2026-12-04 and broke the build, because 3.25 ships no
+# postgresql16. PostgreSQL 16 now comes from the official postgres image (the
+# pg16 donor stage below), so the Alpine version and the PG major move
+# independently. Bump the Alpine pin deliberately, here AND in the donor's
+# postgres:16-alpineX.Y tag, in one PR (sonames must match). Keep the three
+# Node stages on the same Alpine so native modules built in deps/prod-deps
+# match the runtime's musl.
+FROM node:22-alpine3.25 AS deps
 
 WORKDIR /app
 
@@ -67,7 +139,7 @@ RUN npm ci
 # reencrypt-settings, resolve-public-url): nothing needs ts-node, tsx or
 # drizzle-kit at runtime. @raid-ledger/contract is linked as an api
 # dependency; its built dist is overlaid in the runtime stage below.
-FROM node:22-alpine3.24 AS prod-deps
+FROM node:22-alpine3.25 AS prod-deps
 
 WORKDIR /app
 
@@ -103,14 +175,12 @@ RUN npm run build -w @raid-ledger/web
 # ====================
 # Stage 3: Production Runtime
 # ====================
-FROM node:22-alpine3.24 AS production
+FROM node:22-alpine3.25 AS production
 
-# Install all required services
+# Install all required services. PostgreSQL itself comes from the pg16 donor
+# stage (ROK-2439), not apk: Alpine 3.25 has no postgresql16.
 RUN apk add --no-cache \
   nginx \
-  postgresql16 \
-  postgresql16-contrib \
-  postgresql16-client \
   redis \
   supervisor \
   bash \
@@ -119,21 +189,36 @@ RUN apk add --no-cache \
   logrotate \
   zstd
 
-# Build and install pgvector v0.7.4 from source (ROK-948).
-# Alpine does not ship a postgresql16-pgvector package, so we compile.
-# Build dependencies are installed under a virtual package and removed after
-# install to keep the runtime image lean. JIT (clang/llvm) is intentionally
-# omitted -- pgvector works fine without it and avoids Alpine version drift
-# on unversioned clang/llvm package names.
-RUN apk add --no-cache --virtual .pgvector-build \
-    git build-base postgresql16-dev \
-  && git clone --branch v0.7.4 --depth 1 https://github.com/pgvector/pgvector.git /tmp/pgvector \
-  && cd /tmp/pgvector \
-  && make OPTFLAGS="" PG_CONFIG=/usr/libexec/postgresql16/pg_config \
-  && make install PG_CONFIG=/usr/libexec/postgresql16/pg_config \
-  && cd / \
-  && rm -rf /tmp/pgvector \
-  && apk del .pgvector-build
+# postgres user/group at uid/gid 70: what Alpine's postgresql16 package and the
+# official postgres image both use, so a volume written by either image (and a
+# rollback to the previous apk-built image) keeps the same numeric owner.
+# entrypoint.sh re-chowns /data/postgresql on every boot regardless.
+RUN addgroup -g 70 -S postgres && \
+  adduser -u 70 -S -D -G postgres -H -h /var/lib/postgresql -s /bin/sh postgres
+
+# PG16 server, client tools (psql, pg_dump, pg_isready, ...), contrib
+# (pg_stat_statements, amcheck, ...) and pgvector 0.7.4, all under /usr/local
+# (binaries on PATH ahead of /usr/bin; musl's default library path includes
+# /usr/local/lib). Then the shared libraries they need, by soname, plus tzdata
+# (PG is built --with-system-tzdata=/usr/share/zoneinfo: without it initdb
+# fails and an existing cluster's TimeZone cannot load) and icu-data-full (the
+# official image's ICU data set). The loop fails the build if any copied
+# binary or module has an unresolved shared library.
+COPY --from=pg16 /pg16/ /usr/local/
+COPY --from=pg16 /pg16-rundeps /tmp/pg16-rundeps
+RUN set -eux; \
+  apk add --no-cache --virtual .postgresql-rundeps $(cat /tmp/pg16-rundeps) tzdata icu-data-full; \
+  rm -f /tmp/pg16-rundeps; \
+  for f in /usr/local/bin/postgres /usr/local/bin/initdb /usr/local/bin/pg_ctl /usr/local/bin/psql \
+           /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/pg_isready \
+           /usr/local/lib/postgresql/*.so; do \
+    if ldd "$f" 2>&1 | grep -q 'Error loading shared library'; then ldd "$f" 2>&1; exit 1; fi; \
+  done; \
+  postgres --version | grep -Eq '\(PostgreSQL\) 16\.'; \
+  pg_dump --version | grep -Eq '\(PostgreSQL\) 16\.'; \
+  test "$(command -v postgres)" = /usr/local/bin/postgres; \
+  test -x /sbin/su-exec; \
+  case "$(command -v su-exec)" in /usr/local/*) echo "su-exec shadowed by the donor" >&2; exit 1 ;; esac
 
 # Copy glibc runtime for Ollama (replaces gcompat which couldn't provide fcntl64)
 COPY --from=glibc-donor /opt/glibc/lib/ /opt/glibc/lib/
