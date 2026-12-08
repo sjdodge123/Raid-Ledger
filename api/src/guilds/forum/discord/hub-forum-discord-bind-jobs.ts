@@ -1,4 +1,5 @@
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import {
   HUB_FORUM_DISCORD_BIND_RUNNING as RUNNING_CODE,
   HUB_FORUM_DISCORD_WEBHOOK_TIMEOUT as TIMEOUT_CODE,
@@ -6,6 +7,7 @@ import {
   type HubForumDiscordBindJob,
   type HubForumDiscordStatus,
 } from '@raid-ledger/contract';
+import { errorStack } from '../../../common/error-format.helpers';
 import type { GuildActor } from '../../guild-access.service';
 import { forumDiscordError } from './hub-forum-discord.helpers';
 import {
@@ -53,6 +55,12 @@ export function bindJobError(err: unknown): HubForumDiscordBindError {
   return { code, message: err.message, missing };
 }
 
+/** A refusal the job reports in plain words (a 4xx or the webhook timeout), not a bug. */
+function isExpectedFailure(err: unknown): boolean {
+  if (err instanceof WebhookCreateTimeoutError) return true;
+  return err instanceof HttpException && err.getStatus() < 500;
+}
+
 function settle(
   job: HubForumDiscordBindJob,
   patch: Pick<HubForumDiscordBindJob, 'state'> &
@@ -91,7 +99,7 @@ export class HubForumDiscordBindJobs {
     guildId: number,
     body: unknown,
   ): Promise<HubForumDiscordBindJob> {
-    return { ...(await this.begin(actor, guildId, body)).job };
+    return { ...(await this.begin(actor, guildId, body, true)).job };
   }
 
   /** Deprecated `PUT` — the same job, awaited; rejects with its error. */
@@ -100,7 +108,7 @@ export class HubForumDiscordBindJobs {
     guildId: number,
     body: unknown,
   ): Promise<HubForumDiscordStatus> {
-    return (await this.begin(actor, guildId, body)).done;
+    return (await this.begin(actor, guildId, body, false)).done;
   }
 
   /** 409 `FORUM_DISCORD_BIND_RUNNING` + the job while one runs (A5, A9). */
@@ -123,10 +131,12 @@ export class HubForumDiscordBindJobs {
     await this.jobs.get(guildId)?.done.catch(() => undefined);
   }
 
+  /** `detached`: a POST, whose failure no request ever sees (vs the awaited PUT). */
   private async begin(
     actor: GuildActor,
     guildId: number,
     body: unknown,
+    detached: boolean,
   ): Promise<Entry> {
     this.sweep();
     this.assertNotRunning(guildId);
@@ -141,9 +151,7 @@ export class HubForumDiscordBindJobs {
     const done = this.execute(job, actor, guildId, prepared);
     // P2-1: a POST never awaits `done`; observe it so a failure cannot
     // become an unhandledRejection. The map keeps the ORIGINAL promise.
-    done.catch(() =>
-      this.logger.warn(`bind hub ${guildId} failed: ${job.error?.code}`),
-    );
+    done.catch((err: unknown) => this.onFailed(guildId, job, err, detached));
     const entry = { job, done };
     this.jobs.set(guildId, entry);
     return entry;
@@ -168,6 +176,26 @@ export class HubForumDiscordBindJobs {
       settle(job, { state: 'failed', error: bindJobError(err) });
       throw err;
     }
+  }
+
+  /**
+   * Logs every failure by its code. An unexpected one (not a refusal) is also
+   * logged with its stack and sent to Sentry — but only for a POST: the PUT
+   * rethrows it to the request, where the exception filter reports it.
+   */
+  private onFailed(
+    guildId: number,
+    job: HubForumDiscordBindJob,
+    err: unknown,
+    detached: boolean,
+  ): void {
+    this.logger.warn(`bind hub ${guildId} failed: ${job.error?.code}`);
+    if (!detached || isExpectedFailure(err)) return;
+    this.logger.error(
+      `bind hub ${guildId} failed unexpectedly`,
+      errorStack(err),
+    );
+    Sentry.captureException(err, { tags: { hubForumBind: 'detached' } });
   }
 
   /** Lazy TTL: terminal jobs older than 15 min read back as `idle`. */

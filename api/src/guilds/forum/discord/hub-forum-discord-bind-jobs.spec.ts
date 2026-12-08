@@ -4,6 +4,7 @@
  * The service is a fake whose slow half is held until the test settles it.
  */
 import { Logger } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import type {
   HubForumDiscordBindStep,
   HubForumDiscordStatus,
@@ -28,6 +29,12 @@ const PREPARED: PreparedBind = {
 const STATUS: HubForumDiscordStatus = { binding: null };
 
 const flush = () => new Promise<void>((r) => setImmediate(r));
+
+jest.mock('@sentry/nestjs', () => ({
+  ...jest.requireActual<object>('@sentry/nestjs'),
+  captureException: jest.fn(),
+}));
+const captureException = jest.mocked(Sentry.captureException);
 
 /** A fake service: `bindPrepared` waits for `resolve`/`reject`. */
 class Held implements BindRunner {
@@ -62,6 +69,7 @@ let held: Held;
 let jobs: HubForumDiscordBindJobs;
 
 beforeEach(() => {
+  captureException.mockClear();
   held = new Held();
   jobs = new HubForumDiscordBindJobs(held);
 });
@@ -215,6 +223,36 @@ describe('HubForumDiscordBindJobs — the detached promise (P2-1, AC14)', () => 
       state: 'failed',
       error: { code: 'FORUM_DISCORD_WEBHOOK_TIMEOUT' },
     });
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it('a POST-only unexpected failure logs its stack and reaches Sentry', async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const original = new Error('db connection reset');
+    await jobs.start(actor, HUB, BODY);
+    held.reject(original);
+    await flush();
+    await flush();
+    expect(captureException).toHaveBeenCalledWith(original, {
+      tags: { hubForumBind: 'detached' },
+    });
+    expect(error).toHaveBeenCalledWith(
+      'bind hub 101 failed unexpectedly',
+      expect.stringContaining('db connection reset'),
+    );
+    expect(jobs.get(HUB)).toMatchObject({ error: { code: 'INTERNAL' } });
+  });
+
+  it('a POST-only 4xx refusal stays out of Sentry', async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    await jobs.start(actor, HUB, BODY);
+    held.reject(forumDiscordError(422, 'FORUM_DISCORD_NOT_A_FORUM', 'no'));
+    await flush();
+    await flush();
+    expect(captureException).not.toHaveBeenCalled();
   });
 
   it('the deprecated PUT still rejects with the original HttpException', async () => {
@@ -223,6 +261,17 @@ describe('HubForumDiscordBindJobs — the detached promise (P2-1, AC14)', () => 
     await flush();
     held.reject(original);
     await expect(put).rejects.toBe(original);
+  });
+
+  it('the PUT leaves an unexpected failure to the exception filter (no double report)', async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const original = new Error('db connection reset');
+    const put = jobs.run(actor, HUB, BODY);
+    await flush();
+    held.reject(original);
+    await expect(put).rejects.toBe(original);
+    await flush();
+    expect(captureException).not.toHaveBeenCalled();
   });
 });
 
