@@ -48,7 +48,9 @@ async function joinAs(
   return { userId: m.userId, signupId: signup.id };
 }
 
-async function fillRealSlots(eventId: number): Promise<Joined[]> {
+async function fillRealSlots(
+  eventId: number,
+): Promise<[Joined, Joined, Joined]> {
   return [
     await joinAs(eventId, 'nf_tank', ['tank']),
     await joinAs(eventId, 'nf_healer', ['healer']),
@@ -74,9 +76,16 @@ async function testFullOnceRealSlotsTaken() {
   expect(await capacityReached(eventId)).toBe(true);
 }
 
+/**
+ * Red on revert: under the old rule (3 real + 5 phantom flex = 8) the event
+ * is NOT at capacity after the three real signups, so the capacity
+ * assertion fails before the overflow ever joins. Only the new rule makes the
+ * auto-bench path (not the allocation fallback) the one that benches it.
+ */
 async function testOverflowBenchedNotPooled() {
   const eventId = await createMmoEvent(testApp, adminToken, NO_FLEX_CONFIG);
   await fillRealSlots(eventId);
+  expect(await capacityReached(eventId)).toBe(true);
   const overflow = await joinAs(eventId, 'nf_overflow', ['tank', 'dps']);
   const row = await getSignupAssignment(testApp, overflow.signupId);
   expect(row?.role ?? 'unassigned').toBe('bench');
@@ -91,11 +100,15 @@ async function testOverflowBenchedNotPooled() {
 async function testSavedRosterStaysPlaced() {
   const eventId = await createMmoEvent(testApp, adminToken, NO_FLEX_CONFIG);
   const [tank, healer, dps] = await fillRealSlots(eventId);
-  const slots = ['tank', 'healer', 'dps'] as const;
-  const assignments = [tank, healer, dps].map((j, i) => ({
-    userId: j?.userId,
-    signupId: j?.signupId,
-    slot: slots[i],
+  const placements: Array<[Joined, 'tank' | 'healer' | 'dps']> = [
+    [tank, 'tank'],
+    [healer, 'healer'],
+    [dps, 'dps'],
+  ];
+  const assignments = placements.map(([j, slot]) => ({
+    userId: j.userId,
+    signupId: j.signupId,
+    slot,
     position: 1,
   }));
   const save = await testApp.request
@@ -114,9 +127,9 @@ async function testSavedRosterStaysPlaced() {
   const placed = body.assignments.map((a) => `${a.signupId}:${a.slot}`);
   expect(placed.sort()).toEqual(
     [
-      `${tank?.signupId}:tank`,
-      `${healer?.signupId}:healer`,
-      `${dps?.signupId}:dps`,
+      `${tank.signupId}:tank`,
+      `${healer.signupId}:healer`,
+      `${dps.signupId}:dps`,
     ].sort(),
   );
   expect(await capacityReached(eventId)).toBe(true);
