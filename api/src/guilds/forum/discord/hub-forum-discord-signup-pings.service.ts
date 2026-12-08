@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type Redis from 'ioredis';
+import { COMPARE_AND_DELETE_LUA } from '../../../common/redis-lease';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import { REDIS_CLIENT } from '../../../redis/redis.module';
 import { DiscordEmojiService } from '../../../discord-bot/services/discord-emoji.service';
@@ -9,7 +10,6 @@ import { EventPlanningPostsService } from './event-planning-posts.service';
 import { HubForumDiscordOutboundGateway } from './hub-forum-discord-outbound.discord';
 import { HubForumDiscordOutboundService } from './hub-forum-discord-outbound.service';
 import {
-  DEL_IF_EQUALS,
   lineMessages,
   lineResyncKey,
   RESYNC_PENDING,
@@ -135,7 +135,7 @@ export class HubForumDiscordSignupPings {
   /** The reset write threw: drop its pending flag (never a landed one). */
   async abortReset(eventId: number): Promise<void> {
     await this.redis.eval(
-      DEL_IF_EQUALS,
+      COMPARE_AND_DELETE_LUA,
       1,
       lineResyncKey(eventId),
       RESYNC_PENDING,
@@ -154,7 +154,12 @@ export class HubForumDiscordSignupPings {
   /** A landed flag is used once; a newer reset's flag is left alone. */
   private async takeLanded(eventId: number, flag: string): Promise<void> {
     if (flag === RESYNC_PENDING) return;
-    await this.redis.eval(DEL_IF_EQUALS, 1, lineResyncKey(eventId), flag);
+    await this.redis.eval(
+      COMPARE_AND_DELETE_LUA,
+      1,
+      lineResyncKey(eventId),
+      flag,
+    );
   }
 
   /**
