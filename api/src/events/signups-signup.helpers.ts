@@ -22,16 +22,12 @@ import {
   type IncomingSignupRoles,
 } from './signups-tentative-capacity.helpers';
 
-/**
- * Shared MMO slot defaults used across capacity and roster-query helpers.
- * An unset `flex` means 0 everywhere (operator ruling 2026-12-08, ROK-2435):
- * the roster query renders no flex slots for it, so capacity must not count any.
- */
+/** Shared MMO slot defaults used across capacity and roster-query helpers. */
 export const MMO_SLOT_DEFAULTS = {
   tank: 2,
   healer: 4,
   dps: 14,
-  flex: 0,
+  flex: 5,
   bench: 0,
 } as const;
 
