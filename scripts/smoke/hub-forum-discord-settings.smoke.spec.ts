@@ -8,6 +8,8 @@
  * Q10 picker, the acknowledgement gate, the bound state, Unlink). The real
  * binding is covered by the api integration spec and the Discord smoke
  * (`hub-forum-discord-binding.test.ts`), which own a real Discord forum.
+ * ROK-2432: Turn on POSTs `…/bind` (202, job running); the form polls
+ * `GET …/bind` (running once, then done with the status) and shows the step.
  */
 import type { Page, Route, TestInfo } from '@playwright/test';
 import { HUB_FORUM_DISCORD_DEFAULT_CHANNEL_NAME as SHARED_NAME } from '@raid-ledger/contract';
@@ -22,7 +24,7 @@ const PREFLIGHT = {
 };
 const SHARED = { id: '223456789012345678', name: SHARED_NAME, sharedWith: 1, tagsFree: 18 };
 
-interface Stub { puts: unknown[]; deletes: string[]; bound: boolean }
+interface Stub { posts: unknown[]; deletes: string[]; bound: boolean; job: 'idle' | 'running' | 'done'; jobGets: number }
 
 function binding(): Record<string, unknown> {
     return {
@@ -31,15 +33,44 @@ function binding(): Record<string, unknown> {
     };
 }
 
+const STARTED = new Date().toISOString();
+
+function job(state: 'idle' | 'running' | 'done', step: string | null = null): Record<string, unknown> {
+    const done = state === 'done';
+    return {
+        state, step, startedAt: state === 'idle' ? null : STARTED, finishedAt: done ? new Date().toISOString() : null,
+        error: null, result: done ? { binding: binding() } : null,
+    };
+}
+
+/** POST → 202 running; GET → running (webhook) once, then done (and bound); idle before a POST and after an unlink. */
+async function stubBindJob(page: Page, path: string, stub: Stub): Promise<void> {
+    await page.route((url) => url.pathname.endsWith(`${path}/bind`), async (route: Route) => {
+        if (route.request().method() === 'POST') {
+            const body: unknown = route.request().postDataJSON();
+            stub.posts.push(body);
+            stub.job = 'running';
+            return route.fulfill({ status: 202, json: job('running', 'queued') });
+        }
+        if (stub.job === 'running') {
+            stub.jobGets += 1;
+            if (stub.jobGets === 1) return route.fulfill({ json: job('running', 'webhook') });
+            stub.job = 'done';
+            stub.bound = true;
+        }
+        return route.fulfill({ json: job(stub.job) });
+    });
+}
+
 async function stubForumDiscord(page: Page, hubId: number): Promise<Stub> {
-    const stub: Stub = { puts: [], deletes: [], bound: false };
+    const stub: Stub = { posts: [], deletes: [], bound: false, job: 'idle', jobGets: 0 };
     const path = `/guilds/${hubId}/forum-discord`;
+    await stubBindJob(page, path, stub);
     await page.route((url) => url.pathname.endsWith(`${path}/preflight`), (route: Route) => route.fulfill({ json: PREFLIGHT }));
     await page.route((url) => url.pathname.endsWith(`${path}/channels`), (route: Route) => route.fulfill({ json: { channels: [SHARED] } }));
     await page.route((url) => url.pathname.endsWith(path), async (route: Route) => {
         const method = route.request().method();
-        if (method === 'PUT') { const body: unknown = route.request().postDataJSON(); stub.puts.push(body); stub.bound = true; }
-        if (method === 'DELETE') { stub.deletes.push(new URL(route.request().url()).search); stub.bound = false; return route.fulfill({ status: 204 }); }
+        if (method === 'DELETE') { stub.deletes.push(new URL(route.request().url()).search); stub.bound = false; stub.job = 'idle'; return route.fulfill({ status: 204 }); }
         return route.fulfill({ json: { binding: stub.bound ? binding() : null } });
     });
     return stub;
@@ -76,7 +107,9 @@ test.describe('Hub settings — Discord forum (ROK-2208)', () => {
         await expect(turnOn).toBeDisabled();
         await section.getByTestId('hub-forum-discord-ack').check();
         await turnOn.click();
-        await expect.poll(() => stub.puts).toEqual([{ mode: 'create', target: 'shared', ack: true }]);
+        await expect.poll(() => stub.posts).toEqual([{ mode: 'create', target: 'shared', ack: true }]);
+        await expect(section.getByTestId('hub-forum-discord-bind-progress')).toBeVisible();
+        await expect(turnOn).toHaveAttribute('aria-busy', 'true');
         await expect(section.getByTestId('hub-forum-discord-channel-name')).toHaveText(`#${SHARED_NAME}`);
         await expect(section.getByTestId('hub-forum-discord-shared')).toHaveText('Shared with 1 other hub · tag Seed Crew');
 
