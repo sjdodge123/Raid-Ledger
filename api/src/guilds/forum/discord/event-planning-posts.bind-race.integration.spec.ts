@@ -35,44 +35,41 @@ import {
 } from './hub-forum-discord.test-fixtures';
 
 /** Runs once, right after the next subject read: the bind lands "mid-sync". */
-let mockAfterRead: (() => Promise<void>) | null = null;
-async function mockRunAfterRead(): Promise<void> {
-  const f = mockAfterRead;
-  mockAfterRead = null;
+let afterRead: (() => Promise<void>) | null = null;
+async function runAfterRead(): Promise<void> {
+  const f = afterRead;
+  afterRead = null;
   if (f) await f();
 }
 
-jest.mock('./event-planning-posts.queries', () => {
-  const actual = jest.requireActual<typeof queries>(
-    './event-planning-posts.queries',
-  );
-  return {
-    ...actual,
-    findPlanningEvent: jest.fn(async (...a: [never, number]) => {
-      const snap = await actual.findPlanningEvent(...a);
-      await mockRunAfterRead();
+/**
+ * Wrap the subject reads on the LIVE module namespaces the app calls
+ * through. A hoisted `jest.mock` cannot reach them: `integration-setup.ts`
+ * loads `AppModule` (and these modules) before the spec's mock registers,
+ * so the app keeps the real exports (ROK-1307, steam-auth spec).
+ */
+function wrapSubjectReads(): void {
+  const ev = queries.findPlanningEvent;
+  jest.spyOn(queries, 'findPlanningEvent').mockImplementation(async (...a) => {
+    const snap = await ev(...a);
+    await runAfterRead();
+    return snap;
+  });
+  const poll = hubFacts.findPlanningPoll;
+  jest.spyOn(hubFacts, 'findPlanningPoll').mockImplementation(async (...a) => {
+    const snap = await poll(...a);
+    await runAfterRead();
+    return snap;
+  });
+  const lineup = hubFacts.findPlanningLineup;
+  jest
+    .spyOn(hubFacts, 'findPlanningLineup')
+    .mockImplementation(async (...a) => {
+      const snap = await lineup(...a);
+      await runAfterRead();
       return snap;
-    }),
-  };
-});
-jest.mock('./event-planning-posts.hub', () => {
-  const actual = jest.requireActual<typeof hubFacts>(
-    './event-planning-posts.hub',
-  );
-  return {
-    ...actual,
-    findPlanningPoll: jest.fn(async (...a: [never, number]) => {
-      const snap = await actual.findPlanningPoll(...a);
-      await mockRunAfterRead();
-      return snap;
-    }),
-    findPlanningLineup: jest.fn(async (...a: [never, number]) => {
-      const snap = await actual.findPlanningLineup(...a);
-      await mockRunAfterRead();
-      return snap;
-    }),
-  };
-});
+    });
+}
 
 const HOUR = 3_600_000;
 type Kind = 'event' | 'poll' | 'lineup';
@@ -282,13 +279,14 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  mockAfterRead = null;
+  afterRead = null;
+  wrapSubjectReads();
   stubPlanning();
   await pinForum();
 });
 
 afterEach(() => {
-  mockAfterRead = null;
+  afterRead = null;
   jest.restoreAllMocks();
 });
 
@@ -336,7 +334,7 @@ describe('ROK-2434 finding 1 — a stale subject sync never reopens a closed pos
       // A stored value the re-derive disagrees with, so the sync writes.
       await setRow(postId, { closesAt: new Date(Date.now() + 10 * 60_000) });
       let closed = -1;
-      mockAfterRead = async () => {
+      afterRead = async () => {
         closed = await bindAndClose(hub);
       };
       await sync(subjectId);
