@@ -184,10 +184,15 @@ test.describe('AI suggestions blend into Common Ground', () => {
 
   test.afterAll(async () => {
     if (!adminToken || !lineupId) return;
-    await clearAiSuggestions(adminToken, lineupId);
-    await apiPost(adminToken, '/admin/test/reset-lineups', {
-      titlePrefix: workerPrefix,
-    });
+    // reset-lineups runs even if the clear is refused, so a stuck active
+    // lineup can't 409 later lineup specs on this worker.
+    try {
+      await clearAiSuggestions(adminToken, lineupId);
+    } finally {
+      await apiPost(adminToken, '/admin/test/reset-lineups', {
+        titlePrefix: workerPrefix,
+      });
+    }
   });
 
   test('chips the CG-present card AND the AI-only stub', async ({ page }) => {
