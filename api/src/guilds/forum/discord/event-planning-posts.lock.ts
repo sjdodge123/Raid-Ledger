@@ -37,6 +37,7 @@ import {
   setPlanningPostLocked,
   type PlanningSubjectKind,
 } from './event-planning-posts.queries';
+import { reopenedPostDueNow } from './event-planning-posts.lock.recheck';
 import { EventPlanningPostsService } from './event-planning-posts.service';
 import { EventPlanningSubjectPosts } from './event-planning-posts.subjects';
 import {
@@ -253,6 +254,7 @@ export class EventPlanningPostsLockSweep {
     if (state === 'open' || state === 'closed') return state;
     if (!this.client.isConnected()) return 'failed';
     if ((await this.flip(state, now)) !== 'ok') return 'failed';
+    if (await this.relockIfDue(state)) return 'closed';
     await this.afterReopen(state);
     return 'open';
   }
@@ -265,10 +267,23 @@ export class EventPlanningPostsLockSweep {
   private async apply(row: RegistryLockChange, now: Date): Promise<boolean> {
     const res = await this.flip(row, now);
     if (res === 'ok' && !row.readOnly) {
+      if (await this.relockIfDue(row)) return true;
       await this.afterReopen(row);
       if (row.subjectKind === 'event') await this.pings.schedule(row.subjectId);
     }
     return res !== 'failed';
+  }
+
+  /**
+   * ROK-2434 finding 2: a reopen selected before a bind can land after the
+   * bind hook made the post due. Re-read it once the reopen is recorded and
+   * lock it again at once if it is due now (a failed relock leaves it
+   * unlocked + due, so the next tick locks it). True when it was due.
+   */
+  private async relockIfDue(row: RegistryLockChange): Promise<boolean> {
+    if (!(await reopenedPostDueNow(this.db, row.postId))) return false;
+    await this.flip({ ...row, readOnly: true }, new Date());
+    return true;
   }
 
   /**

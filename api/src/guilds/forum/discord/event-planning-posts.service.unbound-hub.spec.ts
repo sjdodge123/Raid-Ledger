@@ -16,6 +16,7 @@ import {
   setPlanningPostClosesAt,
   type PlanningEventSource,
 } from './event-planning-posts.queries';
+import { setPlanningPostClosesAtIfOnPath } from './event-planning-posts.closes-at.guard';
 import {
   EventPlanningPostsService,
   planningEventClosesAt,
@@ -27,6 +28,11 @@ jest.mock('./event-planning-posts.queries', () => ({
   findLivePlanningPost: jest.fn(),
   findPlanningEvent: jest.fn(),
   setPlanningPostClosesAt: jest.fn(),
+}));
+// ROK-2434: a future closes_at goes through the on-path guard (its own spec).
+jest.mock('./event-planning-posts.closes-at.guard', () => ({
+  ...jest.requireActual<object>('./event-planning-posts.closes-at.guard'),
+  setPlanningPostClosesAtIfOnPath: jest.fn(() => Promise.resolve(true)),
 }));
 
 const HOUR = 3_600_000;
@@ -89,10 +95,11 @@ describe('ROK-2419 syncEvent of a hub-tagged event', () => {
     jest.mocked(findLivePlanningPost).mockResolvedValue(post({}));
     jest.mocked(findPlanningEvent).mockResolvedValue(ev);
     await service().svc.syncEvent(7);
-    expect(setPlanningPostClosesAt).toHaveBeenCalledWith(
+    expect(setPlanningPostClosesAtIfOnPath).toHaveBeenCalledWith(
       expect.anything(),
       1,
       planningEventClosesAt(ev),
+      expect.any(Date),
     );
   });
 
@@ -122,10 +129,11 @@ describe('ROK-2419 F3 ensureEventPost back on the fallback', () => {
     const ref = await svc.ensureEventPost(7);
     expect(ref).toEqual({ postId: 1, forumId: 3, discordThreadId: '900' });
     expect(create).not.toHaveBeenCalled();
-    expect(setPlanningPostClosesAt).toHaveBeenCalledWith(
+    expect(setPlanningPostClosesAtIfOnPath).toHaveBeenCalledWith(
       expect.anything(),
       1,
       planningEventClosesAt(ev),
+      expect.any(Date),
     );
   });
 

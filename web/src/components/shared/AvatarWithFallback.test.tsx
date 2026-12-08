@@ -27,6 +27,14 @@ describe('AvatarWithFallback (ROK-1714)', () => {
         ).toBe(NEW_URL);
     });
 
+    it('paints the initials one tier louder than muted so the disc clears AA on overlay (ROK-2445)', () => {
+        render(<AvatarWithFallback avatarUrl={null} username="celeste" />);
+
+        const disc = screen.getByText('C');
+        expect(disc.className, 'initials fallback text tier').toContain('text-secondary');
+        expect(disc.className, 'muted on overlay misses AA in 8 themes').not.toContain('text-muted');
+    });
+
     it('falls back to initials when a resolved user avatar fails to load', () => {
         render(<AvatarWithFallback user={{ avatar: DEAD_URL }} username="zed" />);
 

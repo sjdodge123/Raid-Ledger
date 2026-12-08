@@ -63,7 +63,7 @@ function AvatarButton({ avatarUrl, username, isOpen, onClick }: {
             aria-label={username} aria-expanded={isOpen} aria-haspopup="true" data-testid="user-menu-trigger">
             {avatarUrl
                 ? <img src={avatarUrl} alt={username} className="w-8 h-8 rounded-full bg-overlay" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                : <div className="w-8 h-8 rounded-full bg-overlay flex items-center justify-center text-xs font-semibold text-muted">{username.charAt(0).toUpperCase()}</div>}
+                : <div className="w-8 h-8 rounded-full bg-overlay flex items-center justify-center text-xs font-semibold text-secondary">{username.charAt(0).toUpperCase()}</div>}
             {/* Below lg the name takes no width (ROK-1875: the 768px header row); the button's aria-label keeps it named.
                 Not sr-only + lg:not-sr-only — index.css's unlayered .sr-only beats Tailwind's layered utility. */}
             {/* ROK-2030: capped + truncated so a long (up to 32-char) username can't push the ≥1024px header row wider than the viewport. */}
@@ -141,7 +141,7 @@ function ImpersonateUserItem({ user, onSelect }: { user: ImpersonateUser; onSele
                 ? <img src={impAvatar.url} alt={user.username} className="w-5 h-5 rounded-full bg-faint object-cover"
                     onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }} />
                 : null}
-            <div className={`w-5 h-5 rounded-full bg-faint flex items-center justify-center text-[10px] font-semibold text-muted ${impAvatar.url ? 'hidden' : ''}`}>
+            <div className={`w-5 h-5 rounded-full bg-faint flex items-center justify-center text-[10px] font-semibold text-secondary ${impAvatar.url ? 'hidden' : ''}`}>
                 {user.username.charAt(0).toUpperCase()}
             </div>
             {user.username}

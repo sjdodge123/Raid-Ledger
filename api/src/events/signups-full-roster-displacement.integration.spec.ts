@@ -7,8 +7,8 @@
  * roster the bumped player goes to the bench and gets exactly one
  * `tentative_displaced` notification (operator ruling 2026-10-04, Q1).
  *
- * Distinct from A7 in signups-allocation.integration.spec.ts, whose config
- * omits `flex` (capacity 8) so its roster is never full.
+ * Distinct from A7 in signups-allocation.integration.spec.ts, whose roster
+ * (capacity 3) is never filled before the displacement.
  */
 import { and, eq } from 'drizzle-orm';
 import * as schema from '../drizzle/schema';
@@ -27,7 +27,7 @@ import {
   getAllRosterAssignments,
 } from './signups.integration.spec-helpers';
 
-/** Capacity exactly 5 — `flex: 0` is explicit (omitting it defaults to 5). */
+/** Capacity exactly 5 — `flex: 0` is explicit (an unset flex is 0 too, ROK-2435). */
 const FULL_CONFIG = { type: 'mmo', tank: 1, healer: 1, dps: 3, flex: 0 };
 
 interface Member {

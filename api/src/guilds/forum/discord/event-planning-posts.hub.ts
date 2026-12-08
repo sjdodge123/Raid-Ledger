@@ -2,8 +2,10 @@
  * ROK-2419 — whether a subject's hub lets it post in the event-planning
  * forum. A hub with no bound forum is handled like no hub (operator ruling
  * 2026-12-07); a bound hub keeps its own route; a hidden, archived or
- * missing hub never posts there (F1 / Q4). Read now, every time: a bind or
- * hide applies at the subject's next lifecycle emit (Q1, no hook).
+ * missing hub never posts there (F1 / Q4). Read now, every time. Binding a
+ * forum closes the hub's live registry posts at once
+ * (`EventPlanningBindClose`, ROK-2434); a hide, and an unbind's fallback,
+ * still apply at the subject's next lifecycle emit.
  */
 import { sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
