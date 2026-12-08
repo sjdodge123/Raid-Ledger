@@ -12,7 +12,8 @@
  * - departed → refused with an ephemeral message, the row untouched (buttons
  *   and the role select menu alike);
  * - an ended event → refused before any of the above;
- * - a DM announcing a start the event no longer has → refused (ROK-2435).
+ * - a DM announcing a start the event no longer has → refused with the
+ *   current start and the event page (ROK-2435), also after a delay.
  */
 import { and, eq } from 'drizzle-orm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -29,7 +30,10 @@ import {
 } from '../discord-bot.constants';
 import { EmbedSyncQueueService } from '../queues/embed-sync.queue';
 import { RESCHEDULE_DEPARTED_REPLY } from './reschedule-reactivation.helpers';
-import { RESCHEDULE_STALE_DM_REPLY } from './reschedule-response.stale-dm.helpers';
+import { EventsService } from '../../events/events.service';
+import { SettingsService } from '../../settings/settings.service';
+import { eventPageUrl } from '../../calendar-sync/write/calendar-write-copy.helpers';
+import { buildStaleRescheduleDmReply } from './reschedule-response.stale-dm.helpers';
 import { RescheduleResponseListener } from './reschedule-response.listener';
 
 const TITLE = 'Reschedule Night';
@@ -365,6 +369,17 @@ async function startOf(eventId: number): Promise<Date> {
   return ev.duration[0];
 }
 
+/** The refusal a stale press on `eventId` must get: its CURRENT start. */
+async function staleReply(eventId: number): Promise<{ content: string }> {
+  const clientUrl = await testApp.app
+    .get(SettingsService)
+    .getTrustedClientUrl();
+  const url = clientUrl ? eventPageUrl(clientUrl, eventId) : null;
+  return {
+    content: buildStaleRescheduleDmReply(await startOf(eventId), url),
+  };
+}
+
 describe('reschedule Confirm / Tentative on an out-of-date DM (ROK-2435)', () => {
   it.each<[Button]>([['CONFIRM'], ['TENTATIVE']])(
     '%s on a DM announcing an earlier time is refused; the row is untouched',
@@ -376,9 +391,7 @@ describe('reschedule Confirm / Tentative on an out-of-date DM (ROK-2435)', () =>
 
       const editReply = await press(button, eventId, m.discordId, staleStart);
 
-      expect(editReply).toHaveBeenCalledWith({
-        content: RESCHEDULE_STALE_DM_REPLY,
-      });
+      expect(editReply).toHaveBeenCalledWith(await staleReply(eventId));
       const after = await readRow(row.id);
       expect(after.status).toBe('signed_up');
       expect(after.confirmationStatus).toBe('pending');
@@ -399,10 +412,34 @@ describe('reschedule Confirm / Tentative on an out-of-date DM (ROK-2435)', () =>
       staleStart,
     );
 
-    expect(editReply).toHaveBeenCalledWith({
-      content: RESCHEDULE_STALE_DM_REPLY,
-    });
+    expect(editReply).toHaveBeenCalledWith(await staleReply(eventId));
     expect((await readRow(row.id)).status).toBe('declined');
+  });
+
+  it('a press on the reschedule DM after a delay names the delayed start', async () => {
+    const m = await linkedMember();
+    const eventId = await newEvent();
+    const row = await seedRow(eventId, m, 'signed_up', 'pending');
+    const events = testApp.app.get(EventsService);
+    const adminId = testApp.seed.adminUser.id;
+    const rescheduled = new Date((await startOf(eventId)).getTime() + 2 * HOUR);
+    await events.reschedule(eventId, adminId, true, {
+      startTime: rescheduled.toISOString(),
+      endTime: new Date(rescheduled.getTime() + 3 * HOUR).toISOString(),
+    });
+    await events.delayEvent(eventId, 15, adminId, true);
+    const delayed = await startOf(eventId);
+    expect(delayed.getTime()).toBe(rescheduled.getTime() + 15 * 60 * 1000);
+
+    const editReply = await press('CONFIRM', eventId, m.discordId, rescheduled);
+
+    const unix = Math.floor(delayed.getTime() / 1000);
+    expect(editReply).toHaveBeenCalledWith(await staleReply(eventId));
+    expect(editReply.mock.calls[0]?.[0]).toEqual({
+      content: expect.stringContaining(`<t:${unix}:F>`),
+    });
+    expect(editReply.mock.calls[0]?.[0]?.content).not.toMatch(/newest/i);
+    expect((await readRow(row.id)).confirmationStatus).toBe('pending');
   });
 
   it('Confirm on the DM announcing the current start still confirms', async () => {

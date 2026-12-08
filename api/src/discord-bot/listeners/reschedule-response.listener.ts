@@ -196,7 +196,9 @@ export class RescheduleResponseListener {
       await i.editReply({ content: LFG_BLOCKED_REPLY });
       return;
     }
-    if (await replyIfStaleRescheduleDm(i, v.event)) return; // ROK-2435
+    if (await replyIfStaleRescheduleDm(i, v.event, this.settingsService)) {
+      return; // ROK-2435
+    }
     const ctx = {
       deps: this.deps,
       interaction: i,
