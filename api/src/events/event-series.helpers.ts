@@ -19,6 +19,7 @@ import {
   resetSignupConfirmations,
 } from './event-lifecycle.helpers';
 import { buildUpdateData } from './event-update.helpers';
+import { assertEventGameChangeAllowed } from './event-game-eligibility';
 import {
   signalResetAborted,
   signalResetLanded,
@@ -82,6 +83,29 @@ export async function resolveTargetEvents(
   return findSeriesEvents(db, anchor.recurrenceGroupId, fromStart);
 }
 
+/**
+ * The series targets, after the ROK-2431 hidden/banned game-change rule.
+ * `buildUpdateForTarget` writes `dto.gameId` onto EVERY target, so the game
+ * counts as unchanged only when every target already has it (the web sends
+ * the series' game back on a title-only edit). If one occurrence was moved to
+ * another game, sending a hidden/banned game would move it onto that game,
+ * so the edit is refused like any other move to such a game.
+ */
+async function resolveCheckedTargets(
+  db: PostgresJsDatabase<typeof schema>,
+  anchor: Parameters<typeof resolveTargetEvents>[1],
+  scope: SeriesScope,
+  dto: UpdateEventDto,
+): ReturnType<typeof resolveTargetEvents> {
+  const targets = await resolveTargetEvents(db, anchor, scope);
+  await assertEventGameChangeAllowed(
+    db,
+    targets.map((e) => e.gameId),
+    dto.gameId,
+  );
+  return targets;
+}
+
 /** Updates series events within a transaction. Returns affected IDs. */
 export async function updateSeriesEvents(
   db: PostgresJsDatabase<typeof schema>,
@@ -94,7 +118,7 @@ export async function updateSeriesEvents(
 ): Promise<number[]> {
   const anchor = await findExistingOrThrow(db, id);
   assertOwnerOrAdmin(anchor, userId, isAdmin, 'update');
-  const targets = await resolveTargetEvents(db, anchor, scope);
+  const targets = await resolveCheckedTargets(db, anchor, scope, dto);
   const timeDelta = dto.startTime
     ? computeTimeDelta(anchor.duration[0], dto.startTime)
     : null;
