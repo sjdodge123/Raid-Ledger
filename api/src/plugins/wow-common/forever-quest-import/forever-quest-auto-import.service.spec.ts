@@ -279,6 +279,28 @@ describe('ForeverQuestAutoImportService kicks (ROK-2162)', () => {
   });
 });
 
+describe('ForeverQuestAutoImportService while blizzard is off (ROK-2446)', () => {
+  it('startIfEmpty reads neither the import report nor the overlay table', async () => {
+    active = false;
+    const svc = await build();
+    await expect(svc.startIfEmpty()).resolves.toBe(false);
+    expect(importer.getStatus).not.toHaveBeenCalled();
+    expect(db.select).not.toHaveBeenCalled();
+    expect(importer.start).not.toHaveBeenCalled();
+  });
+
+  it('the boot kick and both save kicks read nothing', async () => {
+    active = false;
+    const svc = await buildHttp();
+    svc.handleBlizzardKeysSaved();
+    svc.handleForeverConfigSaved();
+    await flush();
+    expect(importer.getStatus).not.toHaveBeenCalled();
+    expect(db.select).not.toHaveBeenCalled();
+    expect(importer.start).not.toHaveBeenCalled();
+  });
+});
+
 describe('ForeverQuestAutoImportService retry floor (ROK-2162 review m1/m2)', () => {
   it.each([
     ['auto-empty', 30 * MINUTE],

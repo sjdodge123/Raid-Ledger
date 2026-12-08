@@ -120,14 +120,6 @@ const ALLOWLIST: ScheduleAllowlist = {
   'plugins/twitch/twitch.module.ts#TwitchModule.onModuleInit': host('twitch'),
 
   // ---- Real gaps (ROK-2436; TECH-DEBT-BACKLOG 2026-12-08) ----
-  // kick → startIfEmpty reads the import report and the overlay table (:139, :201)
-  // BEFORE tryStart → canRun (:196); only the import run itself is gated.
-  'plugins/wow-common/forever-quest-import/forever-quest-auto-import.service.ts#ForeverQuestAutoImportService.onApplicationBootstrap':
-    {
-      plugin: 'blizzard',
-      reason:
-        'gap: reads the import report and overlay table at boot while blizzard is off',
-    },
   'plugins/ai/ai-chat/ai-chat.service.ts#AiChatService.onModuleInit': {
     plugin: 'ai',
     reason: 'gap: starts the in-memory session sweep timer while ai is off',
