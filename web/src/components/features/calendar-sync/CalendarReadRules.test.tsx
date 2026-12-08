@@ -102,14 +102,24 @@ describe('K2 phone switches', () => {
         expect(writes.puts).toEqual([]);
     });
 
-    it('read off: both switches off; turning one on PATCHes enabled:true, then PUTs that mode', async () => {
+    it('read off: both switches off; turning one on PUTs that mode, then PATCHes enabled:true', async () => {
         renderWith({ read: { enabled: false, calendarIds: [] } }, 'both');
         const writes = recordWrites();
         const hours = await screen.findByRole('switch', { name: R.hours.aria });
         expect(hours).toHaveAttribute('aria-checked', 'false');
         fireEvent.click(hours);
-        await waitFor(() => expect(writes.puts).toEqual([{ mode: 'hours' }]));
-        expect(writes.patches).toEqual([{ read: { enabled: true } }]);
+        await waitFor(() => expect(writes.patches).toEqual([{ read: { enabled: true } }]));
+        expect(writes.puts).toEqual([{ mode: 'hours' }]);
+    });
+
+    it('ROK-2447: read off, a failed mode PUT sends no enable PATCH, so reading stays off', async () => {
+        renderWith({ read: { enabled: false, calendarIds: [] } }, 'both');
+        const writes = recordWrites();
+        server.use(calendarReadErrorHandlers.settingsFailed());
+        fireEvent.click(await screen.findByRole('switch', { name: R.hours.aria }));
+        expect(await screen.findByTestId('calendar-read-error')).toHaveTextContent(R.saveFailed);
+        expect(writes.patches).toEqual([]);
+        await waitFor(() => expect(screen.getByRole('switch', { name: R.hours.aria })).toHaveAttribute('aria-checked', 'false'));
     });
 });
 

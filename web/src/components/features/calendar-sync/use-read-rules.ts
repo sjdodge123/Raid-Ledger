@@ -75,8 +75,8 @@ export function useReadSaving(): boolean {
 
 /**
  * The page-level mode control. One readable account: "on" = it reads, and a
- * `ReadChange` PATCHes read on/off first (the mode only counts once reading
- * is on), then PUTs the mode. Two or more (`multi`): it only PUTs the mode,
+ * `ReadChange` PUTs the mode first, then PATCHes read on/off, so a failed PUT
+ * leaves reading as it was (ROK-2447). Two or more (`multi`): it only PUTs the mode,
  * shows as on, and never touches per-account on/off (cards own that).
  */
 export function useReadMode(readable: readonly CalendarConnection[], mode: CalendarReadMode) {
@@ -89,6 +89,9 @@ export function useReadMode(readable: readonly CalendarConnection[], mode: Calen
     const putMode = (next: CalendarReadMode | undefined): void => {
         if (next) setMode.mutate(next, { onError });
     };
+    const putModeFirst = async (next: CalendarReadMode | undefined): Promise<void> => {
+        if (next) await setMode.mutateAsync(next);
+    };
     const choose = (next: CalendarReadMode | null): void => {
         setFailed(false);
         if (multi) {
@@ -98,8 +101,11 @@ export function useReadMode(readable: readonly CalendarConnection[], mode: Calen
         const change = readChangeFor(next, mode, enabled);
         const on = change.enabled;
         if (on === undefined) return putMode(change.mode);
-        const writes = enabledTargets(readable, on).map((c) => setEnabled.mutateAsync({ id: c.id, enabled: on }));
-        void Promise.all(writes).then(() => putMode(change.mode), onError);
+        // ROK-2447: the mode first, so a failed PUT sends no on/off PATCH (the server never reads
+        // with the old mode while the page shows an error).
+        void putModeFirst(change.mode)
+            .then(() => Promise.all(enabledTargets(readable, on).map((c) => setEnabled.mutateAsync({ id: c.id, enabled: on }))))
+            .catch(onError);
     };
     return { choose, failed, busy: useReadSaving(), enabled, multi };
 }
