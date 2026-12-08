@@ -7,6 +7,7 @@ import {
   HttpCode,
   Param,
   ParseIntPipe,
+  Post,
   Put,
   Query,
   Request,
@@ -14,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type {
+  HubForumDiscordBindJob,
   HubForumDiscordChannelOptions,
   HubForumDiscordPreflight,
   HubForumDiscordStatus,
@@ -23,6 +25,7 @@ import { GuildEditorGuard } from '../../guild-editor.guard';
 import { GuildLeaderGuard } from '../../guild-leader.guard';
 import { HubKindActiveGuard } from '../../hub-kind-active.guard';
 import { HubForumDiscordService } from './hub-forum-discord.service';
+import { HubForumDiscordBindJobs } from './hub-forum-discord-bind-jobs';
 
 const jwt = AuthGuard('jwt');
 const NO_STORE = 'private, no-store';
@@ -37,7 +40,10 @@ const Id = (): ParameterDecorator => Param('id', ParseIntPipe);
 @Controller('guilds/:id/forum-discord')
 @UseGuards(HubKindActiveGuard)
 export class HubForumDiscordController {
-  constructor(private readonly service: HubForumDiscordService) {}
+  constructor(
+    private readonly service: HubForumDiscordService,
+    private readonly jobs: HubForumDiscordBindJobs,
+  ) {}
 
   /** The hub's binding, or `{ binding: null }`. */
   @Get()
@@ -63,7 +69,35 @@ export class HubForumDiscordController {
     return this.service.preflight(id);
   }
 
-  /** Bind: `{ mode, channelId?, target?, name?, ack: true }`. */
+  /**
+   * ROK-2432 — start binding: `{ mode, channelId?, target?, name?, ack }`.
+   * Refusals checkable up front answer as before (400/409/503, plus 409
+   * `FORUM_DISCORD_BIND_RUNNING`); otherwise 202 + the running job.
+   */
+  @Post('bind')
+  @HttpCode(202)
+  @UseGuards(jwt, GuildLeaderGuard)
+  startBind(
+    @Request() req: AuthenticatedRequest,
+    @Id() id: number,
+    @Body() body: unknown,
+  ): Promise<HubForumDiscordBindJob> {
+    return this.jobs.start(req.user, id, body);
+  }
+
+  /** ROK-2432 — the bind job's progress; `idle` when none. */
+  @Get('bind')
+  @UseGuards(jwt, GuildLeaderGuard)
+  @Header('Cache-Control', NO_STORE)
+  bindJob(@Id() id: number): HubForumDiscordBindJob {
+    return this.jobs.get(id);
+  }
+
+  /**
+   * Bind and wait for the result.
+   * @deprecated ROK-2432 — use `POST bind` + `GET bind`. Runs on the same
+   * job (so it 409s while one runs); kept for stale bundles and old specs.
+   */
   @Put()
   @UseGuards(jwt, GuildLeaderGuard)
   bind(
@@ -71,7 +105,7 @@ export class HubForumDiscordController {
     @Id() id: number,
     @Body() body: unknown,
   ): Promise<HubForumDiscordStatus> {
-    return this.service.bind(req.user, id, body);
+    return this.jobs.run(req.user, id, body);
   }
 
   /** Unlink; `?deleteForum=true` also deletes an unshared bot-made forum. */
@@ -82,6 +116,8 @@ export class HubForumDiscordController {
     @Id() id: number,
     @Query('deleteForum') deleteForum?: string,
   ): Promise<void> {
+    this.jobs.assertNotRunning(id); // ROK-2432 A9: never undo a bind mid-run
     await this.service.unbind(id, deleteForum === 'true');
+    this.jobs.drop(id);
   }
 }

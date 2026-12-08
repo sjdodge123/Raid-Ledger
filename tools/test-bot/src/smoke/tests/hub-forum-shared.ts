@@ -18,6 +18,7 @@
  */
 import { ChannelType, type ForumChannel } from "discord.js";
 import { getGuild } from "../../client.js";
+import { pollForCondition } from "../../helpers/polling.js";
 import type { ApiClient } from "../api.js";
 import { SmokeAssertionError } from "../assert.js";
 import { isStaleSharedForum, sharedForumName } from "../shared-forum-name.js";
@@ -31,6 +32,42 @@ export interface SharedHubForum {
   hub: number;
   gameId: number;
   users: unknown;
+}
+
+/** ROK-2432 — the slice of `HubForumDiscordBindJob` a smoke reads. */
+interface BindJob<R> {
+  state: string;
+  step: string | null;
+  error: { code: string; message: string } | null;
+  result: R | null;
+}
+
+/** Webhook creation alone can take ~60-78s on the shared guild (ROK-2337). */
+const BIND_CEILING_MS = 120_000;
+
+/**
+ * ROK-2432 — bind a hub's forum through the job API: `POST …/bind` (202),
+ * then poll `GET …/bind` until the job leaves `running` (no sleeps). Returns
+ * the job's `result` (the `GET forum-discord` body); a failed job or a job
+ * still running at the ceiling fails naming its error or last step.
+ */
+export async function bindHubForum<R>(
+  api: Pick<ApiClient, "post" | "get">,
+  hubId: number,
+  body: object,
+): Promise<R> {
+  const path = `/guilds/${String(hubId)}/forum-discord/bind`;
+  let job = await api.post<BindJob<R>>(path, body);
+  try {
+    job = await pollForCondition(async () => {
+      job = await api.get<BindJob<R>>(path);
+      return job.state === "running" ? null : job;
+    }, BIND_CEILING_MS);
+  } catch {
+    fail(`POST ${path}: still running after ${BIND_CEILING_MS / 1000}s at step ${String(job.step)}`, job);
+  }
+  if (job.state !== "done" || job.result === null) fail(`POST ${path}: bind job ended ${job.state}`, job.error ?? job);
+  return job.result;
 }
 
 let pending: Promise<SharedHubForum> | null = null;
@@ -69,7 +106,7 @@ async function create(ctx: TestContext): Promise<SharedHubForum> {
   if (typeof seeded.guildId !== "number") fail("seed-guild: no guildId", seeded);
   if (typeof seeded.gameId !== "number") fail("seed-guild: no gameId", seeded);
   made.hub = seeded.guildId;
-  await ctx.api.put(`/guilds/${String(made.hub)}/forum-discord`, { mode: "existing", channelId: forum.id, ack: true });
+  await bindHubForum(ctx.api, made.hub, { mode: "existing", channelId: forum.id, ack: true });
   return { forum, hub: seeded.guildId, gameId: seeded.gameId, users: seeded.users };
 }
 

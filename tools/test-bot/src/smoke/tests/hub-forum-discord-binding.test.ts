@@ -19,6 +19,7 @@ import { getGuild } from "../../client.js";
 import { pollForCondition } from "../../helpers/polling.js";
 import { SmokeAssertionError } from "../assert.js";
 import type { SmokeTest, TestContext } from "../types.js";
+import { bindHubForum } from "./hub-forum-shared.js";
 
 const SEED_GUILD = "/admin/test/wow/seed-guild";
 const TIMEOUT_MS = 30_000;
@@ -59,8 +60,8 @@ async function seedHub(ctx: TestContext, name: string, made: Made): Promise<numb
 }
 
 async function bind(ctx: TestContext, hubId: number, body: object): Promise<Binding> {
-  const res = await ctx.api.put<Status>(route(hubId), { ...body, ...ACK });
-  if (!res.binding) fail(`PUT ${route(hubId)}: expected a binding`, res);
+  const res = await bindHubForum<Status>(ctx.api, hubId, { ...body, ...ACK });
+  if (!res.binding) fail(`POST ${route(hubId)}/bind: expected a binding`, res);
   return res.binding;
 }
 

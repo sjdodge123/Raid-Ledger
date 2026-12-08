@@ -36,6 +36,7 @@ import { EventPlanningForumAdminController } from './event-planning-forum.admin.
 import { HubForumDiscordService } from './hub-forum-discord.service';
 import { HubForumDiscordDecor } from './hub-forum-discord-decor.apply';
 import { HubForumBindLock } from './hub-forum-discord.bind-lock';
+import { HubForumDiscordBindJobs } from './hub-forum-discord-bind-jobs';
 import { HubForumDiscordDecorBackfill } from './hub-forum-discord-decor.backfill';
 import { ForumStarterBackfill } from './forum-starter.backfill';
 import { EventPlanningForumRename } from './event-planning-forum.rename';
@@ -106,6 +107,7 @@ import { EventRosterRoleService } from './event-roster-role.service';
     HubForumDiscordGateway,
     HubForumBindLock,
     HubForumDiscordService,
+    HubForumDiscordBindJobs,
     HubForumDiscordOutboundGateway,
     // ROK-2292 D4: the bot's embed editor resolves this token lazily.
     ForumStarterEditor,

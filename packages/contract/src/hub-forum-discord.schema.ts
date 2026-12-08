@@ -164,3 +164,78 @@ export const HubForumDiscordPreflightSchema = z
 export type HubForumDiscordPreflight = z.infer<
   typeof HubForumDiscordPreflightSchema
 >;
+
+/*
+ * ROK-2432 — the bind runs as a job: `POST /guilds/:id/forum-discord/bind`
+ * answers 202 with the running job at once, `GET …/bind` reports progress.
+ * The old synchronous `PUT /guilds/:id/forum-discord` stays (deprecated).
+ */
+
+/** Code of the 409 while a bind job runs for the hub (POST, PUT, DELETE). */
+export const HUB_FORUM_DISCORD_BIND_RUNNING = "FORUM_DISCORD_BIND_RUNNING";
+/** Job error code when Discord was too slow to create the forum webhook. */
+export const HUB_FORUM_DISCORD_WEBHOOK_TIMEOUT = "FORUM_DISCORD_WEBHOOK_TIMEOUT";
+
+/** `idle` = no job since boot (or the last one expired after 15 min). */
+export const HubForumDiscordBindStateSchema = z.enum([
+  "idle",
+  "running",
+  "done",
+  "failed",
+]);
+export type HubForumDiscordBindState = z.infer<
+  typeof HubForumDiscordBindStateSchema
+>;
+
+/** Progress: `queued` = waiting on another bind in the same Discord server. */
+export const HubForumDiscordBindStepSchema = z.enum([
+  "queued",
+  "forum",
+  "tags",
+  "webhook",
+  "saving",
+  "posts",
+]);
+export type HubForumDiscordBindStep = z.infer<
+  typeof HubForumDiscordBindStepSchema
+>;
+
+/** Why a job failed: the code the synchronous PUT would have answered. */
+export const HubForumDiscordBindErrorSchema = z
+  .object({
+    /** `FORUM_DISCORD_*`, `DISCORD_BOT_OFFLINE`, `FORUM_DISCORD_WEBHOOK_TIMEOUT`, `INTERNAL`. */
+    code: z.string(),
+    message: z.string(),
+    /** `FORUM_DISCORD_MISSING_PERMS` only: the permissions the bot lacks. */
+    missing: z.array(z.string()).optional(),
+  })
+  .strict();
+export type HubForumDiscordBindError = z.infer<
+  typeof HubForumDiscordBindErrorSchema
+>;
+
+/** `GET …/forum-discord/bind` and the 202 of `POST …/bind`. */
+export const HubForumDiscordBindJobSchema = z
+  .object({
+    state: HubForumDiscordBindStateSchema,
+    /** null unless `running`. */
+    step: HubForumDiscordBindStepSchema.nullable(),
+    startedAt: isoDate.nullable(),
+    finishedAt: isoDate.nullable(),
+    /** Only when `failed`. */
+    error: HubForumDiscordBindErrorSchema.nullable(),
+    /** Only when `done`: the same body `GET forum-discord` returns. */
+    result: HubForumDiscordStatusSchema.nullable(),
+  })
+  .strict();
+export type HubForumDiscordBindJob = z.infer<typeof HubForumDiscordBindJobSchema>;
+
+/** The 409 body while a bind job runs for the hub; carries the job. */
+export const HubForumDiscordBindConflictSchema = z.object({
+  message: z.string(),
+  code: z.literal(HUB_FORUM_DISCORD_BIND_RUNNING),
+  job: HubForumDiscordBindJobSchema,
+});
+export type HubForumDiscordBindConflict = z.infer<
+  typeof HubForumDiscordBindConflictSchema
+>;
