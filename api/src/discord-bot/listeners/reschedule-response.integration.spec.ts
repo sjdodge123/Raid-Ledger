@@ -11,7 +11,8 @@
  * - a guest's declined / roached-out row stores what the member path stores;
  * - departed → refused with an ephemeral message, the row untouched (buttons
  *   and the role select menu alike);
- * - an ended event → refused before any of the above.
+ * - an ended event → refused before any of the above;
+ * - a DM announcing a start the event no longer has → refused (ROK-2435).
  */
 import { and, eq } from 'drizzle-orm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -28,6 +29,7 @@ import {
 } from '../discord-bot.constants';
 import { EmbedSyncQueueService } from '../queues/embed-sync.queue';
 import { RESCHEDULE_DEPARTED_REPLY } from './reschedule-reactivation.helpers';
+import { RESCHEDULE_STALE_DM_REPLY } from './reschedule-response.stale-dm.helpers';
 import { RescheduleResponseListener } from './reschedule-response.listener';
 
 const TITLE = 'Reschedule Night';
@@ -131,19 +133,24 @@ async function readRow(id: number): Promise<SignupRow> {
 
 type Button = 'CONFIRM' | 'TENTATIVE';
 
-/** Press a reschedule DM button as `discordId`; returns the reply mock. */
+/**
+ * Press a reschedule DM button as `discordId`; returns the reply mock. With
+ * `announced`, the DM's embed is stamped with that start (ROK-2435).
+ */
 async function press(
   button: Button,
   eventId: number,
   discordId: string,
+  announced?: Date,
 ): Promise<jest.Mock> {
   const editReply = jest.fn().mockResolvedValue(undefined);
+  const embeds = announced ? [{ timestamp: announced.toISOString() }] : [];
   const interaction = {
     customId: `${RESCHEDULE_BUTTON_IDS[button]}:${eventId}`,
     user: { id: discordId, username: 'presser' },
     deferReply: jest.fn().mockResolvedValue(undefined),
     editReply,
-    message: { embeds: [], components: [], edit: jest.fn() },
+    message: { embeds, components: [], edit: jest.fn() },
   } as never;
   await listener['handleButtonInteraction'](interaction);
   return editReply;
@@ -343,5 +350,87 @@ describe('reschedule Confirm on an ended event', () => {
     });
     expect((await readRow(row.id)).status).toBe('declined');
     expect(updates).toEqual([]);
+  });
+});
+
+/** The event's current start. */
+async function startOf(eventId: number): Promise<Date> {
+  const [ev] = nonEmpty(
+    await testApp.db
+      .select({ duration: schema.events.duration })
+      .from(schema.events)
+      .where(eq(schema.events.id, eventId)),
+    `event ${eventId}`,
+  );
+  return ev.duration[0];
+}
+
+describe('reschedule Confirm / Tentative on an out-of-date DM (ROK-2435)', () => {
+  it.each<[Button]>([['CONFIRM'], ['TENTATIVE']])(
+    '%s on a DM announcing an earlier time is refused; the row is untouched',
+    async (button) => {
+      const m = await linkedMember();
+      const eventId = await newEvent();
+      const row = await seedRow(eventId, m, 'signed_up', 'pending');
+      const staleStart = new Date((await startOf(eventId)).getTime() - HOUR);
+
+      const editReply = await press(button, eventId, m.discordId, staleStart);
+
+      expect(editReply).toHaveBeenCalledWith({
+        content: RESCHEDULE_STALE_DM_REPLY,
+      });
+      const after = await readRow(row.id);
+      expect(after.status).toBe('signed_up');
+      expect(after.confirmationStatus).toBe('pending');
+      expect(updates).toEqual([]);
+    },
+  );
+
+  it('a declined guest row stays declined on a stale Confirm', async () => {
+    const guest = newGuest();
+    const eventId = await newEvent();
+    const row = await seedRow(eventId, guest, 'declined');
+    const staleStart = new Date((await startOf(eventId)).getTime() + HOUR);
+
+    const editReply = await press(
+      'CONFIRM',
+      eventId,
+      guest.discordId,
+      staleStart,
+    );
+
+    expect(editReply).toHaveBeenCalledWith({
+      content: RESCHEDULE_STALE_DM_REPLY,
+    });
+    expect((await readRow(row.id)).status).toBe('declined');
+  });
+
+  it('Confirm on the DM announcing the current start still confirms', async () => {
+    const m = await linkedMember();
+    const eventId = await newEvent();
+    const row = await seedRow(eventId, m, 'signed_up', 'pending');
+
+    const editReply = await press(
+      'CONFIRM',
+      eventId,
+      m.discordId,
+      await startOf(eventId),
+    );
+
+    expect(editReply).toHaveBeenCalledWith(confirmedReply);
+    expect((await readRow(row.id)).confirmationStatus).toBe('confirmed');
+  });
+
+  it('an ended event keeps the ended refusal even on a stale DM', async () => {
+    const m = await linkedMember();
+    const eventId = await newEvent('ended');
+    await seedRow(eventId, m, 'declined');
+    const staleStart = new Date((await startOf(eventId)).getTime() - HOUR);
+
+    const editReply = await press('CONFIRM', eventId, m.discordId, staleStart);
+
+    expect(editReply).toHaveBeenCalledWith({
+      content: EVENT_ENDED_SIGNUP_MESSAGE,
+    });
   });
 });
