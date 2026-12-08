@@ -65,13 +65,18 @@ export class TwitchLivePollService {
     return readLiveSnapshot(this.redis);
   }
 
+  /** DEL the live key: the inactive-plugin tick (ROK-2446) and runTick's own gates. */
+  async clearLiveSnapshot(): Promise<void> {
+    await this.redis.del(TWITCH_LIVE_KEY);
+  }
+
   async runTick(now: Date = new Date()): Promise<TwitchPollOutcome> {
     if (!this.registry.isActive(TWITCH_PLUGIN_ID)) {
-      await this.redis.del(TWITCH_LIVE_KEY);
+      await this.clearLiveSnapshot();
       return { status: 'inactive' };
     }
     if (!(await this.tokens.hasCredentials())) {
-      await this.redis.del(TWITCH_LIVE_KEY);
+      await this.clearLiveSnapshot();
       return { status: 'no-credentials' };
     }
     const lockValue = randomUUID();
