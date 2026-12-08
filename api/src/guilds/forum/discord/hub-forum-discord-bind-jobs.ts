@@ -141,9 +141,6 @@ export class HubForumDiscordBindJobs {
     const done = this.execute(job, actor, guildId, prepared);
     // P2-1: a POST never awaits `done`; observe it so a failure cannot
     // become an unhandledRejection. The map keeps the ORIGINAL promise.
-    done.catch(() =>
-      this.logger.warn(`bind hub ${guildId} failed: ${job.error?.code}`),
-    );
     const entry = { job, done };
     this.jobs.set(guildId, entry);
     return entry;
