@@ -7,6 +7,7 @@
  * vs. Missing Access (50001, retried; P3a). Discord is spied on; the
  * resolver is pinned to a fresh forum row per test, as in the ROK-2419 spec.
  */
+import { Logger } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { DiscordAPIError } from 'discord.js';
 import { and, eq } from 'drizzle-orm';
@@ -78,6 +79,7 @@ type Kind = 'event' | 'poll' | 'lineup';
 
 let ctx: DiscussionCtx;
 let forumId: number;
+let forumChannelId: string;
 let seq = 0;
 
 const app = () => ctx.posts.testApp.app;
@@ -101,6 +103,7 @@ function stubPlanning(): void {
 async function pinForum(): Promise<void> {
   const fake = stubForumGateway(ctx.posts.testApp);
   const channelId = fake.put({ tags: [] }).id;
+  forumChannelId = channelId;
   const [f] = nonEmpty(
     await db()
       .insert(schema.hubForumDiscordForums)
@@ -424,5 +427,35 @@ describe('ROK-2434 P3a — Discord gone vs. Missing Access after the hook', () =
     await lockSweep().sweepEvent(subjectId);
     expect(setReadOnly).toHaveBeenCalledWith(after.discordThreadId, true);
     expect((await row(postId)).discordLockedAt).not.toBeNull();
+  });
+});
+
+describe('ROK-2434 L1-I4 — a throwing bind hook never fails the bind', () => {
+  it('PUT bind succeeds, the binding row exists and the hook failure is logged', async () => {
+    const hub = await newHub(ctx.posts);
+    const { postId } = await withPost('event', hub);
+    const close = jest
+      .spyOn(hook(), 'closeForBoundHub')
+      .mockRejectedValue(new Error('db down'));
+    jest.spyOn(hook(), 'kickSweep').mockImplementation(() => undefined);
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const res = await ctx.posts.testApp.request
+      .put(`/guilds/${hub}/forum-discord`)
+      .set('Authorization', `Bearer ${ctx.tokens.admin}`)
+      .send({ mode: 'existing', channelId: forumChannelId, ack: true });
+    expect(res.status).toBe(200);
+    expect(close).toHaveBeenCalledWith(hub);
+    const bound = await db()
+      .select({ guildId: schema.hubForumDiscordBindings.guildId })
+      .from(schema.hubForumDiscordBindings)
+      .where(eq(schema.hubForumDiscordBindings.guildId, hub));
+    expect(bound).toEqual([{ guildId: hub }]);
+    expect(warn).toHaveBeenCalledWith(
+      `Planning bind close for hub ${String(hub)} failed: db down`,
+    );
+    // The hook did not run, so the post is still open (the sweep's job later).
+    expect((await row(postId)).discordLockedAt).toBeNull();
   });
 });
