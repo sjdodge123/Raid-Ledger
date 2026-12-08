@@ -195,7 +195,6 @@ export class HubForumDiscordBindJobs {
       `bind hub ${guildId} failed unexpectedly`,
       errorStack(err),
     );
-    Sentry.captureException(err, { tags: { hubForumBind: 'detached' } });
   }
 
   /** Lazy TTL: terminal jobs older than 15 min read back as `idle`. */
