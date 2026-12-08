@@ -29,6 +29,13 @@ export const TWITCH_UNLINK_TITLE = 'Unlink your Twitch account?';
 export const TWITCH_UNLINK_MESSAGE =
     'Your channel stays on your profile as an unverified link, and go-live announcements turn off.';
 
+/**
+ * The inline destructive text action (an underlined word inside a hint line) with its 44px
+ * touch target as a `pointer-coarse` overlay (design-system §2.5). Shared with the
+ * `/dev/design-system` example so the sample cannot drift from the shipped row.
+ */
+export const UNLINK_ACTION_CLASS = `inline font-medium text-secondary underline underline-offset-2 hover:text-foreground ${TOUCH_HIT_44}`;
+
 export function TwitchVerifyButton({ className }: { className?: string }): JSX.Element {
     const { start, isPending } = useTwitchVerifyStart();
     return (
@@ -56,7 +63,7 @@ function UnlinkAction(): JSX.Element {
     return (
         <>
             <Button variant="bare" onClick={() => void onUnlink()} disabled={unverify.isPending} data-testid="twitch-unlink"
-                className={`inline font-medium text-secondary underline underline-offset-2 hover:text-foreground ${TOUCH_HIT_44}`}>
+                className={UNLINK_ACTION_CLASS}>
                 Unlink
             </Button>
             {confirmDialog}

@@ -312,7 +312,7 @@ is no `font-light`.
   A dense control that must not grow its row takes the target as a transparent `::before` instead of a
   bigger box (ROK-2344, `icon-button-classes.ts`): `HIT_OVERLAY_44` always (`IconButton hitArea="overlay"`),
   `TOUCH_HIT_44` on `pointer: coarse` only — the event roster's name links, the `/games` card
-  player-count / owners badges and the Twitch row's inline "Unlink" text action (ROK-2411). The overlay spills (44px − control size) / 2 past each side (12px for
+  player-count / owners badges and the Twitch row's inline "Unlink" text action (ROK-2411; `UNLINK_ACTION_CLASS` in `plugins/twitch/twitch-verify-control.tsx` — a `Button variant="bare"` underlined `text-secondary` word inside a hint line, always behind `useConfirm`; sample: `/dev/design-system` → Primitives → "Inline text action — Unlink", ROK-2430). The overlay spills (44px − control size) / 2 past each side (12px for
   a 20px badge, 10px for a 24px name link). It must cover no neighbouring control: on `pointer-coarse`
   leave at least that spill as gap to a plain neighbour, and the sum of both spills between two
   overlaid neighbours (`/games` badge rows: `pointer-coarse:gap-y-6`; roster entries:
