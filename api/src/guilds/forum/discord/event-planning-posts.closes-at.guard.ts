@@ -5,10 +5,14 @@
  * written only while the subject's hub still lets it post in event-planning
  * (`hubAllowsPlanningPostSql`), in the same UPDATE. A closing value is
  * always allowed. Read committed: a guarded UPDATE that starts after the
- * binding commit writes nothing; one that started before holds the row lock,
- * so the hook's UPDATE re-checks after it and closes the row.
+ * binding commit writes nothing; one that locks the row first makes the
+ * hook's UPDATE re-check after it and close the row. The third case — its
+ * snapshot predates the binding but the hook's whole UPDATE commits before
+ * it reaches the row — writes anyway (EvalPlanQual re-checks the row, not
+ * the sub-selects' snapshot), so a written opening value is re-checked in a
+ * second statement, whose fresh snapshot sees the binding, and closed.
  */
-import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import * as schema from '../../../drizzle/schema';
 import { hubAllowsPlanningPostSql } from './event-planning-posts.hub';
@@ -66,5 +70,32 @@ export async function setPlanningPostClosesAtIfOnPath(
       ),
     )
     .returning({ id: posts.id });
-  return written.length > 0;
+  if (written.length === 0) return false;
+  await closeIfOffPath(db, postId, now);
+  return true;
+}
+
+/**
+ * Write-then-verify (ROK-2434 review MINOR-1): a NEW statement, so a new
+ * read-committed snapshot that sees a binding committed while the guarded
+ * write ran; closes the still-open post if its subject left the path.
+ */
+async function closeIfOffPath(
+  db: ForumDiscordDb,
+  postId: number,
+  now: Date,
+): Promise<void> {
+  await db
+    .update(posts)
+    .set({ closesAt: now })
+    .where(
+      and(
+        eq(posts.id, postId),
+        isNull(posts.discordDeletedAt),
+        or(isNull(posts.closesAt), gt(posts.closesAt, now)),
+        planningSubjectGuildWhere(
+          (g) => sql`not ${hubAllowsPlanningPostSql(g)}`,
+        ),
+      ),
+    );
 }

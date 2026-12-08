@@ -5,7 +5,7 @@
  * The race itself is proven against a real DB in the bind-race spec.
  */
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import {
   planningSubjectGuildWhere,
   setPlanningPostClosesAtIfOnPath,
@@ -27,10 +27,19 @@ function fakeDb(written: number) {
     .mockResolvedValue(
       Array.from({ length: written }, (_, i) => ({ id: i + 1 })),
     );
-  const where = jest.fn(() => ({ returning }));
-  const set = jest.fn(() => ({ where }));
+  const where = jest.fn((cond: SQL | undefined) => ({ returning, cond }));
+  const set = jest.fn((values: { closesAt: Date | null }) => ({
+    where,
+    values,
+  }));
   const update = jest.fn(() => ({ set }));
   return { db: { update } as unknown as ForumDiscordDb, update, set, where };
+}
+
+/** The SQL text of the `n`th `.where(...)` call. */
+function whereText(f: ReturnType<typeof fakeDb>, n: number): string {
+  const cond = f.where.mock.calls[n]?.[0];
+  return cond ? new PgDialect().sqlToQuery(cond).sql : '';
 }
 
 beforeEach(() => setter.mockClear());
@@ -57,16 +66,37 @@ describe('ROK-2434 setPlanningPostClosesAtIfOnPath', () => {
       setPlanningPostClosesAtIfOnPath(f.db, 7, closesAt, NOW),
     ).resolves.toBe(true);
     expect(setter).not.toHaveBeenCalled();
-    expect(f.set).toHaveBeenCalledWith({ closesAt });
-    expect(f.where).toHaveBeenCalledTimes(1);
+    expect(f.set).toHaveBeenNthCalledWith(1, { closesAt });
+    expect(whereText(f, 0)).toContain(
+      `not exists (select 1 from "hub_forum_discord_bindings"`,
+    );
   });
 
-  it('reports false when the guard matched no row (hub got bound)', async () => {
+  it('reports false and writes nothing more when the guard matched no row (hub got bound)', async () => {
     const f = fakeDb(0);
     const later = new Date(NOW.getTime() + 60_000);
     await expect(
       setPlanningPostClosesAtIfOnPath(f.db, 7, later, NOW),
     ).resolves.toBe(false);
+    expect(f.update).toHaveBeenCalledTimes(1);
+  });
+
+  // MINOR-1 (review): a guarded UPDATE whose snapshot predates the binding
+  // can still write after the bind hook (EvalPlanQual keeps the sub-select
+  // snapshot), so a written opening value is re-checked in a NEW statement.
+  it('after an opening write, a second statement closes the post if its hub is no longer on the path', async () => {
+    const f = fakeDb(1);
+    const later = new Date(NOW.getTime() + 60_000);
+    await setPlanningPostClosesAtIfOnPath(f.db, 7, later, NOW);
+    expect(f.update).toHaveBeenCalledTimes(2);
+    expect(f.set).toHaveBeenNthCalledWith(2, { closesAt: NOW });
+    const verify = whereText(f, 1);
+    expect(verify).toContain(`not ("events"."guild_id" is null or`);
+    expect(verify).toContain(`"event_planning_posts"."closes_at" is null`);
+    expect(verify).toContain(`"event_planning_posts"."closes_at" > $`);
+    expect(verify).toContain(
+      `"event_planning_posts"."discord_deleted_at" is null`,
+    );
   });
 });
 
