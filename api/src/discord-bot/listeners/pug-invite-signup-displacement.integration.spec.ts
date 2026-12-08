@@ -29,7 +29,7 @@ import { PugsService } from '../../events/pugs.service';
 import type { PugInviteDeps } from './pug-invite.helpers';
 import { createPugSignup } from './pug-invite-signup.helpers';
 
-/** Capacity exactly 5 — `flex: 0` is explicit (omitting it defaults to 5). */
+/** Capacity exactly 5 — `flex: 0` is explicit (an unset flex is 0 too, ROK-2435). */
 const FULL_CONFIG = { type: 'mmo', tank: 1, healer: 1, dps: 3, flex: 0 };
 const PUG_DISCORD_ID = '220300000000000077';
 
