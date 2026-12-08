@@ -5,8 +5,10 @@
  * confirm (`Modal` ≥1024px, `BottomSheet` below). "Also delete the Discord
  * forum" is offered only for a bot-made, unshared forum (Q8), and not while
  * the bot is offline (Unlink itself still works offline). No Pause (Q7).
+ * ROK-2432: while a bind job still runs (its `posts` step, or the job a
+ * 409 on Unlink carries) the dialog shows its step and holds Unlink.
  */
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { Button } from '../../ui/button';
 import { Checkbox } from '../../ui/checkbox';
 import { DialogBanner } from '../../ui/dialog-banner';
@@ -17,7 +19,8 @@ import { useMediaQuery } from '../../../hooks/use-media-query';
 import { DESKTOP_MQ } from '../../../lib/breakpoints';
 import type { HubForumDiscordBinding, HubForumDiscordHealth } from './hub-forum-discord-api';
 import { canDeleteForum, healthMessage, sharedLine } from './hub-forum-discord.helpers';
-import { useUnlinkHubForumDiscord } from './use-hub-forum-discord';
+import { bindProgressCopy } from './hub-forum-discord-bind-progress';
+import { useHubForumDiscordBindJob, useUnlinkHubForumDiscord } from './use-hub-forum-discord';
 
 const STATE: Record<HubForumDiscordHealth, { tone: 'success' | 'warning'; label: string }> = {
     ok: { tone: 'success', label: 'Syncing' },
@@ -28,14 +31,23 @@ const STATE: Record<HubForumDiscordHealth, { tone: 'success' | 'warning'; label:
 
 interface ConfirmProps { guildId: number; binding: HubForumDiscordBinding; onClose: () => void }
 
+/** The running bind's progress copy (null when none); clears the stale 409 once that bind ends. */
+function useRunningBind(guildId: number, reset: () => void): string | null {
+    const progress = bindProgressCopy(useHubForumDiscordBindJob(guildId, true).data);
+    const running = progress !== null;
+    useEffect(() => { if (!running) reset(); }, [running, reset]);
+    return progress;
+}
+
 function UnlinkConfirm({ guildId, binding, onClose }: ConfirmProps): JSX.Element {
     const Shell = useMediaQuery(DESKTOP_MQ) ? Modal : BottomSheet;
     const [alsoDelete, setAlsoDelete] = useState(false);
     const unlink = useUnlinkHubForumDiscord(guildId);
+    const progress = useRunningBind(guildId, unlink.reset);
     const footer = (
         <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={onClose}>Keep syncing</Button>
-            <Button variant="destructive" loading={unlink.isPending} data-testid="hub-forum-discord-unlink-confirm"
+            <Button variant="destructive" loading={unlink.isPending} disabled={progress !== null} data-testid="hub-forum-discord-unlink-confirm"
                 onClick={() => unlink.mutate(alsoDelete, { onSuccess: onClose })}>Unlink</Button>
         </div>
     );
@@ -47,7 +59,9 @@ function UnlinkConfirm({ guildId, binding, onClose }: ConfirmProps): JSX.Element
                     <Checkbox label={`Also delete #${binding.channelName || 'the forum'} on Discord`} checked={alsoDelete}
                         data-testid="hub-forum-discord-also-delete" onChange={(e) => setAlsoDelete(e.target.checked)} />
                 ) : binding.shared && <p className="text-sm text-muted">Other hubs share this forum, so it stays on Discord.</p>}
-                {unlink.error && <p role="alert" className="text-sm text-danger">{unlink.error.message}</p>}
+                {progress
+                    ? <p role="status" className="text-sm text-secondary" data-testid="hub-forum-discord-bind-progress">{progress}</p>
+                    : unlink.error && <p role="alert" className="text-sm text-danger">{unlink.error.message}</p>}
             </div>
         </Shell>
     );
