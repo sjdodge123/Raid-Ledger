@@ -49,7 +49,7 @@ function closeOf(
 }
 
 /** The `{ … }` body of the member whose parameter list starts at/after `from`. */
-function bodyAfter(text: string, from: number): string {
+export function bodyAfter(text: string, from: number): string {
   const params = text.indexOf('(', from);
   const open = text.indexOf('{', closeOf(text, params, '(', ')'));
   if (params < 0 || open < 0) return '';
@@ -67,7 +67,7 @@ function methodBody(text: string, name: string): string {
 }
 
 /** The member a decorator at `at` sits on: its name and its body. */
-function decoratedMember(
+export function decoratedMember(
   text: string,
   at: number,
 ): { name: string; body: string } {
