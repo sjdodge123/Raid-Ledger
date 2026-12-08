@@ -1,4 +1,4 @@
-import { and, isNotNull, gte, sql, type SQL } from 'drizzle-orm';
+import { and, isNotNull, gte, min, sql, type SQL } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../drizzle/schema';
 import * as tables from '../../drizzle/schema';
@@ -18,6 +18,9 @@ const PERIODS = ['day', 'week', 'month'] as const;
 
 type Period = (typeof PERIODS)[number];
 
+/** One recompute window: sessions closed in `[from, until)`. */
+type RollupWindow = ReturnType<typeof catchUpWindows>[number];
+
 /**
  * Aggregate closed sessions into day/week/month rollup rows.
  *
@@ -36,12 +39,15 @@ type Period = (typeof PERIODS)[number];
  * When `since` is omitted (the cron), the cutoff is the earlier of the 48 h
  * lookback and the last completed run's watermark (ROK-2437), so a run after
  * an outage catches up. A long catch-up runs in 7-day batches of short
- * autocommitted statements — no long transaction.
+ * autocommitted statements — no long transaction — starting at the earliest
+ * dirty session, so an old watermark never yields empty batches.
  *
  * @param onGamesChanged - ROK-1082: fired once with the unique gameIds touched
  *                        by this rollup so the caller can enqueue one
  *                        taste-vector recompute per game (not per rollup row).
- * @param since - Overrides the cutoff. Tests only.
+ * @param since - Explicit cutoff (tests, backfill parity): one open-ended
+ *                window, the same three statements as before ROK-2437, even
+ *                for an all-history `new Date(0)`. Never batched.
  */
 export async function aggregateRollups(
   db: PostgresJsDatabase<typeof schema>,
@@ -53,7 +59,9 @@ export async function aggregateRollups(
   const gameIds = await fetchDirtyGameIds(db, cutoff);
   if (gameIds.length === 0) return;
 
-  const windows = catchUpWindows(cutoff);
+  const windows: RollupWindow[] = since
+    ? [{ from: since, until: null }]
+    : catchUpWindows(await fetchEarliestDirtyEnd(db, cutoff));
   let rowCount = 0;
   for (const { from, until } of windows) {
     for (const period of PERIODS) {
@@ -92,6 +100,22 @@ async function fetchDirtyGameIds(
   return rows
     .map((r) => r.gameId)
     .filter((id): id is number => typeof id === 'number');
+}
+
+/**
+ * End of the earliest countable session closed at or after `since` (the
+ * `ended_at` index serves it). Catch-up batching starts there; no earlier
+ * session can dirty a bucket. Falls back to `since` when none is found.
+ */
+async function fetchEarliestDirtyEnd(
+  db: PostgresJsDatabase<typeof schema>,
+  since: Date,
+): Promise<Date> {
+  const [row] = await db
+    .select({ earliest: min(tables.gameActivitySessions.endedAt) })
+    .from(tables.gameActivitySessions)
+    .where(countableSession(since));
+  return row?.earliest ?? since;
 }
 
 /**

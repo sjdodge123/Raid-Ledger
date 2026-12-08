@@ -211,11 +211,13 @@ describe('aggregateRollups — missed-cron watermark (ROK-2437)', () => {
   it('catches up across a 7-day batch boundary with no gap and no overlap', async () => {
     const anchor = ago(12 * DAY);
     await seedExecution('completed', anchor);
-    // cutoff = anchor − 1 h → batch 1 = [cutoff, boundary), batch 2 open.
-    const boundary = new Date(anchor.getTime() - HOUR + 7 * DAY);
+    // Batching starts at the earliest dirty session's end (inFirst's), not
+    // at cutoff = anchor − 1 h → batch 1 = [inFirst end, boundary), batch 2
+    // open. Both bounds are exact session ends, so `>=`/`<` are both pinned.
     const inFirst = ago(10 * DAY);
+    const boundary = new Date(inFirst.getTime() + OLD_SECONDS * 1000 + 7 * DAY);
     const onBoundary = new Date(boundary.getTime() - OLD_SECONDS * 1000);
-    const inOpen = ago(3 * DAY);
+    const inOpen = ago(1 * DAY);
     for (const start of [inFirst, onBoundary, inOpen]) {
       await seedSession(start, OLD_SECONDS); // onBoundary ends AT the boundary
     }
