@@ -150,7 +150,7 @@ describe('ROK-2390 — ROSTER_PING_SENT → mentions in the event post', () => {
     eventId: 42,
     endsAt: new Date(),
     cancelled: false,
-    post: { id: 3, discordThreadId: 'dt-3', locked: false },
+    post: { id: 3, discordThreadId: 'dt-3', locked: false, closesAt: null },
   };
 
   it('mentions every id under the roster prefix', async () => {

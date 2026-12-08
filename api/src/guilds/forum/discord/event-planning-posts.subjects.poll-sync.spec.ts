@@ -40,7 +40,7 @@ function setup(created: boolean) {
   jest.mocked(findLivePlanningPost).mockResolvedValue(null);
   jest
     .mocked(findPollForSync)
-    .mockResolvedValue({ lineupId: 3 } as unknown as Awaited<
+    .mockResolvedValue({ lineupId: 3, guildId: null } as unknown as Awaited<
       ReturnType<typeof findPollForSync>
     >);
   const creator = {

@@ -19,6 +19,7 @@ import type { ForumStarterCard } from '../../../discord-bot/services/event-embed
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import type { PollForumStarterPort } from '../../../lineups/scheduling/poll-forum-starter.port';
 import { findLivePollThread } from '../subject-discussion/poll-discussion.queries';
+import { findPlanningPoll } from './event-planning-posts.hub';
 import { findLivePlanningPost } from './event-planning-posts.queries';
 import { ForumStarterEditor } from './forum-starter-edit.port';
 import { findThreadLink, isUnsent } from './hub-forum-discord-links.queries';
@@ -30,13 +31,16 @@ import { PollVoterLines } from './poll-voter-lines.refresh';
  * The Discord thread id of the poll's live forum post, or null: the hub
  * post (sent, not deleted) of its live RL thread first, else its live
  * event-planning post. Lane C's voter-line refresh reads the same post.
+ * ROK-2419 F2: a poll whose hub has no bound forum (now) uses its
+ * event-planning post even when an RL thread exists (no link yet, or an
+ * orphaned link from before an unbind).
  */
 export async function findPollPostThreadId(
   db: ForumDiscordDb,
   matchId: number,
 ): Promise<string | null> {
   const thread = await findLivePollThread(db, matchId);
-  if (thread) {
+  if (thread && !(await findPlanningPoll(db, matchId))?.hubAllowsPost) {
     const link = await findThreadLink(db, thread.id);
     if (!link || isUnsent(link) || link.discordDeletedAt) return null;
     return link.discordThreadId;

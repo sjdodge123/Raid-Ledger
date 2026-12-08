@@ -77,6 +77,7 @@ beforeEach(() => {
     start,
     end: new Date(start.getTime() + 3 * 60 * 60 * 1000),
     guildId: null,
+    hubAllowsPost: true,
     isAdHoc: false,
     cancelledAt: null,
   });
