@@ -47,7 +47,7 @@ function UnlinkConfirm({ guildId, binding, onClose }: ConfirmProps): JSX.Element
     const footer = (
         <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={onClose}>Keep syncing</Button>
-            <Button variant="destructive" loading={unlink.isPending} data-testid="hub-forum-discord-unlink-confirm"
+            <Button variant="destructive" loading={unlink.isPending} disabled={progress !== null} data-testid="hub-forum-discord-unlink-confirm"
                 onClick={() => unlink.mutate(alsoDelete, { onSuccess: onClose })}>Unlink</Button>
         </div>
     );

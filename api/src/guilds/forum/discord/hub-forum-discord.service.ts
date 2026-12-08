@@ -135,8 +135,8 @@ export class HubForumDiscordService {
     { input, discordGuildId }: PreparedBind,
     onStep: BindStepListener = noStep,
   ): Promise<HubForumDiscordStatus> {
-    onStep('forum');
     const status = await this.binds.run(discordGuildId, () => {
+      onStep('forum'); // in the lock: no longer `queued`
       return this.bindLocked(actor, guildId, { input, discordGuildId }, onStep);
     });
     this.bindClose.kickSweep(); // ROK-2434: lock what the bind closed

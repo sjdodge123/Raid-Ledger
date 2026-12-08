@@ -80,6 +80,8 @@ export function useHubForumDiscordBindJob(guildId: number, enabled: boolean): Us
         queryFn: () => fetchHubForumDiscordBind(guildId),
         enabled: enabled && guildId > 0,
         retry: false,
+        staleTime: 0,
+        refetchOnMount: 'always',
         refetchInterval: (query) => (query.state.data?.state === 'running' ? BIND_POLL_MS : false),
         refetchIntervalInBackground: false,
     });
@@ -113,6 +115,7 @@ export function useBindHubForumDiscord(guildId: number): UseMutationResult<HubFo
     return useMutation<HubForumDiscordBindJob, Error, PutHubForumDiscordInput>({
         mutationFn: (input) => startHubForumDiscordBind(guildId, input),
         onSuccess: seed,
+        onError: adopt,
     });
 }
 
