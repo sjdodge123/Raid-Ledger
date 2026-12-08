@@ -6,11 +6,19 @@
 import type { EventForumStarterCards } from '../../../discord-bot/services/event-forum-starter.cards';
 import type { DiscordBotClientService } from '../../../discord-bot/discord-bot-client.service';
 import { EventPlanningPostsLockSweep } from './event-planning-posts.lock';
+import { reopenedPostDueNow } from './event-planning-posts.lock.recheck';
 import type { EventPlanningPostsService } from './event-planning-posts.service';
 import type { EventPlanningSubjectPosts } from './event-planning-posts.subjects';
 import type { HubForumDiscordEventLockGateway } from './hub-forum-discord-event-lock.gateway';
 import type { HubForumDiscordSignupPingQueue } from './hub-forum-discord-signup-pings.queue';
 import type { ForumDiscordDb } from './hub-forum-discord.queries';
+
+// ROK-2434: the reopen recheck reads the row again; not due unless a test says so.
+jest.mock('./event-planning-posts.lock.recheck', () => ({
+  reopenedPostDueNow: jest.fn(),
+}));
+const dueNow = jest.mocked(reopenedPostDueNow);
+beforeEach(() => dueNow.mockReset().mockResolvedValue(false));
 
 jest.mock('./event-planning-posts.queries', () => ({
   ...jest.requireActual<object>('./event-planning-posts.queries'),
@@ -46,7 +54,7 @@ function fakeDb(rows: DueRow[]): ForumDiscordDb {
   return { select: () => chain } as unknown as ForumDiscordDb;
 }
 
-function setup(rows: DueRow[]) {
+function setup(rows: DueRow[], db: ForumDiscordDb = fakeDb(rows)) {
   const gateway = { setReadOnly: jest.fn().mockResolvedValue('ok') };
   const client = { isConnected: () => true };
   const service = { syncEvent: jest.fn().mockResolvedValue(undefined) };
@@ -54,7 +62,7 @@ function setup(rows: DueRow[]) {
   const pings = { schedule: jest.fn().mockResolvedValue(true) };
   const subjects = { refreshPollCard: jest.fn().mockResolvedValue(undefined) };
   const sweep = new EventPlanningPostsLockSweep(
-    fakeDb(rows),
+    db,
     gateway as unknown as HubForumDiscordEventLockGateway,
     client as unknown as DiscordBotClientService,
     service as unknown as EventPlanningPostsService,
@@ -124,5 +132,66 @@ describe('ROK-2314 MINOR-1: a reopened registry event post re-arms its flush', (
     gateway.setReadOnly.mockRejectedValueOnce(new Error('50013'));
     expect(await sweep.sweepEvent(42, NOW)).toBe(0);
     expect(pings.schedule).not.toHaveBeenCalled();
+  });
+});
+
+/** A db whose single-row read (`reopenState`) resolves a locked, reopened poll post. */
+function reopenDb(): ForumDiscordDb {
+  const row = {
+    id: 1,
+    subjectKind: 'poll',
+    subjectId: 42,
+    discordThreadId: '9',
+    closesAt: new Date(NOW.getTime() + 3_600_000),
+    discordLockedAt: new Date(NOW.getTime() - 60_000),
+    discordDeletedAt: null,
+  };
+  const where = () => Promise.resolve([row]);
+  return { select: () => ({ from: () => ({ where }) }) } as unknown as ForumDiscordDb;
+}
+
+describe('ROK-2434 finding 2: a reopen that lands after a bind is relocked at once', () => {
+  it('sweep: reopen ok then due ⇒ second setReadOnly(true), no reopen follow-ups', async () => {
+    const { sweep, gateway, pings, service, subjects } = setup([due({})]);
+    dueNow.mockResolvedValueOnce(true);
+    expect(await sweep.sweepEvent(42, NOW)).toBe(1);
+    expect(gateway.setReadOnly.mock.calls).toEqual([
+      ['9', false],
+      ['9', true],
+    ]);
+    expect(dueNow).toHaveBeenCalledWith(expect.anything(), 1);
+    expect(service.syncEvent).not.toHaveBeenCalled();
+    expect(pings.schedule).not.toHaveBeenCalled();
+    expect(subjects.refreshPollCard).not.toHaveBeenCalled();
+  });
+
+  it('sweep: reopen ok and not due ⇒ one call, reopen follow-ups run', async () => {
+    const { sweep, gateway, pings } = setup([due({})]);
+    expect(await sweep.sweepEvent(42, NOW)).toBe(1);
+    expect(gateway.setReadOnly).toHaveBeenCalledTimes(1);
+    expect(pings.schedule).toHaveBeenCalledWith(42);
+  });
+
+  it('a close is never rechecked', async () => {
+    const { sweep } = setup([due({ locked: false })]);
+    await sweep.sweepEvent(42, NOW);
+    expect(dueNow).not.toHaveBeenCalled();
+  });
+
+  it("reopenIfPending: reopen ok then due ⇒ relocked and returns 'closed'", async () => {
+    const { sweep, gateway, subjects } = setup([], reopenDb());
+    dueNow.mockResolvedValueOnce(true);
+    await expect(sweep.reopenIfPending(1, NOW)).resolves.toBe('closed');
+    expect(gateway.setReadOnly.mock.calls).toEqual([
+      ['9', false],
+      ['9', true],
+    ]);
+    expect(subjects.refreshPollCard).not.toHaveBeenCalled();
+  });
+
+  it("reopenIfPending: not due ⇒ 'open', one call", async () => {
+    const { sweep, gateway } = setup([], reopenDb());
+    await expect(sweep.reopenIfPending(1, NOW)).resolves.toBe('open');
+    expect(gateway.setReadOnly).toHaveBeenCalledTimes(1);
   });
 });
