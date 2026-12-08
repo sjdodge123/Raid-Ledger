@@ -13,7 +13,7 @@
  * Grace is pinned to 0 so advancement is synchronous (no BullMQ polling).
  * Two nominators keep the cap at `max(20, 2 * 5)` = 20.
  */
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
 import {
   truncateAllTables,
@@ -27,7 +27,10 @@ import { LineupPhaseProcessor } from './queue/lineup-phase.processor';
 import { LINEUP_GRACE_ADVANCE } from './queue/lineup-phase.constants';
 import { runStatusTransition } from './lineups-transition.helpers';
 import { advanceGuardFrom } from './lineups-advance-guard.helpers';
-import { evaluateNominationTarget } from './quorum/nomination-target.helpers';
+import {
+  armIfBelowTarget,
+  evaluateNominationTarget,
+} from './quorum/nomination-target.helpers';
 
 type Game = typeof schema.games.$inferSelect;
 type Lineup = typeof schema.communityLineups.$inferSelect;
@@ -491,6 +494,51 @@ function describeNominationTargetEdit() {
     // The stale evaluation now runs its arm write on the old snapshot.
     const result = await evaluateNominationTarget(testApp.db, stale, 14, 1);
     expect(result.ready).toBe(false);
+
+    expect((await readRow(lineupId)).nominationTargetBelowSeenAt).toBeNull();
+  });
+
+  it('the fallback arm write is pinned to the updated_at it re-read (ROK-2433)', async () => {
+    const a = await createMember('fbpin-a');
+    const b = await createMember('fbpin-b');
+    const lineupId = await createLineup(75);
+    const games = await createGames(16);
+    await nominateAll(lineupId, games.slice(0, 14), a, b);
+    // Fixture: an unarmed lineup at 14/20 = 70%, below its 75% target.
+    await testApp.db
+      .update(schema.communityLineups)
+      .set({ nominationTargetBelowSeenAt: null })
+      .where(eq(schema.communityLineups.id, lineupId));
+    // The fallback re-reads `updated_at` here, then recounts.
+    const fallbackRead = (await readRow(lineupId)).updatedAt;
+
+    // In its read-to-write gap the count reaches 80% and the operator saves
+    // 75 -> 50 -> 75: both edits judge a standing condition and leave it
+    // unarmed. Two games then drop back out (unnominating never bumps
+    // `updated_at`), so a recount now sits below target again.
+    const late = games.slice(14);
+    await testApp.db
+      .insert(schema.communityLineupEntries)
+      .values(
+        late.map((g) => ({ lineupId, gameId: g.id, nominatedBy: b.userId })),
+      );
+    expect(
+      (await patchTarget(lineupId, { nominationTargetPct: 50 })).status,
+    ).toBe(200);
+    const back = await patchTarget(lineupId, { nominationTargetPct: 75 });
+    expect(back.body.nominationTargetArmed).toBe(false);
+    await testApp.db.delete(schema.communityLineupEntries).where(
+      inArray(
+        schema.communityLineupEntries.gameId,
+        late.map((g) => g.id),
+      ),
+    );
+    expect((await readRow(lineupId)).updatedAt).not.toEqual(fallbackRead);
+
+    // The fallback's write, still carrying its pre-edit read: the edit
+    // bumped `updated_at`, so the pinned stamp matches no row. Unpinned, the
+    // 70% recount would arm a lineup the last edit left unarmed.
+    await armIfBelowTarget(testApp.db, lineupId, 75, fallbackRead);
 
     expect((await readRow(lineupId)).nominationTargetBelowSeenAt).toBeNull();
   });
