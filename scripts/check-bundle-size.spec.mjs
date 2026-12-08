@@ -296,6 +296,9 @@ test('never-eager: an unmatched neverEager or eagerRoots name alone fails the CL
   const banned = run({ neverEager: ['renamed-vendor'], eagerRoots: ['app-entry'] });
   assert.equal(banned.status, 1, `unmatched neverEager must fail, got ${banned.status}\n${banned.stdout}`);
   assert.match(banned.stderr, /neverEager "renamed-vendor" matched no \.js chunk/);
+  const offGuard = run({ neverEager: [], eagerRoots: ['old-entry'] });
+  assert.equal(offGuard.status, 1, `an empty neverEager still reports a stale eagerRoots name, got ${offGuard.status}\n${offGuard.stdout}`);
+  assert.match(offGuard.stderr, /eagerRoots "old-entry" matched no \.js chunk/);
 });
 
 test('the real budgets keep calendar-vendor never-eager, rooted at app-entry (ROK-2388)', () => {
