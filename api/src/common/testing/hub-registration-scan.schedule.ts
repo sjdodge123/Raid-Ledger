@@ -61,13 +61,16 @@ function ownerOf(file: string): string | undefined {
   return folder === undefined ? undefined : (FOLDER_PLUGIN[folder] ?? folder);
 }
 
-const CLASS_DECL = /^(?:export\s+)?(?:abstract\s+)?class (\w+)/gm;
+const CLASS_DECL =
+  /^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class (\w+)/gm;
 
 /**
  * The class containing offset `at`: its name (the last `class X` declared
  * before `at`, or `?`) and its text — from that declaration up to the next
  * class declaration (or file end). One-level callee lookups must stay inside
- * it, so another class's same-named gated helper never gates this site.
+ * it, so another class's same-named gated helper never gates this site. A
+ * same-file subclass calling an inherited helper therefore fails the guard
+ * (the safe direction): declare it or move the gate into the subclass.
  */
 function classAt(text: string, at: number): { name: string; text: string } {
   const decls = [...text.matchAll(CLASS_DECL)];
