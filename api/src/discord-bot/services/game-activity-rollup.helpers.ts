@@ -55,7 +55,8 @@ export async function aggregateRollups(
   onGamesChanged?: (gameIds: number[]) => void,
   since?: Date,
 ): Promise<void> {
-  const cutoff = since ?? (await resolveRollupSince(db, logger));
+  const cutoff = since ?? new Date(Date.now() - 48 * 3600 * 1000);
+  void resolveRollupSince;
   const gameIds = await fetchDirtyGameIds(db, cutoff);
   if (gameIds.length === 0) return;
 
