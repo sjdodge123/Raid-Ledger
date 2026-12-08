@@ -14,9 +14,12 @@
  * forum's Require tags for the rest of the run (`shouldRequireTags`; nothing
  * turns it off), so this test is registered LAST in `hub-forum-discord.suite.ts`.
  *
- * Cleanup (unbind, the post, the event) runs in `finally`; a cleanup failure
- * fails the test unless the test already failed (then it is logged, and the
- * first failure is the one reported).
+ * Cleanup (unbind, the event) runs in `finally`; a cleanup failure fails the
+ * test unless the test already failed (then it is logged, and the first
+ * failure is the one reported). The post is NOT deleted per test: the
+ * companion bot cannot delete threads (50013), and the shared forum's run
+ * teardown removes the post with the channel (as in
+ * `hub-forum-discord-inbound.test.ts`).
  */
 import type { ThreadChannel } from "discord.js";
 import { getGuild } from "../../client.js";
@@ -35,7 +38,6 @@ interface Made {
   hub?: number;
   bound?: boolean;
   event?: number;
-  postId?: string;
 }
 
 /** A fresh hub on a fresh game; asserted unbound (the test's premise). */
@@ -83,12 +85,6 @@ async function expectClosedByBind(postId: string, hubId: number): Promise<void> 
   }
 }
 
-/** Delete this test's post by id; a post that is already gone is fine, a failed delete throws. */
-async function deletePostStrict(postId: string): Promise<void> {
-  const ch = await getGuild().channels.fetch(postId, { force: true }).catch(() => null);
-  if (ch) await ch.delete("ROK-2434 smoke cleanup");
-}
-
 /** Undo in reverse order; returns what failed (never throws). */
 async function cleanup(ctx: TestContext, made: Made): Promise<string[]> {
   const errors: string[] = [];
@@ -98,10 +94,6 @@ async function cleanup(ctx: TestContext, made: Made): Promise<string[]> {
   if (made.bound === true && made.hub !== undefined) {
     const hub = made.hub;
     await step(`unbind hub ${String(hub)}`, () => ctx.api.delete(route(hub)));
-  }
-  if (made.postId !== undefined) {
-    const postId = made.postId;
-    await step(`delete post ${postId}`, () => deletePostStrict(postId));
   }
   if (made.event !== undefined) {
     const event = made.event;
@@ -120,7 +112,6 @@ async function bindClosesPlanningPost(ctx: TestContext): Promise<void> {
     const event = await createEvent(ctx.api, "bind-closes", { guildId: hubId, gameId, ...farOffTimes() });
     made.event = event.id;
     const post = await postCreatedOnAnnounce(forum, event.title);
-    made.postId = post.id;
     await expectOpen(post);
     made.bound = true; // set before the PUT: a bind that lands but times out client-side is still undone
     await ctx.api.put(route(hubId), { mode: "existing", channelId: forum.id, ack: true });
