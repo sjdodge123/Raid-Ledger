@@ -1,8 +1,12 @@
-import { and, isNotNull, gte, sql } from 'drizzle-orm';
+import { and, isNotNull, gte, min, sql, type SQL } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../drizzle/schema';
 import * as tables from '../../drizzle/schema';
 import type { Logger } from '@nestjs/common';
+import {
+  catchUpWindows,
+  resolveRollupSince,
+} from './game-activity-rollup-watermark.helpers';
 
 /** A session only feeds a rollup once it is closed, matched and timed. */
 const COUNTABLE = sql`s.ended_at IS NOT NULL
@@ -14,8 +18,8 @@ const PERIODS = ['day', 'week', 'month'] as const;
 
 type Period = (typeof PERIODS)[number];
 
-/** How far back to look for sessions that dirty a rollup bucket. */
-const LOOKBACK_HOURS = 48;
+/** One recompute window: sessions closed in `[from, until)`. */
+type RollupWindow = ReturnType<typeof catchUpWindows>[number];
 
 /**
  * Aggregate closed sessions into day/week/month rollup rows.
@@ -32,38 +36,45 @@ const LOOKBACK_HOURS = 48;
  * the read path (`buildActivityConditions` in `igdb-activity.helpers.ts`)
  * exactly, instead of the Node process's local calendar.
  *
+ * When `since` is omitted (the cron), the cutoff is the earlier of the 48 h
+ * lookback and the last completed run's watermark (ROK-2437), so a run after
+ * an outage catches up. A long catch-up runs in 7-day batches of short
+ * autocommitted statements — no long transaction — starting at the earliest
+ * dirty session, so an old watermark never yields empty batches.
+ *
  * @param onGamesChanged - ROK-1082: fired once with the unique gameIds touched
  *                        by this rollup so the caller can enqueue one
  *                        taste-vector recompute per game (not per rollup row).
- * @param since - Overrides the lookback cutoff. Tests only; production uses
- *                the {@link LOOKBACK_HOURS} default.
+ * @param since - Explicit cutoff (tests, backfill parity): one open-ended
+ *                window, the same three statements as before ROK-2437, even
+ *                for an all-history `new Date(0)`. Never batched.
  */
 export async function aggregateRollups(
   db: PostgresJsDatabase<typeof schema>,
   logger: Logger,
   onGamesChanged?: (gameIds: number[]) => void,
-  since: Date = lookbackStart(),
+  since?: Date,
 ): Promise<void> {
-  const gameIds = await fetchDirtyGameIds(db, since);
+  const cutoff = since ?? (await resolveRollupSince(db, logger));
+  const gameIds = await fetchDirtyGameIds(db, cutoff);
   if (gameIds.length === 0) return;
 
+  const windows: RollupWindow[] = since
+    ? [{ from: since, until: null }]
+    : catchUpWindows(await fetchEarliestDirtyEnd(db, cutoff));
   let rowCount = 0;
-  for (const period of PERIODS) {
-    rowCount += await recomputePeriod(db, period, since);
+  for (const { from, until } of windows) {
+    for (const period of PERIODS) {
+      rowCount += await recomputePeriod(db, period, from, until);
+    }
   }
 
   logger.log(
-    `Recomputed ${rowCount} rollup row(s) across ${gameIds.length} game(s)`,
+    `Recomputed ${rowCount} rollup row(s) across ${gameIds.length} game(s)` +
+      (windows.length > 1 ? ` in ${windows.length} catch-up batch(es)` : ''),
   );
 
   if (onGamesChanged) onGamesChanged(gameIds);
-}
-
-/** Start of the window used to detect buckets needing a recompute. */
-function lookbackStart(): Date {
-  const since = new Date();
-  since.setHours(since.getHours() - LOOKBACK_HOURS);
-  return since;
 }
 
 /** Only closed, game-matched, timed sessions ever feed a rollup. */
@@ -92,22 +103,47 @@ async function fetchDirtyGameIds(
 }
 
 /**
- * Recompute every `period` bucket touched by a session closed since `since`.
+ * End of the earliest countable session closed at or after `since` (the
+ * `ended_at` index serves it). Catch-up batching starts there; no earlier
+ * session can dirty a bucket. Falls back to `since` when none is found.
+ */
+async function fetchEarliestDirtyEnd(
+  db: PostgresJsDatabase<typeof schema>,
+  since: Date,
+): Promise<Date> {
+  const [row] = await db
+    .select({ earliest: min(tables.gameActivitySessions.endedAt) })
+    .from(tables.gameActivitySessions)
+    .where(countableSession(since));
+  return row?.earliest ?? since;
+}
+
+/**
+ * Sessions closed in `[since, until)`; `until` null = open-ended.
+ *
+ * The bounds are stringified because raw `sql` params bypass the Drizzle
+ * column codec that would otherwise serialize a Date. `started_at`/`ended_at`
+ * are `timestamp without time zone` holding UTC wall-clock (Drizzle writes
+ * `toISOString()`), so an ISO string compares against them directly.
+ */
+function closedIn(since: Date, until: Date | null): SQL {
+  const upper = until ? sql` AND s.ended_at < ${until.toISOString()}` : sql``;
+  return sql`s.ended_at >= ${since.toISOString()}${upper}`;
+}
+
+/**
+ * Recompute every `period` bucket touched by a session closed in
+ * `[since, until)` (`until` null = open-ended).
  *
  * The CTE names the dirty buckets; the INSERT then re-sums each one from the
  * full session history, so the hard `SET` on conflict is a true recompute and
  * re-running the cron never double-counts.
  */
-/**
- * `since` is stringified because raw `sql` params bypass the Drizzle column
- * codec that would otherwise serialize a Date. `started_at`/`ended_at` are
- * `timestamp without time zone` holding UTC wall-clock (Drizzle writes
- * `toISOString()`), so an ISO string compares against them directly.
- */
 async function recomputePeriod(
   db: PostgresJsDatabase<typeof schema>,
   period: Period,
   since: Date,
+  until: Date | null,
 ): Promise<number> {
   const bucket = sql`date_trunc(${period}::text, s.started_at)::date`;
 
@@ -115,7 +151,7 @@ async function recomputePeriod(
     WITH dirty AS (
       SELECT DISTINCT s.user_id, s.game_id, ${bucket} AS period_start
       FROM game_activity_sessions s
-      WHERE ${COUNTABLE} AND s.ended_at >= ${since.toISOString()}
+      WHERE ${COUNTABLE} AND ${closedIn(since, until)}
     )
     INSERT INTO game_activity_rollups
       (user_id, game_id, period, period_start, total_seconds)
