@@ -5,9 +5,11 @@ import {
   HUB_FORUM_DISCORD_LEGACY_CHANNEL_NAMES,
   HUB_FORUM_DISCORD_TAG_LIMIT,
   PutHubForumDiscordSchema,
+  type HubForumDiscordHealth,
   type PutHubForumDiscordInput,
 } from '@raid-ledger/contract';
 import { isReservedTagName } from './hub-forum-discord-decor';
+import type { ForumInfo } from './hub-forum-discord.gateway';
 
 /**
  * ROK-2208 §5.1 step 4 — what the bot needs IN the forum channel to sync it.
@@ -208,4 +210,33 @@ export function forumDiscordError(
     { statusCode: status, code, message, ...extra },
     status,
   );
+}
+
+/** 409 — the hub already has a Discord forum binding. */
+export function alreadyBound(): HttpException {
+  return forumDiscordError(
+    409,
+    'FORUM_DISCORD_ALREADY_BOUND',
+    'This hub is already linked to a Discord forum. Unlink it first.',
+  );
+}
+
+/** 422 with the permission labels the bot lacks. */
+export function missingPerms(missing: string[]): HttpException {
+  return forumDiscordError(
+    422,
+    'FORUM_DISCORD_MISSING_PERMS',
+    `The bot is missing: ${missing.join(', ')}.`,
+    { missing },
+  );
+}
+
+/** Why sync is degraded, from the bot's presence and the forum it sees. */
+export function healthOf(
+  online: boolean,
+  info: Pick<ForumInfo, 'missing'> | null,
+): HubForumDiscordHealth {
+  if (!online) return 'bot-offline';
+  if (!info) return 'channel-missing';
+  return info.missing.length > 0 ? 'missing-perms' : 'ok';
 }

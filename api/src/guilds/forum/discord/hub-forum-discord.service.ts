@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   HUB_FORUM_DISCORD_DEFAULT_CHANNEL_NAME as SHARED_NAME,
+  type HubForumDiscordBindStep,
   type HubForumDiscordChannelOptions,
-  type HubForumDiscordHealth,
   type HubForumDiscordPreflight,
   type HubForumDiscordStatus,
   type PutHubForumDiscordInput,
@@ -15,9 +15,12 @@ import {
   type ForumInfo,
 } from './hub-forum-discord.gateway';
 import {
+  alreadyBound,
   channelPrivate,
   forumChannelName,
   forumDiscordError,
+  healthOf,
+  missingPerms,
   parseBindBody,
 } from './hub-forum-discord.helpers';
 import {
@@ -46,21 +49,14 @@ import { shareForumTags } from './hub-forum-discord.share';
 import { HubForumDiscordDecor } from './hub-forum-discord-decor.apply';
 import { WebhookCreateTimeoutError } from './hub-forum-discord-webhook.create';
 
-const alreadyBound = () =>
-  forumDiscordError(
-    409,
-    'FORUM_DISCORD_ALREADY_BOUND',
-    'This hub is already linked to a Discord forum. Unlink it first.',
-  );
-
-function healthOf(
-  online: boolean,
-  info: ForumInfo | null,
-): HubForumDiscordHealth {
-  if (!online) return 'bot-offline';
-  if (!info) return 'channel-missing';
-  return info.missing.length > 0 ? 'missing-perms' : 'ok';
+/** ROK-2432 — what `precheck` hands the slow half of a bind. */
+export interface PreparedBind {
+  input: PutHubForumDiscordInput;
+  discordGuildId: string;
 }
+/** ROK-2432 — progress of a bind (`queued` is the job runner's own). */
+export type BindStepListener = (step: HubForumDiscordBindStep) => void;
+const noStep: BindStepListener = () => undefined;
 
 /**
  * ROK-2208 §5.1 — bind, unbind and read a hub's Discord forum. Route guards
@@ -113,18 +109,36 @@ export class HubForumDiscordService {
     return preflight(this.db, this.gateway, guildId);
   }
 
-  /** `PUT` — bind the hub (create a forum or join an existing one). */
+  /** Bind the hub (create a forum or join an existing one) and wait. */
   async bind(
     actor: GuildActor,
     guildId: number,
     body: unknown,
   ): Promise<HubForumDiscordStatus> {
+    const prepared = await this.precheck(guildId, body);
+    return this.bindPrepared(actor, guildId, prepared);
+  }
+
+  /** ROK-2432 — the refusals checkable before any Discord call (400/409/503). */
+  async precheck(guildId: number, body: unknown): Promise<PreparedBind> {
     const input = parseBindBody(body);
+    if (input.mode === 'create' && input.target !== 'shared' && input.name)
+      forumChannelName(input.name); // 400 NAME_RESERVED before a 202
     if (await findBinding(this.db, guildId)) throw alreadyBound();
-    const discordGuildId = this.requireOnline();
-    const status = await this.binds.run(discordGuildId, () =>
-      this.bindLocked(actor, guildId, input, discordGuildId),
-    );
+    return { input, discordGuildId: this.requireOnline() };
+  }
+
+  /** ROK-2432 — the slow half, under the per-Discord-guild bind lock. */
+  async bindPrepared(
+    actor: GuildActor,
+    guildId: number,
+    { input, discordGuildId }: PreparedBind,
+    onStep: BindStepListener = noStep,
+  ): Promise<HubForumDiscordStatus> {
+    const status = await this.binds.run(discordGuildId, () => {
+      onStep('forum'); // in the lock: no longer `queued`
+      return this.bindLocked(actor, guildId, { input, discordGuildId }, onStep);
+    });
     this.bindClose.kickSweep(); // ROK-2434: lock what the bind closed
     return status;
   }
@@ -133,8 +147,8 @@ export class HubForumDiscordService {
   private async bindLocked(
     actor: GuildActor,
     guildId: number,
-    input: PutHubForumDiscordInput,
-    discordGuildId: string,
+    { input, discordGuildId }: PreparedBind,
+    onStep: BindStepListener,
   ): Promise<HubForumDiscordStatus> {
     if (await findBinding(this.db, guildId)) throw alreadyBound();
     const { info, managed } = await this.target(discordGuildId, guildId, input);
@@ -143,12 +157,15 @@ export class HubForumDiscordService {
       channelId: info.id,
       managed,
     });
+    onStep('tags');
     const tagId = await shareForumTags(this.db, this.gateway, {
       guildId,
       forum,
       info,
     });
+    onStep('webhook');
     await this.ensureWebhookOrDiscard(forum, info.id, managed);
+    onStep('saving');
     await this.insert(actor, guildId, forum.id, tagId);
     this.routes.invalidate(); // §5.4: inbound routing sees the new hub now
     this.planningForum.invalidate(); // ROK-2272 §3.2: candidates changed
@@ -156,6 +173,7 @@ export class HubForumDiscordService {
     // ROK-2258: tags + 👍, best-effort. Awaited under the bind lock (a 2nd
     // bind must not rewrite the tag list mid-run); bounded to the joining
     // hub's event posts, and already-tagged posts cost no write.
+    onStep('posts');
     await this.decor.run(forum.id, info.id, guildId);
     return this.status(guildId);
   }
@@ -326,14 +344,4 @@ export class HubForumDiscordService {
     if (info.missing.length > 0) throw missingPerms(info.missing);
     return info;
   }
-}
-
-/** 422 with the permission labels the bot lacks. */
-export function missingPerms(missing: string[]) {
-  return forumDiscordError(
-    422,
-    'FORUM_DISCORD_MISSING_PERMS',
-    `The bot is missing: ${missing.join(', ')}.`,
-    { missing },
-  );
 }
