@@ -39,7 +39,7 @@ function NewMemberAvatar({ player }: { player: { id: number; username: string; c
                     className="w-12 h-12 rounded-full bg-overlay object-cover ring-2 ring-emerald-500/30 group-hover:ring-emerald-500/60 transition-all group-hover:shadow-lg group-hover:shadow-emerald-500/10"
                     onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }} />
             ) : null}
-            <div className={`w-12 h-12 rounded-full bg-overlay flex items-center justify-center text-lg text-muted ring-2 ring-emerald-500/30 group-hover:ring-emerald-500/60 transition-all group-hover:shadow-lg group-hover:shadow-emerald-500/10 ${avatar.url ? 'hidden' : ''}`}>
+            <div className={`w-12 h-12 rounded-full bg-overlay flex items-center justify-center text-lg text-secondary ring-2 ring-emerald-500/30 group-hover:ring-emerald-500/60 transition-all group-hover:shadow-lg group-hover:shadow-emerald-500/10 ${avatar.url ? 'hidden' : ''}`}>
                 {player.username.charAt(0).toUpperCase()}
             </div>
             <span className="mt-2 text-sm font-medium text-foreground truncate max-w-full group-hover:text-emerald-400 transition-colors">{player.username}</span>

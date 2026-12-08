@@ -21,7 +21,7 @@ interface AvatarWithFallbackProps {
 function InitialsFallback({ username, sizeClassName }: { username: string; sizeClassName: string }) {
     return (
         <div
-            className={`${sizeClassName} flex-shrink-0 overflow-hidden rounded-full bg-overlay flex items-center justify-center text-xs font-semibold text-muted`}
+            className={`${sizeClassName} flex-shrink-0 overflow-hidden rounded-full bg-overlay flex items-center justify-center text-xs font-semibold text-secondary`}
         >
             {username.charAt(0).toUpperCase()}
         </div>
