@@ -37,7 +37,7 @@ still parallel.
 
 | Spec | Category | Reset/seed endpoint | Per-worker prefix? | Notes |
 |------|----------|---------------------|--------------------|-------|
-| `activity-timeline.smoke.spec.ts` | Self-contained | Creates event + signs up admin in `beforeAll` | n/a | ROK-1070: explicit signup via `POST /events/{id}/signups` (creator is NOT auto-signed-up by `createSingleFlow`). |
+| `activity-timeline.smoke.spec.ts` | Self-contained | Creates event + signs up admin in `beforeAll` | n/a | ROK-1070: explicit signup via `POST /events/{id}/signup` (creator is NOT auto-signed-up by `createSingleFlow`). |
 | `admin-discord.smoke.spec.ts` | Self-contained | None | n/a | Read-only admin page rendering. |
 | `admin-general.smoke.spec.ts` | Self-contained | None | n/a | Read-only admin page rendering. |
 | `admin-integrations.smoke.spec.ts` | Self-contained | None | n/a | Read-only admin page rendering. |
