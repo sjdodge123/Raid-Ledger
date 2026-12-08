@@ -28,11 +28,39 @@ function bindEventGame(
   });
 }
 
-async function eventGameId(ctx: TestContext, eventId: number): Promise<unknown> {
+async function eventGameId(
+  ctx: TestContext,
+  eventId: number,
+): Promise<unknown> {
   const ev = await ctx.api.get<{ game?: { id?: number } | null }>(
     `/events/${eventId}`,
   );
   return ev.game?.id ?? null;
+}
+
+/**
+ * Two visible registry games with distinct names (`/bind` looks the game up
+ * by name). `ctx.games` holds at most one synthetic demo game, so the admin
+ * game registry is the source.
+ */
+async function pickTwoGames(
+  ctx: TestContext,
+): Promise<[{ id: number; name: string }, { id: number; name: string }]> {
+  const res = await ctx.api.get<{
+    data?: { id: number; name: string; hidden: boolean; banned: boolean }[];
+  }>('/admin/settings/games?limit=100');
+  const visible = (res.data ?? []).filter((g) => !g.hidden && !g.banned);
+  const unique = visible.filter(
+    (g) => visible.filter((o) => o.name === g.name).length === 1,
+  );
+  const home = unique.at(0);
+  const target = unique.at(-1);
+  if (!home || !target || home.id === target.id) {
+    throw new SmokeAssertionError(
+      `ROK-2431 needs two visible games with distinct names, got ${String(unique.length)}`,
+    );
+  }
+  return [home, target];
 }
 
 const bindEventHiddenGame: SmokeTest = {
@@ -41,12 +69,7 @@ const bindEventHiddenGame: SmokeTest = {
   // Serial: hiding a game is global and would surprise a parallel test.
   serial: true,
   async run(ctx) {
-    const [home, target] = [ctx.games[0], ctx.games[ctx.games.length - 1]];
-    if (!home || !target || home.id === target.id) {
-      throw new SmokeAssertionError(
-        `ROK-2431 needs two demo games, got ${String(ctx.games.length)}`,
-      );
-    }
+    const [home, target] = await pickTwoGames(ctx);
     const ev = await createEvent(ctx.api, 'rok2431', { gameId: home.id });
     await ctx.api.post(`/admin/settings/games/${target.id}/hide`, {});
     let bodyPassed = false;
@@ -75,7 +98,10 @@ const bindEventHiddenGame: SmokeTest = {
       // loudly (without masking the body's own error when it already threw).
       const unhideErr = await ctx.api
         .post(`/admin/settings/games/${target.id}/unhide`, {})
-        .then(() => null, (err: unknown) => err);
+        .then(
+          () => null,
+          (err: unknown) => err,
+        );
       await deleteEvent(ctx.api, ev.id).catch(() => {});
       if (unhideErr !== null) {
         console.error('[ROK-2431] unhide failed', unhideErr);
