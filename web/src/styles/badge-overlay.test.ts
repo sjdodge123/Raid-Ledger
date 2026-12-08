@@ -93,27 +93,6 @@ describe('badge-overlay CSS — selectors & coverage (ROK-493)', () => {
         expect(block).toContain(':is(.badge-overlay, .badge-overlay *)');
     });
 
-    it('covers text-color overrides for all four status colors', () => {
-        expect(block).toContain('.text-emerald-400');
-        expect(block).toContain('.text-yellow-400');
-        expect(block).toContain('.text-red-400');
-        expect(block).toContain('.text-cyan-300');
-    });
-
-    it('covers background-color overrides for all four status colors', () => {
-        expect(block).toContain('.bg-emerald-500\\/20');
-        expect(block).toContain('.bg-yellow-500\\/20');
-        expect(block).toContain('.bg-red-500\\/20');
-        expect(block).toContain('.bg-cyan-500\\/20');
-    });
-
-    it('covers border-color overrides for all four status colors', () => {
-        expect(block).toContain('.border-emerald-500\\/30');
-        expect(block).toContain('.border-yellow-500\\/30');
-        expect(block).toContain('.border-red-500\\/30');
-        expect(block).toContain('.border-cyan-500\\/30');
-    });
-
     it('rules are scoped under [data-scheme="light"]', () => {
         const selectorLines = block.split('\n')
             .filter((line) => line.includes('.badge-overlay') && line.includes('{'));
@@ -179,6 +158,28 @@ const PIN_MATCH = /:is\(([^()]*)\)\s+\.badge-overlay\s*\{([^}]*)\}/.exec(css);
 const PIN_RULE = PIN_MATCH?.[2] ?? '';
 const PIN_SCHEMES = parseSchemeGroup(PIN_MATCH?.[1] ?? '') ?? [];
 const pinnedValue = (token: string) => new RegExp(`--color-${token}:\\s*(#[0-9a-fA-F]{3,8})`).exec(PIN_RULE)?.[1];
+
+/**
+ * The reverse direction (ROK-2430): a restore no cover-art badge paints is dead CSS that reads
+ * like a live contract (twelve were left behind when STATUS_STYLES moved to the success /
+ * warning / danger tokens). `badge-overlay-art-only.guard.test.ts` keeps the class on the
+ * event card's cover, so COVER_CLASSES is every hue a badge-overlay site can paint.
+ */
+const RESTORED = [...css.matchAll(/:is\(\.badge-overlay, \.badge-overlay \*\)\.((?:[\w-]|\\\/)+)\s*\{/g)]
+    .map((m) => (m[1] ?? '').replace('\\/', '/'));
+
+describe('badge-overlay CSS — every restore is painted by a cover-art badge (ROK-2430)', () => {
+    it('the scan reads the restores: it finds the Game Time badge restore', () => {
+        expect(RESTORED).toEqual(expect.arrayContaining(['text-cyan-300', 'bg-cyan-500/20']));
+    });
+
+    it.each(RESTORED)('restored class %s is used by a badge-overlay site', (cls) => {
+        expect(
+            COVER_CLASSES,
+            `.badge-overlay restores ${cls} but no cover-art badge paints it — delete the orphaned rule`,
+        ).toContain(cls);
+    });
+});
 
 describe('badge-overlay CSS — accent tokens on cover badges keep their dark value (TDB:2480)', () => {
     it('the status badge is spelled with the success / warning / danger tokens', () => {

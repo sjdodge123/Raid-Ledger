@@ -261,7 +261,8 @@ test.describe('Mobile sticky hero — invitee', () => {
     // LEFT SKIPPED — ROK-1323 HAS landed the legacy chrome teardown:
     // `data-testid="hero-next-step"` (components/common/HeroNextStep.tsx) is
     // no longer rendered on the lineup detail page (verified 2026-06-28 —
-    // only the type survives, imported by use-lineup-hero.ts). Sticky-compact
+    // only the type survived, imported by the legacy hero hook; ROK-2430
+    // deleted both as dead code). Sticky-compact
     // behaviour moved to the cycle-4 composite JourneyHero (sticky header in
     // NominatingComposite/VotingComposite). A dedicated decided-state
     // lineupId in a local beforeAll would not help — the element does not

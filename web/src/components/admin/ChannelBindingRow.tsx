@@ -6,8 +6,9 @@
  */
 import type { JSX } from 'react';
 import type { ChannelBindingDto, UpdateChannelBindingDto } from '@raid-ledger/contract';
-import { classifyBindingTriple } from '@raid-ledger/contract';
+import { BINDING_PURPOSE_LABELS, classifyBindingTriple } from '@raid-ledger/contract';
 import { Button } from '../ui/button';
+import { StatusChip } from '../ui/status-chip';
 import { BindingConfigForm } from './BindingConfigForm';
 
 const BEHAVIOR_LABELS: Record<string, string> = {
@@ -18,23 +19,18 @@ const BEHAVIOR_LABELS: Record<string, string> = {
     'lfg-board': 'LFG Board',
 };
 
-const BEHAVIOR_BADGES: Record<string, { label: string; className: string }> = {
-    'game-announcements': { label: 'Announcements', className: 'bg-cyan-500/15 text-cyan-400' },
-    'game-voice-monitor': { label: 'Activity Monitor', className: 'bg-purple-500/15 text-purple-400' },
-    'general-lobby': { label: 'General Lobby', className: 'bg-amber-500/15 text-amber-400' },
-    'quick-play-announcements': { label: 'Quick Play', className: 'bg-teal-500/15 text-teal-400' },
-    'lfg-board': { label: 'LFG Board', className: 'bg-indigo-500/15 text-indigo-400' },
-};
-
 /** ROK-1415/1416: any triple the shared classifier rejects renders as INERT. */
 function isBindingInert(binding: ChannelBindingDto): boolean {
     return classifyBindingTriple(binding.channelType, binding.bindingPurpose, binding.gameId) != null;
 }
 
-function BindingBadge({ purpose }: { purpose: string }): JSX.Element | null {
-    const badge = BEHAVIOR_BADGES[purpose];
-    if (!badge) return null;
-    return <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${badge.className}`}>{badge.label}</span>;
+/**
+ * Purpose chip on the neutral token tone (design-system §4.21), so it follows all 15 themes;
+ * the wording is the shared contract label the purpose select and the bot reply use.
+ */
+function BindingBadge({ purpose }: { purpose: ChannelBindingDto['bindingPurpose'] }): JSX.Element {
+    const label = BINDING_PURPOSE_LABELS[purpose];
+    return <StatusChip tone="neutral" title={`Purpose: ${label}`}>{label}</StatusChip>;
 }
 
 /** Status tone on the danger tokens (design-system §4.7) so it reads in both colour families. */

@@ -257,4 +257,32 @@ describe('useGalleryZoom — pinch centre + pointercancel (ROK-2429)', () => {
         drag(stage, [0, 0], [20, 10]);
         expect(transformOf()).toBe('translate(20px, 10px) scale(3.375)');
     });
+
+    it('a pointercancel mid one-finger drag ends the drag: later moves of that finger do not pan', () => {
+        render(<Harness resetKey={1} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Zoom in' })); // 2.25×, centred
+        const stage = screen.getByTestId('stage');
+        expect(transformOf()).toBe('translate(0px, 0px) scale(2.25)');
+        fireEvent.pointerDown(stage, touch(1, 0, 0));
+        fireEvent.pointerMove(stage, touch(1, 20, 10));
+        expect(transformOf(), 'the one-finger drag did not pan before the cancel').toBe('translate(20px, 10px) scale(2.25)');
+        fireEvent.pointerCancel(stage, touch(1, 20, 10));
+        fireEvent.pointerMove(stage, touch(1, 120, 60));
+        expect(transformOf(), 'a cancelled one-finger drag still panned the picture').toBe('translate(20px, 10px) scale(2.25)');
+    });
+
+    it('a pointercancel mid one-finger swipe at fit neither swipes nor pans', () => {
+        const onSwipe = vi.fn();
+        render(<Harness resetKey={1} onSwipe={onSwipe} />);
+        const stage = screen.getByTestId('stage');
+        const atFit = transformOf();
+        fireEvent.pointerDown(stage, touch(1, 200, 100));
+        fireEvent.pointerMove(stage, touch(1, 100, 105));
+        fireEvent.pointerCancel(stage, touch(1, 100, 105));
+        fireEvent.pointerMove(stage, touch(1, 0, 110));
+        expect(onSwipe, 'a cancelled swipe still paged the gallery').not.toHaveBeenCalled();
+        expect(transformOf(), 'a cancelled swipe moved the picture at fit').toBe(atFit);
+        expect(zoomOf()).toBe('1.00');
+    });
 });

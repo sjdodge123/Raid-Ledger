@@ -119,10 +119,14 @@ const OUTCOME_TONES = {
   },
 } as const;
 
-/** The outcome card's line — what the lock-in left behind. */
+/**
+ * The outcome card's line — what the lock-in left behind. The page has no
+ * reschedule signal, so a linked event reads the same for a first lock-in
+ * and a reschedule (ROK-2430, L4750).
+ */
 function completedCopy(eventId: number | null, cancelledAt: string | null): string {
   if (cancelledAt) return 'This poll locked in, but its event was later cancelled.';
-  return eventId ? 'The event has been rescheduled.' : 'This poll has been locked in.';
+  return eventId ? 'This poll locked in and its event is on the calendar.' : 'This poll has been locked in.';
 }
 
 /**

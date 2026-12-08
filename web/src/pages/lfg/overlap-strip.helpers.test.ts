@@ -123,7 +123,7 @@ describe('formatWindowLabel', () => {
             makeWindow({ start: localIso(WED, 19), end: localIso(WED, 22) }),
         );
 
-        expect(label).toBe('Wed 7–10 PM · 3 of 3 free');
+        expect(label).toBe('Wed 2 Sep 7–10 PM · 3 of 3 free');
     });
 
     it('prints both meridiems when the window straddles noon', () => {
@@ -136,7 +136,7 @@ describe('formatWindowLabel', () => {
             }),
         );
 
-        expect(label).toBe('Wed 11:30 AM–2 PM · 2 of 3 free');
+        expect(label).toBe('Wed 2 Sep 11:30 AM–2 PM · 2 of 3 free');
     });
 });
 
@@ -144,13 +144,21 @@ describe('formatWindowRange', () => {
     it('reads the day and range without the free count', () => {
         expect(
             formatWindowRange({ start: localIso(WED, 19), end: localIso(WED, 22) }),
-        ).toBe('Wed 7–10 PM');
+        ).toBe('Wed 2 Sep 7–10 PM');
     });
 
     it('keeps both meridiems across noon', () => {
         expect(
             formatWindowRange({ start: localIso(WED, 11, 30), end: localIso(WED, 14) }),
-        ).toBe('Wed 11:30 AM–2 PM');
+        ).toBe('Wed 2 Sep 11:30 AM–2 PM');
+    });
+
+    it('tells apart two windows on the same weekday a week apart (ROK-2430)', () => {
+        const thisWeek = formatWindowRange({ start: localIso(THU, 13), end: localIso(THU, 17) });
+        const nextWeek = formatWindowRange({ start: localIso(THU + 7, 13), end: localIso(THU + 7, 17) });
+        expect(thisWeek).toBe('Thu 3 Sep 1–5 PM');
+        expect(nextWeek).toBe('Thu 10 Sep 1–5 PM');
+        expect(nextWeek).not.toBe(thisWeek);
     });
 });
 
@@ -163,6 +171,6 @@ describe('capLockInWindow (ROK-1573 review — events cap at 3 hours)', () => {
     it('ends a 7-hour window 3 hours after it starts', () => {
         const capped = capLockInWindow({ start: localIso(WED, 15), end: localIso(WED, 22) });
         expect(capped).toEqual({ start: localIso(WED, 15), end: localIso(WED, 18) });
-        expect(formatWindowRange(capped)).toBe('Wed 3–6 PM');
+        expect(formatWindowRange(capped)).toBe('Wed 2 Sep 3–6 PM');
     });
 });

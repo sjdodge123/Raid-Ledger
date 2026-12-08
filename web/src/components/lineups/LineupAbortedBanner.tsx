@@ -3,9 +3,8 @@
  * state on the lineup detail page. Driven by `useLineupAbortedAt`: renders
  * when an admin aborted the lineup, citing the supplied reason if present.
  *
- * The hero already re-tones for aborted lineups (HeroNextStep via
- * useLineupHero / getPhaseState). The banner adds the **reason** so invitees
- * don't have to expand the collapsed activity timeline to see WHY.
+ * The banner adds the **reason** so invitees don't have to expand the
+ * collapsed activity timeline to see WHY the lineup was aborted.
  */
 import type { JSX } from 'react';
 import { MarkdownText } from '../ui/markdown-text';
