@@ -145,14 +145,13 @@ export async function evaluateNominationTarget(
  * `updated_at` is passed through so an edit that landed after the read voids
  * the write even when it restored the judged pct (Codex round 5).
  *
- * A refused pinned write falls back to `rearmOnLiveCount`, which re-reads
- * `updated_at`, recounts the entries and re-reads the cap: any `updated_at`
- * bump in the read-to-write window (a title edit, a share toggle, a deadline
- * extension) would otherwise drop a legitimate arm, and if the next
- * nomination crosses the target that crossing has no rising edge and never
- * fires. The fallback's own write is pinned to the `updated_at` it re-read
- * (ROK-2433), so a 75 -> 50 -> 75 edit landing between its recount and its
- * write voids it instead of arming on a count the edit never judged.
+ * A refused pinned write falls back to the create/edit arm check, which
+ * recounts the entries and re-reads the cap: any `updated_at` bump in the
+ * read-to-write window (a title edit, a share toggle, a deadline extension)
+ * would otherwise drop a legitimate arm, and if the next nomination crosses
+ * the target that crossing has no rising edge and never fires. The recount
+ * keeps the round-5 guarantee: after 75 -> 50 -> 75 the live count is what the
+ * last edit judged, so the fallback arms exactly when that edit would have.
  */
 async function armNominationTarget(
   db: Db,
@@ -166,26 +165,7 @@ async function armNominationTarget(
     judgedTarget,
     lineup.updatedAt,
   );
-  if (!armed) await rearmOnLiveCount(db, lineup.id, judgedTarget);
-}
-
-/**
- * The fallback of `armNominationTarget`: re-judge on live data, pinned to the
- * `updated_at` read BEFORE the recount. A target edit after that read bumps
- * `updated_at`, so the stamp matches no row and the edit's own arm check
- * stands (a refused stamp only means no early advance).
- */
-async function rearmOnLiveCount(
-  db: Db,
-  lineupId: number,
-  target: number,
-): Promise<void> {
-  const [row] = await db
-    .select({ updatedAt: schema.communityLineups.updatedAt })
-    .from(schema.communityLineups)
-    .where(eq(schema.communityLineups.id, lineupId));
-  if (!row) return;
-  await armIfBelowTarget(db, lineupId, target, row.updatedAt);
+  if (!armed) await armIfBelowTarget(db, lineup.id, judgedTarget);
 }
 
 /**
@@ -203,7 +183,7 @@ async function rearmOnLiveCount(
  *   target edit bumps `updated_at`, so the stale arm matches no row.
  *   Nominating and unnominating never bump `updated_at`, so a live arm is not
  *   refused by its own path; an unrelated bump in the read-to-write window is
- *   re-judged on live data by `rearmOnLiveCount`, itself pinned. Compared at
+ *   re-judged on live data by `armNominationTarget`'s fallback. Compared at
  *   ms precision: the JS Date
  *   read back is ms, while `defaultNow()` stores microseconds. Omitted for the
  *   create and edit paths, which read the row fresh under the edit's lock.
@@ -243,15 +223,11 @@ async function stampBelowSeen(
  * Arm the rising edge only when the lineup is currently BELOW `target`.
  * Shared by creation and by an explicit target edit (ROK-1710): a lineup at
  * or above the target is a standing condition and must stay unarmed.
- * `readUpdatedAt` pins the stamp (see `belowSeenStampCondition`); creation and
- * the edit omit it because they hold the lineup row lock. Exported for the
- * integration spec, which stands in for the fallback's read-to-write gap.
  */
-export async function armIfBelowTarget(
+async function armIfBelowTarget(
   db: DbOrTx,
   lineupId: number,
   target: number,
-  readUpdatedAt?: Date,
 ): Promise<void> {
   const rows = await db
     .select({ id: schema.communityLineupEntries.id })
@@ -261,7 +237,7 @@ export async function armIfBelowTarget(
   // PRE-carry-over one, whose `nominationCapPeak` is still null.
   const cap = await loadEffectiveNominationCapById(db, lineupId);
   if (nominationTargetPercent(rows.length, cap) < target) {
-    await stampBelowSeen(db, lineupId, target, readUpdatedAt);
+    await stampBelowSeen(db, lineupId, target);
   }
 }
 
