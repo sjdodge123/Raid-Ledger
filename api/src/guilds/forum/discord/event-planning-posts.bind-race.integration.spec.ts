@@ -352,6 +352,14 @@ describe('ROK-2434 finding 1 — a stale subject sync never reopens a closed pos
       const { subjectId, postId } = await withPost(kind, hub);
       await setRow(postId, { closesAt: new Date(Date.now() + 10 * 60_000) });
       await sync(subjectId);
+      // The guard let the legitimate opening write through (both differ
+      // from the seeded +10 min): event ⇒ end + grace, poll / lineup ⇒ null.
+      const synced = (await row(postId)).closesAt;
+      if (kind === 'event') {
+        expect(synced?.getTime()).toBeGreaterThan(Date.now() + HOUR);
+      } else {
+        expect(synced).toBeNull();
+      }
       expect(await bindAndClose(hub)).toBe(1);
       expectClosed((await row(postId)).closesAt);
     },
@@ -455,7 +463,7 @@ describe('ROK-2434 L1-I4 — a throwing bind hook never fails the bind', () => {
     expect(warn).toHaveBeenCalledWith(
       `Planning bind close for hub ${String(hub)} failed: db down`,
     );
-    // The hook did not run, so the post is still open (the sweep's job later).
-    expect((await row(postId)).discordLockedAt).toBeNull();
+    // The throwing hook wrote nothing: the post is still open (closes later).
+    expect((await row(postId)).closesAt?.getTime()).toBeGreaterThan(Date.now());
   });
 });
