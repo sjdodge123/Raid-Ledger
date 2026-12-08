@@ -157,7 +157,7 @@ export function useBindHubForumDiscord(guildId: number): UseMutationResult<HubFo
     const { seed, adopt, follow } = useSeedBindJob(guildId);
     return useMutation<HubForumDiscordBindJob, Error, PutHubForumDiscordInput>({
         mutationFn: (input) => startHubForumDiscordBind(guildId, input),
-        onSuccess: seed,
+        onSuccess: (job) => { seed(job); follow(); },
         onError: adopt,
     });
 }
