@@ -25,7 +25,9 @@ export function PelicanPanel() {
                 {config && (
                     <>
                         <PelicanSetupSteps />
-                        <PelicanConnectionForm config={config} />
+                        {/* ROK-2447: a refetch that changes the stored config remounts the form, so its
+                            draft never diffs a stale value against the new config and writes it back. */}
+                        <PelicanConnectionForm key={`${config.panelUrl ?? ''}|${String(config.apiKeySet)}`} config={config} />
                     </>
                 )}
             </section>
