@@ -19,7 +19,7 @@ function PlayerAvatar({ url, username }: { url?: string | null; username: string
                 <img src={url} alt={username} className="w-16 h-16 rounded-full bg-overlay object-cover"
                     onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.remove('hidden'); }} />
             ) : null}
-            <div className={`w-16 h-16 rounded-full bg-overlay flex items-center justify-center text-2xl text-muted ${url ? 'hidden' : ''}`}>
+            <div className={`w-16 h-16 rounded-full bg-overlay flex items-center justify-center text-2xl text-secondary ${url ? 'hidden' : ''}`}>
                 {username.charAt(0).toUpperCase()}
             </div>
         </>

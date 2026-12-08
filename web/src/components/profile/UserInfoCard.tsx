@@ -22,7 +22,7 @@ function UserAvatar({ user, avatarUrl }: { user: User; avatarUrl: string | null 
             onError={(e) => { e.currentTarget.style.display = 'none'; }} />;
     }
     return (
-        <div className="w-20 h-20 rounded-full bg-overlay flex items-center justify-center text-2xl font-bold text-muted">
+        <div className="w-20 h-20 rounded-full bg-overlay flex items-center justify-center text-2xl font-bold text-secondary">
             {user.username.charAt(0).toUpperCase()}
         </div>
     );
