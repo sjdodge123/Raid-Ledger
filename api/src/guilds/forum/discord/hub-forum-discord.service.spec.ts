@@ -23,6 +23,10 @@ import type { EventPlanningBindClose } from './event-planning-posts.bind-close';
 import { HubForumBindLock } from './hub-forum-discord.bind-lock';
 import * as share from './hub-forum-discord.share';
 import { WebhookCreateTimeoutError } from './hub-forum-discord-webhook.create';
+import {
+  HubForumDiscordBindJobs,
+  type BindRunner,
+} from './hub-forum-discord-bind-jobs';
 
 jest.mock('./hub-forum-discord.queries');
 jest.mock('./hub-forum-discord.share');
@@ -162,6 +166,38 @@ describe('HubForumDiscordService.bind — per-guild serializer (W1)', () => {
       [101, 1],
       [102, 1],
     ]);
+  });
+});
+
+describe('ROK-2432 AC6 — a second hub in the same Discord server stays queued', () => {
+  it('reports queued with no step until the lock frees, then completes', async () => {
+    const store = fakeStore();
+    const { created, gateway } = fakeGateway(store);
+    const svc = makeService(gateway);
+    const steps: string[] = [];
+    const runner: BindRunner = {
+      precheck: (guildId, body) => svc.precheck(guildId, body),
+      bindPrepared: (a, guildId, prepared, onStep) =>
+        svc.bindPrepared(a, guildId, prepared, (step) => {
+          steps.push(step);
+          onStep?.(step);
+        }),
+    };
+    const jobs = new HubForumDiscordBindJobs(runner);
+
+    const first = svc.bind(actor, 101, SHARED); // holds the 'g1' lock
+    await settle();
+    await jobs.start(actor, 102, SHARED);
+    await settle();
+    expect(steps).toEqual([]);
+    expect(jobs.get(102)).toMatchObject({ state: 'running', step: 'queued' });
+
+    created.resolve(forumInfo('chan-1'));
+    await first;
+    await jobs.settled(102);
+    expect(steps[0]).toBe('forum');
+    expect(jobs.get(102)).toMatchObject({ state: 'done', step: null });
+    expect(store.binds.map((b) => b.guildId)).toEqual([101, 102]);
   });
 });
 

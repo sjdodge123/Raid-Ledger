@@ -3,6 +3,7 @@
  * failure mapping, 15-min eviction, and the detached promise (P2-1).
  * The service is a fake whose slow half is held until the test settles it.
  */
+import { Logger } from '@nestjs/common';
 import type {
   HubForumDiscordBindStep,
   HubForumDiscordStatus,
@@ -185,8 +186,16 @@ describe('HubForumDiscordBindJobs — failures (P2-1, AC3, AC4, AC14)', () => {
       message: 'Something went wrong turning on sync. Try again.',
     });
   });
+});
 
+describe('HubForumDiscordBindJobs — the detached promise (P2-1, AC14)', () => {
   it('a POST-only failure raises no unhandledRejection', async () => {
+    // The observer on the detached promise is the ONLY emitter of this
+    // line: without it the warn never fires (Jest's sandboxed `process`
+    // may hide the unhandledRejection, so the listener is belt-and-braces).
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
     const seen: unknown[] = [];
     const listener = (reason: unknown) => seen.push(reason);
     process.on('unhandledRejection', listener);
@@ -198,8 +207,14 @@ describe('HubForumDiscordBindJobs — failures (P2-1, AC3, AC4, AC14)', () => {
     } finally {
       process.off('unhandledRejection', listener);
     }
+    expect(warn).toHaveBeenCalledWith(
+      'bind hub 101 failed: FORUM_DISCORD_WEBHOOK_TIMEOUT',
+    );
     expect(seen).toEqual([]);
-    expect(jobs.get(HUB).state).toBe('failed');
+    expect(jobs.get(HUB)).toMatchObject({
+      state: 'failed',
+      error: { code: 'FORUM_DISCORD_WEBHOOK_TIMEOUT' },
+    });
   });
 
   it('the deprecated PUT still rejects with the original HttpException', async () => {
