@@ -32,20 +32,6 @@ export function buildUpdateBody(draft: PelicanDraft, config: PelicanConfig): Pel
     };
 }
 
-/**
- * The draft after the stored config changed from `was` to `now` (ROK-2447 review): a field that
- * still holds its old base value follows the new config; a field the admin is editing keeps it.
- */
-export function rebaseDraft(draft: PelicanDraft, was: PelicanConfig, now: PelicanConfig): PelicanDraft {
-    const before = draftFromConfig(was);
-    const after = draftFromConfig(now);
-    return {
-        panelUrl: draft.panelUrl === before.panelUrl ? after.panelUrl : draft.panelUrl,
-        apiKey: draft.apiKey === before.apiKey ? after.apiKey : draft.apiKey,
-        removeKey: draft.removeKey === before.removeKey ? after.removeKey : draft.removeKey,
-    };
-}
-
 export function isDirty(draft: PelicanDraft, config: PelicanConfig): boolean {
     return Object.keys(buildUpdateBody(draft, config)).length > 0;
 }
