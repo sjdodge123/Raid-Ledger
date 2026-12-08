@@ -19,9 +19,17 @@ const OTHER_GAME = { id: 9, name: 'Valheim' };
 let mockDb: MockDb;
 const db = () => mockDb as unknown as PostgresJsDatabase<typeof schema>;
 
-/** Queue the game lookup, then the event's guild-tag row. */
-function seed(tag: { guildId: number | null; gameId: number | null }) {
-  mockDb.limit.mockResolvedValueOnce([OTHER_GAME]).mockResolvedValueOnce([tag]);
+const VISIBLE = { hidden: false, banned: false };
+
+/** Queue the game lookup, the event's guild-tag row, then the game's flags. */
+function seed(
+  tag: { guildId: number | null; gameId: number | null },
+  flags: { hidden: boolean; banned: boolean } = VISIBLE,
+) {
+  mockDb.limit
+    .mockResolvedValueOnce([OTHER_GAME])
+    .mockResolvedValueOnce([tag])
+    .mockResolvedValueOnce([{ name: OTHER_GAME.name, ...flags }]);
 }
 function seedNone(tag: { guildId: number | null; gameId: number | null }) {
   mockDb.limit.mockResolvedValueOnce([tag]);
@@ -76,7 +84,6 @@ describe('applyGameChange guild-tag rule (L2836)', () => {
       expect.objectContaining({ gameId: null }),
     );
   });
-
 });
 
 describe('applyGameChange hidden/banned rule (ROK-2431)', () => {
@@ -98,10 +105,10 @@ describe('applyGameChange hidden/banned rule (ROK-2431)', () => {
   );
 
   it('ROK-2431: an event already on a hidden game may keep it', async () => {
-    seed({ guildId: null, gameId: OTHER_GAME.id });
-    mockDb.limit.mockResolvedValueOnce([
-      { name: 'Valheim', hidden: true, banned: false },
-    ]);
+    seed(
+      { guildId: null, gameId: OTHER_GAME.id },
+      { hidden: true, banned: false },
+    );
     const result = await applyGameChange(db(), EVENT_ID, 'Valheim');
     expect(result).toEqual({ change: 'Game reassigned to **Valheim**' });
   });
