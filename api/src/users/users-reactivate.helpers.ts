@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
 import { and, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
@@ -18,6 +18,11 @@ type UserRow = typeof schema.users.$inferSelect;
  * `guildMemberAdd` listener (operator-decision: only guild rejoin
  * notifies).
  *
+ * A banned user is never reactivated (ROK-2433): the locking select and the
+ * UPDATE both carry `banned_at IS NULL`, as the guild-rejoin path does, so a
+ * ban landing after the caller's checks still wins. That refusal throws a
+ * `ConflictException` (409), distinct from the not-found error.
+ *
  * Extracted from `users.service.ts` to keep that file under the 300-line
  * STRICT limit.
  */
@@ -26,15 +31,31 @@ export async function reactivateUserById(
   userId: number,
   logger: Logger,
 ): Promise<typeof schema.users.$inferSelect> {
-  const updated = await clearDeactivation(db, eq(schema.users.id, userId));
-  if (!updated) {
-    throw new Error(`reactivateUserById: user ${userId} not found`);
-  }
+  const updated = await clearDeactivation(
+    db,
+    and(eq(schema.users.id, userId), isNull(schema.users.bannedAt)),
+  );
+  if (!updated) throw await reactivationRefusal(db, userId);
   // ROK-1870: the user's community hubs count them again (M11).
   await refreshUserHubCounts(db, userId);
   invalidateAuthUser(userId);
   logger.log(`Admin reactivated user ${userId}`);
   return updated;
+}
+
+/** Why no row matched: the user is banned (409) or does not exist. */
+async function reactivationRefusal(db: Db, userId: number): Promise<Error> {
+  const [row] = await db
+    .select({ bannedAt: schema.users.bannedAt })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .limit(1);
+  if (row?.bannedAt) {
+    return new ConflictException(
+      'User is banned; unban them before reactivating',
+    );
+  }
+  return new Error(`reactivateUserById: user ${userId} not found`);
 }
 
 /**
