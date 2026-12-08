@@ -12,7 +12,7 @@ export class AiChatSessionStore {
   private readonly sessions = new Map<string, TreeSession>();
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
 
-  /** Start the periodic cleanup timer. */
+  /** Start the periodic cleanup timer (idempotent; called lazily by `set`). */
   start(): void {
     if (this.sweepTimer) return;
     this.sweepTimer = setInterval(
@@ -42,9 +42,10 @@ export class AiChatSessionStore {
     return session;
   }
 
-  /** Create or replace a session for a user. */
+  /** Create or replace a session; the first one starts the sweep (ROK-2446). */
   set(userId: string, session: TreeSession): void {
     this.sessions.set(userId, session);
+    this.start();
   }
 
   /** Update the lastActiveAt timestamp. */

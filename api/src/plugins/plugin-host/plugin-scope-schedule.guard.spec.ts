@@ -120,10 +120,6 @@ const ALLOWLIST: ScheduleAllowlist = {
   'plugins/twitch/twitch.module.ts#TwitchModule.onModuleInit': host('twitch'),
 
   // ---- Real gaps (ROK-2436; TECH-DEBT-BACKLOG 2026-12-08) ----
-  'plugins/ai/ai-chat/ai-chat.service.ts#AiChatService.onModuleInit': {
-    plugin: 'ai',
-    reason: 'gap: starts the in-memory session sweep timer while ai is off',
-  },
   'plugins/wow-common/forever-config.service.ts#ForeverConfigService.onModuleInit':
     {
       plugin: 'blizzard',
