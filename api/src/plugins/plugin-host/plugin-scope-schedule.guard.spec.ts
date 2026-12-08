@@ -42,7 +42,7 @@ const REG = 'registration: wires a registry or lifecycle listener only';
 const reg = (plugin: string) => ({ plugin, reason: REG });
 /** `ensureInstalled` writes the plugin's own `plugins` row (the one `isActive` reads). */
 const HOST =
-  "host-bookkeeping: ensureInstalled writes this plugin's own install row via the plugin host, then registers; no plugin behaviour runs";
+  "host-bookkeeping: ensureInstalled writes this plugin's own install row via the plugin host, alongside manifest/adapter registration; no plugin behaviour runs";
 const host = (plugin: string) => ({ plugin, reason: HOST });
 
 const ALLOWLIST: ScheduleAllowlist = {
