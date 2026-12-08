@@ -49,6 +49,7 @@ const bindEventHiddenGame: SmokeTest = {
     }
     const ev = await createEvent(ctx.api, 'rok2431', { gameId: home.id });
     await ctx.api.post(`/admin/settings/games/${target.id}/hide`, {});
+    let bodyPassed = false;
     try {
       const res = await bindEventGame(ctx, ev.id, target.name);
       if (!REFUSAL.test(res.content ?? '')) {
@@ -68,9 +69,22 @@ const bindEventHiddenGame: SmokeTest = {
             `got ${JSON.stringify(await eventGameId(ctx, ev.id))}`,
         );
       }
+      bodyPassed = true;
     } finally {
-      await ctx.api.post(`/admin/settings/games/${target.id}/unhide`, {}).catch(() => {});
+      // A failed unhide leaves a demo game hidden for every later test: fail
+      // loudly (without masking the body's own error when it already threw).
+      const unhideErr = await ctx.api
+        .post(`/admin/settings/games/${target.id}/unhide`, {})
+        .then(() => null, (err: unknown) => err);
       await deleteEvent(ctx.api, ev.id).catch(() => {});
+      if (unhideErr !== null) {
+        console.error('[ROK-2431] unhide failed', unhideErr);
+        if (bodyPassed) {
+          throw new SmokeAssertionError(
+            `ROK-2431 could not unhide game ${String(target.id)}: ${String(unhideErr)}`,
+          );
+        }
+      }
     }
   },
 };
