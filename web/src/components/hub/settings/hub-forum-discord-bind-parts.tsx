@@ -62,13 +62,13 @@ const MODES: readonly RadioOption<HubForumDiscordMode>[] = [
     { value: 'existing', label: 'Use an existing forum' },
 ];
 
-interface ChannelPickProps { channelId: string; channels: readonly HubForumDiscordChannelOption[]; onPick: (id: string) => void }
+interface ChannelPickProps { channelId: string; channels: readonly HubForumDiscordChannelOption[]; disabled: boolean; onPick: (id: string) => void }
 
-function ChannelPick({ channelId, channels, onPick }: ChannelPickProps): JSX.Element {
+function ChannelPick({ channelId, channels, disabled, onPick }: ChannelPickProps): JSX.Element {
     const hint = channels.length === 0 ? 'The bot can’t see any public forum channels yet.' : 'Only forums everyone in the server can see are listed.';
     return (
         <Field label="Discord forum" hint={hint}>
-            <Select value={channelId} placeholder="Choose a forum" data-testid="hub-forum-discord-channel" onChange={(e) => onPick(e.target.value)}>
+            <Select value={channelId} placeholder="Choose a forum" disabled={disabled} data-testid="hub-forum-discord-channel" onChange={(e) => onPick(e.target.value)}>
                 {channels.map((c) => <option key={c.id} value={c.id} disabled={c.tagsFree === 0}>{forumChannelLabel(c)}</option>)}
             </Select>
         </Field>
@@ -79,20 +79,22 @@ export interface OwnPickProps {
     choice: ForumDiscordChoice;
     channels: readonly HubForumDiscordChannelOption[];
     nameError: string | undefined;
+    /** True while a bind runs (ROK-2432). */
+    disabled: boolean;
     onChange: (next: Partial<ForumDiscordChoice>) => void;
 }
 
 /** This hub's own channel: create one (named after the hub) or use an existing forum. */
-export function OwnPick({ choice, channels, nameError, onChange }: OwnPickProps): JSX.Element {
+export function OwnPick({ choice, channels, nameError, disabled, onChange }: OwnPickProps): JSX.Element {
     const slug = choice.name.trim();
     return (
         <div className="flex flex-col gap-3 border-l-2 border-edge pl-3" data-testid="hub-forum-discord-own">
-            <RadioGroup label="Own channel" hideLabel appearance="segmented" options={MODES} value={choice.mode} onChange={(mode) => onChange({ mode })} />
+            <RadioGroup label="Own channel" hideLabel appearance="segmented" options={MODES} value={choice.mode} disabled={disabled} onChange={(mode) => onChange({ mode })} />
             {choice.mode === 'create' ? (
                 <Field label="Forum name" error={nameError} hint={slug ? `The bot creates #${slug} and manages it.` : 'The bot names it after this hub.'}>
-                    <Input value={choice.name} maxLength={100} data-testid="hub-forum-discord-name" onChange={(e) => onChange({ name: e.target.value })} />
+                    <Input value={choice.name} maxLength={100} disabled={disabled} data-testid="hub-forum-discord-name" onChange={(e) => onChange({ name: e.target.value })} />
                 </Field>
-            ) : <ChannelPick channelId={choice.channelId} channels={channels} onPick={(channelId) => onChange({ channelId })} />}
+            ) : <ChannelPick channelId={choice.channelId} channels={channels} disabled={disabled} onPick={(channelId) => onChange({ channelId })} />}
         </div>
     );
 }

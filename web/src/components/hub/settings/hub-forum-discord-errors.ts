@@ -1,7 +1,8 @@
 /**
  * ROK-2208 — plain-words copy for the bind (PUT) error codes and the bot's
  * permission names. A reserved own-forum name belongs on the name field;
- * every other refusal shows in the form's alert line.
+ * every other refusal shows in the form's alert line. ROK-2432: a failed bind
+ * job's `error` ({ code, message, missing }) reads through the same copy.
  */
 import {
     HUB_FORUM_DISCORD_DEFAULT_CHANNEL_NAME,
@@ -9,6 +10,10 @@ import {
     HUB_FORUM_DISCORD_TAG_LIMIT,
 } from '@raid-ledger/contract';
 import { errorBodyOf } from '../../../lib/api/api-error';
+import type { HubForumDiscordBindError } from './hub-forum-discord-api';
+
+/** A refused POST (an `Error` with its body) or a failed job's `error`. */
+export type BindFailure = Error | HubForumDiscordBindError;
 
 /** "ManageWebhooks" → "Manage Webhooks"; already-spaced labels pass through. */
 export function permissionLabel(permission: string): string {
@@ -45,24 +50,33 @@ export function nameFieldError(error: unknown, typed = ''): string | undefined {
     return `#${name} ${owner}. Pick another name for this hub’s own forum.`;
 }
 
-function missingList(error: unknown): string {
-    const missing = errorBodyOf(error)?.missing;
+/** The body fields the copy reads, wherever the failure came from. */
+function failureFields(failure: BindFailure): { code: string | undefined; missing: unknown; message: string } {
+    if (!(failure instanceof Error)) return { code: failure.code, missing: failure.missing, message: failure.message };
+    const body = errorBodyOf(failure);
+    return { code: typeof body?.code === 'string' ? body.code : undefined, missing: body?.missing, message: failure.message };
+}
+
+function missingList(missing: unknown): string {
     return Array.isArray(missing) ? permissionList(missing.filter((m): m is string => typeof m === 'string')) : '';
 }
 
-/** The form's alert line for a refused bind; null when the name field shows it. */
-export function bindErrorMessage(error: Error): string | null {
-    switch (errorCode(error)) {
+/** The form's alert line for a refused bind or a failed bind job; null when the name field shows it. */
+export function bindErrorMessage(failure: BindFailure): string | null {
+    const { code, missing, message } = failureFields(failure);
+    switch (code) {
         case 'FORUM_DISCORD_NAME_RESERVED': return null;
         case 'FORUM_DISCORD_CHANNEL_PRIVATE':
             return 'This forum is private in Discord. Raid Ledger only syncs forums everyone in the server can see.';
         case 'FORUM_DISCORD_TAG_LIMIT':
             return `That Discord forum already carries the maximum of ${String(HUB_FORUM_DISCORD_TAG_LIMIT)} tags. Pick this hub’s own channel instead.`;
         case 'FORUM_DISCORD_MISSING_PERMS': {
-            const list = missingList(error);
+            const list = missingList(missing);
             return `The bot is missing ${list || 'a permission'} on Discord. Give it ${list ? 'those permissions' : 'the permission'}, then try again.`;
         }
         case 'DISCORD_BOT_OFFLINE': return 'The Discord bot is offline. Try again once it’s back.';
-        default: return error.message || 'Couldn’t turn on sync. Try again.';
+        case 'FORUM_DISCORD_WEBHOOK_TIMEOUT': return 'Discord is slow to create the forum webhook right now. Try again in a minute.';
+        case 'FORUM_DISCORD_BIND_RUNNING': return 'Sync is already being turned on for this hub.';
+        default: return message || 'Couldn’t turn on sync. Try again.';
     }
 }
