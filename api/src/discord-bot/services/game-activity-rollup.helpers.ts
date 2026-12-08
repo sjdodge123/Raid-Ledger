@@ -1,4 +1,4 @@
-import { and, isNotNull, gte, sql } from 'drizzle-orm';
+import { and, isNotNull, gte, sql, type SQL } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../drizzle/schema';
 import * as tables from '../../drizzle/schema';
@@ -33,14 +33,14 @@ type Period = (typeof PERIODS)[number];
  * the read path (`buildActivityConditions` in `igdb-activity.helpers.ts`)
  * exactly, instead of the Node process's local calendar.
  *
- * @param onGamesChanged - ROK-1082: fired once with the unique gameIds touched
- *                        by this rollup so the caller can enqueue one
- *                        taste-vector recompute per game (not per rollup row).
  * When `since` is omitted (the cron), the cutoff is the earlier of the 48 h
  * lookback and the last completed run's watermark (ROK-2437), so a run after
  * an outage catches up. A long catch-up runs in 7-day batches of short
  * autocommitted statements — no long transaction.
  *
+ * @param onGamesChanged - ROK-1082: fired once with the unique gameIds touched
+ *                        by this rollup so the caller can enqueue one
+ *                        taste-vector recompute per game (not per rollup row).
  * @param since - Overrides the cutoff. Tests only.
  */
 export async function aggregateRollups(
@@ -49,7 +49,7 @@ export async function aggregateRollups(
   onGamesChanged?: (gameIds: number[]) => void,
   since?: Date,
 ): Promise<void> {
-  const cutoff = since ?? (await resolveRollupSince(db));
+  const cutoff = since ?? (await resolveRollupSince(db, logger));
   const gameIds = await fetchDirtyGameIds(db, cutoff);
   if (gameIds.length === 0) return;
 
@@ -95,18 +95,25 @@ async function fetchDirtyGameIds(
 }
 
 /**
+ * Sessions closed in `[since, until)`; `until` null = open-ended.
+ *
+ * The bounds are stringified because raw `sql` params bypass the Drizzle
+ * column codec that would otherwise serialize a Date. `started_at`/`ended_at`
+ * are `timestamp without time zone` holding UTC wall-clock (Drizzle writes
+ * `toISOString()`), so an ISO string compares against them directly.
+ */
+function closedIn(since: Date, until: Date | null): SQL {
+  const upper = until ? sql` AND s.ended_at < ${until.toISOString()}` : sql``;
+  return sql`s.ended_at >= ${since.toISOString()}${upper}`;
+}
+
+/**
  * Recompute every `period` bucket touched by a session closed in
  * `[since, until)` (`until` null = open-ended).
  *
  * The CTE names the dirty buckets; the INSERT then re-sums each one from the
  * full session history, so the hard `SET` on conflict is a true recompute and
  * re-running the cron never double-counts.
- */
-/**
- * `since` is stringified because raw `sql` params bypass the Drizzle column
- * codec that would otherwise serialize a Date. `started_at`/`ended_at` are
- * `timestamp without time zone` holding UTC wall-clock (Drizzle writes
- * `toISOString()`), so an ISO string compares against them directly.
  */
 async function recomputePeriod(
   db: PostgresJsDatabase<typeof schema>,
@@ -115,13 +122,12 @@ async function recomputePeriod(
   until: Date | null,
 ): Promise<number> {
   const bucket = sql`date_trunc(${period}::text, s.started_at)::date`;
-  const upper = until ? sql`AND s.ended_at < ${until.toISOString()}` : sql``;
 
   const rows = await db.execute(sql`
     WITH dirty AS (
       SELECT DISTINCT s.user_id, s.game_id, ${bucket} AS period_start
       FROM game_activity_sessions s
-      WHERE ${COUNTABLE} AND s.ended_at >= ${since.toISOString()} ${upper}
+      WHERE ${COUNTABLE} AND ${closedIn(since, until)}
     )
     INSERT INTO game_activity_rollups
       (user_id, game_id, period, period_start, total_seconds)

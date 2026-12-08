@@ -8,6 +8,7 @@ import {
   catchUpWindows,
   lookbackStart,
   pickRollupSince,
+  prunedAnchorWarning,
 } from './game-activity-rollup-watermark.helpers';
 
 const HOUR = 60 * 60 * 1000;
@@ -80,5 +81,29 @@ describe('catchUpWindows', () => {
       },
       { from: new Date(since.getTime() + 2 * CATCH_UP_CHUNK_MS), until: null },
     ]);
+  });
+});
+
+describe('prunedAnchorWarning', () => {
+  it('is silent while a completed run is kept', () => {
+    expect(
+      prunedAnchorWarning({
+        lastCompletedAt: new Date(NOW.getTime() - DAY),
+        oldestRecordedAt: new Date(NOW.getTime() - 40 * DAY),
+      }),
+    ).toBeNull();
+  });
+
+  it('is silent with no history at all', () => {
+    expect(
+      prunedAnchorWarning({ lastCompletedAt: null, oldestRecordedAt: null }),
+    ).toBeNull();
+  });
+
+  it('names the oldest kept run when pruning left no completed run', () => {
+    const oldestRecordedAt = new Date(NOW.getTime() - 50 * DAY);
+    expect(
+      prunedAnchorWarning({ lastCompletedAt: null, oldestRecordedAt }),
+    ).toContain(oldestRecordedAt.toISOString());
   });
 });

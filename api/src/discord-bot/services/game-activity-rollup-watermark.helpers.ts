@@ -1,3 +1,4 @@
+import type { Logger } from '@nestjs/common';
 import { eq, max, min, sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../drizzle/schema';
@@ -44,8 +45,9 @@ export function lookbackStart(now: Date = new Date()): Date {
  * Pick the rollup cutoff: the earlier of the normal lookback and the
  * watermark. History is pruned to 50 rows per job, so when no completed run
  * survives but other runs do, the last success predates the oldest kept row
- * and that row is the watermark. With no history at all (fresh install) the
- * normal lookback applies.
+ * and that row is used instead — best effort: a gap before the oldest kept
+ * run cannot be recovered from history ({@link prunedAnchorWarning}). With no
+ * history at all (fresh install) the normal lookback applies.
  */
 export function pickRollupSince(
   lookback: Date,
@@ -99,10 +101,33 @@ export async function fetchRollupRunHistory(
   };
 }
 
-/** Resolve the cutoff the daily run uses when no explicit `since` is given. */
+/**
+ * Warning for the pruning fallback: no `completed` run is kept, so the cutoff
+ * anchors on the oldest kept run, and sessions closed between the real last
+ * success and that run stay out of the rollups. Null when it does not apply.
+ */
+export function prunedAnchorWarning(history: RollupRunHistory): string | null {
+  const anchor = history.oldestRecordedAt;
+  if (history.lastCompletedAt || !anchor) return null;
+  return (
+    'Daily rollup: no completed run is left in the kept execution history; ' +
+    `catching up from the oldest kept run (${anchor.toISOString()}). ` +
+    'Sessions closed before it may be missing from the rollups; re-run the ' +
+    'rollup backfill SQL (migration 0328_game_activity_rollup_backfill) if so.'
+  );
+}
+
+/**
+ * Resolve the cutoff the daily run uses when no explicit `since` is given,
+ * warning when the pruning fallback decides it.
+ */
 export async function resolveRollupSince(
   db: PostgresJsDatabase<typeof schema>,
+  logger: Pick<Logger, 'warn'>,
   now: Date = new Date(),
 ): Promise<Date> {
-  return pickRollupSince(lookbackStart(now), await fetchRollupRunHistory(db));
+  const history = await fetchRollupRunHistory(db);
+  const warning = prunedAnchorWarning(history);
+  if (warning) logger.warn(warning);
+  return pickRollupSince(lookbackStart(now), history);
 }
