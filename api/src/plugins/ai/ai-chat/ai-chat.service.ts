@@ -58,6 +58,10 @@ export class AiChatService {
     private readonly db: PostgresJsDatabase<typeof schema>,
   ) {}
 
+  onModuleInit(): void {
+    this.sessionStore.start();
+  }
+
   onModuleDestroy(): void {
     this.sessionStore.stop();
   }

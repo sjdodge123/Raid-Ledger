@@ -136,8 +136,6 @@ export class ForeverQuestAutoImportService implements OnApplicationBootstrap {
    * @returns true when a run was started.
    */
   async startIfEmpty(now: Date = new Date()): Promise<boolean> {
-    // Blizzard off: no report read, no overlay query (ROK-2446).
-    if (!this.registry.isActive(BLIZZARD_PLUGIN_SLUG)) return false;
     const last = await this.importer.getStatus();
     if (isRecentAutoFailure(last, now)) {
       this.logger.log(
@@ -213,7 +211,6 @@ export class ForeverQuestAutoImportService implements OnApplicationBootstrap {
   }
 
   private kick(reason: string): void {
-    if (!this.registry.isActive(BLIZZARD_PLUGIN_SLUG)) return;
     if (!this.kicksEnabled || !this.isHttpServer()) return;
     this.startIfEmpty().catch((err: unknown) => {
       this.logger.warn(
