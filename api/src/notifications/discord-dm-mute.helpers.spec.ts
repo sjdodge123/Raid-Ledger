@@ -57,6 +57,34 @@ describe('isDiscordDmMuted — by user id', () => {
   });
 });
 
+describe('isDiscordDmMuted — deactivated recipient (ROK-2433)', () => {
+  const types = ['new_event', 'slot_vacated', 'post_event_followup'] as const;
+
+  it.each(types)(
+    'is muted for %s even with the Discord channel ON',
+    async (type) => {
+      db.limit.mockResolvedValueOnce([
+        {
+          channelPrefs: { [type]: { discord: true } },
+          deactivatedAt: new Date('2026-12-01T00:00:00Z'),
+        },
+      ]);
+      await expect(
+        isDiscordDmMuted(db as never, { userId: 7 }, type),
+      ).resolves.toBe(true);
+    },
+  );
+
+  it('is muted by Discord id with no prefs row (defaults are Discord on)', async () => {
+    db.limit.mockResolvedValueOnce([
+      { channelPrefs: null, deactivatedAt: new Date('2026-12-01T00:00:00Z') },
+    ]);
+    await expect(
+      isDiscordDmMuted(db as never, { discordId: '123' }, 'new_event'),
+    ).resolves.toBe(true);
+  });
+});
+
 describe('isDiscordDmMuted — by Discord id', () => {
   it('is muted when the linked account has the switch OFF', async () => {
     db.limit.mockResolvedValueOnce([
