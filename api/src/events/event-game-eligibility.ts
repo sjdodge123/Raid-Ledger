@@ -8,6 +8,7 @@ import { BadRequestException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
+import { isVisibleGame } from '../igdb/igdb-visibility.helpers';
 
 /** Machine-readable code on the 400 body. */
 export const EVENT_GAME_UNAVAILABLE_CODE = 'EVENT_GAME_UNAVAILABLE';
@@ -34,7 +35,7 @@ export function isGameChangeRefused(
   next: GameModeration | undefined,
 ): boolean {
   if (nextGameId === null || !next) return false;
-  if (!next.hidden && !next.banned) return false;
+  if (isVisibleGame(next)) return false;
   return currentGameIds.some((id) => id !== nextGameId);
 }
 
