@@ -15,6 +15,9 @@ import { at } from '../../common/testing/narrow';
 /** `/bind` game changes read the event's guild tag first (L2836). */
 const UNTAGGED_EVENT_TAG = { guildId: null, gameId: 3 };
 
+/** ROK-2431: the target game's moderation flags — a normal game. */
+const VISIBLE_GAME_FLAGS = { name: 'Game', hidden: false, banned: false };
+
 function makeSelectChain(rows: unknown[] = []) {
   const chain: Record<string, jest.Mock> = {};
   chain.from = jest.fn().mockReturnValue(chain);
@@ -343,6 +346,7 @@ describe('BindCommand ROK-599 actions — game reassignment: named game', () => 
       .mockReturnValueOnce(makeSelectChain([mockCreatorUser]))
       .mockReturnValueOnce(makeSelectChain([mockGame]))
       .mockReturnValueOnce(makeSelectChain([UNTAGGED_EVENT_TAG])) // guild-tag check (L2836)
+      .mockReturnValueOnce(makeSelectChain([VISIBLE_GAME_FLAGS])) // hidden/banned check (ROK-2431)
       .mockReturnValueOnce(
         makeSelectChain([
           {
@@ -386,6 +390,7 @@ describe('BindCommand ROK-599 actions — game reassignment: named game', () => 
       .mockReturnValueOnce(makeSelectChain([mockCreatorUser]))
       .mockReturnValueOnce(makeSelectChain([mockGame]))
       .mockReturnValueOnce(makeSelectChain([UNTAGGED_EVENT_TAG])) // guild-tag check (L2836)
+      .mockReturnValueOnce(makeSelectChain([VISIBLE_GAME_FLAGS])) // hidden/banned check (ROK-2431)
       .mockReturnValueOnce(
         makeSelectChain([
           {
@@ -508,6 +513,7 @@ describe('BindCommand ROK-599 actions — combined override + game', () => {
       .mockReturnValueOnce(makeSelectChain([mockCreatorUser]))
       .mockReturnValueOnce(makeSelectChain([mockGame]))
       .mockReturnValueOnce(makeSelectChain([UNTAGGED_EVENT_TAG])) // guild-tag check (L2836)
+      .mockReturnValueOnce(makeSelectChain([VISIBLE_GAME_FLAGS])) // hidden/banned check (ROK-2431)
       .mockReturnValueOnce(makeSelectChain([combinedUpdated]))
       .mockReturnValueOnce(makeCountSelectChain([{ count: 3 }]));
   }
