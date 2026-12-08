@@ -42,23 +42,23 @@ describe('ROK-2328 — a banned or deactivated author', () => {
     const BANNED = { userId: 5, displayName: 'Banhammered', avatarUrl: 'https://cdn.example/a.png', blocked: 'banned' as const };
     const DEACTIVATED = { ...BANNED, displayName: 'LeftGuild', blocked: 'deactivated' as const };
 
-    it.each([BANNED, DEACTIVATED])('forumByline shows "Deactivated member" with no avatar ($blocked)', (author) => {
+    it.each([BANNED, DEACTIVATED])('forumByline shows "Blocked user" with no avatar ($blocked)', (author) => {
         expect(forumByline({ author, source: 'discord' }))
-            .toEqual({ name: 'Deactivated member', avatarUrl: null, viaDiscord: true });
+            .toEqual({ name: 'Blocked user', avatarUrl: null, viaDiscord: true });
     });
     it('forumAuthorName / forumAuthorAvatarUrl hide the blocked author', () => {
-        expect(forumAuthorName(BANNED)).toBe('Deactivated member');
+        expect(forumAuthorName(BANNED)).toBe('Blocked user');
         expect(forumAuthorAvatarUrl(DEACTIVATED)).toBeNull();
         expect(forumAuthorAvatarUrl({ ...BANNED, blocked: null })).toBe('https://cdn.example/a.png');
     });
     it('a thread row and its latest-reply preview name no blocked author', () => {
         const thread = buildForumThread({ author: BANNED, latestReply: { author: DEACTIVATED, preview: 'hi' } });
-        expect(forumRowMeta(thread)).toMatch(/^Deactivated member · /);
-        expect(forumRowPreview(thread)).toBe('Deactivated member: hi');
+        expect(forumRowMeta(thread)).toMatch(/^Blocked user · /);
+        expect(forumRowPreview(thread)).toBe('Blocked user: hi');
     });
-    it('ForumMessage renders "Deactivated member", never the account name or avatar', () => {
+    it('ForumMessage renders "Blocked user", never the account name or avatar', () => {
         const { container } = render(<ForumMessage testId="m" message={buildForumReply({ author: BANNED })} />);
-        expect(screen.getByText('Deactivated member')).toBeInTheDocument();
+        expect(screen.getByText('Blocked user')).toBeInTheDocument();
         expect(screen.queryByText('Banhammered')).not.toBeInTheDocument();
         expect(container.querySelector('img')).toBeNull();
         expect(container.querySelector('a')).toBeNull();

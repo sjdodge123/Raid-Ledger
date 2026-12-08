@@ -1,7 +1,7 @@
 import type { EquipmentItemDto } from '@raid-ledger/contract';
 
 const QUALITY_COLORS: Record<string, string> = {
-    POOR: 'text-gray-500',
+    POOR: 'text-gray-400',
     COMMON: 'text-gray-300',
     UNCOMMON: 'text-green-400',
     RARE: 'text-blue-400',

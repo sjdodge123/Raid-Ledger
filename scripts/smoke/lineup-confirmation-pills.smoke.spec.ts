@@ -10,9 +10,10 @@
  * `getLineupPersona`: `isOperatorOrAdmin && creator → 'organizer'`). These
  * smoke tests assert organizer-persona hero copy + CTA wiring + the
  * confirmation pill rendering when the organizer themselves nominates/votes.
- * Invitee-acted / invitee-not-acted persona variants are covered
- * exhaustively by the vitest unit suite for `useLineupHero`,
- * `getLineupPersona`, `hasUserActedInPhase`, and `getLineupHeroCopy` —
+ * Invitee-acted / invitee-not-acted persona resolution is covered by the
+ * vitest unit suites for `getLineupPersona` (lib/lineup-persona.test.ts)
+ * and `hasUserActedInPhase` (lib/lineup-acted.test.ts); the legacy hero
+ * hook and its copy helper were deleted as dead code in ROK-2430 —
  * smoke does not exercise them because there is no non-admin fixture user
  * available to the smoke harness today (tracked in TECH-DEBT-BACKLOG.md
  * 2026-05-09).
@@ -100,9 +101,9 @@ test.describe('Building phase — hero + pill', () => {
     // JourneyHero replaces it. These three building-phase tests assert
     // the old banner; they should be rewritten against the new composite
     // when ROK-1323 finalizes the legacy chrome teardown. Equivalent
-    // behaviour is verified at the vitest unit layer (useLineupHero,
-    // getLineupHeroCopy) and at scripts/smoke/lineup-nominating-
-    // composite.smoke.spec.ts.
+    // behaviour is verified at scripts/smoke/lineup-nominating-
+    // composite.smoke.spec.ts (the legacy hero hook and copy helper, and
+    // their vitest suites, were deleted as dead code in ROK-2430).
     test.skip('hero shows action tone with Nominate CTA when organizer has not nominated', async ({ page }) => {
         await page.goto(`/community-lineup/${lineupId}`);
         const hero = page.getByTestId('hero-next-step');
@@ -133,7 +134,7 @@ test.describe('Building phase — hero + pill', () => {
         // Organizer copy: "{N} of {M} nominated. Advance to Voting when ready."
         await expect(hero).toContainText(/\d+ of \d+ nominated/i);
         // The CTA's visible text says "Advance to Voting" but its
-        // accessible name is the generic "Advance lineup phase" — keeps
+        // accessible name is a generic phase-move aria-label — keeps
         // it from colliding with the phase-breadcrumb's "Voting" button at
         // page-level selectors. Match by aria-label here, plus assert the
         // visible text via toContainText.
@@ -246,7 +247,7 @@ test.describe('Voting phase — pill variant transitions', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Decided phase — hero shows 'Schedule {gameName}' CTA
+// Decided phase — hero shows a schedule CTA naming the decided game
 // ---------------------------------------------------------------------------
 
 test.describe('Decided phase — hero schedule CTA', () => {
@@ -269,8 +270,8 @@ test.describe('Decided phase — hero schedule CTA', () => {
     // ROK-1323 FULLY retired the legacy `HeroNextStep` banner: the only
     // `data-testid="hero-next-step"` source (components/common/HeroNextStep
     // .tsx) is no longer rendered on the lineup detail page — only its
-    // `HeroNextStepProps` type survives, imported by use-lineup-hero.ts
-    // (verified 2026-06-28: no JSX usage outside web/src/dev + tests, and
+    // `HeroNextStepProps` type survived, imported by the legacy hero hook
+    // (both deleted as dead code in ROK-2430) (verified 2026-06-28: no JSX usage outside web/src/dev + tests, and
     // lineup-detail-page.tsx:200 documents the retirement). The decided
     // phase now renders `DecidedView` whose JourneyHero carries the schedule
     // CTA. `getByTestId('hero-next-step')` therefore resolves to zero
@@ -285,7 +286,7 @@ test.describe('Decided phase — hero schedule CTA', () => {
         await expect(hero).toBeVisible({ timeout: 15_000 });
         // Organizer copy is "Open scheduling" (decided phase, hasGame). The
         // regex must match "schedul" so it works for both the invitee
-        // "Schedule {gameName}" form (covered by vitest) and the organizer
+        // "Schedule <game name>" form and the organizer
         // "Open scheduling" form. /schedule/i alone fails because
         // "scheduling" lacks the literal "schedule" substring.
         await expect(hero.getByRole('button', { name: /schedul/i })).toBeVisible({

@@ -37,7 +37,7 @@ describe('LfgLockInConfirm', () => {
         setup();
         expect(screen.getByText('Lock in this event?')).toBeInTheDocument();
         const body = screen.getByTestId('lfg-lockin-confirm');
-        expect(body).toHaveTextContent('Wed 7–10 PM · all 3 in the group get signed up and a Discord card.');
+        expect(body).toHaveTextContent('Wed 2 Sep 7–10 PM · all 3 in the group get signed up and a Discord card.');
     });
 
     it('lists every member and marks only the ones not free then', () => {
@@ -64,7 +64,7 @@ describe('LfgLockInConfirm', () => {
                 onConfirm={vi.fn()}
             />,
         );
-        expect(screen.getByTestId('lfg-lockin-confirm')).toHaveTextContent('Wed 3–6 PM · all 3 in the group');
+        expect(screen.getByTestId('lfg-lockin-confirm')).toHaveTextContent('Wed 2 Sep 3–6 PM · all 3 in the group');
     });
 
     it('Cancel calls onCancel and never onConfirm', async () => {

@@ -235,6 +235,10 @@ test.describe('Twitch verification on /profile/integrations', () => {
             await expect(dialog).toBeVisible();
             await dialog.getByRole('button', { name: /unlink/i }).click();
             await expect(dialog).toBeHidden();
+            await expect(
+                page.locator('[data-sonner-toast][data-type="success"]').filter({ hasText: 'Twitch channel unlinked' }),
+                'Unlink shows the success toast',
+            ).toBeVisible({ timeout: 15_000 });
 
             await expectUnverified(page, login);
             await expect
