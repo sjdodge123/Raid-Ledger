@@ -84,6 +84,13 @@ describe('applyGameChange guild-tag rule (L2836)', () => {
       expect.objectContaining({ gameId: null }),
     );
   });
+
+  it('still reports an unknown game before checking the tag', async () => {
+    mockDb.limit.mockResolvedValueOnce([]);
+    const result = await applyGameChange(db(), EVENT_ID, 'Nope');
+    expect(result).toEqual({ error: 'Game "Nope" not found.' });
+    expect(mockDb.update).not.toHaveBeenCalled();
+  });
 });
 
 describe('applyGameChange hidden/banned rule (ROK-2431)', () => {
@@ -110,13 +117,6 @@ describe('applyGameChange hidden/banned rule (ROK-2431)', () => {
     );
     const result = await applyGameChange(db(), EVENT_ID, 'Valheim');
     expect(result).toEqual({ change: 'Game reassigned to **Valheim**' });
-  });
-
-  it('still reports an unknown game before checking the tag', async () => {
-    mockDb.limit.mockResolvedValueOnce([]);
-    const result = await applyGameChange(db(), EVENT_ID, 'Nope');
-    expect(result).toEqual({ error: 'Game "Nope" not found.' });
-    expect(mockDb.update).not.toHaveBeenCalled();
   });
 });
 
