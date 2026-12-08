@@ -22,9 +22,11 @@ const NOW = new Date('2026-12-08T12:00:00Z');
 const setter = jest.mocked(setPlanningPostClosesAt);
 
 function fakeDb(written: number) {
-  const returning = jest.fn().mockResolvedValue(
-    Array.from({ length: written }, (_, i) => ({ id: i + 1 })),
-  );
+  const returning = jest
+    .fn()
+    .mockResolvedValue(
+      Array.from({ length: written }, (_, i) => ({ id: i + 1 })),
+    );
   const where = jest.fn(() => ({ returning }));
   const set = jest.fn(() => ({ where }));
   const update = jest.fn(() => ({ set }));

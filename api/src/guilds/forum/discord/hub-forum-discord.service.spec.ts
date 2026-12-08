@@ -290,7 +290,7 @@ describe('ROK-2337 bind — a webhook timeout discards a forum this bind made', 
   });
 });
 
-describe('ROK-2434 bind — closes the hub\'s planning posts, then kicks the sweep', () => {
+describe("ROK-2434 bind — closes the hub's planning posts, then kicks the sweep", () => {
   const OWN = { ack: true, mode: 'create', target: 'own', name: 'Raiders' };
 
   it('runs the hook after the binding insert and the kick after the bind', async () => {

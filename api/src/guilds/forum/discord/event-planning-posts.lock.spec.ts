@@ -147,7 +147,9 @@ function reopenDb(): ForumDiscordDb {
     discordDeletedAt: null,
   };
   const where = () => Promise.resolve([row]);
-  return { select: () => ({ from: () => ({ where }) }) } as unknown as ForumDiscordDb;
+  return {
+    select: () => ({ from: () => ({ where }) }),
+  } as unknown as ForumDiscordDb;
 }
 
 describe('ROK-2434 finding 2: a reopen that lands after a bind is relocked at once', () => {
