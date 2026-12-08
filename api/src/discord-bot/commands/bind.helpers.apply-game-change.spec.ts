@@ -77,18 +77,25 @@ describe('applyGameChange guild-tag rule (L2836)', () => {
     );
   });
 
+});
+
+describe('applyGameChange hidden/banned rule (ROK-2431)', () => {
   it.each([
     ['hidden', { hidden: true, banned: false }],
     ['banned', { hidden: false, banned: true }],
-  ])('ROK-2431: refuses moving an event to a %s game, without writing', async (_l, flags) => {
-    seed({ guildId: null, gameId: CURRENT_GAME });
-    mockDb.limit.mockResolvedValueOnce([{ name: 'Valheim', ...flags }]);
-    const result = await applyGameChange(db(), EVENT_ID, 'Valheim');
-    expect(result).toEqual({
-      error: '"Valheim" is hidden or banned by an admin, so events can\'t use it. Pick another game.',
-    });
-    expect(mockDb.update).not.toHaveBeenCalled();
-  });
+  ])(
+    'ROK-2431: refuses moving an event to a %s game, without writing',
+    async (_l, flags) => {
+      seed({ guildId: null, gameId: CURRENT_GAME });
+      mockDb.limit.mockResolvedValueOnce([{ name: 'Valheim', ...flags }]);
+      const result = await applyGameChange(db(), EVENT_ID, 'Valheim');
+      expect(result).toEqual({
+        error:
+          '"Valheim" is hidden or banned by an admin, so events can\'t use it. Pick another game.',
+      });
+      expect(mockDb.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('ROK-2431: an event already on a hidden game may keep it', async () => {
     seed({ guildId: null, gameId: OTHER_GAME.id });

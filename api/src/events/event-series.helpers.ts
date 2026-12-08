@@ -83,6 +83,19 @@ export async function resolveTargetEvents(
   return findSeriesEvents(db, anchor.recurrenceGroupId, fromStart);
 }
 
+/** The series targets, after the ROK-2431 hidden/banned game-change rule. */
+async function resolveCheckedTargets(
+  db: PostgresJsDatabase<typeof schema>,
+  anchor: Parameters<typeof resolveTargetEvents>[1],
+  scope: SeriesScope,
+  dto: UpdateEventDto,
+) {
+  const targets = await resolveTargetEvents(db, anchor, scope);
+  const currentGames = targets.map((e) => e.gameId);
+  await assertEventGameChangeAllowed(db, currentGames, dto.gameId);
+  return targets;
+}
+
 /** Updates series events within a transaction. Returns affected IDs. */
 export async function updateSeriesEvents(
   db: PostgresJsDatabase<typeof schema>,
@@ -95,9 +108,7 @@ export async function updateSeriesEvents(
 ): Promise<number[]> {
   const anchor = await findExistingOrThrow(db, id);
   assertOwnerOrAdmin(anchor, userId, isAdmin, 'update');
-  const targets = await resolveTargetEvents(db, anchor, scope);
-  const currentGames = targets.map((e) => e.gameId);
-  await assertEventGameChangeAllowed(db, currentGames, dto.gameId);
+  const targets = await resolveCheckedTargets(db, anchor, scope, dto);
   const timeDelta = dto.startTime
     ? computeTimeDelta(anchor.duration[0], dto.startTime)
     : null;

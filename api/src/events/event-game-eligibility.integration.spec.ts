@@ -34,7 +34,13 @@ async function insertGame(
   const [game] = nonEmpty(
     await testApp.db
       .insert(schema.games)
-      .values({ name: `Game ${slug}`, slug, coverUrl: null, igdbId: null, ...flags })
+      .values({
+        name: `Game ${slug}`,
+        slug,
+        coverUrl: null,
+        igdbId: null,
+        ...flags,
+      })
       .returning(),
     `game ${slug}`,
   );
@@ -60,19 +66,24 @@ describe('PATCH /events/:id game change (ROK-2431)', () => {
   it.each([
     ['hidden', { hidden: true }],
     ['banned', { banned: true }],
-  ])('refuses a move to a %s game and keeps the old game', async (label, flags) => {
-    const eventId = await createFutureEvent(testApp, adminToken, {
-      gameId: testApp.seed.game.id,
-    });
-    const target = await insertGame(`target-${label}`, flags);
-    const res = await patchEvent(eventId, { gameId: target });
-    expect(res.status).toBe(400);
-    expect(res.body).toMatchObject({
-      code: EVENT_GAME_UNAVAILABLE_CODE,
-      message: expect.stringContaining(`"Game target-${label}" is hidden or banned`),
-    });
-    expect(await storedGameId(eventId)).toBe(testApp.seed.game.id);
-  });
+  ])(
+    'refuses a move to a %s game and keeps the old game',
+    async (label, flags) => {
+      const eventId = await createFutureEvent(testApp, adminToken, {
+        gameId: testApp.seed.game.id,
+      });
+      const target = await insertGame(`target-${label}`, flags);
+      const res = await patchEvent(eventId, { gameId: target });
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        code: EVENT_GAME_UNAVAILABLE_CODE,
+        message: expect.stringContaining(
+          `"Game target-${label}" is hidden or banned`,
+        ),
+      });
+      expect(await storedGameId(eventId)).toBe(testApp.seed.game.id);
+    },
+  );
 
   it('lets an event already on a hidden game be edited, game unchanged', async () => {
     const eventId = await createFutureEvent(testApp, adminToken, {
