@@ -7,8 +7,9 @@
  *   - locked in → the winning time + a link to the created event
  *   - cancelled → visually distinct, carrying the operator's reason
  *   - expired  → "the deadline passed without a lock-in" + the next action
- *   - locked in, event since cancelled (ROK-2330) → a danger "Event cancelled"
- *     state with no "Locked in" claim and no link to the dead event
+ *   - locked in, event since cancelled (ROK-2330) → a greyed-out "Event
+ *     cancelled" state with no "Locked in" claim and no link to the dead
+ *     event (operator ruling 2026-12-08: neutral, not red)
  *
  * It sits BELOW the kept poll header (operator ruling 2026-09-13) and keeps
  * `data-testid="read-only-banner"`, which the shipped smoke specs resolve.
@@ -190,16 +191,27 @@ function ExpiredBody(props: {
   );
 }
 
-/** The banner's look: a lock-in whose event was cancelled reads as cancelled. */
+/**
+ * ROK-2330 / operator ruling 2026-12-08: a lock-in whose event was cancelled
+ * is greyed out, not red — the §4.7 neutral panel (`bg-overlay/30
+ * border-edge`), which flips with the theme, with a `text-muted` eyebrow.
+ */
+const EVENT_CANCELLED_LOOK = {
+  tint: 'border-edge bg-overlay/30',
+  label: 'Event cancelled',
+  labelTint: 'text-muted',
+} as const;
+
+/** The banner's look: a lock-in whose event was cancelled reads greyed out. */
 function resolveLook(
   pollStatus: Exclude<SchedulingPollStatus, 'open'>,
   eventCancelled: boolean,
 ): { tint: string; label: string; labelTint: string } {
-  const key = eventCancelled ? 'cancelled' : pollStatus;
+  if (eventCancelled) return EVENT_CANCELLED_LOOK;
   return {
-    tint: TINTS[key],
-    label: eventCancelled ? 'Event cancelled' : LABELS[key],
-    labelTint: LABEL_TINTS[key],
+    tint: TINTS[pollStatus],
+    label: LABELS[pollStatus],
+    labelTint: LABEL_TINTS[pollStatus],
   };
 }
 

@@ -49,3 +49,13 @@ export function consumeAuthRedirect(): string | null {
     const age = Date.now() - savedAt;
     return age >= -AUTH_REDIRECT_CLOCK_SKEW_MS && age <= AUTH_REDIRECT_TTL_MS ? safeReturnPath(redirect) : null;
 }
+
+/**
+ * ROK-2430: forget a saved post-sign-in destination without reading it.
+ * Called on sign-out, so a deep link saved by one viewer cannot steer the
+ * next viewer's sign-in in the same tab.
+ */
+export function clearAuthRedirect(): void {
+    safeSessionRemoveItem(AUTH_REDIRECT_KEY);
+    safeSessionRemoveItem(AUTH_REDIRECT_SAVED_AT_KEY);
+}

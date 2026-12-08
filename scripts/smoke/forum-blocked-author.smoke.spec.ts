@@ -2,7 +2,7 @@
  * Forum blocked-author smoke (ROK-2328) — every configured project (desktop + mobile).
  *
  * A banned (or deactivated) author's forum posts stay linked server-side but the
- * web shows them as "Deactivated member" with no avatar (operator ruling).
+ * web shows them as "Blocked user" with no avatar (operator ruling).
  *
  * Setup copies `hub-forum.smoke.spec.ts`: this project's tagged community-hubs
  * fixture (its own members, so no other spec holds their tokens), then
@@ -33,7 +33,7 @@ interface ThreadDetail { id: number; title: string; author: Person | null }
 interface Fixture { admin: string; hubId: number; threadId: number; authorId: number; officerId: number }
 
 const MEMBER_TITLE = 'Raid comp for Tuesday';
-const BLOCKED_NAME = 'Deactivated member';
+const BLOCKED_NAME = 'Blocked user';
 const PROJECT_SLOT: Record<string, number> = { desktop: 0, mobile: 1, tablet: 2 };
 
 /** Fail loudly on a missing element (strict flags: no `!`). */
@@ -84,7 +84,7 @@ async function openThread(page: Page, fx: Fixture): Promise<void> {
 }
 
 test.describe('hub forum — banned author', () => {
-    test('a banned author shows as Deactivated member with no avatar in the thread view and list', async ({ page }, testInfo) => {
+    test('a banned author shows as Blocked user with no avatar in the thread view and list', async ({ page }, testInfo) => {
         const fx = await seedFixture(testInfo);
         const viewerJwt = await signInOnboardedMember(page, fx.officerId);
         const realName = await authorName(fx, viewerJwt);
@@ -99,13 +99,13 @@ test.describe('hub forum — banned author', () => {
 
             await openThread(page, fx);
             const root = page.getByTestId('hub-forum-thread').getByTestId('forum-thread-root');
-            await expect(root, 'the root post byline reads Deactivated member').toContainText(BLOCKED_NAME, { timeout: 15_000 });
+            await expect(root, 'the root post byline reads Blocked user').toContainText(BLOCKED_NAME, { timeout: 15_000 });
             await expect(root, 'the root post never shows the banned name').not.toContainText(realName);
             await expect(root.locator('img'), 'the root post byline has no avatar image').toHaveCount(0);
 
             await page.getByTestId('forum-back').click();
             const row = page.getByTestId('hub-forum-list').getByTestId('forum-thread-row').filter({ hasText: MEMBER_TITLE });
-            await expect(row, 'the thread row reads Deactivated member').toContainText(BLOCKED_NAME, { timeout: 15_000 });
+            await expect(row, 'the thread row reads Blocked user').toContainText(BLOCKED_NAME, { timeout: 15_000 });
             await expect(row, 'the thread row never shows the banned name').not.toContainText(realName);
             await expect(row.locator('img'), 'the thread row has no avatar image').toHaveCount(0);
         } finally {

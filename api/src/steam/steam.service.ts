@@ -37,9 +37,7 @@ import { syncAllLinkedUsers } from './steam-bulk-sync.helpers';
 interface SteamClassifyCtx {
   gameByAppId: Map<number, { id: number }>;
   existingGameIds: Set<number>;
-  userId: number;
-  now: Date;
-  toInsert: ReturnType<SteamService['buildInsertRow']>[];
+  toInsert: PlaytimeUpdateEntry[];
   toUpdate: PlaytimeUpdateEntry[];
 }
 
@@ -254,25 +252,10 @@ export class SteamService {
     return new Set(rows.map((i) => i.gameId));
   }
 
-  /** Build a game interest insert row. */
-  private buildInsertRow(
-    userId: number,
-    gameId: number,
-    playtimeForever: number,
-    playtime2weeks: number | null,
-    now: Date,
-  ) {
-    return {
-      userId,
-      gameId,
-      source: 'steam_library' as const,
-      playtimeForever,
-      playtime2weeks,
-      lastSyncedAt: now,
-    };
-  }
-
-  /** Build an update entry for an existing steam game interest. */
+  /**
+   * Build the playtime entry for one owned game. Inserts and updates share
+   * it: `insertNewInterests` stamps the user, source and sync time itself.
+   */
   private static buildUpdateEntry(
     gameId: number,
     playtimeForever: number,
@@ -289,24 +272,13 @@ export class SteamService {
     const dbGame = ctx.gameByAppId.get(steamGame.appid);
     if (!dbGame) return;
     const pt2w = steamGame.playtime_2weeks ?? null;
-    if (ctx.existingGameIds.has(dbGame.id))
-      ctx.toUpdate.push(
-        SteamService.buildUpdateEntry(
-          dbGame.id,
-          steamGame.playtime_forever,
-          pt2w,
-        ),
-      );
-    else
-      ctx.toInsert.push(
-        this.buildInsertRow(
-          ctx.userId,
-          dbGame.id,
-          steamGame.playtime_forever,
-          pt2w,
-          ctx.now,
-        ),
-      );
+    const entry = SteamService.buildUpdateEntry(
+      dbGame.id,
+      steamGame.playtime_forever,
+      pt2w,
+    );
+    if (ctx.existingGameIds.has(dbGame.id)) ctx.toUpdate.push(entry);
+    else ctx.toInsert.push(entry);
   }
 
   private async partitionGames(
@@ -316,14 +288,11 @@ export class SteamService {
   ) {
     const gameByAppId = new Map(matchedGames.map((g) => [g.steamAppId!, g]));
     const existingGameIds = await this.fetchExistingSteamInterests(userId);
-    const now = new Date();
-    const toInsert: ReturnType<SteamService['buildInsertRow']>[] = [];
+    const toInsert: PlaytimeUpdateEntry[] = [];
     const toUpdate: PlaytimeUpdateEntry[] = [];
     const ctx: SteamClassifyCtx = {
       gameByAppId,
       existingGameIds,
-      userId,
-      now,
       toInsert,
       toUpdate,
     };

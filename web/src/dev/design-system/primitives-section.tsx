@@ -31,6 +31,7 @@ import { EventDiscussionDemo } from './event-discussion-demo';
 import { SubjectDiscussionDemo } from './subject-discussion-demo';
 import { CharacterHeaderDemo } from './character-header-demo';
 import { IconButtonDemo } from './icon-button-demo';
+import { InlineUnlinkDemo } from './inline-unlink-demo';
 
 const DEMO_PICKS = [{ name: 'Deadmines', levels: 'Lv17-26' }, { name: 'Shadowfang Keep', levels: 'Lv22-30' }];
 
@@ -202,6 +203,7 @@ export function PrimitivesSection(): JSX.Element {
                 <StatusChipStates />
                 <ButtonStates />
                 <IconButtonDemo />
+                <InlineUnlinkDemo />
                 <InputStates />
                 <EmptyAndLoading />
                 <TabRowDemo />

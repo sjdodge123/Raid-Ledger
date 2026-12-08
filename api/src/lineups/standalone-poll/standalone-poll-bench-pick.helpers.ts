@@ -11,6 +11,7 @@ import { BadRequestException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../../drizzle/schema';
+import { rosterJoinOnSignupInEvent } from '../../events/roster-assignment-scope.helpers';
 import {
   isCancelledStatus,
   resolveEventCapacity,
@@ -107,10 +108,9 @@ async function eventRoster(db: Db, eventId: number) {
       role: schema.rosterAssignments.role,
     })
     .from(schema.eventSignups)
-    .leftJoin(
-      schema.rosterAssignments,
-      eq(schema.eventSignups.id, schema.rosterAssignments.signupId),
-    )
+    // Scoped to the event: a legacy row another event holds for the signup
+    // must not count toward this event's occupied spots (ROK-2433).
+    .leftJoin(schema.rosterAssignments, rosterJoinOnSignupInEvent())
     .where(eq(schema.eventSignups.eventId, eventId));
   return {
     capacity: event ? resolveEventCapacity(event) : null,

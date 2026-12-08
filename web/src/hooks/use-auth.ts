@@ -16,6 +16,7 @@ import { recordLastSignin } from '../lib/last-signin';
 import { peekCapturedSigninLinkToken, isSigninLinkPage } from '../lib/magic-link-capture';
 import { clearCapturedQueryToken } from '../lib/query-token-capture';
 import { clearPendingSigninCode } from '../lib/signin-code-storage';
+import { clearAuthRedirect } from '../lib/auth-redirect';
 import { bumpIdentityEpoch } from '../lib/api/cross-tab-auth';
 import { dropViewerPrivateCaches } from './viewer-private-caches';
 import type { SigninMethodsDto, UserRole } from '@raid-ledger/contract';
@@ -338,7 +339,8 @@ export function useViewerCacheScope(): number | 'anon' {
  * dropping local storage. Fire-and-forget — local logout must succeed even if
  * the network call fails. ROK-1599: viewer-private caches go with it.
  * ROK-2370: so does a pending sign-in code, which would otherwise resume on
- * the next /login visit and sign the browser back in.
+ * the next /login visit and sign the browser back in. ROK-2430: and so does a
+ * saved post-sign-in redirect, which would steer the next viewer's sign-in.
  */
 function performLogout(queryClient: ReturnType<typeof useQueryClient>): void {
     void serverLogout();
@@ -346,6 +348,7 @@ function performLogout(queryClient: ReturnType<typeof useQueryClient>): void {
     clearSilentGuard();
     clearAuthMethod();
     clearPendingSigninCode();
+    clearAuthRedirect();
     dropViewerPrivateCaches(queryClient);
     queryClient.setQueryData(['auth', 'me'], null);
 }

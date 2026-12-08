@@ -19,6 +19,8 @@ export type DiscordDmRecipient = { userId: number } | { discordId: string };
 /**
  * True when the recipient's account has the Discord channel OFF for `type`.
  * No account ⇒ false. An account with no preferences row ⇒ the defaults.
+ * A deactivated account (`deactivated_at` set) ⇒ true for every type
+ * (ROK-2433): a member who left gets no direct DMs, whatever their prefs.
  */
 export async function isDiscordDmMuted(
   db: PostgresJsDatabase<typeof schema>,
@@ -31,11 +33,15 @@ export async function isDiscordDmMuted(
       ? eq(schema.users.id, recipient.userId)
       : eq(schema.users.discordId, recipient.discordId);
   const [row] = await db
-    .select({ channelPrefs: prefs.channelPrefs })
+    .select({
+      channelPrefs: prefs.channelPrefs,
+      deactivatedAt: schema.users.deactivatedAt,
+    })
     .from(schema.users)
     .leftJoin(prefs, eq(prefs.userId, schema.users.id))
     .where(match)
     .limit(1);
   if (!row) return false;
+  if (row.deactivatedAt) return true;
   return discordDisabledTypes(row.channelPrefs).has(type);
 }

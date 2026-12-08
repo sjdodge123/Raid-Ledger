@@ -76,6 +76,7 @@ function buildStalledPoll(recoverable: boolean): SchedulePollPageResponseDto {
 
 const FALSE_CLAIM = /an event has been created/i;
 const LOCKED_IN_COPY = 'This poll has been locked in.';
+const LINKED_EVENT_COPY = 'This poll locked in and its event is on the calendar.';
 
 describe('SchedulingPollPage — stalled lock-in (ROK-2033)', () => {
     beforeEach(() => {
@@ -102,6 +103,9 @@ describe('SchedulingPollPage — stalled lock-in (ROK-2033)', () => {
         expect(screen.getByTestId('match-status-badge')).toHaveTextContent(
             /poll complete/i,
         );
+        // ROK-2430 (L4750): a first lock-in is not a reschedule.
+        expect(screen.getByText(LINKED_EVENT_COPY)).toBeInTheDocument();
+        expect(screen.queryByText(/has been rescheduled/i)).not.toBeInTheDocument();
         expect(
             screen.queryByTestId('scheduling-reopen-lock-in'),
         ).not.toBeInTheDocument();

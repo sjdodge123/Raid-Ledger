@@ -21,6 +21,9 @@ export interface OverlapDay {
 /** Mon-first so the strip reads like a week, not like `Date#getDay`. */
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+/** Fixed English month abbreviations, matching the fixed weekday labels. */
+const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 const STATUS_RANK: Record<OverlapDayStatus, number> = {
     none: 0,
     part: 1,
@@ -119,19 +122,22 @@ function clockLabel(date: Date, withMeridiem: boolean): string {
 }
 
 /**
- * `Wed 7–10 PM` — the day and time range of one window, as the overlap rows,
- * the Lock-in confirm and the event-set hero read it. The opening meridiem is
- * dropped when both ends share it.
+ * `Wed 2 Sep 7–10 PM` — the date and time range of one window, as the overlap
+ * rows and the Lock-in confirm read it. The day of month and month are there
+ * because a weekly game-time template gives two windows a week apart on the
+ * 14-day horizon, which read identically by weekday alone (ROK-2430). The
+ * opening meridiem is dropped when both ends share it.
  */
 export function formatWindowRange(window: Pick<LfgOverlapWindowDto, 'start' | 'end'>): string {
     const start = new Date(window.start);
     const end = new Date(window.end);
     const sameMeridiem = start.getHours() < 12 === end.getHours() < 12;
     const day = DAY_LABELS[weekdayIndex(start)];
-    return `${day} ${clockLabel(start, !sameMeridiem)}–${clockLabel(end, true)}`;
+    const date = `${start.getDate()} ${MONTH_LABELS[start.getMonth()]}`;
+    return `${day} ${date} ${clockLabel(start, !sameMeridiem)}–${clockLabel(end, true)}`;
 }
 
-/** `Wed 7–10 PM · 3 of 3 free` — the row label for one overlap window. */
+/** `Wed 2 Sep 7–10 PM · 3 of 3 free` — the row label for one overlap window. */
 export function formatWindowLabel(window: LfgOverlapWindowDto): string {
     return `${formatWindowRange(window)} · ${window.availableCount} of ${window.totalCount} free`;
 }
