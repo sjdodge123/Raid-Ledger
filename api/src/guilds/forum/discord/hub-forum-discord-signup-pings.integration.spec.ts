@@ -543,7 +543,7 @@ async function statusOf(eventId: number, who: Pingable): Promise<string> {
 }
 
 describe('review MAJOR-1 — a reschedule reset posts nothing misleading', () => {
-  it('reschedule ⇒ tentative flips silently, roached-out stays out unannounced; a real change still posts', async () => {
+  it('reschedule ⇒ tentative stays tentative, roached-out stays out, nothing posts; a real change still posts', async () => {
     const s = await bareScene(ctx);
     await bindHub(ctx, s.guildId);
     await startsIn(s.eventId, 3 * HOUR + 10 * 60_000);
@@ -566,18 +566,19 @@ describe('review MAJOR-1 — a reschedule reset posts nothing misleading', () =>
       // Fix round 2: the LANDED flag (pending → landed:<token>).
       expect(await redis.get(lineResyncKey(s.eventId))).toMatch(/^landed:/);
     }, 10_000);
-    // The reset flipped the tentative member (the false-line precondition)
-    // and left the roach-out alone (ROK-2406): no "confirmed" line for the
-    // one, no second "roached out" line (new hours) for the other.
+    // ROK-2417 ruling: the reset keeps the tentative member tentative and
+    // leaves the roach-out alone (ROK-2406): no line for the one, no second
+    // "roached out" line (new hours) for the other.
     expect(await statusOf(s.eventId, 'signed')).toBe('roached_out');
-    expect(await statusOf(s.eventId, 'tentative')).toBe('signed_up');
+    expect(await statusOf(s.eventId, 'tentative')).toBe('tentative');
     expect(await flush(s.eventId)).toBe('unchanged');
     expect(out.spies.mention).toHaveBeenCalledTimes(2);
-    // A real change after the reschedule still posts, unpinged.
-    await setSignupStatus(ctx, s.eventId, 'tentative', 'tentative');
+    // A real change after the reschedule still posts, unpinged: the
+    // tentative member confirms.
+    await setSignupStatus(ctx, s.eventId, 'tentative', 'signed_up');
     expect(await flush(s.eventId)).toBe('pinged');
     expect(mentioned()).toEqual([[did.signed, did.tentative].sort(), [], []]);
-    expect(message(2)).toMatch(/tentative/);
+    expect(message(2)).toContain('is confirmed (was tentative)');
     // Only the tentative member's line — nothing about the roach-out.
     expect(message(2).split('\n')).toHaveLength(1);
   });

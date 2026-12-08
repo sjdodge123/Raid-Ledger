@@ -541,11 +541,22 @@ describe('ChannelBindingsService.updateConfig — archive race (Codex r12 P2)', 
     service = await buildService(mocks, { emit: jest.fn() });
   });
 
+  /**
+   * The same series row as a voice lobby: a series row may be re-pointed to
+   * Activity Monitor, but never to Quick Play Announcements (ROK-2413), so the
+   * re-point reaches the archive-race guard instead of the series guard.
+   */
+  const ACTIVE_VOICE_SERIES_ROW = {
+    ...ACTIVE_GAME_ROW,
+    channelType: 'voice',
+    bindingPurpose: 'general-lobby',
+  };
+
   it('a re-point archived under it matches no row and 400s', async () => {
-    mocks.mockSelectLimit.mockResolvedValue([ACTIVE_GAME_ROW]);
+    mocks.mockSelectLimit.mockResolvedValue([ACTIVE_VOICE_SERIES_ROW]);
     mocks.mockUpdateReturning.mockResolvedValueOnce([]);
     await expect(
-      service.updateConfig('uuid-1', {}, 'quick-play-announcements'),
+      service.updateConfig('uuid-1', {}, 'game-voice-monitor'),
     ).rejects.toThrow(ARCHIVED_REROUTE_REFUSED);
     expect(updateWhereSql()).toContain(`"lifecycle_state" <> 'archived'`);
   });

@@ -57,8 +57,22 @@ export interface HubForumRepliesView {
   nextReplyCursor: string | null;
 }
 
-function forumPerson(row: HubPostPersonRow | null): HubPostPerson | null {
-  return row ? toPerson(row) : null;
+/** ROK-2417: the name the forum shows for a banned or deactivated author. */
+export const BLOCKED_FORUM_AUTHOR = 'Blocked user';
+
+/**
+ * A forum author (null once wiped). ROK-2417: a blocked (banned or
+ * deactivated) author's real name and avatar never leave the api — the
+ * display name becomes "Blocked user" and the avatar null; `blocked` stays
+ * so the web drops the profile link (ROK-2328).
+ */
+export function forumPerson(
+  row: HubPostPersonRow | null,
+): HubPostPerson | null {
+  if (!row) return null;
+  const person = toPerson(row);
+  if (!person.blocked) return person;
+  return { ...person, displayName: BLOCKED_FORUM_AUTHOR, avatarUrl: null };
 }
 
 /** ROK-2208: the optional sync fields; absent on rows that never synced. */

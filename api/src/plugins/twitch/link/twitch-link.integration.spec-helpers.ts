@@ -14,7 +14,7 @@
 import { eq } from 'drizzle-orm';
 import type { Response as TestResponse } from 'supertest';
 import type { TestApp } from '../../../common/testing/test-app';
-import { nonEmpty } from '../../../common/testing/narrow';
+import { must, nonEmpty } from '../../../common/testing/narrow';
 import { signTestAccessToken } from '../../../common/testing/sign-test-access-token';
 import * as schema from '../../../drizzle/schema';
 import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
@@ -44,12 +44,7 @@ export const LANDING_PATH = '/profile/integrations';
 export const LANDING_HASH = '#streaming-links';
 
 /** Fail loudly on a missing value (strict TS: no `!` outside expect). */
-export function must<T>(value: T | null | undefined, label: string): T {
-  if (value === null || value === undefined) {
-    throw new Error(`missing ${label}`);
-  }
-  return value;
-}
+export { must };
 
 export const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 

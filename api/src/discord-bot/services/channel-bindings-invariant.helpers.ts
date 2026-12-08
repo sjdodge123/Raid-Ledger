@@ -24,6 +24,7 @@ import {
 } from '@raid-ledger/contract';
 import { defined } from '../../common/defined.helpers';
 import { assertArchivedBindingStaysRouted } from './channel-bindings-archived.guard';
+import { assertQuickPlayNotSeries } from './channel-bindings-quick-play-series.guard';
 
 const guardLogger = new Logger('BindingInvariant');
 
@@ -102,10 +103,16 @@ export function assertResolvedUpdateTriple(
     gameId: number | null;
     guildId: string;
     channelId: string;
+    recurrenceGroupId?: string | null;
   },
   patch: BindingUpdatePatch,
   bindingId: string,
 ): void {
+  // ROK-2413: never leave an inert series-scoped Quick Play row.
+  assertQuickPlayNotSeries(
+    patch.bindingPurpose ?? existing.bindingPurpose,
+    existing.recurrenceGroupId,
+  );
   assertValidBindingTriple({
     channelType: existing.channelType as ChannelType,
     bindingPurpose:

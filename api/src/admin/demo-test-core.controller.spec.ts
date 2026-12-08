@@ -214,7 +214,35 @@ function linkDiscordTests(
       1,
       '123456789012345678',
       'tester',
+      false,
     );
+  });
+
+  it('passes quietDms: true through to the service (ROK-2421)', async () => {
+    await getController().linkDiscordForTest({
+      userId: 1,
+      discordId: '100000000000001628',
+      username: 'SmokeOperator',
+      quietDms: true,
+    });
+    expect(getMock().linkDiscordForTest).toHaveBeenCalledWith(
+      1,
+      '100000000000001628',
+      'SmokeOperator',
+      true,
+    );
+  });
+
+  it('rejects a non-boolean quietDms (ROK-2421)', async () => {
+    await expect(
+      getController().linkDiscordForTest({
+        userId: 1,
+        discordId: '100000000000001628',
+        username: 'SmokeOperator',
+        quietDms: 'yes',
+      }),
+    ).rejects.toThrow(/Validation failed/);
+    expect(getMock().linkDiscordForTest).not.toHaveBeenCalled();
   });
 
   it('rejects malformed discordId', async () => {

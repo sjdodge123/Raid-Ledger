@@ -6,7 +6,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { eq, and, ne } from 'drizzle-orm';
+import { eq, and, ne, sql } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import type { CancelEventDto, RescheduleEventDto } from '@raid-ledger/contract';
@@ -168,15 +168,8 @@ export async function resetSignupConfirmations(
   signalResetLanded(emitter, eventId);
 }
 
-/** The reset write itself: reminders re-armed, signups back to pending. */
-async function writeConfirmationReset(
-  db: PostgresJsDatabase<typeof schema>,
-  eventId: number,
-  reschedulerId: number | null,
-): Promise<void> {
-  await db
-    .delete(schema.eventRemindersSent)
-    .where(eq(schema.eventRemindersSent.eventId, eventId));
+/** The rows a confirmation reset touches (ROK-1269: never the rescheduler). */
+function resetConditions(eventId: number, reschedulerId: number | null) {
   const conditions = [
     eq(schema.eventSignups.eventId, eventId),
     ne(schema.eventSignups.status, 'declined'),
@@ -187,15 +180,33 @@ async function writeConfirmationReset(
   if (reschedulerId !== null) {
     conditions.push(ne(schema.eventSignups.userId, reschedulerId));
   }
+  return conditions;
+}
+
+/**
+ * The reset write itself: reminders re-armed, signups back to pending.
+ * ROK-2417: a tentative member never committed, so the reset asks them to
+ * reconfirm (pending) but keeps them tentative; only `signed_up` rows are
+ * restored to `signed_up`.
+ */
+async function writeConfirmationReset(
+  db: PostgresJsDatabase<typeof schema>,
+  eventId: number,
+  reschedulerId: number | null,
+): Promise<void> {
+  await db
+    .delete(schema.eventRemindersSent)
+    .where(eq(schema.eventRemindersSent.eventId, eventId));
   await db
     .update(schema.eventSignups)
     .set({
       confirmationStatus: 'pending',
-      status: 'signed_up',
+      // ROK-2417: tentative stays tentative; every other row is signed_up.
+      status: sql`CASE WHEN ${schema.eventSignups.status} = 'tentative' THEN 'tentative' ELSE 'signed_up' END`,
       // ROK-2293: a system restore — activated_at is deliberately NOT
       // re-stamped, so restored members still get the next reminder window.
     })
-    .where(and(...conditions));
+    .where(and(...resetConditions(eventId, reschedulerId)));
 }
 
 /** Formats a date for Discord notification display using native timestamps. */

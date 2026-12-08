@@ -14,6 +14,7 @@ import type {
   UpdateLineupMetadataDto,
 } from '@raid-ledger/contract';
 import { fetchApi } from './fetch-api';
+import { encodePathSegment } from './path-segment';
 import { API_BASE_URL } from '../config';
 
 /** Query parameters for the Common Ground endpoint. */
@@ -276,7 +277,7 @@ export interface PublicLineupFetchError extends Error {
 export async function getPublicLineup(
   slug: string,
 ): Promise<PublicLineupResponseDto> {
-  const res = await fetch(`${API_BASE_URL}/lineups/public/${slug}`, {
+  const res = await fetch(`${API_BASE_URL}/lineups/public/${encodePathSegment(slug)}`, {
     method: 'GET',
     headers: { 'Content-Type': 'application/json' },
   });

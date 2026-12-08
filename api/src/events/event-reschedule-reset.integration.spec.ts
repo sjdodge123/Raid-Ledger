@@ -3,6 +3,7 @@
  * roached-out signup alone, as it does a declined or departed one. Flipping it
  * to `signed_up` kept a stale `roachedOutAt`, gave it no roster slot and hid it
  * from the reschedule DM's re-signup path (`needsResignup`).
+ * ROK-2417: a tentative signup stays tentative too (only reconfirmation resets).
  */
 import { eq } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
@@ -74,7 +75,10 @@ async function seedSignups(eventId: number) {
   const declined = await insertSignup(eventId, await insertMember('nope'), {
     status: 'declined',
   });
-  return { active, roached, declined };
+  const tentative = await insertSignup(eventId, await insertMember('maybe'), {
+    status: 'tentative',
+  });
+  return { active, roached, declined, tentative };
 }
 
 describe('reschedule confirmation reset (integration, ROK-2406)', () => {
@@ -108,5 +112,17 @@ describe('reschedule confirmation reset (integration, ROK-2406)', () => {
     const declined = await readSignup(ids.declined);
     expect(declined.status).toBe('declined');
     expect(declined.confirmationStatus).toBe('confirmed');
+  });
+
+  it('ROK-2417: keeps a tentative signup tentative, asking it to reconfirm', async () => {
+    const eventId = await createFutureEvent(testApp, adminToken);
+    const ids = await seedSignups(eventId);
+    await resetSignupConfirmations(testApp.db, eventId, null, stubEmitter());
+    const tentative = await readSignup(ids.tentative);
+    expect(tentative.status).toBe('tentative');
+    expect(tentative.confirmationStatus).toBe('pending');
+    const active = await readSignup(ids.active);
+    expect(active.status).toBe('signed_up');
+    expect(active.confirmationStatus).toBe('pending');
   });
 });

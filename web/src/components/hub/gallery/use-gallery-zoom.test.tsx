@@ -208,3 +208,53 @@ describe('useGalleryZoom — settling (ROK-2075 review)', () => {
         }
     });
 });
+
+/** `translate(Xpx, Ypx) scale(Z)` → [X, Y, Z]. */
+function offsetAndZoom(): [number, number, number] {
+    const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(transformOf());
+    if (m === null) throw new Error(`unparsable transform: ${transformOf()}`);
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+const touch = (id: number, x: number, y: number) => ({ pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y });
+
+describe('useGalleryZoom — pinch centre + pointercancel (ROK-2429)', () => {
+    let restore: () => void;
+    beforeEach(() => { restore = stubLayout(); });
+    afterEach(() => restore());
+
+    it('a pinch keeps the picture point under the fingers fixed under their midpoint', () => {
+        render(<Harness resetKey={1} />);
+        const stage = screen.getByTestId('stage');
+        // Fingers at (40,20) and (80,20): midpoint (60,20) sits over picture point (60,20) at fit.
+        fireEvent.pointerDown(stage, touch(1, 40, 20));
+        fireEvent.pointerDown(stage, touch(2, 80, 20));
+        // Spread both fingers about the same midpoint: 40px apart → 60 → 80, i.e. 1× → 2×.
+        fireEvent.pointerMove(stage, touch(2, 100, 20));
+        fireEvent.pointerMove(stage, touch(1, 20, 20));
+        const [x, y, zoom] = offsetAndZoom();
+        expect(zoom).toBeCloseTo(2);
+        // Screen position of picture point (60,20) = offset + point × zoom: still the midpoint (60,20).
+        expect(x + 60 * zoom, 'picture x under the fingers drifted').toBeCloseTo(60);
+        expect(y + 20 * zoom, 'picture y under the fingers drifted').toBeCloseTo(20);
+    });
+
+    it('a pointercancel mid-pinch ends the gesture: later moves of those pointers do nothing, a new finger drags', () => {
+        render(<Harness resetKey={1} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Zoom in' })); // 2.25×, centred
+        const stage = screen.getByTestId('stage');
+        fireEvent.pointerDown(stage, touch(1, 0, 0));
+        fireEvent.pointerDown(stage, touch(2, 40, 0));
+        fireEvent.pointerMove(stage, touch(2, 60, 0)); // 40 → 60 apart: 2.25 × 1.5, midpoint follows 20 → 30
+        expect(transformOf()).toBe('translate(0px, 0px) scale(3.375)');
+        fireEvent.pointerCancel(stage, touch(2, 60, 0));
+        fireEvent.pointerCancel(stage, touch(1, 0, 0));
+        fireEvent.pointerMove(stage, touch(1, 100, 50));
+        fireEvent.pointerMove(stage, touch(2, 200, 0));
+        expect(transformOf(), 'a cancelled pointer still moved the picture').toBe('translate(0px, 0px) scale(3.375)');
+        // A fresh one-finger drag pans by exactly its delta — no stale finger turns it into a pinch.
+        drag(stage, [0, 0], [20, 10]);
+        expect(transformOf()).toBe('translate(20px, 10px) scale(3.375)');
+    });
+});

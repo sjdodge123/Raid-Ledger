@@ -4,21 +4,14 @@
  * chunk, fetched only for a signed-in viewer.
  */
 import { lazy, Suspense, type JSX } from 'react';
-import { claimChunkReload, isChunkLoadError } from '../../../lib/chunk-error';
+import { reloadOnChunkError } from '../../../lib/chunk-error';
 import type { HubJoinPrompts as HubJoinPromptsImpl } from './hub-join-prompt';
 
 type Props = Parameters<typeof HubJoinPromptsImpl>[0];
 
+// A stale chunk reloads the page once (ROK-1901 idiom); other failures re-throw.
 const LazyHubJoinPrompts = lazy(() =>
-    import('./hub-join-prompt')
-        .then((m) => ({ default: m.HubJoinPrompts }))
-        .catch((error: unknown) => {
-            if (isChunkLoadError(error) && claimChunkReload()) {
-                window.location.reload();
-                return new Promise<never>(() => {});
-            }
-            throw error;
-        }),
+    reloadOnChunkError(import('./hub-join-prompt')).then((m) => ({ default: m.HubJoinPrompts })),
 );
 
 /** `HubJoinPrompts`, loaded on demand; renders nothing (and loads nothing) when signed out. */

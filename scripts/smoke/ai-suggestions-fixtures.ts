@@ -76,7 +76,7 @@ export async function clearAiSuggestions(
  * and mobile workers share one API, so a teardown deactivate by one worker
  * would pull the surface out from under the other mid-test.
  */
-async function ensureAiPluginActive(token: string): Promise<void> {
+export async function ensureAiPluginActive(token: string): Promise<void> {
   const headers = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,

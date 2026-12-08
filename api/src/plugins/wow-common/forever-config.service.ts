@@ -13,6 +13,7 @@ import type {
 } from '@raid-ledger/contract';
 import { bestEffortInit } from '../../common/lifecycle.util';
 import { SettingsService } from '../../settings/settings.service';
+import { PluginRegistryService } from '../plugin-host/plugin-registry.service';
 import { BlizzardService } from './blizzard.service';
 import {
   FOREVER_DEFAULT_PREFIX,
@@ -33,6 +34,7 @@ import {
   setWowheadResolverEnabled,
 } from './wowhead-item/wowhead-resolver.settings';
 import { isForeverArmoryImportEnabled } from './forever-armory-switch';
+import { WOW_COMMON_MANIFEST } from './manifest';
 
 /** The default prefix or the stored alias: both persist as an absent key. */
 function isDefaultPrefix(prefix: string): boolean {
@@ -54,6 +56,7 @@ export class ForeverConfigService implements OnModuleInit {
     private readonly settings: SettingsService,
     private readonly blizzard: BlizzardService,
     private readonly events: EventEmitter2,
+    private readonly registry: PluginRegistryService,
   ) {}
 
   /** Load the stored prefix into the resolver; a failure keeps the default. */
@@ -104,9 +107,14 @@ export class ForeverConfigService implements OnModuleInit {
     return this.getConfig();
   }
 
-  /** Point the resolver at the new prefix and drop realm state for old + new. */
+  /**
+   * Point the resolver at the new prefix and drop realm state for old + new.
+   * Inert while the Blizzard plugin is off (ROK-2426). Defence in depth: the
+   * only emitter is the PluginActiveGuard-ed PUT, so this never skips today.
+   */
   @OnEvent(WOW_FOREVER_CONFIG_UPDATED)
   handleConfigUpdated(payload: WowForeverConfigUpdatedPayload): void {
+    if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) return;
     try {
       const previous = getForeverNamespacePrefix();
       setForeverNamespacePrefix(payload.namespacePrefix);

@@ -37,7 +37,9 @@ export class CspSentryBudget {
 
 /**
  * The report as it goes into the app log: unchanged when its JSON fits in
- * CSP_LOG_MAX_CHARS, otherwise the first CSP_LOG_MAX_CHARS characters of it.
+ * CSP_LOG_MAX_CHARS, otherwise its first CSP_LOG_MAX_CHARS UTF-16 code units,
+ * minus a trailing lone high surrogate when the cut lands inside an astral
+ * character (an emoji), so the log never holds a broken pair (TDB L3903).
  */
 export function logSafeReport(
   report: unknown,
@@ -49,5 +51,11 @@ export function logSafeReport(
     return { reportTruncated: '[unserialisable report]' };
   }
   if (json.length <= CSP_LOG_MAX_CHARS) return { report };
-  return { reportTruncated: json.slice(0, CSP_LOG_MAX_CHARS) };
+  return { reportTruncated: truncateCodeUnits(json, CSP_LOG_MAX_CHARS) };
+}
+
+/** First `max` code units of `s`, never ending in an unpaired high surrogate. */
+export function truncateCodeUnits(s: string, max: number): string {
+  const cut = s.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 }

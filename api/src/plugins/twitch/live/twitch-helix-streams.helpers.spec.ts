@@ -1,3 +1,4 @@
+import { must } from '../../../common/testing/narrow';
 import {
   buildStreamsUrls,
   fetchLiveStreams,
@@ -17,13 +18,6 @@ function tokens(): HelixTokenSource & {
     }),
     invalidate: jest.fn(),
   };
-}
-
-function must<T>(value: T | null | undefined, label: string): T {
-  if (value === null || value === undefined) {
-    throw new Error(`expected ${label} to be present`);
-  }
-  return value;
 }
 
 function stream(id: string, login: string) {
