@@ -121,11 +121,6 @@ const HANDLER_ALLOWLIST: ScopeAllowlist = {
     CACHE_DROP,
   'plugins/wow-common/dungeon-quests.service.ts#onForeverConfigUpdated':
     CACHE_DROP,
-  // kick → startIfEmpty → tryStart → canRun, forever-quest-auto-import.service.ts:196.
-  'plugins/wow-common/forever-quest-import/forever-quest-auto-import.service.ts#handleBlizzardKeysSaved':
-    'service-checks-active',
-  'plugins/wow-common/forever-quest-import/forever-quest-auto-import.service.ts#handleForeverConfigSaved':
-    'service-checks-active',
   'plugins/wow-common/forever-ruleset-lookup.service.ts#clearCache': CACHE_DROP,
   'plugins/wow-common/forever-ruleset-lookup.service.ts#onForeverConfigUpdated':
     CACHE_DROP,
