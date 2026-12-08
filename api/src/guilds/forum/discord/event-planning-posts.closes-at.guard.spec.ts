@@ -38,7 +38,9 @@ function fakeDb(written: number) {
 
 /** The SQL text of the `n`th `.where(...)` call. */
 function whereText(f: ReturnType<typeof fakeDb>, n: number): string {
-  const cond = f.where.mock.calls[n]?.[0];
+  const call = f.where.mock.calls[n];
+  if (call === undefined) return '';
+  const [cond] = call;
   return cond ? new PgDialect().sqlToQuery(cond).sql : '';
 }
 
