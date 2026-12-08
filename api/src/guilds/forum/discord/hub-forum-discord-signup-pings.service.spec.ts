@@ -1,4 +1,5 @@
 import { DiscordAPIError } from 'discord.js';
+import { COMPARE_AND_DELETE_LUA } from '../../../common/redis-lease';
 import * as q from './hub-forum-discord-signup-pings.queries';
 import * as lq from './hub-forum-discord-signup-lines.queries';
 import type { SignupLineMember } from './hub-forum-discord-signup-lines.queries';
@@ -118,9 +119,12 @@ function setup(pinged: string[] = [], online = true) {
     }),
     del: jest.fn((k: string) => Promise.resolve(strings.delete(k) ? 1 : 0)),
     get: jest.fn((k: string) => Promise.resolve(strings.get(k) ?? null)),
-    // DEL_IF_EQUALS: delete KEYS[1] only while it holds ARGV[1].
-    eval: jest.fn((_lua: string, _n: number, k: string, v: string) =>
-      Promise.resolve(strings.get(k) === v && strings.delete(k) ? 1 : 0),
+    // ROK-2446: only the shared compare-and-delete script (the one the
+    // integration redis-mock implements); any other script rejects.
+    eval: jest.fn((lua: string, n: number, k: string, v: string) =>
+      lua === COMPARE_AND_DELETE_LUA && n === 1
+        ? Promise.resolve(strings.get(k) === v && strings.delete(k) ? 1 : 0)
+        : Promise.reject(new Error('unit fake: unsupported EVAL script')),
     ),
     smembers: jest.fn((k: string) => Promise.resolve([...at(k)])),
     sadd: jest.fn((k: string, ...ids: string[]) => {
@@ -542,6 +546,13 @@ describe('ROK-2271 fix round 2 — the flag is up before the reset write', () =>
     await t.svc.flush(5);
     await t.svc.markResetPending(5);
     await t.svc.abortReset(5);
+    expect(t.redis.eval).toHaveBeenCalledWith(
+      COMPARE_AND_DELETE_LUA,
+      1,
+      lineResyncKey(5),
+      'pending',
+    );
+    expect(t.strings.has(lineResyncKey(5))).toBe(false);
     mockedLq.loadSignupLineStates.mockResolvedValue(
       rows(row('signed_up', A, 'tank')),
     );

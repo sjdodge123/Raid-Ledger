@@ -438,7 +438,7 @@ html {
     --color-overlay: #301A1A;
     --color-faint: #4A2020;
     --color-dim: #7A4040;
-    --color-muted: #9E6060;
+    --color-muted: #B48383; /* AA on surface/panel/overlay + warning/danger /10 tints (ROK-2445; was #9E6060, 3.62:1 on panel) */
     --color-secondary: #C89090;
     --color-foreground: #F5E0E0;
     --color-edge: #3D1A1A;

@@ -20,17 +20,7 @@ export function initDraft<E extends HubLayoutEntry>(arranged: readonly ArrangedE
     return arranged.map(({ entry, on }) => ({ entry, on }));
 }
 
-/** Swap row `index` with its neighbour in `dir`; out-of-range is a no-op (same array). */
-export function moveRow<R>(rows: readonly R[], index: number, dir: -1 | 1): readonly R[] {
-    const to = index + dir;
-    const a = rows[index];
-    const b = rows[to];
-    if (a === undefined || b === undefined) return rows;
-    const next = rows.slice();
-    next[index] = b;
-    next[to] = a;
-    return next;
-}
+export { moveRow } from '../move-row';
 
 /**
  * Drag-and-drop (spec §2.4): take row `from` out and put it back so it ends up
