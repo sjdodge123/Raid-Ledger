@@ -51,9 +51,9 @@ const FOLDER_PLUGIN: Readonly<Record<string, string>> = {
 const SCHEDULED = /^\s*@(Cron|Interval|Timeout)\(/gm;
 const BOOT_HOOK =
   /^[ \t]*(?:(?:public|protected|override|async)\s+)*(onModuleInit|onApplicationBootstrap)\s*(?:=\s*(?:async\s*)?)?\(/gm;
-/** Scheduling shapes this scanner cannot see: aliased decorators, dynamic jobs. */
+/** Scheduling shapes this scanner cannot see: aliased / namespaced decorators, dynamic jobs. */
 const UNSCANNED =
-  /\bimport\s*\{[^}]*\b(?:Cron|Interval|Timeout)\s+as\s+\w+|\b(?:addCronJob|addInterval|addTimeout)\s*\(|\bnew\s+CronJob\s*\(/g;
+  /\bimport\s*\{[^}]*\b(?:Cron|Interval|Timeout)\s+as\s+\w+|@\w+\.(?:Cron|Interval|Timeout)\(|\b(?:addCronJob|addInterval|addTimeout)\s*\(|\bnew\s+CronJob\s*\(/g;
 
 /** The plugin id that owns scoped file `file`, or undefined when unscoped. */
 function ownerOf(file: string): string | undefined {
@@ -61,26 +61,39 @@ function ownerOf(file: string): string | undefined {
   return folder === undefined ? undefined : (FOLDER_PLUGIN[folder] ?? folder);
 }
 
-/** The last `class X` declared before `at`, or `?`. */
-function classAt(text: string, at: number): string {
-  const head = text.slice(0, at);
-  const names = [
-    ...head.matchAll(/^(?:export\s+)?(?:abstract\s+)?class (\w+)/gm),
-  ];
-  return names[names.length - 1]?.[1] ?? '?';
+const CLASS_DECL = /^(?:export\s+)?(?:abstract\s+)?class (\w+)/gm;
+
+/**
+ * The class containing offset `at`: its name (the last `class X` declared
+ * before `at`, or `?`) and its text — from that declaration up to the next
+ * class declaration (or file end). One-level callee lookups must stay inside
+ * it, so another class's same-named gated helper never gates this site.
+ */
+function classAt(text: string, at: number): { name: string; text: string } {
+  const decls = [...text.matchAll(CLASS_DECL)];
+  const next = decls.findIndex((d) => (d.index ?? 0) > at);
+  const own = next < 0 ? decls[decls.length - 1] : decls[next - 1];
+  const end = next < 0 ? text.length : (decls[next]?.index ?? text.length);
+  return {
+    name: own?.[1] ?? '?',
+    text: text.slice(own?.index ?? 0, end),
+  };
 }
 
 /** Every scheduled method and boot hook in one raw source. */
 function sitesIn(src: ScanSource): HandlerSite[] {
   const scheduled = [...src.text.matchAll(SCHEDULED)].map((m) => {
-    const { name, body } = decoratedMember(src.text, m.index ?? 0);
-    return { key: `${src.file}#${name}`, body, classText: src.text };
+    const at = m.index ?? 0;
+    const { name, body } = decoratedMember(src.text, at);
+    const classText = classAt(src.text, at).text;
+    return { key: `${src.file}#${name}`, body, classText };
   });
   const hooks = [...src.text.matchAll(BOOT_HOOK)].map((m) => {
     const at = m.index ?? 0;
-    const hook = `${classAt(src.text, at)}.${m[1] ?? ''}`;
+    const cls = classAt(src.text, at);
+    const hook = `${cls.name}.${m[1] ?? ''}`;
     const body = bodyAfter(src.text, at + m[0].length - 1);
-    return { key: `${src.file}#${hook}`, body, classText: src.text };
+    return { key: `${src.file}#${hook}`, body, classText: cls.text };
   });
   return [...scheduled, ...hooks];
 }

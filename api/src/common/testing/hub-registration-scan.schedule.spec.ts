@@ -59,6 +59,19 @@ describe('ROK-2436 — scheduled methods (each must go red)', () => {
   });
 });
 
+describe('ROK-2436 — one-level callee lookup stays in the containing class', () => {
+  it("does not let another class's same-named gated helper satisfy the check", () => {
+    // XService.work() is gated (boot fixture); YService.work() is not. Each
+    // hook / cron must be judged against its OWN class's helper.
+    const second = `\nexport class YService {\n  async onModuleInit(): Promise<void> {\n    await this.work();\n  }\n\n  @Cron('* * * * *')\n  async tick(): Promise<void> {\n    await this.work();\n  }\n\n  private async work(): Promise<void> {\n${WORK}\n  }\n}\n`;
+    const text = `${boot('    await this.work();')[0]?.text ?? ''}${second}`;
+    expect(scheduleScopeViolations([{ file: FILE, text }], {})).toEqual([
+      `${FILE}#tick ${UNGATED}`,
+      `${FILE}#YService.onModuleInit ${UNGATED}`,
+    ]);
+  });
+});
+
 describe('ROK-2436 — boot hooks (each must go red)', () => {
   it('fails an ungated onModuleInit and onApplicationBootstrap, keyed by class', () => {
     expect(scheduleScopeViolations(boot(WORK), {})).toEqual([
@@ -91,9 +104,10 @@ describe('ROK-2436 — boot hooks (each must go red)', () => {
     ]);
   });
 
-  it('fails scheduling shapes it cannot scan: aliased decorator, dynamic jobs', () => {
+  it('fails scheduling shapes it cannot scan: aliased / namespaced decorator, dynamic jobs', () => {
     for (const code of [
       `import { Cron as Every } from '@nestjs/schedule';`,
+      `  @schedule.Cron('* * * * *')`,
       `this.schedulerRegistry.addInterval('x', setInterval(f, 5));`,
       `const job = new CronJob('* * * * *', f);`,
     ]) {
