@@ -1,4 +1,5 @@
 /** ROK-1960 §9 Vitest (L3) — the "Upload a save" sheet: pick/drop → preview → Upload → result, §7 banners, close guards. */
+import { useState, type JSX } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -16,6 +17,7 @@ import {
 import { BG3_CAMPAIGN_ID, BG3_HUB_ID, buildBg3CampaignsResponse, buildBg3MySavesResponse } from '../../../test/factories/bg3';
 import { buildBg3ParsedSave } from '../../../test/factories/bg3-upload';
 import { toast } from '../../../lib/toast';
+import { DESKTOP_MQ } from '../../../lib/breakpoints';
 import { parseBg3Save } from './bg3-parse-save';
 import { disposeBg3ParseWorker } from './bg3-parse-client';
 import { Bg3ParseError } from './bg3-parse-errors';
@@ -321,5 +323,47 @@ describe('ROK-2056 Companion install line', () => {
         expect(await screen.findByTestId('companion-install-link'))
             .toHaveTextContent('Make this automatic — install the Companion.');
         companionFlag.available = false;
+    });
+});
+
+/** The sheet behind a real opener, as the hub renders it: focus has somewhere to go back to. */
+function SheetHost(): JSX.Element {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button type="button" onClick={() => setOpen(true)}>Upload a save</button>
+            <Bg3UploadSaveSheet isOpen={open} hubId={BG3_HUB_ID} onClose={() => setOpen(false)} />
+        </>
+    );
+}
+
+describe('ROK-2447: focus after "Discard your changes?"', () => {
+    const realMatchMedia = window.matchMedia;
+    const setDesktop = (desktop: boolean): void => {
+        Object.defineProperty(window, 'matchMedia', {
+            configurable: true, writable: true,
+            value: (query: string) => ({
+                matches: query === DESKTOP_MQ ? desktop : false, media: query, onchange: null,
+                addEventListener: () => {}, removeEventListener: () => {},
+                addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+            }),
+        });
+    };
+    afterEach(() => {
+        Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: realMatchMedia });
+    });
+
+    it.each([['desktop modal', true], ['phone sheet', false]])('%s: Discard returns focus to the "Upload a save" trigger', async (_layout, desktop) => {
+        setDesktop(desktop);
+        const user = userEvent.setup();
+        renderWithProviders(<SheetHost />);
+        const trigger = screen.getByRole('button', { name: 'Upload a save' });
+        await user.click(trigger);
+        await user.upload(fileInput(), lsv());
+        await screen.findByTestId('bg3-upload-preview');
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await user.click(await screen.findByRole('button', { name: 'Discard' }));
+        await waitFor(() => expect(screen.queryByTestId('bg3-upload-save')).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(trigger));
     });
 });
