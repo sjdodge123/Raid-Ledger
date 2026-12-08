@@ -6,8 +6,8 @@
  */
 import type { EventResponseDto, SlotConfigDto } from '@raid-ledger/contract';
 
-/** The api's `MMO_SLOT_DEFAULTS` (non-bench roles) — NOT the create form's defaults. */
-const MMO_SLOT_DEFAULTS = { tank: 2, healer: 4, dps: 14, flex: 5 } as const;
+/** The api's `MMO_SLOT_DEFAULTS` (non-bench roles); an unset flex is 0 (ROK-2435). */
+const MMO_SLOT_DEFAULTS = { tank: 2, healer: 4, dps: 14, flex: 0 } as const;
 
 /** Total non-bench slots in a roster config; null for a generic roster without `player`. */
 function slotCapacity(slot: SlotConfigDto): number | null {

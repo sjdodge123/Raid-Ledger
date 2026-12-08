@@ -8,11 +8,12 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { PELICAN_ERROR_KINDS, type PelicanConfig, type PelicanConfigUpdate } from '@raid-ledger/contract';
 import { server } from '../../../test/mocks/server';
-import { renderWithProviders } from '../../../test/render-helpers';
+import { createTestQueryClient, renderWithProviders } from '../../../test/render-helpers';
 import {
     PELICAN_CONFIG_URL, PELICAN_TEST_URL, applyPelicanUpdate, pelicanConfigFixture, pelicanConfiguredFixture,
 } from '../../../test/mocks/pelican-handlers';
 import { toast } from '../../../lib/toast';
+import { PELICAN_CONFIG_KEY } from '../hooks/use-pelican-config';
 import { PelicanPluginContent } from './pelican-plugin-content';
 
 vi.mock('../../../hooks/use-auth', () => ({ getAuthToken: vi.fn(() => 'test-token') }));
@@ -33,9 +34,12 @@ function servePelican(initial: PelicanConfig): PelicanConfigUpdate[] {
     return puts;
 }
 
+/** Fresh per test (`beforeEach`), so a test can invalidate the panel's config query. */
+let queryClient = createTestQueryClient();
+
 async function renderPanel(initial: PelicanConfig) {
     const puts = servePelican(initial);
-    renderWithProviders(<PelicanPluginContent pluginSlug="pelican" integrationKey="pelican-panel" />);
+    renderWithProviders(<PelicanPluginContent pluginSlug="pelican" integrationKey="pelican-panel" />, { queryClient });
     await screen.findByLabelText('Panel URL');
     return puts;
 }
@@ -47,7 +51,10 @@ const testButton = () => screen.queryByRole('button', { name: 'Test Connection' 
 /** getByRole throws when the button is missing — no `as HTMLElement` over a nullable query. */
 const clickTest = () => fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }));
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+    vi.clearAllMocks();
+    queryClient = createTestQueryClient();
+});
 
 describe('PelicanPluginContent — render states', () => {
     it('not configured: Offline, no saved secret, empty fields, no Test', async () => {
@@ -121,6 +128,52 @@ describe('PelicanPluginContent — editing and saving', () => {
         save();
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Panel URL must start with http:// or https://'));
         expect(urlInput().value).toBe('ftp://x');
+    });
+});
+
+describe('PelicanPluginContent — refetched config (ROK-2447)', () => {
+    it('a background refetch with a changed URL resyncs the form, so Save does not write the stale URL back', async () => {
+        const puts = await renderPanel(pelicanConfiguredFixture);
+        // Another admin changed the URL; this panel's background refetch picks it up.
+        server.use(http.get(PELICAN_CONFIG_URL, () =>
+            HttpResponse.json({ ...pelicanConfiguredFixture, panelUrl: 'https://other.example.test' })));
+        await queryClient.invalidateQueries({ queryKey: [...PELICAN_CONFIG_KEY] });
+        await waitFor(() => expect(urlInput().value).toBe('https://other.example.test'));
+        fireEvent.change(keyInput(), { target: { value: 'pacc_new' } });
+        save();
+        await waitFor(() => expect(puts).toEqual([{ apiKey: 'pacc_new' }]));
+    });
+
+    it('an identical background refetch keeps the URL the admin is typing', async () => {
+        await renderPanel(pelicanConfiguredFixture);
+        fireEvent.change(urlInput(), { target: { value: 'https://typing.example.test' } });
+        await queryClient.invalidateQueries({ queryKey: [...PELICAN_CONFIG_KEY] });
+        await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+        expect(urlInput().value).toBe('https://typing.example.test');
+    });
+
+    it('a refetch with a changed URL follows it but keeps the key the admin is typing', async () => {
+        await renderPanel(pelicanConfiguredFixture);
+        fireEvent.change(keyInput(), { target: { value: 'pacc_typing' } });
+        server.use(http.get(PELICAN_CONFIG_URL, () =>
+            HttpResponse.json({ ...pelicanConfiguredFixture, panelUrl: 'https://other.example.test' })));
+        await queryClient.invalidateQueries({ queryKey: [...PELICAN_CONFIG_KEY] });
+        await waitFor(() => expect(urlInput().value).toBe('https://other.example.test'));
+        expect(keyInput().value).toBe('pacc_typing');
+    });
+
+    it("the admin's own Save that changes the URL does not remount the form, so focus stays on Save", async () => {
+        const puts = await renderPanel(pelicanConfiguredFixture);
+        const input = urlInput();
+        const saveButton = screen.getByRole('button', { name: 'Save Configuration' });
+        fireEvent.change(input, { target: { value: 'https://new.example.test' } });
+        saveButton.focus();
+        fireEvent.click(saveButton);
+        await waitFor(() => expect(puts).toEqual([{ panelUrl: 'https://new.example.test' }]));
+        await waitFor(() => expect(screen.queryByTestId('pelican-unsaved')).toBeNull());
+        expect(urlInput()).toBe(input);
+        expect(urlInput().value).toBe('https://new.example.test');
+        expect(document.activeElement).toBe(saveButton);
     });
 });
 

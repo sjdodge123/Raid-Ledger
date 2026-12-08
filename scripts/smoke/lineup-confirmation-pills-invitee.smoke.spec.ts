@@ -130,9 +130,8 @@ test.describe('Building phase — invitee hero variants', () => {
     });
 
     test.skip('invitee-acted: hero flips to waiting tone after nomination', async ({ page }) => {
-        // Nominate via API as the invitee so persona evaluates to
-        // `invitee-acted` (per `hasUserActedInPhase` building branch:
-        // entries.some(e => e.nominatedBy.id === user.id)).
+        // Nominate via API as the invitee so the invitee counts as having
+        // acted (they nominated in the building phase).
         await apiPost(inviteeToken, `/lineups/${lineupId}/nominate`, {
             gameId: gameIds[0],
         });

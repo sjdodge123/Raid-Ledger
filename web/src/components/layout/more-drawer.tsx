@@ -81,7 +81,7 @@ function UserProfileAccordion({ user, avatarUrl, avatarError, onAvatarError, exp
                 data-testid="more-drawer-profile-toggle" aria-expanded={expanded}>
                 {avatarUrl && !avatarError
                     ? <img src={avatarUrl} alt={user.username} className="w-12 h-12 rounded-full bg-overlay" onError={onAvatarError} />
-                    : <div className="w-12 h-12 rounded-full bg-overlay flex items-center justify-center text-sm font-semibold text-muted">{user.username.charAt(0).toUpperCase()}</div>}
+                    : <div className="w-12 h-12 rounded-full bg-overlay flex items-center justify-center text-sm font-semibold text-secondary">{user.username.charAt(0).toUpperCase()}</div>}
                 <span className="flex-1 text-left text-foreground font-medium">{user.username}</span>
                 <svg className={`w-4 h-4 text-muted transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
                     fill="none" stroke="currentColor" viewBox="0 0 24 24" data-testid="profile-chevron">

@@ -69,10 +69,13 @@ function unmatchedNames(jsFiles, budgets) {
  * one message per offending file, and the config names that matched nothing.
  */
 export function checkNeverEager(assetsDir, { eager, css }, budgets) {
-  const banned = new Set(budgets.neverEager ?? []);
-  if (!banned.size) return { violations: [], unmatched: [] };
-  const isBanned = (f) => banned.has(assetStableName(f));
   const jsFiles = fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
+  // Before the early return: a stale `eagerRoots` name is reported even when
+  // `neverEager` is empty (ROK-2435 review).
+  const unmatched = unmatchedNames(jsFiles, budgets);
+  const banned = new Set(budgets.neverEager ?? []);
+  if (!banned.size) return { violations: [], unmatched };
+  const isBanned = (f) => banned.has(assetStableName(f));
   const rootNames = new Set(budgets.eagerRoots ?? []);
   const roots = [...eager, ...jsFiles.filter((f) => rootNames.has(assetStableName(f)) && !eager.includes(f))];
   const via = staticClosure(assetsDir, roots);
@@ -82,5 +85,5 @@ export function checkNeverEager(assetsDir, { eager, css }, budgets) {
     ...[...via.keys()].filter((f) => isBanned(f) && !eager.includes(f))
       .map((f) => `${f} is statically imported by a chunk every page loads (${chainOf(via, f)})`),
   ];
-  return { violations, unmatched: unmatchedNames(jsFiles, budgets) };
+  return { violations, unmatched };
 }
