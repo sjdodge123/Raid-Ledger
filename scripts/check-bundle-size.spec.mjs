@@ -271,14 +271,31 @@ test('never-eager: a static import from app-entry (an eager root) fails; a dynam
   assert.deepEqual(checkBundle(dist, BUDGETS).neverEager, [], 'no neverEager list, no check');
 });
 
-test('never-eager: the CLI exits 1 naming calendar-vendor; an unmatched name warns', () => {
+test('never-eager: the CLI exits 1 naming calendar-vendor and an unmatched name (ROK-2435)', () => {
   const config = path.join(CONFIG_DIR, 'never-eager.config.mjs');
   fs.writeFileSync(config, `import b from './budget.config.mjs';\nexport default { ...b, neverEager: ['calendar-vendor', 'gone-vendor'], eagerRoots: ['app-entry'] };\n`);
   const dist = makeDist(NEVER_CHUNKS, { preloads: [...EAGER, 'calendar-vendor-KKKKKKKK.js'] });
   const res = spawnSync(process.execPath, [CHECKER, '--dist', dist, '--config', config], { encoding: 'utf8' });
   assert.equal(res.status, 1, `expected exit 1, got ${res.status}\n${res.stdout}${res.stderr}`);
   assert.match(res.stderr, /FAIL — 1 never-eager chunk\(s\) load on every page:\n {2}calendar-vendor-KKKKKKKK\.js is modulepreloaded/);
-  assert.match(res.stdout, /^WARN: budget entry neverEager "gone-vendor" matched no chunk/m);
+  assert.match(res.stderr, /FAIL — 1 never-eager guard name\(s\) matched no chunk:\n {2}neverEager "gone-vendor" matched no \.js chunk/);
+  assert.doesNotMatch(res.stdout, /WARN: budget entry neverEager/);
+});
+
+test('never-eager: an unmatched neverEager or eagerRoots name alone fails the CLI (ROK-2435)', () => {
+  const run = (lists) => {
+    const config = path.join(CONFIG_DIR, 'unknown-names.config.mjs');
+    fs.writeFileSync(config, `import b from './budget.config.mjs';\nexport default { ...b, ...${JSON.stringify(lists)} };\n`);
+    return spawnSync(process.execPath, [CHECKER, '--dist', makeDist(NEVER_CHUNKS), '--config', config], { encoding: 'utf8' });
+  };
+  const ok = run({ neverEager: ['calendar-vendor'], eagerRoots: ['app-entry'] });
+  assert.equal(ok.status, 0, `matched names must pass, got ${ok.status}\n${ok.stdout}${ok.stderr}`);
+  const root = run({ neverEager: ['calendar-vendor'], eagerRoots: ['old-entry'] });
+  assert.equal(root.status, 1, `unmatched eagerRoots must fail, got ${root.status}\n${root.stdout}`);
+  assert.match(root.stderr, /eagerRoots "old-entry" matched no \.js chunk/);
+  const banned = run({ neverEager: ['renamed-vendor'], eagerRoots: ['app-entry'] });
+  assert.equal(banned.status, 1, `unmatched neverEager must fail, got ${banned.status}\n${banned.stdout}`);
+  assert.match(banned.stderr, /neverEager "renamed-vendor" matched no \.js chunk/);
 });
 
 test('the real budgets keep calendar-vendor never-eager, rooted at app-entry (ROK-2388)', () => {
