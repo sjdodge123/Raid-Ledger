@@ -116,7 +116,7 @@ function setup(online = true) {
 beforeEach(() => {
   jest
     .mocked(findPollForSync)
-    .mockResolvedValue({ matchId: 7 } as unknown as Awaited<
+    .mockResolvedValue({ matchId: 7, guildId: null } as unknown as Awaited<
       ReturnType<typeof findPollForSync>
     >);
   jest.mocked(findLivePlanningPost).mockResolvedValue(post());

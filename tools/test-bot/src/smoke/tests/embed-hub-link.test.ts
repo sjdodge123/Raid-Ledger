@@ -59,7 +59,7 @@ async function seed(ctx: TestContext, gameName: string, withHub: boolean): Promi
 }
 
 /** Activate Pelican (installing it first if needed); returns whether it was already active. */
-async function enablePelican(ctx: TestContext): Promise<boolean> {
+export async function enablePelican(ctx: TestContext): Promise<boolean> {
   const { data } = await ctx.api.get<{ data: PluginRow[] }>("/admin/plugins");
   const status = data.find((p) => p.slug === PELICAN)?.status ?? "not_installed";
   if (status === "active") return true;

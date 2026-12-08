@@ -80,6 +80,19 @@ async function newForumRow(channel: string): Promise<number> {
   return f.id;
 }
 
+/**
+ * ROK-2419: a hub WITH a bound forum (its own route wins). An unbound hub
+ * now posts in event-planning like no hub (see the unbound-hub spec).
+ */
+async function boundHub(): Promise<number> {
+  const guildId = await newHub(ctx.posts);
+  const at = new Date();
+  await db()
+    .insert(schema.hubForumDiscordBindings)
+    .values({ guildId, forumId, tagId: null, ackAt: at, boundAt: at });
+  return guildId;
+}
+
 interface EventOver {
   guildId?: number;
   isAdHoc?: boolean;
@@ -193,7 +206,7 @@ describe('ROK-2272 S4a ensureEventPost', () => {
 
 describe('ROK-2272 S4a ensureEventPost refusals', () => {
   it.each([
-    ['hub-tagged', async () => newEvent({ guildId: await newHub(ctx.posts) })],
+    ['bound-hub-tagged', async () => newEvent({ guildId: await boundHub() })],
     ['ad-hoc', () => newEvent({ isAdHoc: true })],
     ['cancelled', () => newEvent({ cancelledAt: new Date() })],
     [
@@ -362,7 +375,7 @@ describe('ROK-2392 syncEvent — a cancel never reopens a closed post', () => {
 
 describe('ROK-2272 S4 syncEvent — the event left the non-hub path', () => {
   it.each<[string, () => Promise<Partial<typeof schema.events.$inferInsert>>]>([
-    ['hub-tagged', async () => ({ guildId: await newHub(ctx.posts) })],
+    ['bound-hub-tagged', async () => ({ guildId: await boundHub() })],
     ['ad-hoc', () => Promise.resolve({ isAdHoc: true })],
   ])(
     'an event that became %s: its live post is due now, not retitled (MINOR-4)',

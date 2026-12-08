@@ -6,6 +6,7 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import * as schema from '../../../drizzle/schema';
+import { hubAllowsPlanningPostSql } from './event-planning-posts.hub';
 import type { SignupPingRow } from './hub-forum-discord-signup-pings';
 import type { ForumDiscordDb } from './hub-forum-discord.queries';
 
@@ -36,6 +37,8 @@ export interface PlanningPingPost {
   id: number;
   discordThreadId: string;
   locked: boolean;
+  /** ROK-2419 F3: a due post is closed even before the sweep locks it. */
+  closesAt: Date | null;
 }
 
 /**
@@ -95,19 +98,21 @@ export async function findPlanningEventThread(
 ): Promise<PlanningPingThreadRef | null> {
   const [row] = await db
     .select({
-      guildId: events.guildId,
+      hubAllowsPost: hubAllowsPlanningPostSql(events.guildId),
       isAdHoc: events.isAdHoc,
       duration: events.duration,
       cancelledAt: events.cancelledAt,
       postId: planningPosts.id,
       discordThreadId: planningPosts.discordThreadId,
       lockedAt: planningPosts.discordLockedAt,
+      closesAt: planningPosts.closesAt,
     })
     .from(events)
     .leftJoin(planningPosts, livePlanningPost)
     .where(eq(events.id, eventId))
     .limit(1);
-  if (!row || row.guildId !== null || row.isAdHoc) return null;
+  // ROK-2419: no hub, or an unbound, visible one (F1: never a hidden hub).
+  if (!row || !row.hubAllowsPost || row.isAdHoc) return null;
   return {
     kind: 'planning',
     eventId,
@@ -122,10 +127,11 @@ function planningPingPost(row: {
   postId: number | null;
   discordThreadId: string | null;
   lockedAt: Date | null;
+  closesAt: Date | null;
 }): PlanningPingPost | null {
-  const { postId, discordThreadId, lockedAt } = row;
+  const { postId, discordThreadId, lockedAt, closesAt } = row;
   if (postId === null || discordThreadId === null) return null;
-  return { id: postId, discordThreadId, locked: lockedAt !== null };
+  return { id: postId, discordThreadId, locked: lockedAt !== null, closesAt };
 }
 
 /** Every signup of the event with the signer's Discord id (linked or anonymous). */

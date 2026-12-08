@@ -18,6 +18,7 @@ import {
 import { pgErrorCode } from '../../../common/pg-error.helpers';
 import * as schema from '../../../drizzle/schema';
 import type { EventPlanningPostSelect } from '../../../drizzle/schema/event-planning-posts';
+import { hubAllowsPlanningPostSql } from './event-planning-posts.hub';
 import type { ForumDiscordDb } from './hub-forum-discord.queries';
 
 const posts = schema.eventPlanningPosts;
@@ -119,7 +120,8 @@ export async function findOpenPlanningPollPosts(
 
 /**
  * ROK-2287 — the lineup catch-up's candidates: voting lineups on the
- * planning path (the SQL twin of `lineupEligible`: no hub, not private, not
+ * planning path (the SQL twin of `lineupEligible`: no hub or an unbound,
+ * visible one (ROK-2419), not private, not
  * a standalone carrier) with NO registry row at all, newest first. A row
  * marked deleted counts (a moderator's delete is not undone, operator Q1);
  * a lineup past its effective deadline (`phase_deadline`, else the legacy
@@ -146,7 +148,8 @@ export async function findVotingLineupsWithoutPlanningPost(
     .where(
       and(
         eq(l.status, 'voting'),
-        isNull(l.guildId),
+        // ROK-2419 / F1: no hub or an unbound, visible one (before LIMIT).
+        hubAllowsPlanningPostSql(l.guildId),
         ne(l.visibility, 'private'),
         // Mirrors `override?.standalone === true` (findLineupForSync).
         sql`(${l.phaseDurationOverride} -> 'standalone') is distinct from 'true'::jsonb`,
@@ -246,6 +249,8 @@ export interface PlanningEventSource {
   start: Date;
   end: Date;
   guildId: number | null;
+  /** ROK-2419: no hub, or an unbound, visible one (`event-planning-posts.hub`). */
+  hubAllowsPost: boolean;
   isAdHoc: boolean;
   cancelledAt: Date | null;
 }
@@ -261,6 +266,7 @@ export async function findPlanningEvent(
       title: e.title,
       duration: e.duration,
       guildId: e.guildId,
+      hubAllowsPost: hubAllowsPlanningPostSql(e.guildId),
       isAdHoc: e.isAdHoc,
       cancelledAt: e.cancelledAt,
     })
