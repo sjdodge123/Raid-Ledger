@@ -93,8 +93,7 @@ describe('applyGameChange hidden/banned rule (ROK-2431)', () => {
   ])(
     'ROK-2431: refuses moving an event to a %s game, without writing',
     async (_l, flags) => {
-      seed({ guildId: null, gameId: CURRENT_GAME });
-      mockDb.limit.mockResolvedValueOnce([{ name: 'Valheim', ...flags }]);
+      seed({ guildId: null, gameId: CURRENT_GAME }, flags);
       const result = await applyGameChange(db(), EVENT_ID, 'Valheim');
       expect(result).toEqual({
         error:
