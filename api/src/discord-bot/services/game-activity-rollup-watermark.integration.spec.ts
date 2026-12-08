@@ -25,6 +25,25 @@ const DAY = 24 * HOUR;
 const OLD_SECONDS = 3600;
 const RECENT_SECONDS = 1200;
 
+/** UTC `date_trunc` keys of a session start, one per rollup period. */
+function bucketKeys(start: Date): string[] {
+  const day = start.toISOString().slice(0, 10);
+  const midnight = new Date(`${day}T00:00:00Z`);
+  const monday = new Date(
+    midnight.getTime() - ((midnight.getUTCDay() + 6) % 7) * DAY,
+  );
+  return [
+    `day:${day}`,
+    `week:${monday.toISOString().slice(0, 10)}`,
+    `month:${day.slice(0, 7)}`,
+  ];
+}
+
+/** Rows one catch-up batch upserts for one user/game: its distinct buckets. */
+function batchUpserts(starts: Date[]): number {
+  return new Set(starts.flatMap(bucketKeys)).size;
+}
+
 describe('aggregateRollups — missed-cron watermark (ROK-2437)', () => {
   let testApp: TestApp;
   let userId: number;
@@ -134,8 +153,10 @@ describe('aggregateRollups — missed-cron watermark (ROK-2437)', () => {
   }
 
   /** What the cron does: no explicit `since`. */
-  async function runCron(): Promise<void> {
-    await aggregateRollups(testApp.db, new Logger('rollup-watermark-test'));
+  async function runCron(
+    logger: Logger = new Logger('rollup-watermark-test'),
+  ): Promise<void> {
+    await aggregateRollups(testApp.db, logger);
   }
 
   it('rolls up sessions missed during a 5-day outage into correct day/week/month buckets', async () => {
@@ -172,13 +193,48 @@ describe('aggregateRollups — missed-cron watermark (ROK-2437)', () => {
   });
 
   it('catches up from the oldest kept run when pruning left no completed run', async () => {
-    await seedExecution('failed', ago(6 * DAY));
+    const oldestKept = ago(6 * DAY);
+    await seedExecution('failed', oldestKept);
     await seedExecution('failed', ago(1 * DAY));
     await seedSession(ago(4 * DAY), OLD_SECONDS);
+    const logger = new Logger('rollup-watermark-test');
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    await runCron();
+    await runCron(logger);
 
     expect(await totalFor('day')).toBe(OLD_SECONDS);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(oldestKept.toISOString()),
+    );
+  });
+
+  it('catches up across a 7-day batch boundary with no gap and no overlap', async () => {
+    const anchor = ago(12 * DAY);
+    await seedExecution('completed', anchor);
+    // cutoff = anchor − 1 h → batch 1 = [cutoff, boundary), batch 2 open.
+    const boundary = new Date(anchor.getTime() - HOUR + 7 * DAY);
+    const inFirst = ago(10 * DAY);
+    const onBoundary = new Date(boundary.getTime() - OLD_SECONDS * 1000);
+    const inOpen = ago(3 * DAY);
+    for (const start of [inFirst, onBoundary, inOpen]) {
+      await seedSession(start, OLD_SECONDS); // onBoundary ends AT the boundary
+    }
+    const logger = new Logger('rollup-watermark-test');
+    const log = jest.spyOn(logger, 'log').mockImplementation(() => undefined);
+
+    await runCron(logger);
+
+    // Three distinct days: a session lost at the boundary drops a day total.
+    expect(await totalFor('day')).toBe(3 * OLD_SECONDS);
+    expect(await totalFor('week')).toBe(3 * OLD_SECONDS);
+    expect(await totalFor('month')).toBe(3 * OLD_SECONDS);
+    // Totals cannot see an overlap (recompute is idempotent); the per-batch
+    // upsert count can: `<=` or no upper bound re-dirties onBoundary in batch 1.
+    const upserts =
+      batchUpserts([inFirst]) + batchUpserts([onBoundary, inOpen]);
+    expect(log).toHaveBeenCalledWith(
+      `Recomputed ${upserts} rollup row(s) across 1 game(s) in 2 catch-up batch(es)`,
+    );
   });
 
   it('keeps the 48 h window after a normal daily run', async () => {
