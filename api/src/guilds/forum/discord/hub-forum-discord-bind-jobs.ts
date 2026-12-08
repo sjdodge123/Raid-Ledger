@@ -190,7 +190,7 @@ export class HubForumDiscordBindJobs {
     detached: boolean,
   ): void {
     this.logger.warn(`bind hub ${guildId} failed: ${job.error?.code}`);
-    if (!detached) return;
+    if (!detached || isExpectedFailure(err)) return;
     this.logger.error(
       `bind hub ${guildId} failed unexpectedly`,
       errorStack(err),
