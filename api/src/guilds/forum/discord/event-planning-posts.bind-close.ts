@@ -48,7 +48,12 @@ export class EventPlanningBindClose {
 
   /** {@link closeForBoundHub}, logged instead of thrown (never fails a bind). */
   async closeAfterBind(guildId: number): Promise<number> {
-    return await this.closeForBoundHub(guildId);
+    try {
+      return await this.closeForBoundHub(guildId);
+    } catch (err) {
+      this.report(`close for hub ${guildId}`, err, 'bind-close');
+      return 0;
+    }
   }
 
   /** Fire-and-forget lock pass; offline bot ⇒ the 5-minute tick does it. */
