@@ -4957,3 +4957,7 @@ Evidence: `planning-artifacts/story-notes/overnight-2026-11-22/FLAKE-TRIAGE-5.md
 
 ### 2026-12-07 — rok-2425-twitch-poll-fence (surfaced during the ROK-2425 review)
 - **low** `api/src/common/testing/redis-mock-eval.ts` — the integration Redis mock emulates EVAL by matching on each script's text, and it does not cover `DEL_IF_EQUALS`, although its comment says it covers every script sent. A typo in a Lua script would pass both fakes and ship. Pre-existing (the mock predates ROK-2425). Suggested: add the missing script, and one integration case per Lua script against the real Redis sidecar.
+
+### 2026-12-08 — fix/web-ruled-batch (surfaced during the ROK-2430 review)
+
+- **low** `web/src/lib/lineup-persona.ts`, `web/src/lib/lineup-acted.ts`, `web/src/lib/lineup-phase-state.ts` — dead code: each lost its last production importer when `04d743a79` (ROK-2430) deleted `hooks/use-lineup-hero.ts` and `lib/lineup-hero-copy.ts`; `git grep` finds only their own co-located tests importing them. Not fixed here: out of the batch's scope. Suggested: delete each with its test after confirming no production importer (and reword the `scripts/smoke/lineup-confirmation-pills.smoke.spec.ts` header comment that names the persona/acted unit suites).
