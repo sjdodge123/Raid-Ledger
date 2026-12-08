@@ -4,7 +4,7 @@
  * Discord name (R2). Every Discord-origin message carries the "via Discord"
  * chip, guest or linked (Q10 mockup). A deleted user keeps "Former member".
  * A banned or deactivated author (ROK-2328) stays linked server-side but
- * shows as "Deactivated member" with no avatar.
+ * shows as "Blocked user" with no avatar.
  */
 import type { HubForumDiscordAuthor, HubForumSource, HubPostPerson } from '@raid-ledger/contract';
 
@@ -17,8 +17,8 @@ export interface ForumBylineSource {
 
 export interface ForumByline { name: string; avatarUrl: string | null; viaDiscord: boolean }
 
-/** The one name every surface shows for a banned or deactivated author (ROK-2328). */
-export const BLOCKED_AUTHOR_NAME = 'Deactivated member';
+/** The one name every surface shows for a banned or deactivated author (ROK-2328; "Blocked user" since the 2026-12-08 ruling, matching the API and Discord). */
+export const BLOCKED_AUTHOR_NAME = 'Blocked user';
 
 /** True for a banned or deactivated author (operator ruling 2026-11-27: both read the same). */
 export function isBlockedAuthor(author: HubPostPerson | null | undefined): boolean {

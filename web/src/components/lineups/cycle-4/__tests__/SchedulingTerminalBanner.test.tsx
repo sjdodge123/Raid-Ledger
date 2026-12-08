@@ -221,8 +221,25 @@ describe('SchedulingTerminalBanner — linked event cancelled (ROK-2330)', () =>
     expect(banner).toHaveTextContent(/event cancelled/i);
     expect(banner).not.toHaveTextContent(/^locked in/i);
     expect(banner).toHaveTextContent(/that event was cancelled/i);
-    expect(banner).toHaveClass('border-danger/40', 'bg-danger/10');
     expect(screen.queryByTestId('terminal-event-link')).toBeNull();
+  });
+
+  it('is greyed out on the neutral panel, never the red danger tint (ruling 2026-12-08)', () => {
+    renderWithProviders(
+      <SchedulingTerminalBanner
+        pollStatus="locked_in"
+        lockedInTime={LOCKED_TIME}
+        cancelReason={null}
+        linkedEventId={314}
+        linkedEventCancelledAt="2026-06-09T12:00:00.000Z"
+      />,
+    );
+    const banner = screen.getByTestId('read-only-banner');
+    expect(banner).toHaveClass('border-edge', 'bg-overlay/30');
+    expect(banner.className, 'the cancelled-event banner must not be red').not.toMatch(/danger/);
+    const eyebrow = screen.getByText(/event cancelled/i);
+    expect(eyebrow).toHaveClass('text-muted');
+    expect(eyebrow.className).not.toMatch(/danger/);
   });
 
   it('keeps the locked-in banner and link while the event is live', () => {

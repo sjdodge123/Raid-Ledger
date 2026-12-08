@@ -6,7 +6,7 @@ import {
 import { syncedAgo } from '../../../lib/synced-ago';
 import { BLOCKED_AUTHOR_NAME, forumByline, isBlockedAuthor } from './forum-byline';
 
-/** A deleted user's threads keep a null author (AC12); a banned/deactivated one reads "Deactivated member" (ROK-2328). */
+/** A deleted user's threads keep a null author (AC12); a banned/deactivated one reads "Blocked user" (ROK-2328). */
 export function forumAuthorName(author: HubPostPerson | null): string {
     if (isBlockedAuthor(author)) return BLOCKED_AUTHOR_NAME;
     return author?.displayName ?? 'Former member';

@@ -17,7 +17,7 @@
  * carries the deadline), the ranked slot ladder, then ONE "Find a better
  * time" affordance that opens the group-availability heatmap + suggest form
  * in a BottomSheet (<768px) / Modal (>=768px). Replaces
- * the legacy HeroNextStep/useLineupHero hero, the SchedulingWizard stepper, and
+ * the legacy lineup hero, the SchedulingWizard stepper, and
  * the 345-line CreateEventSection.
  *
  * ROK-1544 retires the member Submit entirely: tapping a slot casts or
