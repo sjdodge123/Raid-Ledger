@@ -185,7 +185,7 @@ async function rearmOnLiveCount(
     .from(schema.communityLineups)
     .where(eq(schema.communityLineups.id, lineupId));
   if (!row) return;
-  await armIfBelowTarget(db, lineupId, target);
+  await armIfBelowTarget(db, lineupId, target, row.updatedAt);
 }
 
 /**
