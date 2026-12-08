@@ -253,22 +253,37 @@ export class EventPlanningPostsLockSweep {
     if (state === 'open' || state === 'closed') return state;
     if (!this.client.isConnected()) return 'failed';
     if ((await this.flip(state, now)) !== 'ok') return 'failed';
-    if (state.subjectKind === 'event') await this.refresh(state);
+    await this.afterReopen(state);
     return 'open';
   }
 
   /**
-   * A reopened event post is refreshed, then (ROK-2314 MINOR-1) its signup
+   * A reopened post is refreshed, then (ROK-2314 MINOR-1) an event's signup
    * flush re-armed for the lines held while it was shut. Not in `refresh`:
    * `reopenIfPending` runs that from inside the flush itself.
    */
   private async apply(row: RegistryLockChange, now: Date): Promise<boolean> {
     const res = await this.flip(row, now);
-    if (res === 'ok' && !row.readOnly && row.subjectKind === 'event') {
-      await this.refresh(row);
-      await this.pings.schedule(row.subjectId);
+    if (res === 'ok' && !row.readOnly) {
+      await this.afterReopen(row);
+      if (row.subjectKind === 'event') await this.pings.schedule(row.subjectId);
     }
     return res !== 'failed';
+  }
+
+  /**
+   * The card of a reopened post: an event's starter is tracked and synced
+   * again; ROK-2419 F3: a poll's live embed is re-rendered (the starter
+   * edits were skipped while it was locked). A lineup post has no card.
+   */
+  private async afterReopen(row: RegistryLockChange): Promise<void> {
+    if (row.subjectKind === 'event') return this.refresh(row);
+    if (row.subjectKind !== 'poll') return;
+    try {
+      await this.subjects.refreshPollCard(row.subjectId);
+    } catch (err) {
+      this.warn(row, err);
+    }
   }
 
   /**

@@ -81,7 +81,12 @@ describe('HubForumDiscordAnnounceListener (ROK-2292 D8)', () => {
   });
 
   it('a registry post that already exists (even locked) is left alone', async () => {
-    const post = { id: 5, discordThreadId: 'th-5', locked: true };
+    const post = {
+      id: 5,
+      discordThreadId: 'th-5',
+      locked: true,
+      closesAt: null,
+    };
     resolve.mockResolvedValue(planningRef({ post }));
     const { outbound, planning, listener } = build();
     await listener.onAnnounced({ eventId: 42 });

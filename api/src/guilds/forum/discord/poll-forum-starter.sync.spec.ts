@@ -2,6 +2,7 @@
 import { DiscordAPIError } from 'discord.js';
 import type { ForumStarterCard } from '../../../discord-bot/services/event-embed-message.editor';
 import * as pollReads from '../subject-discussion/poll-discussion.queries';
+import * as hubFacts from './event-planning-posts.hub';
 import * as planningReads from './event-planning-posts.queries';
 import type { ForumStarterEditor } from './forum-starter-edit.port';
 import * as linkReads from './hub-forum-discord-links.queries';
@@ -15,12 +16,16 @@ jest.mock('../subject-discussion/poll-discussion.queries', () => ({
 jest.mock('./event-planning-posts.queries', () => ({
   findLivePlanningPost: jest.fn(),
 }));
+jest.mock('./event-planning-posts.hub', () => ({
+  findPlanningPoll: jest.fn(),
+}));
 jest.mock('./hub-forum-discord-links.queries', () => ({
   ...jest.requireActual('./hub-forum-discord-links.queries'),
   findThreadLink: jest.fn(),
 }));
 
 const mocked = {
+  hubFact: jest.mocked(hubFacts.findPlanningPoll),
   thread: jest.mocked(pollReads.findLivePollThread),
   planning: jest.mocked(planningReads.findLivePlanningPost),
   link: jest.mocked(linkReads.findThreadLink),
@@ -55,6 +60,7 @@ function hubLink(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mocked.hubFact.mockResolvedValue(null);
   mocked.thread.mockResolvedValue(null);
   mocked.planning.mockResolvedValue(null);
   mocked.link.mockResolvedValue(null);
@@ -126,6 +132,42 @@ describe('PollForumStarterSync.syncStarter', () => {
     await sync.syncStarter(7, CARD);
     expect(editStarter).toHaveBeenCalledWith('hub-post-1', CARD);
     expect(refreshVoterLines).not.toHaveBeenCalled();
+  });
+
+  it('ROK-2419 F2: an unbound hub poll with an orphaned hub link edits its registry post', async () => {
+    const { sync, editStarter } = setup();
+    mocked.hubFact.mockResolvedValue({ hubAllowsPost: true } as never);
+    mocked.thread.mockResolvedValue({ id: 5 } as never);
+    mocked.link.mockResolvedValue(hubLink());
+    mocked.planning.mockResolvedValue({
+      discordThreadId: 'plan-post-9',
+      discordDeletedAt: null,
+    } as never);
+    await sync.syncStarter(7, CARD);
+    expect(editStarter).toHaveBeenCalledWith('plan-post-9', CARD);
+    expect(editStarter).not.toHaveBeenCalledWith('hub-post-1', CARD);
+  });
+
+  it('ROK-2419 F2: an unbound hub poll whose RL thread has no link edits its registry post', async () => {
+    const { sync, editStarter } = setup();
+    mocked.hubFact.mockResolvedValue({ hubAllowsPost: true } as never);
+    mocked.thread.mockResolvedValue({ id: 5 } as never);
+    mocked.planning.mockResolvedValue({
+      discordThreadId: 'plan-post-9',
+      discordDeletedAt: null,
+    } as never);
+    await sync.syncStarter(7, CARD);
+    expect(editStarter).toHaveBeenCalledWith('plan-post-9', CARD);
+  });
+
+  it('ROK-2419 F2: a bound hub poll keeps its hub post', async () => {
+    const { sync, editStarter } = setup();
+    mocked.hubFact.mockResolvedValue({ hubAllowsPost: false } as never);
+    mocked.thread.mockResolvedValue({ id: 5 } as never);
+    mocked.link.mockResolvedValue(hubLink());
+    await sync.syncStarter(7, CARD);
+    expect(editStarter).toHaveBeenCalledWith('hub-post-1', CARD);
+    expect(mocked.planning).not.toHaveBeenCalled();
   });
 
   it('ROK-2295 lane C: no post ⇒ no voted-line refresh', async () => {

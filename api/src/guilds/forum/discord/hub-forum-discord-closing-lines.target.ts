@@ -7,14 +7,12 @@
  */
 import type { Logger } from '@nestjs/common';
 import type Redis from 'ioredis';
+import { findLiveLineupThread } from '../subject-discussion/lineup-discussion.queries';
+import { findLivePollThread } from '../subject-discussion/poll-discussion.queries';
 import {
-  findLineupForSync,
-  findLiveLineupThread,
-} from '../subject-discussion/lineup-discussion.queries';
-import {
-  findLivePollThread,
-  findPollForSync,
-} from '../subject-discussion/poll-discussion.queries';
+  findPlanningLineup,
+  findPlanningPoll,
+} from './event-planning-posts.hub';
 import {
   findLivePlanningPost,
   markPlanningPostDeleted,
@@ -90,22 +88,28 @@ export interface ClosingSendDeps {
 }
 
 /**
- * The live hub thread first; else the live registry post — unless the
- * subject has since gone private or hub-tagged (R6: no line into a post
- * that should no longer exist); else null.
+ * The live hub thread while its hub keeps its own route (bound, or hidden);
+ * else the live registry post — unless the subject has since gone private
+ * or onto a bound / hidden hub (R6: no line into a post that should no
+ * longer exist); else null. ROK-2419 AC6: an unbound, visible hub's
+ * subject closes in its registry post even though its RL thread exists.
  */
 export async function resolveClosingTarget(
   db: ForumDiscordDb,
   kind: 'poll' | 'lineup',
   id: number,
 ): Promise<ClosingTarget | null> {
+  const facts = await planningFacts(db, kind, id);
   const thread =
     kind === 'poll'
       ? await findLivePollThread(db, id)
       : await findLiveLineupThread(db, id);
-  if (thread) return { kind: 'hub', threadId: thread.id };
+  if (thread && !facts?.hubAllowsPost) {
+    return { kind: 'hub', threadId: thread.id };
+  }
   const post = await findLivePlanningPost(db, kind, id);
-  if (!post || !(await stillOnPlanningPath(db, kind, id))) return null;
+  // A vanished subject row keeps its closing line (S10 behaviour).
+  if (!post || (facts !== null && !facts.onPath)) return null;
   return {
     kind: 'planning',
     postId: post.id,
@@ -114,18 +118,22 @@ export async function resolveClosingTarget(
   };
 }
 
-/** A vanished subject row keeps its closing line (S10 behaviour). */
-async function stillOnPlanningPath(
+/** The subject's hub fact and planning path; null once the row is gone. */
+async function planningFacts(
   db: ForumDiscordDb,
   kind: 'poll' | 'lineup',
   id: number,
-): Promise<boolean> {
+): Promise<{ hubAllowsPost: boolean; onPath: boolean } | null> {
   if (kind === 'poll') {
-    const poll = await findPollForSync(db, id);
-    return !poll || pollOnPlanningPath(poll);
+    const poll = await findPlanningPoll(db, id);
+    if (!poll) return null;
+    const onPath = pollOnPlanningPath(poll);
+    return { hubAllowsPost: poll.hubAllowsPost, onPath };
   }
-  const lineup = await findLineupForSync(db, id);
-  return !lineup || lineupOnPlanningPath(lineup);
+  const lineup = await findPlanningLineup(db, id);
+  if (!lineup) return null;
+  const onPath = lineupOnPlanningPath(lineup);
+  return { hubAllowsPost: lineup.hubAllowsPost, onPath };
 }
 
 /** The Redis once-key of a target. */
