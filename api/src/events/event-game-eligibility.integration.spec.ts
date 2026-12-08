@@ -175,7 +175,7 @@ describe('PATCH /events/:id/series game change (ROK-2431)', () => {
     expect(await storedGameIds(ids)).toEqual([target, target, target]);
   });
 
-  it('allows a title-only series edit that sends back the anchor game, now hidden, when one occurrence moved', async () => {
+  it('refuses sending the anchor\'s hidden game when another occurrence is on a different game, and moves nothing onto it', async () => {
     const home = testApp.seed.game.id;
     const ids = await insertSeries(home);
     const [anchor] = nonEmpty(ids, 'ids');
@@ -190,6 +190,23 @@ describe('PATCH /events/:id/series game change (ROK-2431)', () => {
       .set({ hidden: true })
       .where(eq(schema.games.id, home));
     const res = await patchSeries(anchor, { title: 'Renamed', gameId: home });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: EVENT_GAME_UNAVAILABLE_CODE });
+    expect(await storedGameIds(ids)).toEqual([home, home, other]);
+  });
+
+  it('allows a title-only series edit that sends back the shared game, now hidden, and keeps every occurrence on it', async () => {
+    const home = testApp.seed.game.id;
+    const ids = await insertSeries(home);
+    await testApp.db
+      .update(schema.games)
+      .set({ hidden: true })
+      .where(eq(schema.games.id, home));
+    const res = await patchSeries(nonEmpty(ids, 'ids')[0], {
+      title: 'Renamed',
+      gameId: home,
+    });
     expect(res.status).toBe(200);
+    expect(await storedGameIds(ids)).toEqual([home, home, home]);
   });
 });
