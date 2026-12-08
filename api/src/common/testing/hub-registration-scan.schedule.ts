@@ -11,6 +11,11 @@
  *
  * Takes RAW sources (the marker is a comment); `isScopeChecked` strips
  * comments before testing for the active check.
+ *
+ * Known limits (TECH-DEBT-BACKLOG 2026-12-08): the active check may sit
+ * anywhere in the body or one callee (not necessarily before the work, nor on
+ * every branch), any `isActive(` call counts whatever its receiver or slug,
+ * and plugin-owned code outside `api/src/plugins/<x>/` is not scanned.
  */
 import type { ScanSource } from './hub-registration-scan';
 import {
@@ -29,15 +34,32 @@ export type ScheduleAllowlist = Readonly<
 
 /**
  * `registration`: only registers into an owner-aware registry or wires
- * lifecycle listeners — no IO of its own. `seed-data` / `data-migration`:
- * operator-ruled boot work that is safe while the plugin is off (ROK-2436).
+ * lifecycle listeners — no IO of its own. `host-bookkeeping`: writes this
+ * plugin's own install row through the plugin host (`ensureInstalled`: a
+ * SELECT on `plugins`, an INSERT when missing) — the row the active check
+ * reads, so it cannot be gated on itself; no plugin behaviour runs.
+ * `seed-data` / `data-migration`: operator-ruled boot work that is safe while
+ * the plugin is off — the tag must name its ruling: `seed-data (ruled …): …`.
  */
 export const SCHEDULE_REASON =
-  /^(registration|seed-data|data-migration|cleanup|core-auth|service-checks-active|gap): \S.*$/;
+  /^(?:(?:registration|host-bookkeeping|cleanup|core-auth|service-checks-active|gap)|(?:seed-data|data-migration) \(ruled [^)]+\)): \S.*$/;
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
+/** Plugin folders whose plugin id differs from the folder name. */
+const FOLDER_PLUGIN: Readonly<Record<string, string>> = {
+  'wow-common': 'blizzard',
+};
 const SCHEDULED = /^\s*@(Cron|Interval|Timeout)\(/gm;
 const BOOT_HOOK =
-  /^[ \t]*(?:(?:public|async)\s+)*(onModuleInit|onApplicationBootstrap)\s*\(/gm;
+  /^[ \t]*(?:(?:public|protected|override|async)\s+)*(onModuleInit|onApplicationBootstrap)\s*(?:=\s*(?:async\s*)?)?\(/gm;
+/** Scheduling shapes this scanner cannot see: aliased decorators, dynamic jobs. */
+const UNSCANNED =
+  /\bimport\s*\{[^}]*\b(?:Cron|Interval|Timeout)\s+as\s+\w+|\b(?:addCronJob|addInterval|addTimeout)\s*\(|\bnew\s+CronJob\s*\(/g;
+
+/** The plugin id that owns scoped file `file`, or undefined when unscoped. */
+function ownerOf(file: string): string | undefined {
+  const folder = scopedFolder(file);
+  return folder === undefined ? undefined : (FOLDER_PLUGIN[folder] ?? folder);
+}
 
 /** The last `class X` declared before `at`, or `?`. */
 function classAt(text: string, at: number): string {
@@ -84,13 +106,30 @@ function entryProblems(
   if (isScopeChecked(site))
     return [`${key}: allowlisted but already checked — drop it`];
   const problems: string[] = [];
+  const owner = ownerOf(key.split('#')[0] ?? '');
   if (!PLUGIN_ID.test(entry.plugin))
     problems.push(`${key}: allowlist entry has no owner plugin id`);
+  else if (entry.plugin !== owner)
+    problems.push(
+      `${key}: allowlist plugin "${entry.plugin}" does not own this folder (expected "${owner ?? '?'}")`,
+    );
   if (!SCHEDULE_REASON.test(entry.reason))
     problems.push(
       `${key}: allowlist reason "${entry.reason}" is not "<tag>: <why>" with a tag from the fixed set`,
     );
   return problems;
+}
+
+/** Scoped files that schedule work in a shape `sitesIn` cannot scan. */
+function unscannedShapes(rawSources: readonly ScanSource[]): string[] {
+  return rawSources
+    .filter((s) => scopedFolder(s.file) !== undefined)
+    .flatMap((s) =>
+      [...s.text.matchAll(UNSCANNED)].map(
+        (m) =>
+          `${s.file}: "${m[0]}" schedules work this guard cannot scan — use a plain @Cron/@Interval/@Timeout with an active check`,
+      ),
+    );
 }
 
 /** Every ungated, un-allowlisted scoped cron / boot hook, plus allowlist problems. */
@@ -108,5 +147,5 @@ export function scheduleScopeViolations(
   const stale = Object.entries(allow).flatMap(([key, entry]) =>
     entryProblems(key, entry, sites),
   );
-  return [...ungated, ...stale];
+  return [...ungated, ...unscannedShapes(rawSources), ...stale];
 }

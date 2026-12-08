@@ -7,7 +7,8 @@
  * deep) or the `// plugin-scope: cleanup` marker — or is allowlisted below
  * with its owner plugin id and a tagged reason (`SCHEDULE_REASON`). A `gap:`
  * entry is a real gap awaiting its own story (TECH-DEBT-BACKLOG 2026-12-08);
- * never add one to make this pass. Crons registered through `CRON_REGISTRAR`
+ * never add one to make this pass. The owner plugin must own the folder
+ * (wow-common → blizzard). Crons registered through `CRON_REGISTRAR`
  * are gated by `CronManagerService` and are not decorator crons.
  * Scanner: `common/testing/hub-registration-scan.schedule.ts`.
  */
@@ -39,27 +40,33 @@ const RAW: ScanSource[] = walk(SRC).map((file) => ({
 /** Registers into an owner-aware registry / wires plugin lifecycle listeners; no IO. */
 const REG = 'registration: wires a registry or lifecycle listener only';
 const reg = (plugin: string) => ({ plugin, reason: REG });
+/** `ensureInstalled` writes the plugin's own `plugins` row (the one `isActive` reads). */
+const HOST =
+  "host-bookkeeping: ensureInstalled writes this plugin's own install row via the plugin host, then registers; no plugin behaviour runs";
+const host = (plugin: string) => ({ plugin, reason: HOST });
 
 const ALLOWLIST: ScheduleAllowlist = {
   // ---- Ruled exceptions (operator, 2026-12-08, INV-2351 (a)/(b)) ----
   'plugins/wow-common/wow-common.module.ts#WowCommonModule.onModuleInit': {
     plugin: 'blizzard',
     reason:
-      'seed-data: WoW reference-data boot seed, safe while the plugin is off',
+      'seed-data (ruled INV-2351, 2026-12-08): WoW reference-data boot seed, safe while the plugin is off; the hook also runs ensureInstalled and companion/adapter registration',
   },
   'plugins/twitch/announce/stream-announce-carryover.service.ts#StreamAnnounceCarryOverService.onApplicationBootstrap':
-    { plugin: 'twitch', reason: 'data-migration: one-time data migration' },
+    {
+      plugin: 'twitch',
+      reason:
+        'data-migration (ruled INV-2351, 2026-12-08): idempotent legacy-row carry-over, a no-op once the legacy rows are gone',
+    },
 
   // ---- Gated deeper than one call ----
-  // reconcile → reconcileOnce → … isActive(PELICAN_PLUGIN_ID), pelican-presence.supervisor.ts:114.
+  // reconcile → reconcileOnce → enabledPanelUrl → isActive(PELICAN_PLUGIN_ID), pelican-presence.supervisor.ts:225, before any repo/factory IO.
   'plugins/pelican/presence/pelican-presence.supervisor.ts#PelicanPresenceSupervisor.onApplicationBootstrap':
     {
       plugin: 'pelican',
-      reason: 'service-checks-active: reconcile path checks isActive (:114)',
+      reason:
+        'service-checks-active: reconcile path checks isActive in enabledPanelUrl (:225)',
     },
-  // kick → startIfEmpty → tryStart → canRun, forever-quest-auto-import.service.ts:196.
-  'plugins/wow-common/forever-quest-import/forever-quest-auto-import.service.ts#ForeverQuestAutoImportService.onApplicationBootstrap':
-    { plugin: 'blizzard', reason: 'service-checks-active: canRun (:196)' },
 
   // ---- Core sign-in (operator ruling 2026-11-27) ----
   'plugins/discord/discord-auth.strategy.ts#DiscordAuthStrategy.onModuleInit': {
@@ -74,15 +81,12 @@ const ALLOWLIST: ScheduleAllowlist = {
     reg('bg3'),
   'plugins/bg3/gallery/bg3-gallery.registrations.ts#Bg3GalleryRegistrations.onModuleInit':
     reg('bg3'),
-  'plugins/discord/discord.module.ts#DiscordModule.onModuleInit':
-    reg('discord'),
   'plugins/minecraft/minecraft.module.ts#MinecraftModule.onModuleInit':
     reg('minecraft'),
   'plugins/pelican/pelican-adapters.ts#PelicanAdapterRegistration.onModuleInit':
     reg('pelican'),
   'plugins/pelican/pelican.module.ts#PelicanModule.onModuleInit':
     reg('pelican'),
-  'plugins/twitch/twitch.module.ts#TwitchModule.onModuleInit': reg('twitch'),
   'plugins/valheim/armory/identity/valheim-hub-claim.provider.ts#ValheimHubClaimProvider.onModuleInit':
     reg('valheim'),
   'plugins/valheim/armory/read/valheim-deaths-gallery-subject.ts#ValheimDeathsGallerySubject.onModuleInit':
@@ -110,7 +114,20 @@ const ALLOWLIST: ScheduleAllowlist = {
   'plugins/wow-common/lfg/wow-lfg.registration.ts#WowLfgRegistration.onModuleInit':
     reg('blizzard'),
 
+  // ---- Plugin-host bookkeeping (ensureInstalled) ----
+  'plugins/discord/discord.module.ts#DiscordModule.onModuleInit':
+    host('discord'),
+  'plugins/twitch/twitch.module.ts#TwitchModule.onModuleInit': host('twitch'),
+
   // ---- Real gaps (ROK-2436; TECH-DEBT-BACKLOG 2026-12-08) ----
+  // kick → startIfEmpty reads the import report and the overlay table (:139, :201)
+  // BEFORE tryStart → canRun (:196); only the import run itself is gated.
+  'plugins/wow-common/forever-quest-import/forever-quest-auto-import.service.ts#ForeverQuestAutoImportService.onApplicationBootstrap':
+    {
+      plugin: 'blizzard',
+      reason:
+        'gap: reads the import report and overlay table at boot while blizzard is off',
+    },
   'plugins/ai/ai-chat/ai-chat.service.ts#AiChatService.onModuleInit': {
     plugin: 'ai',
     reason: 'gap: starts the in-memory session sweep timer while ai is off',

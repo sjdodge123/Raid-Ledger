@@ -69,6 +69,40 @@ describe('ROK-2436 — boot hooks (each must go red)', () => {
     ).toEqual([`${FILE}#XService.onApplicationBootstrap ${UNGATED}`]);
   });
 
+  it('finds public async / protected / override / arrow-property hooks', () => {
+    for (const head of [
+      'public async onModuleInit(): Promise<void> {',
+      'protected async onModuleInit(): Promise<void> {',
+      'override async onModuleInit(): Promise<void> {',
+      'onModuleInit = async (): Promise<void> => {',
+    ]) {
+      const text = `export class XService {\n  ${head}\n${WORK}\n  };\n}\n`;
+      expect(scheduleScopeViolations([{ file: FILE, text }], {})).toEqual([
+        `${FILE}#XService.onModuleInit ${UNGATED}`,
+      ]);
+    }
+  });
+
+  it('keys a hook in a second class of the same file by that class', () => {
+    const text = `${boot(CHECK)[0]?.text ?? ''}\nexport class YService {\n  onApplicationBootstrap(): void {\n${WORK}\n  }\n  async onModuleInit(): Promise<void> {\n${WORK}\n  }\n}\n`;
+    expect(scheduleScopeViolations([{ file: FILE, text }], {})).toEqual([
+      `${FILE}#YService.onApplicationBootstrap ${UNGATED}`,
+      `${FILE}#YService.onModuleInit ${UNGATED}`,
+    ]);
+  });
+
+  it('fails scheduling shapes it cannot scan: aliased decorator, dynamic jobs', () => {
+    for (const code of [
+      `import { Cron as Every } from '@nestjs/schedule';`,
+      `this.schedulerRegistry.addInterval('x', setInterval(f, 5));`,
+      `const job = new CronJob('* * * * *', f);`,
+    ]) {
+      const v = scheduleScopeViolations([{ file: FILE, text: code }], {});
+      expect(v).toHaveLength(1);
+      expect(v[0]).toContain('schedules work this guard cannot scan');
+    }
+  });
+
   it('ignores core/ and plugin-host/ folders and non-plugin code', () => {
     for (const file of [
       'plugins/core/x.ts',
@@ -87,7 +121,10 @@ describe('ROK-2436 — allowlist entries need an owner plugin and a reason', () 
 
   it('accepts a declared exception with plugin id and tagged reason', () => {
     const allow = {
-      [key]: { plugin: 'valheim', reason: 'seed-data: safe while off' },
+      [key]: {
+        plugin: 'valheim',
+        reason: 'seed-data (ruled INV-1, 2026-12-08): safe while off',
+      },
     };
     expect(scheduleScopeViolations(boot(WORK), allow)).toEqual([]);
   });
@@ -118,5 +155,38 @@ describe('ROK-2436 — allowlist entries need an owner plugin and a reason', () 
     expect(
       scheduleScopeViolations(cron(CHECK), { [`${FILE}#tick`]: entry }),
     ).toEqual([`${FILE}#tick: allowlisted but already checked — drop it`]);
+  });
+});
+
+describe('ROK-2436 — allowlist tags and owner plugin', () => {
+  const key = `${FILE}#XService.onModuleInit`;
+
+  it('accepts host-bookkeeping; rejects seed-data / data-migration without a ruling', () => {
+    const bad = (reason: string) =>
+      scheduleScopeViolations(boot(WORK), {
+        [key]: { plugin: 'valheim', reason },
+      });
+    expect(bad('host-bookkeeping: ensureInstalled writes its row')).toEqual([]);
+    expect(bad('seed-data: safe while off')).toHaveLength(1);
+    expect(bad('data-migration: one-time')).toHaveLength(1);
+    expect(bad('data-migration (ruled INV-9): one-time')).toEqual([]);
+  });
+
+  it('rejects an owner plugin that does not own the folder; maps wow-common → blizzard', () => {
+    const reason = 'gap: writes while off';
+    expect(
+      scheduleScopeViolations(boot(WORK), {
+        [key]: { plugin: 'bg3', reason },
+      }),
+    ).toEqual([
+      `${key}: allowlist plugin "bg3" does not own this folder (expected "valheim")`,
+    ]);
+    const wow = 'plugins/wow-common/x.ts';
+    const allow = (plugin: string) => ({
+      [`${wow}#XService.onModuleInit`]: { plugin, reason },
+    });
+    const src = boot(WORK, 'onModuleInit', wow);
+    expect(scheduleScopeViolations(src, allow('blizzard'))).toEqual([]);
+    expect(scheduleScopeViolations(src, allow('wow-common'))).toHaveLength(1);
   });
 });
