@@ -3,7 +3,7 @@
  * shared `#event-planning` vs the hub's own channel, the preflight Ready /
  * Missing line (once, for the picked forum too), the acknowledgement
  * reset on every change of channel, the bot-offline state and
- * every bind error code the api answers with.
+ * every bind error code the api answers with. ROK-2432: Turn on POSTs `…/bind`.
  */
 import { describe, it, expect } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
@@ -12,7 +12,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../../../test/mocks/server';
 import { renderWithProviders } from '../../../test/render-helpers';
 import {
-    forumDiscordBinding, forumDiscordChannel, forumDiscordPreflight, forumDiscordShared,
+    bindJobHandlers, forumDiscordChannel, forumDiscordPreflight, forumDiscordShared,
 } from '../../../test/mocks/hub-forum-discord-handlers';
 import type { HubForumDiscordChannelOption, HubForumDiscordPreflight } from './hub-forum-discord-api';
 import { HubForumDiscordSection } from './hub-forum-discord-section';
@@ -20,18 +20,16 @@ import { HubForumDiscordSection } from './hub-forum-discord-section';
 const BASE = 'http://localhost:3000/guilds/9';
 const OWN_ID = '323456789012345678';
 
-interface Calls { puts: unknown[]; channelGets: number }
+interface Calls { posts: unknown[]; channelGets: number }
 
-function serve(preflight: HubForumDiscordPreflight, channels: HubForumDiscordChannelOption[] = [], put?: () => Response): Calls {
-    const calls: Calls = { puts: [], channelGets: 0 };
+function serve(preflight: HubForumDiscordPreflight, channels: HubForumDiscordChannelOption[] = [], post?: () => Response): Calls {
+    const bind = bindJobHandlers(BASE, post ? { post } : {});
+    const calls: Calls = { posts: bind.calls.posts, channelGets: 0 };
     server.use(
+        ...bind.handlers,
         http.get(`${BASE}/forum-discord`, () => HttpResponse.json({ binding: null })),
         http.get(`${BASE}/forum-discord/preflight`, () => HttpResponse.json(preflight)),
         http.get(`${BASE}/forum-discord/channels`, () => { calls.channelGets += 1; return HttpResponse.json({ channels }); }),
-        http.put(`${BASE}/forum-discord`, async ({ request }) => {
-            calls.puts.push(await request.json());
-            return put ? put() : HttpResponse.json({ binding: forumDiscordBinding() });
-        }),
     );
     return calls;
 }
@@ -58,7 +56,7 @@ describe('Discord forum form — shared vs own (Q10 c)', () => {
         expect(await screen.findByRole('radio', { name: /Shared server forum/ })).toBeChecked();
         expect(screen.getByTestId('hub-forum-discord-ack')).toHaveAccessibleName(/#event-planning/);
         await tickAndTurnOn();
-        await waitFor(() => expect(calls.puts).toEqual([{ mode: 'create', target: 'shared', ack: true }]));
+        await waitFor(() => expect(calls.posts).toEqual([{ mode: 'create', target: 'shared', ack: true }]));
     });
     it('defaults the own forum name to the hub and sends the edited name', async () => {
         const calls = serve(forumDiscordPreflight());
@@ -70,7 +68,7 @@ describe('Discord forum form — shared vs own (Q10 c)', () => {
         await userEvent.clear(name);
         await userEvent.type(name, 'base-raids');
         await tickAndTurnOn();
-        await waitFor(() => expect(calls.puts).toEqual([{ mode: 'create', target: 'own', name: 'base-raids', ack: true }]));
+        await waitFor(() => expect(calls.posts).toEqual([{ mode: 'create', target: 'own', name: 'base-raids', ack: true }]));
     });
     it('disables a full shared forum, says why, and preselects the own channel', async () => {
         serve(forumDiscordPreflight({ shared: forumDiscordShared({ tagsUsed: 20, tagsFree: 0, sharedWith: 19 }) }));
@@ -118,7 +116,7 @@ describe('Discord forum form — the acknowledgement follows the channel', () =>
         expect(screen.getByTestId('hub-forum-discord-turn-on')).toBeDisabled();
         await userEvent.selectOptions(select, OWN_ID);
         await tickAndTurnOn();
-        await waitFor(() => expect(calls.puts).toEqual([{ mode: 'existing', channelId: OWN_ID, ack: true }]));
+        await waitFor(() => expect(calls.posts).toEqual([{ mode: 'existing', channelId: OWN_ID, ack: true }]));
     });
 });
 

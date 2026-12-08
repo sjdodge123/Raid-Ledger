@@ -11,7 +11,7 @@ import { http, HttpResponse } from 'msw';
 import type { GuildPage as GuildPageDto, HubForumDiscordStatus } from '@raid-ledger/contract';
 import { server } from '../../../test/mocks/server';
 import { renderWithProviders } from '../../../test/render-helpers';
-import { forumDiscordBinding, forumDiscordChannel } from '../../../test/mocks/hub-forum-discord-handlers';
+import { bindJobHandlers, forumDiscordBinding, forumDiscordChannel } from '../../../test/mocks/hub-forum-discord-handlers';
 import type { HubCtx } from '../../../plugins/hub-module';
 import type { HubForumDiscordChannelOption } from './hub-forum-discord-api';
 import { HubSettingsSheet } from './settings-sheet';
@@ -27,19 +27,17 @@ function page(kind: GuildPageDto['guild']['kind'], viewer: GuildPageDto['viewer'
     };
 }
 
-interface Calls { puts: unknown[]; deletes: string[] }
+interface Calls { posts: unknown[]; deletes: string[] }
 
-function serve(status: HubForumDiscordStatus, channels: HubForumDiscordChannelOption[] = [], put?: () => Response): Calls {
-    const calls: Calls = { puts: [], deletes: [] };
+function serve(status: HubForumDiscordStatus, channels: HubForumDiscordChannelOption[] = [], post?: () => Response): Calls {
+    const bind = bindJobHandlers(BASE, post ? { post } : {});
+    const calls: Calls = { posts: bind.calls.posts, deletes: [] };
     server.use(
+        ...bind.handlers,
         http.get(`${BASE}/discord`, () => HttpResponse.json({ state: 'unset' })),
         http.get(`${BASE}/editors`, () => HttpResponse.json({ editors: [] })),
         http.get(`${BASE}/forum-discord`, () => HttpResponse.json(status)),
         http.get(`${BASE}/forum-discord/channels`, () => HttpResponse.json({ channels })),
-        http.put(`${BASE}/forum-discord`, async ({ request }) => {
-            calls.puts.push(await request.json());
-            return put ? put() : HttpResponse.json({ binding: forumDiscordBinding() });
-        }),
         http.delete(`${BASE}/forum-discord`, ({ request }) => { calls.deletes.push(new URL(request.url).search); return new HttpResponse(null, { status: 204 }); }),
     );
     return calls;
@@ -82,7 +80,7 @@ describe('Discord forum section — turning it on', () => {
         expect(turnOn).toBeDisabled();
         await userEvent.click(screen.getByTestId('hub-forum-discord-ack'));
         await userEvent.click(turnOn);
-        await waitFor(() => expect(calls.puts).toEqual([{ mode: 'create', target: 'shared', ack: true }]));
+        await waitFor(() => expect(calls.posts).toEqual([{ mode: 'create', target: 'shared', ack: true }]));
     });
     it('shows the server’s refusal inline', async () => {
         serve({ binding: null }, [forumDiscordChannel()], () => HttpResponse.json({ message: 'The Discord bot is offline.' }, { status: 503 }));
