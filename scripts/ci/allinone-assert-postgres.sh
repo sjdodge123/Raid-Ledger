@@ -49,6 +49,8 @@ vext=$(q "SELECT extversion FROM pg_extension WHERE extname = 'vector'")
 vdist=$(q "SELECT '[1,2,3]'::vector <-> '[1,2,4]'::vector")
 [ "$vdist" = "1" ] || fail "pgvector L2 distance returned '$vdist', expected 1"
 vso=$(q "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'")
+[ "$vso" = "${EXPECTED_PGVECTOR:-0.7.4}" ] || fail "pgvector shipped version is '$vso', expected ${EXPECTED_PGVECTOR:-0.7.4} (the donor stage's PGVECTOR_VERSION)"
+[ "$vext" = "$vso" ] || echo "⚠️  pgvector installed=$vext differs from shipped=$vso (an older volume; ALTER EXTENSION vector UPDATE brings it up)"
 echo "✅ pgvector installed=$vext available=$vso"
 
 # Superuser: the app role lacks pg_read_all_settings for this GUC.
