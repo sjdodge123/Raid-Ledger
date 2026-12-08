@@ -9,9 +9,15 @@
  * ROK-2432: a bind is a job. The job query always refetches on mount (a cached
  * `idle` must never hide a bind another tab started) and polls every 2 s only
  * while `running` and the tab is visible; a 409 `FORUM_DISCORD_BIND_RUNNING`
- * on bind or unlink seeds it with the job it carries.
+ * on bind or unlink seeds it with the job it carries. The read that first sees
+ * a job leave `running` seeds the status and refreshes the reads a binding
+ * changes — wherever that read happens — and a bind this tab started keeps
+ * being read after its form unmounts, so the admin "Event planning forum"
+ * candidates refresh even when the sheet was closed mid-bind (Codex P2).
  */
-import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
+import {
+    useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult, type UseQueryResult,
+} from '@tanstack/react-query';
 import { useViewerCacheScope } from '../../../hooks/use-auth';
 import { guildPageKey } from '../api/use-guild';
 import { EVENT_PLANNING_FORUM_KEY } from '../../../hooks/admin/use-event-planning-forum';
@@ -72,12 +78,46 @@ export function useHubForumDiscordPreflight(guildId: number, enabled: boolean): 
     });
 }
 
+/** Invalidates what a binding changes; `keepJob` spares the bind job (its own read is still in flight). */
+function refreshReads(queryClient: QueryClient, guildId: number, keepJob = false): Promise<void> {
+    const prefix = hubForumDiscordKey(guildId);
+    return Promise.all([
+        queryClient.invalidateQueries({ queryKey: prefix, predicate: (q) => !keepJob || q.queryKey[prefix.length] !== 'bind' }),
+        queryClient.invalidateQueries({ queryKey: [...EVENT_PLANNING_FORUM_KEY] }),
+    ]).then(() => undefined);
+}
+
+/** GETs the job; the read that sees it leave `running` (not as `failed`) seeds the status and refreshes. */
+async function readBindJob(queryClient: QueryClient, guildId: number, viewer: number | 'anon'): Promise<HubForumDiscordBindJob> {
+    const was = queryClient.getQueryData<HubForumDiscordBindJob>(hubForumDiscordBindKey(guildId, viewer))?.state;
+    const job = await fetchHubForumDiscordBind(guildId);
+    if (was === 'running' && job.state !== 'running' && job.state !== 'failed') {
+        if (job.result) queryClient.setQueryData(hubForumDiscordStatusKey(guildId, viewer), job.result);
+        void refreshReads(queryClient, guildId, true);
+    }
+    return job;
+}
+
+/** Re-reads a job this tab started until it leaves `running`, whether or not a form still observes it. */
+async function followBindJob(queryClient: QueryClient, guildId: number, viewer: number | 'anon'): Promise<void> {
+    const queryKey = hubForumDiscordBindKey(guildId, viewer);
+    for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, BIND_POLL_MS));
+        const query = queryClient.getQueryCache().find<HubForumDiscordBindJob>({ queryKey, exact: true });
+        if (query?.state.data?.state !== 'running') return; // settled, or the cache was dropped
+        if (query.getObserversCount() > 0) continue; // the mounted form polls it
+        const job = await queryClient.fetchQuery({ queryKey, queryFn: () => readBindJob(queryClient, guildId, viewer), staleTime: 0 }).catch(() => null);
+        if (!job) return;
+    }
+}
+
 /** The hub's bind job (Leader+): fresh on every mount, polled while running and visible. */
 export function useHubForumDiscordBindJob(guildId: number, enabled: boolean): UseQueryResult<HubForumDiscordBindJob, Error> {
+    const queryClient = useQueryClient();
     const viewer = useViewerCacheScope();
     return useQuery({
         queryKey: hubForumDiscordBindKey(guildId, viewer),
-        queryFn: () => fetchHubForumDiscordBind(guildId),
+        queryFn: () => readBindJob(queryClient, guildId, viewer),
         enabled: enabled && guildId > 0,
         retry: false,
         staleTime: 0,
@@ -88,33 +128,36 @@ export function useHubForumDiscordBindJob(guildId: number, enabled: boolean): Us
 }
 
 /** Writes a job into the cache; `adopt(error)` takes the one a 409 `FORUM_DISCORD_BIND_RUNNING` carries. */
-function useSeedBindJob(guildId: number): { seed: (job: HubForumDiscordBindJob) => void; adopt: (error: unknown) => void } {
+interface SeedBindJob { seed: (job: HubForumDiscordBindJob) => void; adopt: (error: unknown) => void; follow: () => void }
+
+function useSeedBindJob(guildId: number): SeedBindJob {
     const queryClient = useQueryClient();
     const viewer = useViewerCacheScope();
     const seed = (job: HubForumDiscordBindJob): void => { queryClient.setQueryData(hubForumDiscordBindKey(guildId, viewer), job); };
-    return { seed, adopt: (error) => { const job = bindRunningJobOf(error); if (job) seed(job); } };
+    return {
+        seed,
+        adopt: (error) => { const job = bindRunningJobOf(error); if (job) seed(job); },
+        follow: () => { void followBindJob(queryClient, guildId, viewer); },
+    };
 }
 
-/** Refreshes everything a finished bind or an unlink changes. */
+/** Refreshes everything an unlink changes. */
 export function useRefresh(guildId: number, dropPicker = false): () => Promise<void> {
     const queryClient = useQueryClient();
     return () => {
         if (dropPicker) {
             for (const part of ['channels', 'preflight']) queryClient.removeQueries({ queryKey: [...hubForumDiscordKey(guildId), part] });
         }
-        return Promise.all([
-            queryClient.invalidateQueries({ queryKey: hubForumDiscordKey(guildId) }),
-            queryClient.invalidateQueries({ queryKey: [...EVENT_PLANNING_FORUM_KEY] }),
-        ]).then(() => undefined);
+        return refreshReads(queryClient, guildId);
     };
 }
 
-/** `POST …/bind` — start turning sync on; the 202 job (or a 409's running job) seeds the job query. */
+/** `POST …/bind` — start turning sync on; the 202 job (or a 409's running job) seeds the job query; the 202's is followed. */
 export function useBindHubForumDiscord(guildId: number): UseMutationResult<HubForumDiscordBindJob, Error, PutHubForumDiscordInput> {
-    const { seed, adopt } = useSeedBindJob(guildId);
+    const { seed, adopt, follow } = useSeedBindJob(guildId);
     return useMutation<HubForumDiscordBindJob, Error, PutHubForumDiscordInput>({
         mutationFn: (input) => startHubForumDiscordBind(guildId, input),
-        onSuccess: seed,
+        onSuccess: (job) => { seed(job); follow(); },
         onError: adopt,
     });
 }

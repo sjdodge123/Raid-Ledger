@@ -5,7 +5,8 @@
  * ROK-2432 — the bind is a job: a finished job seeds the status and runs that
  * refresh; the job query refetches on every mount whatever its cache age (i)
  * and polls while `running`; a 409 `FORUM_DISCORD_BIND_RUNNING` on bind (ii)
- * or unlink (iii) seeds the job it carries.
+ * or unlink (iii) seeds the job it carries. Codex P2: a bind whose form
+ * unmounts mid-run still refreshes the event planning candidates when it ends.
  */
 import type { ReactNode } from 'react';
 import { describe, it, expect } from 'vitest';
@@ -16,8 +17,8 @@ import { server } from '../../../test/mocks/server';
 import {
     bindJobHandlers, doneBindJob, forumDiscordBindConflict, forumDiscordBindJob, forumDiscordBinding, runningBindJob, type BindJobOptions,
 } from '../../../test/mocks/hub-forum-discord-handlers';
-import { planningForumSettings } from '../../../test/mocks/event-planning-forum-handlers';
-import { EVENT_PLANNING_FORUM_KEY } from '../../../hooks/admin/use-event-planning-forum';
+import { EVENT_PLANNING_FORUM_URL, planningForumCandidate, planningForumSettings } from '../../../test/mocks/event-planning-forum-handlers';
+import { EVENT_PLANNING_FORUM_KEY, useEventPlanningForum } from '../../../hooks/admin/use-event-planning-forum';
 import {
     hubForumDiscordBindKey, hubForumDiscordStatusKey, useBindHubForumDiscord, useHubForumDiscordBindJob, useUnlinkHubForumDiscord,
 } from './use-hub-forum-discord';
@@ -50,6 +51,24 @@ describe('hub forum bind/unlink refresh the event planning forum read', () => {
         act(() => result.current.start({ mode: 'existing', channelId: '423456789012345678', ack: true }));
         await waitFor(() => expect(result.current.running).toBe(true));
         await waitFor(() => expect(planningStale(client)).toBe(true), POLL_WAIT);
+        expect(client.getQueryData(hubForumDiscordStatusKey(9, 'anon'))).toEqual({ binding: forumDiscordBinding() });
+    });
+
+    it('a bind whose form unmounts mid-run still refreshes the event planning candidates when it ends', async () => {
+        const { client, wrapper } = setup({ after: [doneBindJob()] });
+        let planningGets = 0;
+        server.use(http.get(EVENT_PLANNING_FORUM_URL, () => {
+            planningGets += 1;
+            return HttpResponse.json(planningForumSettings({ candidates: planningGets > 1 ? [planningForumCandidate()] : [] }));
+        }));
+        const form = renderHook(() => useBindFlow(9), { wrapper });
+        await waitFor(() => expect(client.getQueryData(JOB_KEY)).toEqual(forumDiscordBindJob()));
+        act(() => form.result.current.start({ mode: 'existing', channelId: '423456789012345678', ack: true }));
+        await waitFor(() => expect(client.getQueryData(JOB_KEY)).toEqual(runningBindJob()));
+        form.unmount();
+        const planning = renderHook(() => useEventPlanningForum(), { wrapper });
+        await waitFor(() => expect(planning.result.current.data?.candidates).toEqual([]));
+        await waitFor(() => expect(planning.result.current.data?.candidates).toEqual([planningForumCandidate()]), POLL_WAIT);
         expect(client.getQueryData(hubForumDiscordStatusKey(9, 'anon'))).toEqual({ binding: forumDiscordBinding() });
     });
 
