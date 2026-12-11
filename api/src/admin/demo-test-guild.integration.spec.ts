@@ -401,6 +401,7 @@ describe('POST /admin/test/wow/seed-guild — withContent re-seed (ROK-1786)', (
 
 interface LockoutGroup {
   name: string;
+  resetAt: string;
   members: { name: string; killed: number }[];
 }
 
@@ -424,6 +425,43 @@ describe('POST /admin/test/wow/seed-guild — withLockouts (ROK-1914)', () => {
     ]);
     // gm, officer and the solo member each reported saves (linked chars).
     expect(res.body.lockoutReporters).toBe(3);
+  });
+
+  // ROK-2454 (TECH-DEBT 3758): the re-seed drops the guild's 5-minute
+  // roster-insights cache. Only Date is faked (one minute on, inside the TTL),
+  // so the re-seed writes later resets and a stale cache would still serve
+  // the first ones.
+  it('a re-seed of the same name serves fresh lockout resets, not the cached ones', async () => {
+    const first = await seedGuild('Fresh Keepers', { withLockouts: true });
+    const token = await tokenFor(first.users.gm);
+    const resetOf = async (): Promise<number> => {
+      const res = await guildGet(first.guildId, 'roster-insights', token);
+      const [group] = res.body.lockouts as LockoutGroup[];
+      return Date.parse(group?.resetAt ?? '');
+    };
+    const before = await resetOf();
+    jest.useFakeTimers({
+      now: Date.now() + 60_000,
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    try {
+      const again = await seedGuild('Fresh Keepers', { withLockouts: true });
+      expect(again.guildId).toBe(first.guildId);
+      expect((await resetOf()) - before).toBeGreaterThanOrEqual(59_000);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('without the flag: no lockouts key and no snapshots', async () => {
