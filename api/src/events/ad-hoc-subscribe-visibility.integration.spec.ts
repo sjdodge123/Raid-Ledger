@@ -47,7 +47,11 @@ async function createAdHocEvent(
 /** Subscribe a stand-in socket; returns the rooms it was put in. */
 async function subscribe(data: unknown): Promise<string[]> {
   const join = jest.fn<Promise<void>, [string]>().mockResolvedValue();
-  const client = { id: 'rok-2449', join } as unknown as Socket;
+  const client = {
+    id: 'rok-2449',
+    connected: true,
+    join,
+  } as unknown as Socket;
   await gateway.handleSubscribe(client, data);
   return join.mock.calls.map(([room]) => room);
 }
