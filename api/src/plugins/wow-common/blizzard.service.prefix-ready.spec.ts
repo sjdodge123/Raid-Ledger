@@ -56,6 +56,8 @@ describe('BlizzardService — Forever fetches await the prefix load (ROK-2450)',
       const service = new BlizzardService({ getAccessToken } as never);
 
       const pending = call(service).catch(() => undefined);
+      // Let every microtask settle first: an ungated fetch has built its URL.
+      await new Promise((r) => setImmediate(r));
       finishLoad();
       await Promise.all([load, pending]);
 
