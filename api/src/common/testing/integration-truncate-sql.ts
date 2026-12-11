@@ -63,7 +63,7 @@ export function buildTruncateSql(
   return `DO ${DOLLAR_TAG}
 DECLARE r record;
 BEGIN
-  PERFORM set_config('session_replication_role', 'replica', true);
+  PERFORM set_config('session_replication_role', 'replica', false);
   FOR r IN
     SELECT tablename FROM pg_tables
     WHERE schemaname = 'public'
