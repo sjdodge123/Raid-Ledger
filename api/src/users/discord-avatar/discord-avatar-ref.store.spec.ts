@@ -92,7 +92,10 @@ describe('DiscordAvatarRefStore (ROK-2420 W6)', () => {
     );
     expect([...data.keys()]).toEqual([]);
     const p = refOf(await store.mint(SNOWFLAKE, HASH, { now }));
-    expect(await store.get(p.ref)).toEqual({ discordId: SNOWFLAKE, hash: HASH });
+    expect(await store.get(p.ref)).toEqual({
+      discordId: SNOWFLAKE,
+      hash: HASH,
+    });
   });
 
   it.each([

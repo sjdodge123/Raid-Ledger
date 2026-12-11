@@ -82,7 +82,10 @@ describe('fetchDiscordAvatar (ROK-2420 D1)', () => {
   });
 
   it('does not retry a timeout (a hung CDN costs one budget, not two)', async () => {
-    const timeout = new DOMException('The operation timed out.', 'TimeoutError');
+    const timeout = new DOMException(
+      'The operation timed out.',
+      'TimeoutError',
+    );
     const { stub, request } = http(timeout, png());
     expect(await fetchDiscordAvatar(stub, URL_OK)).toEqual({ kind: 'failed' });
     expect(request).toHaveBeenCalledTimes(1);

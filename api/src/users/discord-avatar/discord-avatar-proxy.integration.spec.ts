@@ -249,8 +249,9 @@ describe('GET /discord-avatars (ROK-2420 D5)', () => {
     try {
       const all = Promise.all([get(path), get(path), get(path)]);
       // All three are inside the loader while the upstream is still held.
-      await waitFor(async () => {
+      await waitFor(() => {
         expect(load).toHaveBeenCalledTimes(3);
+        return Promise.resolve();
       });
       expect(request).toHaveBeenCalledTimes(1);
       release();

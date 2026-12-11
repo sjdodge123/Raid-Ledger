@@ -68,7 +68,11 @@ async function send(
   signal: AbortSignal,
 ): Promise<Response> {
   try {
-    return await http.request(url, { method: 'GET', redirect: 'error', signal });
+    return await http.request(url, {
+      method: 'GET',
+      redirect: 'error',
+      signal,
+    });
   } catch (err) {
     // A timeout spent the whole budget: not retried (a hung CDN costs 5 s).
     if (signal.aborted || (err instanceof Error && err.name === 'TimeoutError'))
