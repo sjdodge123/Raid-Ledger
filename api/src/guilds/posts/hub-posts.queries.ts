@@ -55,8 +55,8 @@ const authorColumns = {
   customAvatarUrl: author.customAvatarUrl,
   discordId: author.discordId,
   // Backlog 4746: `toPerson` sets `blocked` from these (ROK-2328).
-  bannedAt: sql<Date | null>`NULL::timestamp`,
-  deactivatedAt: sql<Date | null>`NULL::timestamp`,
+  bannedAt: author.bannedAt,
+  deactivatedAt: author.deactivatedAt,
 };
 
 const editorColumns = {
@@ -66,8 +66,8 @@ const editorColumns = {
   avatar: editor.avatar,
   customAvatarUrl: editor.customAvatarUrl,
   discordId: editor.discordId,
-  bannedAt: sql<Date | null>`NULL::timestamp`,
-  deactivatedAt: sql<Date | null>`NULL::timestamp`,
+  bannedAt: editor.bannedAt,
+  deactivatedAt: editor.deactivatedAt,
 };
 
 /** A selected row: the record plus its full-precision cursor timestamp. */
