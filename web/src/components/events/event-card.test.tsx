@@ -336,3 +336,13 @@ describe('EventCard — series badge (ROK-429)', () => {
     });
 });
 
+
+describe('EventCard — game caption on the cover scrim (backlog 4970)', () => {
+    it('paints the caption white, which reads on the dark from-black/80 scrim in both colour families', () => {
+        render(<EventCard event={createMockEvent()} signupCount={0} />);
+        const caption = screen.getByText('World of Warcraft');
+        // text-secondary flips to #334155 on the light schemes: dark slate on a black scrim.
+        expect(caption).not.toHaveClass('text-secondary');
+        expect(caption).toHaveClass('text-white');
+    });
+});

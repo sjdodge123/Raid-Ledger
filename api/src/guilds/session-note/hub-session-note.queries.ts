@@ -36,12 +36,9 @@ export interface NoteRecord {
   editor: HubPostPersonRow | null;
 }
 
-/** The note row, or null when the hub has none. */
-export async function findNote(
-  db: Db,
-  guildId: number,
-): Promise<NoteRecord | null> {
-  const [row] = await db
+/** The `findNote` select (exported for SQL tests). */
+export function findNoteQuery(db: Db, guildId: number) {
+  return db
     .select({
       guildId: notes.guildId,
       body: notes.body,
@@ -55,11 +52,22 @@ export async function findNote(
         avatar: users.avatar,
         customAvatarUrl: users.customAvatarUrl,
         discordId: users.discordId,
+        // Backlog 4746: `toPerson` sets `blocked` from these (ROK-2328).
+        bannedAt: users.bannedAt,
+        deactivatedAt: users.deactivatedAt,
       },
     })
     .from(notes)
     .leftJoin(users, eq(users.id, notes.updatedBy))
     .where(eq(notes.guildId, guildId));
+}
+
+/** The note row, or null when the hub has none. */
+export async function findNote(
+  db: Db,
+  guildId: number,
+): Promise<NoteRecord | null> {
+  const [row] = await findNoteQuery(db, guildId);
   return row ?? null;
 }
 

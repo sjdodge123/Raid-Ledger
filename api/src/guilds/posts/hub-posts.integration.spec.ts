@@ -329,6 +329,58 @@ describe('P21 — wiped author', () => {
   });
 });
 
+describe('blocked author / editor (backlog 4746, ROK-2328)', () => {
+  async function moderatedUser(
+    g: number,
+    tag: string,
+    at: 'bannedAt' | 'deactivatedAt',
+  ) {
+    const [u] = nonEmpty(
+      await ctx.testApp.db
+        .insert(schema.users)
+        .values({
+          discordId: `local:${tag}-${g}@hub-posts.test`,
+          username: `${tag}-${g}`,
+          displayName: `${tag} ${g}`,
+          [at]: new Date(),
+        })
+        .returning(),
+      tag,
+    );
+    return u.id;
+  }
+
+  it('a deactivated author and a banned editor carry `blocked`, links kept', async () => {
+    const g = await newHub(ctx);
+    const authorId = await moderatedUser(g, 'gone', 'deactivatedAt');
+    const editorId = await moderatedUser(g, 'banned', 'bannedAt');
+    await ctx.testApp.db.insert(schema.hubPosts).values({
+      guildId: g,
+      body: 'by a blocked author',
+      authorId,
+      updatedBy: editorId,
+    });
+    const res = await list(g);
+    expect(res.status).toBe(200);
+    expect(res.body.posts[0]?.author).toMatchObject({
+      userId: authorId,
+      blocked: 'deactivated',
+    });
+    expect(res.body.posts[0]?.editedBy).toMatchObject({
+      userId: editorId,
+      blocked: 'banned',
+    });
+  });
+
+  it('an active author carries no `blocked` key', async () => {
+    const g = await newHub(ctx);
+    await insertPostRow(ctx, g, 'active', at(0));
+    const res = await list(g);
+    expect(res.status).toBe(200);
+    expect(res.body.posts[0]?.author).not.toHaveProperty('blocked');
+  });
+});
+
 describe('P22–P23 — rejected markdown', () => {
   it.each([
     ['script tag', 'hi <script>alert(1)</script>'],

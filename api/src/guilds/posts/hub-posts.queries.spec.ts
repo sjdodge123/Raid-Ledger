@@ -91,3 +91,13 @@ describe('latestByGuildQuery SQL', () => {
     expect(sql).not.toMatch(/date_trunc/i);
   });
 });
+
+describe('listPostsQuery — moderation columns (backlog 4746)', () => {
+  it('selects banned_at / deactivated_at for the author and the editor, so toPerson can set `blocked`', () => {
+    const { sql } = listPostsQuery(db, 1, 10, null).toSQL();
+    for (const who of ['hub_post_author', 'hub_post_editor']) {
+      expect(sql).toContain(`"${who}"."banned_at"`);
+      expect(sql).toContain(`"${who}"."deactivated_at"`);
+    }
+  });
+});

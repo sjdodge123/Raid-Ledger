@@ -309,6 +309,32 @@ describe('community hub', () => {
     });
   });
 
+  it('backlog 4746: a banned last editor reads as blocked, link kept (ROK-2328)', async () => {
+    const g = await communityHub();
+    await seedNote(g, 'editor');
+    const [banned] = nonEmpty(
+      await testApp.db
+        .insert(schema.users)
+        .values({
+          discordId: `local:sn-banned-${g}@session-note.test`,
+          username: `sn-banned-${g}`,
+          role: 'member',
+          bannedAt: new Date(),
+        })
+        .returning(),
+      'banned editor',
+    );
+    await testApp.db
+      .update(schema.hubSessionNotes)
+      .set({ updatedBy: banned.id })
+      .where(eq(schema.hubSessionNotes.guildId, g));
+    const note = noteOf(await get(g, 'member'));
+    expect(note.updatedBy).toMatchObject({
+      userId: banned.id,
+      blocked: 'banned',
+    });
+  });
+
   it('T-I2: a member gets 403 on PUT/DELETE but ticks without moving updatedAt', async () => {
     const g = await communityHub();
     const before = await seedNote(g);

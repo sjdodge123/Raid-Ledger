@@ -90,3 +90,10 @@ describe('relayOutcomeNotice — failed copy (ROK-1868 review)', () => {
         expect(text, 'there is no retry path, so the copy must not offer one').not.toMatch(/try again/i);
     });
 });
+
+describe('postMeta — blocked editor (backlog 4746)', () => {
+    it('names a banned editor with the blocked name, not their display name', () => {
+        const post = buildHubPost({ editedBy: { userId: 2, displayName: 'Kara', avatarUrl: null, blocked: 'banned' } });
+        expect(postMeta(post)).toMatch(/ · Edited .* by Blocked user$/);
+    });
+});

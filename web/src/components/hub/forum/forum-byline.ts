@@ -25,6 +25,12 @@ export function isBlockedAuthor(author: HubPostPerson | null | undefined): boole
     return author?.blocked != null;
 }
 
+/** The name a post / note byline shows: blocked first, then the display name, else `formerLabel` (wiped user). Backlog 4746. */
+export function personName(person: HubPostPerson | null | undefined, formerLabel: string): string {
+    if (isBlockedAuthor(person)) return BLOCKED_AUTHOR_NAME;
+    return person?.displayName ?? formerLabel;
+}
+
 /** Name, avatar and the "via Discord" flag for one message. */
 export function forumByline(message: ForumBylineSource): ForumByline {
     const viaDiscord = message.source === 'discord';
