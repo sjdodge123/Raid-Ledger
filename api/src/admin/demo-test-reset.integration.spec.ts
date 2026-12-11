@@ -247,6 +247,35 @@ function describeReset() {
         .from(schema.communityLineupMatchMembers);
       expect(remaining).toHaveLength(0);
     }, 120_000);
+
+    it('wipes event_planning_posts so a reused event id posts again (ROK-2454)', async () => {
+      const [forum] = nonEmpty(
+        await testApp.db
+          .insert(schema.hubForumDiscordForums)
+          .values({
+            discordGuildId: '477220000000002454',
+            channelId: '477220000000012454',
+          })
+          .returning({ id: schema.hubForumDiscordForums.id }),
+        'forum',
+      );
+      await testApp.db.insert(schema.eventPlanningPosts).values({
+        subjectKind: 'event',
+        subjectId: 1,
+        forumId: forum.id,
+        discordThreadId: '477220000000022454',
+      });
+
+      const res = await testApp.request
+        .post('/admin/test/reset-to-seed')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+
+      const left = await testApp.db
+        .select({ id: schema.eventPlanningPosts.id })
+        .from(schema.eventPlanningPosts);
+      expect(left).toEqual([]);
+    }, 120_000);
   });
 }
 

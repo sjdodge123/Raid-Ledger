@@ -163,6 +163,10 @@ function countsFromArray([
  * (and lineup ids) are not FKs, and `events` restarts at id 1, so a kept row
  * pointed at a reused id — a smoke filtering DMs by `payload.eventId` read a
  * previous run's "On the bench" for the new event 84 (TECH-DEBT 2026-10-28).
+ *
+ * `event_planning_posts` likewise: its `subject_id` (an event / poll / lineup
+ * id) has no FK, so a kept row made a rerun's reused event or poll id look
+ * already posted and the bot never posted it (ROK-2454).
  */
 async function wipeChildren(db: Db): Promise<void> {
   await db.execute(sql`
@@ -190,7 +194,8 @@ async function wipeChildren(db: Db): Promise<void> {
       wow_classic_quest_progress,
       notification_dedup,
       notifications,
-      activity_log
+      activity_log,
+      event_planning_posts
     RESTART IDENTITY CASCADE
   `);
 }

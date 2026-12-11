@@ -31,6 +31,15 @@ describe('wipeAllTestData', () => {
     );
   });
 
+  it('truncates event_planning_posts so a reused event or poll id is not seen as already posted (ROK-2454)', async () => {
+    const { db, statements } = buildDb();
+    await wipeAllTestData(db);
+    const truncates = statements.filter((s) => s.includes('TRUNCATE'));
+    expect(truncates.join('\n')).toMatch(
+      /TRUNCATE TABLE[^;]*\bevent_planning_posts\b[^;]*RESTART IDENTITY/,
+    );
+  });
+
   it('skips every TRUNCATE when the snapshot counts are all zero', async () => {
     const statements: string[] = [];
     const execute = jest.fn((q: SQL) => {
