@@ -1,4 +1,5 @@
-import { NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import { AdHocEventsGateway } from './ad-hoc-events.gateway';
 import * as eventFind from './event-find.helpers';
 import { JwtService } from '@nestjs/jwt';
@@ -11,6 +12,11 @@ import {
   mockAuthDb,
   runSocketAuth,
 } from '../common/testing/socket-auth-fixtures';
+
+jest.mock('@sentry/nestjs', () => ({
+  ...jest.requireActual<typeof import('@sentry/nestjs')>('@sentry/nestjs'),
+  captureException: jest.fn(),
+}));
 
 let gateway: AdHocEventsGateway;
 let mockServer: { to: jest.Mock };
@@ -87,10 +93,14 @@ function testHandleDisconnect() {
 
 async function testHandleSubscribe() {
   const lookup = jest
-    .spyOn(eventFind, 'findOneEvent')
-    .mockResolvedValue({} as eventFind.EventRow);
+    .spyOn(eventFind, 'assertEventExists')
+    .mockResolvedValue(undefined);
   const mockJoin = jest.fn().mockResolvedValue(undefined);
-  const client = { id: 'client-5', join: mockJoin } as unknown as Socket;
+  const client = {
+    id: 'client-5',
+    connected: true,
+    join: mockJoin,
+  } as unknown as Socket;
   await gateway.handleSubscribe(client, { eventId: 42 });
   expect(lookup).toHaveBeenCalledWith(expect.anything(), 42);
   expect(mockJoin).toHaveBeenCalledWith('event:42');
@@ -187,7 +197,10 @@ function testEmitEndTimeExtended() {
   });
 }
 
-beforeEach(() => setupEach());
+beforeEach(() => {
+  jest.mocked(Sentry.captureException).mockClear();
+  setupEach();
+});
 afterEach(() => jest.restoreAllMocks());
 
 describe('AdHocEventsGateway — connection', () => {
@@ -206,16 +219,18 @@ describe('AdHocEventsGateway — connection', () => {
 /** Subscribe with `data`; returns the handler's result and the join mock. */
 async function subscribeWith(data: unknown) {
   const join = jest.fn().mockResolvedValue(undefined);
-  const client = { id: 'client-sub', join } as unknown as Socket;
+  const client = {
+    id: 'client-sub',
+    connected: true,
+    join,
+  } as unknown as Socket;
   const result = await gateway.handleSubscribe(client, data);
   return { result, join };
 }
 
 describe('AdHocEventsGateway — subscribe visibility (ROK-2449)', () => {
   it('joins the room of an event the REST read would return', async () => {
-    jest
-      .spyOn(eventFind, 'findOneEvent')
-      .mockResolvedValue({} as eventFind.EventRow);
+    jest.spyOn(eventFind, 'assertEventExists').mockResolvedValue(undefined);
     const { result, join } = await subscribeWith({ eventId: 7 });
     expect(result).toBeUndefined();
     expect(join).toHaveBeenCalledWith('event:7');
@@ -223,20 +238,30 @@ describe('AdHocEventsGateway — subscribe visibility (ROK-2449)', () => {
 
   it('does not join an unknown event id (REST 404)', async () => {
     jest
-      .spyOn(eventFind, 'findOneEvent')
+      .spyOn(eventFind, 'assertEventExists')
       .mockRejectedValue(new NotFoundException('Event with ID 9 not found'));
+    const logError = jest.spyOn(Logger.prototype, 'error');
     const { result, join } = await subscribeWith({ eventId: 9 });
     expect(result).toBeUndefined();
     expect(join).not.toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it('refuses a failed lookup with the same answer as an unknown id', async () => {
-    jest
-      .spyOn(eventFind, 'findOneEvent')
-      .mockRejectedValue(new Error('connection reset'));
+    const err = new Error('connection reset');
+    jest.spyOn(eventFind, 'assertEventExists').mockRejectedValue(err);
+    const logError = jest.spyOn(Logger.prototype, 'error');
     const { result, join } = await subscribeWith({ eventId: 9 });
     expect(result).toBeUndefined();
     expect(join).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(
+      'ad-hoc subscribe lookup failed for event 9',
+      expect.stringContaining('connection reset'),
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(err, {
+      tags: { adHocSubscribe: 'lookup' },
+    });
   });
 
   it.each([
@@ -249,11 +274,62 @@ describe('AdHocEventsGateway — subscribe visibility (ROK-2449)', () => {
     ['negative id', { eventId: -3 }],
     ['beyond integer range', { eventId: 2_147_483_648 }],
   ])('refuses a malformed id (%s) without a lookup', async (_label, data) => {
-    const lookup = jest.spyOn(eventFind, 'findOneEvent');
+    const lookup = jest.spyOn(eventFind, 'assertEventExists');
     const { result, join } = await subscribeWith(data);
     expect(result).toBeUndefined();
     expect(lookup).not.toHaveBeenCalled();
     expect(join).not.toHaveBeenCalled();
+  });
+});
+
+/** A lookup the test settles by hand, to land messages while it runs. */
+function deferLookup(): () => void {
+  let release: () => void = () => undefined;
+  jest.spyOn(eventFind, 'assertEventExists').mockReturnValue(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  return () => release();
+}
+
+function raceClient() {
+  const join = jest.fn().mockResolvedValue(undefined);
+  const leave = jest.fn().mockResolvedValue(undefined);
+  const client = { id: 'client-race', connected: true, join, leave };
+  return { client, socket: client as unknown as Socket, join, leave };
+}
+
+describe('AdHocEventsGateway — subscribe during its lookup (ROK-2449)', () => {
+  it('does not join when the socket disconnects during the lookup', async () => {
+    const release = deferLookup();
+    const { client, socket, join } = raceClient();
+    const pending = gateway.handleSubscribe(socket, { eventId: 5 });
+    client.connected = false;
+    release();
+    await pending;
+    expect(join).not.toHaveBeenCalled();
+  });
+
+  it('does not join when the same event is unsubscribed during the lookup', async () => {
+    const release = deferLookup();
+    const { socket, join, leave } = raceClient();
+    const pending = gateway.handleSubscribe(socket, { eventId: 5 });
+    gateway.handleUnsubscribe(socket, { eventId: 5 });
+    release();
+    await pending;
+    expect(leave).toHaveBeenCalledWith('event:5');
+    expect(join).not.toHaveBeenCalled();
+  });
+
+  it('still joins when another event is unsubscribed during the lookup', async () => {
+    const release = deferLookup();
+    const { socket, join } = raceClient();
+    const pending = gateway.handleSubscribe(socket, { eventId: 5 });
+    gateway.handleUnsubscribe(socket, { eventId: 6 });
+    release();
+    await pending;
+    expect(join).toHaveBeenCalledWith('event:5');
   });
 });
 
