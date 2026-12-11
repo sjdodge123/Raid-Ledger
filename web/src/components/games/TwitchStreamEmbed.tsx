@@ -53,7 +53,7 @@ export function TwitchStreamEmbed({ streams, totalLive }: TwitchStreamEmbedProps
         <div className="space-y-4">
             <StreamHeader totalLive={totalLive} />
             <div className="relative aspect-video rounded-xl overflow-hidden bg-black">
-                <iframe src={`https://player.twitch.tv/?channel=${encodeURIComponent(currentStream.userName)}&parent=${parentHost}`} className="w-full h-full" allowFullScreen title={`${currentStream.userName}'s stream`} />
+                <iframe src={`https://player.twitch.tv/?channel=${encodeURIComponent(currentStream.userName)}&parent=${parentHost}`} className="w-full h-full" allowFullScreen allow="autoplay; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" title={`${currentStream.userName}'s stream`} />
             </div>
             <StreamInfo stream={currentStream} />
             {streams.length > 1 && (
