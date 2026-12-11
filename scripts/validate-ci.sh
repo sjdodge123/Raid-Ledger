@@ -845,6 +845,8 @@ run_build() {
   # Contract is always built (both api and web depend on it). api/web are gated
   # by effective_scope so a single-workspace --scope=auto run skips the other.
   npm run build -w packages/contract || return $?
+  # The build tsconfig excludes the specs; tsconfig.spec.json typechecks them.
+  npx tsc -p packages/contract/tsconfig.spec.json || return $?
   if [ "$effective_scope" != "web" ]; then npm run build -w api || return $?; fi
   if [ "$effective_scope" != "api" ]; then npm run build -w web || return $?; fi
 }

@@ -177,7 +177,7 @@ typecheck() {
   case "$1" in
     api) NODE_OPTIONS="--max-old-space-size=8192" npx tsc --noEmit -p api/tsconfig.json ;;
     web) npx tsc --noEmit -p web/tsconfig.test.json ;;
-    contract) npx tsc --noEmit -p packages/contract/tsconfig.json ;;
+    contract) npx tsc --noEmit -p packages/contract/tsconfig.json && npx tsc -p packages/contract/tsconfig.spec.json ;;
     smoke) npx tsc --noEmit -p scripts/smoke/tsconfig.typecheck.json ;;
     tool:test-bot) tb_installed && (cd tools/test-bot && npx tsc --noEmit -p tsconfig.json) ;;
     tool:*) npx tsc --noEmit -p "tools/${1#tool:}/tsconfig.json" ;;
