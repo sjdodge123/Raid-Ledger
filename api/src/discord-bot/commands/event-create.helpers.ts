@@ -182,7 +182,8 @@ function buildMmoSlotConfig(
 
 export interface ParsedCreateOptions {
   title: string;
-  game: { id: number; name: string } | null;
+  /** ROK-2453: the moderation flags gate `/event create` on the game. */
+  game: { id: number; name: string; hidden: boolean; banned: boolean } | null;
   parsed: ReturnType<typeof parseNaturalTime>;
   slotConfig: ReturnType<typeof buildSlotConfig>['slotConfig'];
   maxAttendees: number;

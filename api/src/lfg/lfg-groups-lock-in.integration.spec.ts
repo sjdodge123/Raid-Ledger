@@ -174,6 +174,7 @@ async function readEvent(eventId: number) {
       title: schema.events.title,
       slotConfig: schema.events.slotConfig,
       contentInstances: schema.events.contentInstances,
+      gameId: schema.events.gameId,
     })
     .from(schema.events)
     .where(eq(schema.events.id, eventId));
@@ -280,6 +281,56 @@ describe('LFG group Lock-in (ROK-2352)', () => {
       'converted',
       'converted',
     ]);
+  });
+});
+
+describe('Lock-in on a game hidden after the hands formed (ROK-2453)', () => {
+  it.each([
+    ['hidden', { hidden: true }],
+    ['banned', { banned: true }],
+  ])(
+    'still creates the event on the %s game — an LFG lock-in is exempt from the create refusal',
+    async (_label, flags) => {
+      const [a] = await createMembers(testApp, 'hg-a');
+      const game = await createGame(testApp, 'Hidden Lock Spec', {
+        slug: SLUG,
+      });
+      await hand(a, game.id, 'dungeon:1', 'now');
+      await testApp.db
+        .update(schema.games)
+        .set(flags)
+        .where(eq(schema.games.id, game.id));
+
+      const res = await lockIn(a, game.id, 'dungeon:1');
+
+      expect(res.status).toBe(201);
+      const event = await readEvent((res.body as { id: number }).id);
+      expect(event.gameId).toBe(game.id);
+    },
+  );
+
+  // The controller skips the hidden/banned check when `lfgGameId` is set; this
+  // pins that the skip is no bypass: a caller with NO live hand is refused by
+  // the lock-in's own server-side gate before any event row exists.
+  it('409s a caller with no live hand who sends lfgGameId on a hidden game; no event', async () => {
+    const [a, b] = await createMembers(testApp, 'hgb-a', 'hgb-b');
+    const game = await createGame(testApp, 'Hidden Bypass Spec', {
+      slug: SLUG,
+    });
+    await hand(a, game.id, 'dungeon:1', 'now');
+    await testApp.db
+      .update(schema.games)
+      .set({ hidden: true })
+      .where(eq(schema.games.id, game.id));
+
+    const res = await lockIn(b, game.id);
+
+    expect(res.status).toBe(409);
+    const rows = await testApp.db
+      .select({ id: schema.events.id })
+      .from(schema.events)
+      .where(eq(schema.events.gameId, game.id));
+    expect(rows).toHaveLength(0);
   });
 });
 

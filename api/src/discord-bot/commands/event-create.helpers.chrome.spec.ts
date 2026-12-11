@@ -21,7 +21,7 @@ function makeOptions(
 ): ParsedCreateOptions {
   return {
     title: 'Friday Deep Dive',
-    game: { id: 7, name: 'Deep Rock Galactic' },
+    game: { id: 7, name: 'Deep Rock Galactic', hidden: false, banned: false },
     parsed: { timezone: 'UTC' } as ParsedCreateOptions['parsed'],
     slotConfig: undefined,
     maxAttendees: 8,

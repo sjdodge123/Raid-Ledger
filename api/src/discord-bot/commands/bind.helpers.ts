@@ -27,6 +27,7 @@ import {
 // Re-export autocomplete functions for backward compatibility
 export {
   autocompleteGames,
+  autocompleteVisibleGames,
   autocompleteSeries,
   autocompleteEvents,
 } from './bind.autocomplete';

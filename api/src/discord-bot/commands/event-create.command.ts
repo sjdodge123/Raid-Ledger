@@ -10,7 +10,7 @@ import { escapeLikePattern } from '../../common/search.util';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { DrizzleAsyncProvider } from '../../drizzle/drizzle.module';
 import * as schema from '../../drizzle/schema';
-import { autocompleteGames } from './bind.autocomplete';
+import { autocompleteVisibleGames } from './bind.autocomplete';
 import { EventsService } from '../../events/events.service';
 import { UsersService } from '../../users/users.service';
 import { PreferencesService } from '../../users/preferences.service';
@@ -18,6 +18,8 @@ import { SettingsService } from '../../settings/settings.service';
 import { MagicLinkService } from '../../auth/magic-link.service';
 import { parseNaturalTime } from '../utils/time-parser';
 import { LFG_BLOCKED_REPLY } from './lfg.command.helpers';
+import { newEventGameRefusal } from '../../events/event-game-eligibility';
+import { isVisibleGame } from '../../igdb/igdb-visibility.helpers';
 import type { SlashCommandHandler } from './register-commands';
 import type { CommandInteractionHandler } from '../listeners/interaction.listener';
 import {
@@ -33,6 +35,8 @@ import {
 const DEFAULT_SLOTS = 20;
 const DEFAULT_DURATION_HOURS = 2;
 const FALLBACK_TIMEZONE = 'America/New_York';
+/** Same-name rows read when resolving `/event create`'s game option. */
+const RESOLVE_GAME_MATCH_CAP = 25;
 
 @Injectable()
 export class EventCreateCommand
@@ -82,6 +86,12 @@ export class EventCreateCommand
 
     const opts = await this.parseCreateOptions(interaction, user.id);
     if (!opts.parsed) return;
+    // ROK-2453: same refusal as `/bind event` for a hidden or banned game.
+    const refusal = newEventGameRefusal(opts.game);
+    if (refusal) {
+      await interaction.editReply(refusal);
+      return;
+    }
 
     await this.createAndConfirm(interaction, user.id, opts);
   }
@@ -221,15 +231,20 @@ export class EventCreateCommand
     );
   }
 
+  /**
+   * `games.name` is not unique and autocomplete submits only the name, so a
+   * visible match wins over a hidden/banned twin (ROK-2453); a hidden or
+   * banned row comes back only when no visible game has that name.
+   */
   private async resolveGame(
     gameName: string,
-  ): Promise<{ id: number; name: string } | null> {
+  ): Promise<ParsedCreateOptions['game']> {
     const matches = await this.db
       .select()
       .from(schema.games)
       .where(ilike(schema.games.name, escapeLikePattern(gameName)))
-      .limit(1);
-    return matches[0] ?? null;
+      .limit(RESOLVE_GAME_MATCH_CAP);
+    return matches.find(isVisibleGame) ?? matches[0] ?? null;
   }
 
   private async resolveTimezone(userId: number): Promise<string> {
@@ -275,7 +290,7 @@ export class EventCreateCommand
     interaction: AutocompleteInteraction,
     query: string,
   ): Promise<void> {
-    // ROK-1531: third inline copy of the unordered query — same relevance bug.
-    await interaction.respond(await autocompleteGames(this.db, query));
+    // ROK-1531 relevance order; ROK-2453 leaves out hidden/banned games.
+    await interaction.respond(await autocompleteVisibleGames(this.db, query));
   }
 }

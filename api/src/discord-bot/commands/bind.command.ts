@@ -18,6 +18,7 @@ import {
   buildBindSuccessEmbed,
   buildEventBindEmbed,
   autocompleteGames,
+  autocompleteVisibleGames,
   autocompleteSeries,
   autocompleteEvents,
   buildEventUpdatePayload,
@@ -95,9 +96,12 @@ export class BindCommand
         await autocompleteEvents(this.db, interaction.user.id, focused.value),
       );
     } else if (focused.name === 'game') {
-      await interaction.respond(
-        await autocompleteGames(this.db, focused.value),
-      );
+      // ROK-2453: only `/bind event:` refuses a hidden or banned game
+      // (ROK-2431); a plain channel bind still accepts one.
+      const pick = interaction.options.getString('event')
+        ? autocompleteVisibleGames
+        : autocompleteGames;
+      await interaction.respond(await pick(this.db, focused.value));
     } else if (focused.name === 'series') {
       await interaction.respond(
         await autocompleteSeries(this.db, focused.value),
