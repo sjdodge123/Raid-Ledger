@@ -11,7 +11,9 @@
  * only runs while the row still carries the captured claim; the clear itself
  * is compare-and-clear. A newer claim made while this worker's job was still
  * active got the `-r` twin (`scheduleGraceAdvance`), so keeping it here
- * leaves it a runnable job.
+ * leaves it a runnable job. Not atomic: a claim cleared by id and re-made
+ * between the compare SELECT and the cancel can still lose its twin (narrow;
+ * TECH-DEBT-BACKLOG 2026-12-11, ROK-2454 review).
  */
 import { and, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
