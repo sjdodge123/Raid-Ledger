@@ -1009,7 +1009,7 @@ function describeGrace() {
 
   // ── REWORK v2 (Codex round 2): clear claim on failed grace transition ──
 
-  it('REWORK-4: grace failure clears pendingAdvanceAt + cancels job (no deadlock on TIEBREAKER_REQUIRED)', async () => {
+  it('REWORK-4: grace failure clears pendingAdvanceAt (no deadlock on TIEBREAKER_REQUIRED)', async () => {
     await settings.set(graceKey, '300');
 
     const v1 = await createMember('rwk4-v1');
@@ -1037,12 +1037,13 @@ function describeGrace() {
 
     // The three votes + submits already triggered the real grace pipeline.
     // Cancel any in-flight grace job + reset claim so we drive the
-    // processor by hand under the stub.
+    // processor by hand under the stub. The hand-driven call stands in for
+    // the claim's own (consumed) job, so no job is queued for it — batch P:
+    // the release no longer cancels jobs (the running one is the claim's
+    // only job, see `lineup-grace-claim.helpers.ts`).
     await phaseQueue.cancelGraceAdvance(lineupId);
     const futureDeadline = new Date(Date.now() + 60_000);
     await writeAdvanceState(lineupId, 'pending_advance_at', futureDeadline);
-    await phaseQueue.scheduleGraceAdvance(lineupId, 60_000);
-    expect(await getGraceJob(lineupId)).toBeTruthy();
 
     // Stub runStatusTransition via the processor's deps surface. The
     // processor builds its own TransitionDeps locally so we hijack by
@@ -1058,11 +1059,10 @@ function describeGrace() {
         }
       ).processGraceAdvance(lineupId);
 
-      // Post-failure: pendingAdvanceAt cleared, grace job removed.
+      // Post-failure: pendingAdvanceAt cleared, so the next mutation can
+      // claim a fresh window (the deadlock this test guards).
       const state = await readAdvanceState(lineupId);
       expect(state.pendingAdvanceAt).toBeNull();
-      const job = await getGraceJob(lineupId);
-      expect(job).toBeFalsy();
     } finally {
       stub.mockRestore();
     }

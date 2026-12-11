@@ -5,15 +5,16 @@
  * cancel the job of) a newer claim B made in the same instant; early advance
  * then waited for the next mutation to re-claim.
  *
- * Order (Codex round 3 P2 on ROK-1253): the job is cancelled BEFORE the clear,
- * so a claim made right after the clear keeps its freshly enqueued job. The
- * cancel is by lineup (the `lineup-grace-<id>` id and its `-r` twin), so it
- * only runs while the row still carries the captured claim; the clear itself
- * is compare-and-clear. A newer claim made while this worker's job was still
- * active got the `-r` twin (`scheduleGraceAdvance`), so keeping it here
- * leaves it a runnable job. Not atomic: a claim cleared by id and re-made
- * between the compare SELECT and the cancel can still lose its twin (narrow;
- * TECH-DEBT-BACKLOG 2026-12-11, ROK-2454 review).
+ * Batch P (TECH-DEBT 2026-12-11): a held claim is released WITHOUT a job
+ * cancel. While the row holds claim A, the only job ever queued for A is the
+ * one running this worker — a claim is only made on a NULL row
+ * (`claimGraceWindow`), and `scheduleGraceAdvance` (claim or boot rehydrate)
+ * replaces any pending job, so no second job for A can exist. That running
+ * job is ACTIVE, so the by-lineup cancel could never remove it; all it could
+ * remove was the OTHER id of the pair — the `-r` twin a newer claim B gets
+ * when A's job is still running. A claim cleared by id and re-made between
+ * the compare SELECT and the cancel therefore lost its job. The clear is
+ * compare-and-clear, so B's row is safe too.
  */
 import { and, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
@@ -45,9 +46,9 @@ interface ClaimedLineup {
 }
 
 /**
- * Cancel the grace job + clear `pending_advance_at` only while the row still
- * holds the captured claim. Resolves `false` (touching nothing) when a newer
- * claim, or no claim, has replaced it.
+ * Clear `pending_advance_at` only while the row still holds the captured
+ * claim; queued jobs are left alone (see the header). Resolves `false`
+ * (touching nothing) when a newer claim, or no claim, has replaced it.
  */
 export async function releaseGraceClaim(
   db: Db,
@@ -65,7 +66,6 @@ export async function releaseGraceClaim(
     .where(eq(lineups.id, lineupId))
     .limit(1);
   if (row?.pendingAdvanceAt?.getTime() !== claim.getTime()) return false;
-  await queue.cancelGraceAdvance(lineupId);
   await clearHeldClaim(db, lineupId, claim);
   return true;
 }

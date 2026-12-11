@@ -65,7 +65,7 @@ describe('releaseGraceClaim (integration, ROK-2454)', () => {
     }).toEqual({ claim: claimB.getTime(), cancels: 0 });
   });
 
-  it('a worker failing on the live claim clears it and cancels the job', async () => {
+  it('a worker failing on the live claim clears it and cancels no queued job', async () => {
     const id = await seedClaimed(claimA);
     const queue = { cancelGraceAdvance: jest.fn() };
     await releaseGraceClaim(testApp.db, queue, {
@@ -75,6 +75,6 @@ describe('releaseGraceClaim (integration, ROK-2454)', () => {
     expect({
       claim: await claimOf(id),
       cancels: queue.cancelGraceAdvance.mock.calls,
-    }).toEqual({ claim: null, cancels: [[id]] });
+    }).toEqual({ claim: null, cancels: [] });
   });
 });
