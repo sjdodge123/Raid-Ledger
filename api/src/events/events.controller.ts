@@ -53,7 +53,6 @@ import {
   type PublicEventListResponseDto,
 } from './events-public-read.helpers';
 import { createEventWithSignups } from './event-create-lfg.helpers';
-import { assertNewEventGameAllowed } from './event-game-eligibility';
 import { LfgEventConvertService } from '../lfg/lfg-event-convert.service';
 
 /**
@@ -84,8 +83,6 @@ export class EventsController {
       const dto = CreateEventSchema.parse(body);
       rejectSchedulingMatchOnCreate(dto);
       await this.guildTag.assertCreate(req.user, dto);
-      // ROK-2453: an LFG lock-in keeps its (possibly since-hidden) game.
-      if (!dto.lfgGameId) await assertNewEventGameAllowed(this.db, dto.gameId);
       const deps = {
         eventsService: this.eventsService,
         signupsService: this.signupsService,
