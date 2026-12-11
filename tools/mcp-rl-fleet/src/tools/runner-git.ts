@@ -9,10 +9,11 @@ import { shellQuote } from '../exec.js';
 export function execFileP(
   cmd: string,
   args: string[],
-  opts: { timeout?: number; maxBuffer?: number; cwd?: string } = {},
+  opts: { timeout?: number; maxBuffer?: number; cwd?: string; env?: NodeJS.ProcessEnv; input?: string } = {},
 ): Promise<{ stdout: string; stderr: string }> {
+  const { input, ...execOpts } = opts;
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, opts, (err, stdout, stderr) => {
+    const child = execFile(cmd, args, execOpts, (err, stdout, stderr) => {
       const out =
         typeof stdout === 'string' ? stdout : (stdout as unknown as Buffer | undefined)?.toString() ?? '';
       const errStr =
@@ -26,6 +27,13 @@ export function execFileP(
       }
       resolve({ stdout: out, stderr: errStr });
     });
+    // ROK-2339: `input` goes to the child's stdin (a secret that must stay off
+    // argv). An EPIPE when the child exits early is reported by the callback.
+    const stdin = child?.stdin;
+    if (input !== undefined && stdin) {
+      stdin.on('error', () => undefined);
+      stdin.end(input);
+    }
   });
 }
 
