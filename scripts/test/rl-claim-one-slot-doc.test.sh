@@ -19,7 +19,8 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CLAIM_TS="$REPO_ROOT/tools/mcp-rl-fleet/src/tools/claim.ts"
 README="$REPO_ROOT/rl-infra/README.md"
-DEPLOY_SH="$REPO_ROOT/rl-infra/deploy.sh"
+# The VM-side perms steps moved from deploy.sh's heredoc into deploy-apply.sh.
+DEPLOY_SH="$REPO_ROOT/rl-infra/deploy-apply.sh"
 SETUP_MD="$REPO_ROOT/rl-infra/SETUP.md"
 
 PASS=0
@@ -60,9 +61,9 @@ assert_contains "README states the second-worktree workaround" \
 
 [[ -f "$DEPLOY_SH" ]] || { echo "FAIL: missing $DEPLOY_SH"; exit 1; }
 DEPLOY_SRC="$(strip_comments "$DEPLOY_SH")"
-assert_contains "deploy.sh re-asserts rl-fleet group on /srv/rl-infra/.env" \
+assert_contains "deploy-apply.sh re-asserts rl-fleet group on /srv/rl-infra/.env" \
     "chgrp rl-fleet .env" "$DEPLOY_SRC"
-assert_contains "deploy.sh re-asserts 640 on /srv/rl-infra/.env" \
+assert_contains "deploy-apply.sh re-asserts 640 on /srv/rl-infra/.env" \
     "chmod 640 .env" "$DEPLOY_SRC"
 
 [[ -f "$SETUP_MD" ]] || { echo "FAIL: missing $SETUP_MD"; exit 1; }

@@ -92,7 +92,7 @@ contains "usage still printed without \$USER" "$OUT" "settings push"
 CODE_ONLY=$(mktemp -t rl-cli-code.XXXXXX)
 sed -e 's/#.*$//' "$RL_CLI" > "$CODE_ONLY"
 DEPLOY_CODE=$(mktemp -t rl-deploy-code.XXXXXX)
-sed -e 's/#.*$//' "$(cd "$TEST_DIR/../.." && pwd)/deploy.sh" > "$DEPLOY_CODE"
+sed -e 's/#.*$//' "$(cd "$TEST_DIR/../.." && pwd)/deploy-apply.sh" > "$DEPLOY_CODE"
 
 CURRENT_TEST_NAME="push hands the bundle to the rl-fleet group"
 if grep -q 'chgrp rl-fleet' "$CODE_ONLY"; then pass; else
@@ -110,11 +110,11 @@ else
     pass
 fi
 
-CURRENT_TEST_NAME="deploy.sh re-asserts the same perms"
+CURRENT_TEST_NAME="deploy-apply.sh re-asserts the same perms"
 if grep -q 'settings' "$DEPLOY_CODE" && grep -q 'chmod 2750' "$DEPLOY_CODE"; then
     pass
 else
-    fail "deploy.sh must re-assert settings-dir perms next to traefik/conf.d (rsync resets them)"
+    fail "deploy-apply.sh must re-assert settings-dir perms next to traefik/conf.d (rsync resets them)"
 fi
 rm -f "$CODE_ONLY" "$DEPLOY_CODE"
 
