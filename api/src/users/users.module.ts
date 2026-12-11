@@ -23,9 +23,12 @@ import { EventsModule } from '../events/events.module';
 import { DiscordBotModule } from '../discord-bot/discord-bot.module';
 import { NotificationModule } from '../notifications/notification.module';
 import { CronJobModule } from '../cron-jobs/cron-job.module';
+import { DiscordAvatarModule } from './discord-avatar/discord-avatar.module';
 
 @Module({
   imports: [
+    // ROK-2420 S1: signed Discord avatar proxy (`/discord-avatars/...`).
+    DiscordAvatarModule,
     forwardRef(() => CharactersModule),
     EventsModule,
     forwardRef(() => DiscordBotModule),
