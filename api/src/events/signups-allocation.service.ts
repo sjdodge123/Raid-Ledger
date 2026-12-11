@@ -223,7 +223,23 @@ export class SignupsAllocationService {
       rearrangedToRole,
       destination,
     });
+    this.emitVictimDisplaced(p.eventId, p.victim.signupId);
     return true;
+  }
+
+  /**
+   * Backlog 2582: the victim's own UPDATED, so the calendar write fan-out
+   * re-syncs their Google copy (no longer "(Tentative) ") and the embed
+   * re-syncs. Like the DM above it is fired, not awaited: the listeners only
+   * enqueue jobs (calendar reconcile, debounced embed sync) that read the
+   * roster when they run, not at emit time.
+   */
+  private emitVictimDisplaced(eventId: number, signupId: number): void {
+    this.eventEmitter.emit(SIGNUP_EVENTS.UPDATED, {
+      eventId,
+      signupId,
+      action: 'tentative_displaced',
+    });
   }
 
   private fireDisplacedNotification(p: DisplacedNotificationParams) {
