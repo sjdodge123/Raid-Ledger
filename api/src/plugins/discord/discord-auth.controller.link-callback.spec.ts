@@ -213,7 +213,7 @@ describe('DiscordAuthController — link refusals land with a fixed code (ROK-24
   });
 
   /** Hop, then run the callback from the hop browser. */
-  async function landed(): Promise<string[]> {
+  async function landed(): Promise<(string | undefined)[]> {
     const { state, set } = await hop(ctrl);
     const res = mockRes();
     await ctrl.discordLinkCallback(
