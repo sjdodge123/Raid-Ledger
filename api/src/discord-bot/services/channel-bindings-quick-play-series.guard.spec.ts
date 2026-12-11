@@ -8,7 +8,10 @@ import {
   QUICK_PLAY_SERIES_EDIT_ERROR,
 } from '@raid-ledger/contract';
 import { assertQuickPlayNotSeries } from './channel-bindings-quick-play-series.guard';
-import { assertResolvedUpdateTriple } from './channel-bindings-invariant.helpers';
+import {
+  assertResolvedUpdateTriple,
+  assertUpsertTriple,
+} from './channel-bindings-invariant.helpers';
 
 const QP = 'quick-play-announcements';
 
@@ -106,6 +109,46 @@ describe('assertResolvedUpdateTriple — Quick Play on a series row (ROK-2413)',
     const row = { ...seriesRow('game-announcements'), recurrenceGroupId: null };
     expect(() =>
       assertResolvedUpdateTriple(row, { bindingPurpose: QP }, 'b'),
+    ).not.toThrow();
+  });
+});
+
+describe('assertUpsertTriple — Quick Play on a series row is refused on create (ROK-2450)', () => {
+  const opts = (
+    bindingPurpose: 'quick-play-announcements' | 'game-announcements',
+    recurrenceGroupId: string | null | undefined,
+  ) => ({
+    guildId: 'g',
+    channelId: 'c',
+    channelType: 'text' as const,
+    bindingPurpose,
+    gameId: 7,
+    recurrenceGroupId,
+  });
+
+  it('refuses a new Quick Play row tied to a series with the edit-path body', () => {
+    const err = refusal(() => assertUpsertTriple(opts(QP, 'series-1')));
+    expect(err).toBeInstanceOf(BadRequestException);
+    const body =
+      err instanceof BadRequestException ? err.getResponse() : undefined;
+    expect(body).toEqual({
+      message: 'Invalid channel binding',
+      code: QUICK_PLAY_FORBIDS_SERIES_CODE,
+      field: 'bindingPurpose',
+      errors: [`bindingPurpose: ${QUICK_PLAY_SERIES_EDIT_ERROR}`],
+    });
+  });
+
+  it.each([null, undefined])(
+    'allows a new non-series Quick Play row (recurrenceGroupId %p)',
+    (series) => {
+      expect(() => assertUpsertTriple(opts(QP, series))).not.toThrow();
+    },
+  );
+
+  it('allows a new series Announcements row', () => {
+    expect(() =>
+      assertUpsertTriple(opts('game-announcements', 'series-1')),
     ).not.toThrow();
   });
 });

@@ -36,7 +36,7 @@ function setup(initial: Record<string, string> = {}, blizzardActive = true) {
     events as never,
     registry as never,
   );
-  return { service, store, settings, blizzard, events };
+  return { service, store, settings, blizzard, events, registry };
 }
 
 describe('ForeverConfigService reads (ROK-1717)', () => {
@@ -46,6 +46,35 @@ describe('ForeverConfigService reads (ROK-1717)', () => {
     const { service } = setup({ [WOW_FOREVER_NAMESPACE_PREFIX_KEY]: 'foo' });
     await service.onModuleInit();
     expect(getForeverNamespacePrefix()).toBe('foo');
+  });
+
+  it('reads no prefix at boot while blizzard is off (ROK-2450)', async () => {
+    const stored = { [WOW_FOREVER_NAMESPACE_PREFIX_KEY]: 'foo' };
+    const { service, settings } = setup(stored, false);
+    await service.onModuleInit();
+    expect(settings.get).not.toHaveBeenCalled();
+    expect(getForeverNamespacePrefix()).toBe('forever');
+  });
+
+  it('loads the prefix when blizzard is activated or installed later (ROK-2450)', async () => {
+    const stored = { [WOW_FOREVER_NAMESPACE_PREFIX_KEY]: 'foo' };
+    const { service, registry } = setup(stored, false);
+    await service.onModuleInit();
+    registry.isActive.mockReturnValue(true);
+    await service.onPluginActivated({ slug: 'valheim' });
+    expect(getForeverNamespacePrefix()).toBe('forever');
+    await service.onPluginActivated({ slug: 'blizzard' });
+    expect(getForeverNamespacePrefix()).toBe('foo');
+    setForeverNamespacePrefix(null);
+    await service.onPluginInstalled({ slug: 'blizzard' });
+    expect(getForeverNamespacePrefix()).toBe('foo');
+  });
+
+  it('an activation event for blizzard while it is off again loads nothing', async () => {
+    const stored = { [WOW_FOREVER_NAMESPACE_PREFIX_KEY]: 'foo' };
+    const { service, settings } = setup(stored, false);
+    await service.onPluginActivated({ slug: 'blizzard' });
+    expect(settings.get).not.toHaveBeenCalled();
   });
 
   it('reports the forever default when nothing is stored (ROK-2102)', async () => {

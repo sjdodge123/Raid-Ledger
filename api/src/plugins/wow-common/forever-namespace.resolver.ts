@@ -38,6 +38,30 @@ export function setForeverNamespacePrefix(prefix: string | null): void {
       : FOREVER_DEFAULT_PREFIX;
 }
 
+let pendingLoad: Promise<void> | null = null;
+
+/**
+ * ROK-2450 (Codex P2): register the stored-prefix load started on activation.
+ * A load already in flight is reused (one shared promise), so a consumer that
+ * arrives mid-load awaits the same read instead of seeing the default.
+ * @param start - Starts the load; called only when none is in flight.
+ */
+export function loadForeverNamespacePrefixOnce(
+  start: () => Promise<void>,
+): Promise<void> {
+  if (pendingLoad) return pendingLoad;
+  const load = start().finally(() => {
+    if (pendingLoad === load) pendingLoad = null;
+  });
+  pendingLoad = load;
+  return load;
+}
+
+/** Wait for an in-flight prefix load (none → resolves at once). */
+export async function foreverNamespacePrefixReady(): Promise<void> {
+  if (pendingLoad) await pendingLoad;
+}
+
 /** The Forever prefix Blizzard calls currently use. */
 export function getForeverNamespacePrefix(): string {
   return currentPrefix;

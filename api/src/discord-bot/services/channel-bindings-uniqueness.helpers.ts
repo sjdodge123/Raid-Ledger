@@ -17,6 +17,7 @@ import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { PgDatabase } from 'drizzle-orm/pg-core';
 import type { PostgresJsQueryResultHKT } from 'drizzle-orm/postgres-js';
 import * as schema from '../../drizzle/schema';
+import { assertUpsertTriple } from './channel-bindings-invariant.helpers';
 
 const NONSERIES_CONSTRAINT_PREFIX = 'channel_bindings_nonseries_';
 const CONFLICT_CODE = 'BINDING_SLOT_OCCUPIED';
@@ -277,4 +278,22 @@ export async function cleanupSeriesBindings(
     )
     .returning({ channelId: schema.channelBindings.channelId });
   return deleted.map((d) => d.channelId).filter((id) => id !== channelId);
+}
+
+/**
+ * ROK-2450 (Codex P1): refuse BEFORE the series cleanup deletes anything, so a
+ * rejected bind never leaves the series unbound; then run the cleanup.
+ */
+export async function refuseThenCleanupSeries(
+  db: PgDatabase<PostgresJsQueryResultHKT, typeof schema>,
+  opts: Parameters<typeof assertUpsertTriple>[0],
+): Promise<string[]> {
+  assertUpsertTriple(opts);
+  return cleanupSeriesBindings(
+    db,
+    opts.guildId,
+    opts.channelId,
+    opts.channelType,
+    opts.recurrenceGroupId,
+  );
 }

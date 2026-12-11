@@ -190,10 +190,21 @@ describe('ROK-2369 deactivate inventory', () => {
       ['ValheimClaimSuggestListener', { onBotConnected: () => undefined }],
       ['ServerHubMembershipService', { onPresenceChanged: () => undefined }],
       ['StreamAnnounceListener', { handleWentLive: () => undefined }],
-      ['ForeverConfigService', { handleConfigUpdated: () => undefined }],
+      [
+        'ForeverConfigService',
+        {
+          handleConfigUpdated: noop,
+          onPluginActivated: noop,
+          onPluginInstalled: noop,
+        },
+      ],
       [
         'ForeverQuestAutoImportService',
         { handleBlizzardKeysSaved: noop, handleForeverConfigSaved: noop },
+      ],
+      [
+        'ForeverQuestImportService',
+        { onPluginActivated: noop, onPluginInstalled: noop },
       ],
     ]);
     const inv = checkedHandlerTargets(raw, index);
@@ -203,6 +214,8 @@ describe('ROK-2369 deactivate inventory', () => {
     // isActive('blizzard') first (one same-class hop).
     const quest =
       'plugins/wow-common/forever-quest-import/forever-quest-auto-import.service.ts';
+    const questImport =
+      'plugins/wow-common/forever-quest-import/forever-quest-import.service.ts';
     expect(inv.unresolved).toEqual([]);
     expect(inv.targets.map((t) => [t.key, t.gate])).toEqual([
       [`${ai}/ai-chat/ai-chat.listener.ts#onBotConnected`, 'callback'],
@@ -222,12 +235,25 @@ describe('ROK-2369 deactivate inventory', () => {
       ],
       [`${dir}/valheim-claim-suggest.listener.ts#onBotConnected`, 'callback'],
       [`${dir}/valheim-steam-link.listener.ts#handleLinked`, 'direct'],
+      // ROK-2450: the prefix loads on activation, not at boot while off
+      // (source order: both sit above handleConfigUpdated).
+      [
+        'plugins/wow-common/forever-config.service.ts#onPluginActivated',
+        'direct',
+      ],
+      [
+        'plugins/wow-common/forever-config.service.ts#onPluginInstalled',
+        'direct',
+      ],
       [
         'plugins/wow-common/forever-config.service.ts#handleConfigUpdated',
         'direct',
       ],
       [`${quest}#handleBlizzardKeysSaved`, 'direct'],
       [`${quest}#handleForeverConfigSaved`, 'direct'],
+      // ROK-2450: an interrupted run is settled on activation, not at boot while off.
+      [`${questImport}#onPluginActivated`, 'direct'],
+      [`${questImport}#onPluginInstalled`, 'direct'],
     ]);
   });
 

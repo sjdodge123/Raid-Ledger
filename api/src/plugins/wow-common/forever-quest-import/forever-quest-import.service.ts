@@ -15,6 +15,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import { OnEvent } from '@nestjs/event-emitter';
 import * as Sentry from '@sentry/nestjs';
 import { randomUUID } from 'node:crypto';
 import { isNotNull } from 'drizzle-orm';
@@ -24,10 +25,13 @@ import { bestEffortInit } from '../../../common/lifecycle.util';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import * as schema from '../../../drizzle/schema';
 import { SettingsService } from '../../../settings/settings.service';
+import { PLUGIN_EVENTS } from '../../plugin-host/plugin-manifest.interface';
+import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import { BlizzardAuthService } from '../blizzard-auth.service';
 import { DungeonQuestsService } from '../dungeon-quests.service';
 import { WOW_FOREVER_QUEST_IMPORT_STATUS_KEY } from '../forever.settings';
 import { attunementExtraQuestIds } from '../data/forever-attunements';
+import { WOW_COMMON_MANIFEST } from '../manifest';
 import { listStaleQuestIds, upsertBlizzardQuests } from './blizzard-quest.repo';
 import {
   FOREVER_QUEST_IMPORT_OFF_MESSAGE,
@@ -38,10 +42,13 @@ import {
   type QuestImportDeps,
 } from './forever-quest-import.crawl';
 import {
+  isDeadRunningMarker,
+  isLiveRunningMarker,
+} from './forever-quest-import.markers';
+import {
   FOREVER_QUEST_IMPORT_FETCH_TIMEOUT_MS,
   FOREVER_QUEST_IMPORT_REGION,
   FOREVER_QUEST_IMPORT_SENTRY_CONTEXT,
-  FOREVER_QUEST_IMPORT_STALE_RUNNING_MS,
   ForeverQuestImportReportSchema,
   QuestImportAbort,
   emptyQuestImportReport,
@@ -49,6 +56,8 @@ import {
   pushQuestImportError,
   type ForeverQuestImportReport,
 } from './forever-quest-import.report';
+
+export { isDeadRunningMarker, isLiveRunningMarker };
 
 type Db = PostgresJsDatabase<typeof schema>;
 
@@ -80,26 +89,35 @@ export class ForeverQuestImportService implements OnModuleInit {
     private readonly auth: BlizzardAuthService,
     private readonly quests: DungeonQuestsService,
     private readonly adapterHost: HttpAdapterHost,
+    private readonly registry: PluginRegistryService,
   ) {}
 
   /**
    * A boot never has a run of its own, so a stored `running` report is a run
    * the last process died in: settle it as `failed` (prod runs one instance).
-   * Only the HTTP server does this: a script building AppModule through
-   * `createApplicationContext` (no adapter) runs beside the live server and
-   * must not fail the server's in-progress run.
+   * Blizzard off: no report read at boot — activation settles it (ROK-2450).
    */
   async onModuleInit(): Promise<void> {
-    const adapter: unknown = this.adapterHost.httpAdapter;
-    if (adapter === undefined || adapter === null) return;
-    await bestEffortInit(
-      'ForeverQuestImportService: settle an interrupted run',
-      this.logger,
-      async () => {
-        const stored = await this.readReport();
-        if (stored?.status === 'running') await this.settleInterrupted(stored);
-      },
-    );
+    if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) return;
+    await this.settleLeftoverRun();
+  }
+
+  /**
+   * Blizzard turned on after a boot that skipped the settle (ROK-2450). Unless
+   * this process is running an import, a stored `running` marker is a dead
+   * run, so `start()` no longer answers 409 for up to the stale cut-off.
+   */
+  @OnEvent(PLUGIN_EVENTS.ACTIVATED)
+  async onPluginActivated({ slug }: { slug: string }): Promise<void> {
+    if (slug !== WOW_COMMON_MANIFEST.id || this.busy) return;
+    if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) return;
+    await this.settleLeftoverRun();
+  }
+
+  /** `install()` inserts the row already active and emits only INSTALLED. */
+  @OnEvent(PLUGIN_EVENTS.INSTALLED)
+  async onPluginInstalled(payload: { slug: string }): Promise<void> {
+    await this.onPluginActivated(payload);
   }
 
   /** The run in progress (the integration spec awaits it); null when idle. */
@@ -160,10 +178,7 @@ export class ForeverQuestImportService implements OnModuleInit {
     if (!(await this.settings.isBlizzardConfigured())) {
       throw new ConflictException(FOREVER_QUEST_IMPORT_UNCONFIGURED_MESSAGE);
     }
-    const previous = await this.readReport();
-    if (isLiveRunningMarker(previous, new Date())) {
-      throw runningConflict();
-    }
+    const previous = await this.settleOrRefuse(await this.readReport());
     const startedAt = new Date().toISOString();
     const report: ForeverQuestImportReport = {
       ...emptyQuestImportReport(),
@@ -254,6 +269,46 @@ export class ForeverQuestImportService implements OnModuleInit {
     });
   }
 
+  /**
+   * Settle a stored `running` report no run of ours is behind. Only the HTTP
+   * server does this: a script building AppModule through
+   * `createApplicationContext` (no adapter) runs beside the live server and
+   * must not fail the server's in-progress run.
+   */
+  private async settleLeftoverRun(): Promise<void> {
+    if (!this.isHttpServer()) return;
+    await bestEffortInit(
+      'ForeverQuestImportService: settle an interrupted run',
+      this.logger,
+      async () => {
+        const stored = await this.readReport();
+        if (stored?.status === 'running' && !this.busy) {
+          await this.settleInterrupted(stored);
+        }
+      },
+    );
+  }
+
+  /**
+   * ROK-2450 (Codex P2): `start()` got past the busy flag, so on the HTTP
+   * server a stored `running` marker is a dead run (one instance, see
+   * `onModuleInit`): settle it here, not only in the ACTIVATED listener the
+   * registry does not await. A script context (no adapter) keeps the 409.
+   */
+  private async settleOrRefuse(
+    previous: ForeverQuestImportReport | null,
+  ): Promise<ForeverQuestImportReport | null> {
+    if (previous?.status !== 'running') return previous;
+    if (this.isHttpServer()) return this.settleInterrupted(previous);
+    if (isLiveRunningMarker(previous, new Date())) throw runningConflict();
+    return previous;
+  }
+
+  private isHttpServer(): boolean {
+    const adapter: unknown = this.adapterHost.httpAdapter;
+    return adapter !== undefined && adapter !== null;
+  }
+
   private async readReport(): Promise<ForeverQuestImportReport | null> {
     const raw = await this.settings.get(WOW_FOREVER_QUEST_IMPORT_STATUS_KEY);
     if (!raw) return null;
@@ -280,28 +335,4 @@ export class ForeverQuestImportService implements OnModuleInit {
       JSON.stringify(report),
     );
   }
-}
-
-/**
- * A stored `running` marker younger than the stale cut-off — treated as a live
- * run (best effort across instances: the check and the write are not atomic).
- */
-export function isLiveRunningMarker(
-  report: ForeverQuestImportReport | null,
-  now: Date,
-): boolean {
-  if (report?.status !== 'running' || report.startedAt === null) return false;
-  const age = now.getTime() - Date.parse(report.startedAt);
-  return age < FOREVER_QUEST_IMPORT_STALE_RUNNING_MS;
-}
-
-/** A stored `running` marker with no run behind it: not ours, and stale. */
-export function isDeadRunningMarker(
-  report: ForeverQuestImportReport,
-  busy: boolean,
-  now: Date,
-): boolean {
-  return (
-    report.status === 'running' && !busy && !isLiveRunningMarker(report, now)
-  );
 }

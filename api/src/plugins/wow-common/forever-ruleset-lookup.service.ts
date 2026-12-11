@@ -6,7 +6,10 @@ import { SETTINGS_EVENTS } from '../../settings/settings.types';
 import { BlizzardService } from './blizzard.service';
 import type { ForeverRulesetFetchOutcome } from './blizzard-forever-ruleset.fetch';
 import { isForeverArmoryImportEnabled } from './forever-armory-switch';
-import { getForeverNamespacePrefix } from './forever-namespace.resolver';
+import {
+  foreverNamespacePrefixReady,
+  getForeverNamespacePrefix,
+} from './forever-namespace.resolver';
 import { WOW_FOREVER_CONFIG_UPDATED } from './forever.settings';
 import { rulesetFromBlizzard } from './forever-ruleset-inference.helpers';
 
@@ -66,6 +69,7 @@ export class ForeverRulesetLookupService {
     region: WowRegion,
   ): Promise<WowForeverRuleset | null> {
     if (!(await this.enabled())) return null;
+    await foreverNamespacePrefixReady(); // ROK-2450: activation load in flight
     const key = `${getForeverNamespacePrefix()}:${region}:${name.toLowerCase()}`;
     const cached = this.cache.get(key);
     if (cached && cached.until > Date.now()) return cached.ruleset;
