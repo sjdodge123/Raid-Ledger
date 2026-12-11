@@ -6,12 +6,19 @@
 import { createHmac } from 'node:crypto';
 import { solidPng } from '../../hub-media/hub-media.testing';
 import { getTestApp, type TestApp } from '../../common/testing/test-app';
-import { truncateAllTables } from '../../common/testing/integration-helpers';
+import {
+  truncateAllTables,
+  waitFor,
+} from '../../common/testing/integration-helpers';
 import { nonEmpty } from '../../common/testing/narrow';
 import * as schema from '../../drizzle/schema';
 import { RATE_LIMIT_TIERS } from '../../throttler/rate-limit.decorator';
 import { DiscordAvatarProxyController } from './discord-avatar-proxy.controller';
 import { DiscordAvatarRefStore } from './discord-avatar-ref.store';
+import {
+  DISCORD_AVATAR_IMAGE_LOADER,
+  type DiscordAvatarImageLoader,
+} from './discord-avatar-image.loader';
 import {
   DISCORD_AVATAR_HTTP,
   DISCORD_AVATAR_MAX_BYTES,
@@ -210,7 +217,7 @@ describe('GET /discord-avatars (ROK-2420 D5)', () => {
     expect((await shape(path)).status).toBe(200);
   });
 
-  it('AC4: a timeout (network error twice) → empty 502', async () => {
+  it('AC4: a timeout → empty 502, not retried', async () => {
     request.mockImplementation(() =>
       Promise.reject(new DOMException('timed out', 'TimeoutError')),
     );
@@ -220,15 +227,39 @@ describe('GET /discord-avatars (ROK-2420 D5)', () => {
       cache: 'no-store',
       length: 0,
     });
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('AC5: a repeat is served from Redis; concurrent first requests fetch once', async () => {
+  it('AC5: a repeat is served from Redis', async () => {
     const { path } = await makeUser(SNOWFLAKE, HASH);
-    const first = await Promise.all([get(path), get(path), get(path)]);
-    expect(first.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect((await get(path)).status).toBe(200);
     expect((await get(path)).status).toBe(200);
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('AC5: concurrent first requests share one upstream fetch (single-flight)', async () => {
+    const { path } = await makeUser(SNOWFLAKE, HASH);
+    let release = (): void => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    request.mockImplementation(() => gate.then(pngResponse));
+    const loader = testApp.app.get<DiscordAvatarImageLoader>(
+      DISCORD_AVATAR_IMAGE_LOADER,
+    );
+    const load = jest.spyOn(loader, 'load');
+    try {
+      const all = Promise.all([get(path), get(path), get(path)]);
+      // All three are inside the loader while the upstream is still held.
+      await waitFor(async () => {
+        expect(load).toHaveBeenCalledTimes(3);
+      });
+      expect(request).toHaveBeenCalledTimes(1);
+      release();
+      expect((await all).map((r) => r.status)).toEqual([200, 200, 200]);
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      load.mockRestore();
+    }
   });
 
   it('AC6: a stale ver serves the current image with max-age=300', async () => {
