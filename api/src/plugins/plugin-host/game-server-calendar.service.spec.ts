@@ -214,12 +214,64 @@ describe('GameServerCalendarService — provider timeout', () => {
     );
   });
 
+  it('aborts the signal it handed a provider that timed out (ROK-2630 backlog)', async () => {
+    jest.useFakeTimers();
+    const b = fakeProvider('fake-hang', [], never);
+    const { service } = build([b.provider]);
+    const pending = service.getStatuses();
+    const [call] = b.getStatuses.mock.calls;
+    if (!call) throw new Error('provider was never called');
+    const signal = call[1];
+    expect({ aborted: signal?.aborted }).toEqual({ aborted: false });
+    await jest.advanceTimersByTimeAsync(GAME_SERVER_PROVIDER_TIMEOUT_MS);
+    await pending;
+    expect({ aborted: signal?.aborted }).toEqual({ aborted: true });
+  });
+
   it('clears the timeout timer when a provider resolves in time', async () => {
     jest.useFakeTimers();
     const a = fakeProvider('fake-a', [windowItem()]);
     const { service } = build([a.provider]);
     await service.getCalendarItems(calendarQuery());
     expect(jest.getTimerCount()).toBe(0);
+  });
+});
+
+describe('GameServerCalendarService — provider rejects after the abort', () => {
+  it('handles a provider that rejects with AbortError once aborted (ROK-2630 review)', async () => {
+    jest.useFakeTimers();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    const rejections: string[] = [];
+    const abortable = (_ids?: number[], signal?: AbortSignal) =>
+      new Promise<GameServerStatusDto[]>((_, reject) => {
+        signal?.addEventListener('abort', () => {
+          const error = new DOMException('aborted', 'AbortError');
+          rejections.push(error.name);
+          reject(error);
+        });
+      });
+    const a = fakeProvider('fake-a', [], [status()]);
+    const b = fakeProvider('fake-abort', [], abortable);
+    const { service } = build([a.provider, b.provider]);
+    const pending = service.getStatuses();
+    await jest.advanceTimersByTimeAsync(GAME_SERVER_PROVIDER_TIMEOUT_MS);
+    const st = await pending;
+    jest.useRealTimers();
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off('unhandledRejection', onUnhandled);
+    expect({
+      providers: st.data.map((s) => s.provider),
+      rejections,
+      unhandled,
+    }).toEqual({
+      providers: ['Label fake-a'],
+      rejections: ['AbortError'],
+      unhandled: [],
+    });
   });
 });
 
@@ -262,12 +314,14 @@ describe('GameServerCalendarService — stamp, strip, filter, sort', () => {
       1,
       { from: new Date(FROM), to: new Date(TO) },
       [7, 3],
+      expect.any(AbortSignal),
     );
-    expect(a.getStatuses).toHaveBeenCalledWith([7, 3]);
+    expect(a.getStatuses).toHaveBeenCalledWith([7, 3], expect.any(AbortSignal));
     expect(a.getCalendarItems).toHaveBeenNthCalledWith(
       2,
       { from: new Date(FROM), to: new Date(TO) },
       undefined,
+      expect.any(AbortSignal),
     );
   });
 });

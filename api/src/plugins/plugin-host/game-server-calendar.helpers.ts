@@ -16,11 +16,27 @@ export interface WarnLogger {
   warn(message: string): void;
 }
 
-/** Rejects after `ms` unless `work` settles first; the timer is always cleared. */
-export async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+/**
+ * Rejects after `ms` unless `work` settles first; the timer is always cleared.
+ * The timeout rejects BEFORE `onTimeout` runs (the caller aborts its signal), so
+ * a provider that resolves synchronously from its abort handler cannot win the
+ * race. A throwing `onTimeout` is swallowed: the rejection already decided it.
+ */
+export async function withTimeout<T>(
+  work: Promise<T>,
+  ms: number,
+  onTimeout?: () => void,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
+    timer = setTimeout(() => {
+      reject(new Error(`timed out after ${ms}ms`));
+      try {
+        onTimeout?.();
+      } catch {
+        // The race is already settled by the rejection above; nothing to surface.
+      }
+    }, ms);
   });
   try {
     return await Promise.race([work, timeout]);
@@ -47,7 +63,8 @@ function stampProvider(value: unknown, label: string): unknown {
 export interface ProviderCall {
   readonly pluginSlug: string;
   readonly providerLabel: string;
-  readonly call: () => Promise<unknown>;
+  /** `signal` is aborted when the per-provider timeout fires. */
+  readonly call: (signal: AbortSignal) => Promise<unknown>;
 }
 
 /**
@@ -62,8 +79,13 @@ export async function settleProvider<T>(
 ): Promise<T[]> {
   const prefix = `game-server provider "${provider.pluginSlug}"`;
   let raw: unknown;
+  const controller = new AbortController();
   try {
-    raw = await withTimeout(provider.call(), GAME_SERVER_PROVIDER_TIMEOUT_MS);
+    raw = await withTimeout(
+      provider.call(controller.signal),
+      GAME_SERVER_PROVIDER_TIMEOUT_MS,
+      () => controller.abort(),
+    );
   } catch (error) {
     logger.warn(`${prefix} failed: ${errorMessage(error)}`);
     return [];

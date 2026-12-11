@@ -37,8 +37,10 @@ export class PelicanGameServerProvider implements GameServerProvider {
   async getCalendarItems(
     range: { from: Date; to: Date },
     gameIds?: number[],
+    signal?: AbortSignal,
   ): Promise<GameServerCalendarItemDto[]> {
     const schedules = await this.schedules.listServable(gameIds);
+    signal?.throwIfAborted();
     const result = projectSchedules({
       schedules,
       range,
@@ -51,11 +53,17 @@ export class PelicanGameServerProvider implements GameServerProvider {
   /**
    * Polled servers that have been checked at least once; never-checked are
    * omitted. Nothing while unconfigured — the poll stops, so stored rows would
-   * only go stale and read `unknown` (ROK-1776).
+   * only go stale and read `unknown` (ROK-1776). Both reads are local (DB +
+   * settings), so an aborted `signal` just stops the work between them.
    */
-  async getStatuses(gameIds?: number[]): Promise<GameServerStatusDto[]> {
+  async getStatuses(
+    gameIds?: number[],
+    signal?: AbortSignal,
+  ): Promise<GameServerStatusDto[]> {
     if ((await this.clients.connect()) === null) return [];
+    signal?.throwIfAborted();
     const rows = await this.repo.listPollable();
+    signal?.throwIfAborted();
     const wanted = gameIds === undefined ? null : new Set(gameIds);
     const now = new Date();
     const out: GameServerStatusDto[] = [];

@@ -283,3 +283,52 @@ describe('snapshotToForeverTalents — grid sanity bails', () => {
     });
   });
 });
+
+describe('snapshotToForeverTalents — one invalid node (ROK-2551 backlog)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('keeps an over-long name truncated to 64 chars, so its rank still counts in spent', () => {
+    const onDropped = jest.fn();
+    const dto = snapshotToForeverTalents(
+      {
+        capturedAt: CAPTURED_AT,
+        nodes: [
+          { nodeId: 1, rank: 3, name: 'x'.repeat(65), tree: 0, row: 0, col: 0 },
+          { nodeId: 2, rank: 2, tree: 0, row: 0, col: 1 },
+          { nodeId: 3, rank: 1, tree: 1, row: 0, col: 0 },
+        ],
+      },
+      onDropped,
+    );
+    expect({
+      ids: dto.nodes.map((n) => n.nodeId),
+      nameLength: dto.nodes[0]?.name?.length,
+      spent: dto.trees.map((t) => t.spent),
+      dropped: onDropped.mock.calls,
+    }).toEqual({
+      ids: [1, 2, 3],
+      nameLength: 64,
+      spent: [5, 1, 0],
+      dropped: [],
+    });
+  });
+
+  it('drops only a structurally invalid node and reports its id once', () => {
+    const onDropped = jest.fn();
+    const snapshot: ForeverTalentSnapshotInput = {
+      capturedAt: CAPTURED_AT,
+      nodes: [
+        { nodeId: 1, rank: 2, name: 'Improved Heroic Strike' },
+        { nodeId: 2, rank: -1, name: 'Broken' },
+        { nodeId: 3, rank: 0, name: 'Deflection' },
+      ],
+    };
+    const ids = snapshotToForeverTalents(snapshot, onDropped).nodes.map(
+      (n) => n.nodeId,
+    );
+    expect({ ids, dropped: onDropped.mock.calls }).toEqual({
+      ids: [1, 3],
+      dropped: [[[2]]],
+    });
+  });
+});
