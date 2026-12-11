@@ -12,7 +12,7 @@ vi.mock('node:child_process', () => ({
   },
 }));
 
-import { resolveSlot, ensureRunnerGit, RL_STATUS_CMD } from '../runner-git.js';
+import { resolveSlot, ensureRunnerGit, scaffoldScript, RL_STATUS_CMD } from '../runner-git.js';
 
 function execFileOk(stdout: string): void {
   mockExecFile.mockImplementationOnce(
@@ -127,5 +127,57 @@ describe('ensureRunnerGit', () => {
     const argvs = mockExecFile.mock.calls.map((c) => (Array.isArray(c[1]) ? (c[1] as string[]).join(' ') : ''));
     expect(argvs.some((a) => a.includes('rl-runner-2')), JSON.stringify(argvs)).toBe(false);
     expect(argvs.length, JSON.stringify(argvs)).toBe(1);
+  });
+});
+
+// TDB 2026-12-11 (batch M): the scaffold swallowed a failed fetch (`.catch(() => {})`),
+// leaving the runner's HEAD unborn, so validate-ci.sh counted every path as changed.
+describe('ensureRunnerGit scaffold failures are surfaced', () => {
+  /** Runner owned by `me` on slot 3, .git missing, scaffold answered by `scaffold`. */
+  function runnerWithoutGit(scaffold: { stdout?: string; stderr?: string; fail?: boolean }): void {
+    mockExecFile.mockImplementation(
+      (_cmd: string, args: string[], _opts: unknown, cb?: (e: Error | null, o: string, s: string) => void) => {
+        const callback = typeof _opts === 'function' ? (_opts as typeof cb) : cb;
+        const argv = Array.isArray(args) ? args.join(' ') : '';
+        if (argv.includes('remote get-url')) return 'git@github.com:o/r.git\n';
+        if (argv.includes('--show-current')) return 'feat-x\n';
+        if (argv.includes(RL_STATUS_CMD)) {
+          callback?.(null, JSON.stringify({ slots: [{ slot: 3, claimed: true, agent_id: 'me' }] }), '');
+        } else if (argv.includes('test -d /workspace/.git/objects')) {
+          callback?.(Object.assign(new Error('exit 1'), { code: 1 }), '', '');
+        } else if (scaffold.fail) {
+          callback?.(Object.assign(new Error('Command failed'), { code: 41 }), '', scaffold.stderr ?? '');
+        } else {
+          callback?.(null, scaffold.stdout ?? '', '');
+        }
+        return '';
+      },
+    );
+  }
+
+  it('throws, naming the cause, when the fetch of the branch and of main both fail', async () => {
+    runnerWithoutGit({ fail: true, stderr: 'RL_SCAFFOLD_FAIL: git fetch of feat-x and main both failed\n' });
+    await expect(ensureRunnerGit('rl-agent', 'rl-infra', 'me', '/wt')).rejects.toThrow(
+      /rl-runner-3 failed: RL_SCAFFOLD_FAIL: git fetch of feat-x and main both failed/,
+    );
+  });
+
+  it('warns that diffs compare against main when only main could be fetched', async () => {
+    runnerWithoutGit({ stdout: 'RL_SCAFFOLD_REF=main\n' });
+    expect(await ensureRunnerGit('rl-agent', 'rl-infra', 'me', '/wt')).toMatch(
+      /rebuilt from origin\/main: origin\/feat-x could not be fetched/,
+    );
+  });
+
+  it('returns no warning when the branch itself was fetched', async () => {
+    runnerWithoutGit({ stdout: 'RL_SCAFFOLD_REF=branch\n' });
+    expect(await ensureRunnerGit('rl-agent', 'rl-infra', 'me', '/wt')).toBeNull();
+  });
+
+  it('the scaffold script fails on a double fetch failure and on an unborn HEAD', () => {
+    const script = scaffoldScript('git@github.com:o/r.git', 'feat-x');
+    expect(script).toContain("elif git fetch origin main --depth=500 -q; then echo RL_SCAFFOLD_REF=main;");
+    expect(script).toMatch(/both failed" >&2; exit 41; fi;/);
+    expect(script).toMatch(/git rev-parse --verify -q HEAD >\/dev\/null \|\| \{ echo "RL_SCAFFOLD_FAIL: HEAD is unborn/);
   });
 });
