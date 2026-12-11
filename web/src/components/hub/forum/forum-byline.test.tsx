@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react';
 import { renderWithProviders as render } from '../../../test/render-helpers';
 import { buildForumReply, buildForumThread } from '../../../test/factories/hub-forum';
 import { forumByline } from './forum-byline';
+import { API_BASE_URL } from '../../../lib/config';
 import { ForumMessage } from './forum-message';
 import { forumAuthorAvatarUrl, forumAuthorName, forumRowMeta, forumRowPreview } from './forum-thread.helpers';
 
@@ -62,5 +63,13 @@ describe('ROK-2328 — a banned or deactivated author', () => {
         expect(screen.queryByText('Banhammered')).not.toBeInTheDocument();
         expect(container.querySelector('img')).toBeNull();
         expect(container.querySelector('a')).toBeNull();
+    });
+});
+
+describe('forumByline — API-relative proxy URL (ROK-2420)', () => {
+    it('prefixes a member author proxy URL', () => {
+        const proxy = '/discord-avatars/u/7/3?size=64&sig=abc';
+        const author = { userId: 7, displayName: 'Karlach', avatarUrl: proxy };
+        expect(forumByline({ author }).avatarUrl).toBe(`${API_BASE_URL}${proxy}`);
     });
 });

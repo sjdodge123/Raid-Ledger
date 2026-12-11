@@ -20,7 +20,10 @@ export type AttendanceStatus = z.infer<typeof AttendanceStatusSchema>;
 /** Single signup user info with Discord avatar (ROK-194: includes characters for avatar resolution) */
 export const SignupUserSchema = z.object({
     id: z.number(),
-    discordId: z.string(),
+    discordId: z.string().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
     username: z.string(),
     avatar: z.string().nullable(),
     customAvatarUrl: z.string().nullable().optional(),
@@ -77,6 +80,9 @@ export const SignupResponseSchema = z.object({
     discordUserId: z.string().nullable().optional(),
     discordUsername: z.string().nullable().optional(),
     discordAvatarHash: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
     /** Post-event attendance tracking (ROK-421) */
     attendanceStatus: AttendanceStatusSchema.nullable().optional(),
     attendanceRecordedAt: z.string().datetime().nullable().optional(),

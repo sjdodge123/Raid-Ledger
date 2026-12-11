@@ -68,7 +68,8 @@ function useGuildMembers(search: string) {
             (data.data ?? []).map((u) => ({
                 id: u.id,
                 username: u.username,
-                discordLinked: !!u.discordId,
+                // ROK-2420: prefer the server's flag; legacy payloads only carry the id.
+                discordLinked: u.discordLinked ?? !!u.discordId,
                 steamLinked: u.steamLinked,
             })),
     });

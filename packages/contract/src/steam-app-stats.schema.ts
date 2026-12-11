@@ -55,6 +55,9 @@ export const SteamHubMemberStatsSchema = z
     /** ROK-2069 — avatar inputs for `toAvatarUser` (Discord hash + id + custom path). Optional: older payloads parse. */
     avatar: z.string().nullable().optional(),
     discordId: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
     customAvatarUrl: z.string().nullable().optional(),
     status: SteamStatsStatusSchema,
     /** `null` unless `status` is `ok`. */

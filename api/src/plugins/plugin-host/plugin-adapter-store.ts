@@ -44,6 +44,7 @@ export class PluginAdapterStore {
     adapter: unknown,
     opts?: AdapterRegistrationOptions,
   ): void {
+    if (this.parkIfOwnerInactive(point, key, adapter, opts)) return;
     let keyMap = this.adapters.get(point);
     if (!keyMap) {
       keyMap = new Map<string, unknown>();
@@ -133,19 +134,22 @@ export class PluginAdapterStore {
     if (moved.length === 0) return 0;
     const existing = this.suspended.get(pluginId) ?? [];
     this.suspended.set(pluginId, [...existing, ...moved]);
+    this.retryActiveParked(pluginId);
     return moved.length;
   }
 
   /**
    * Re-insert the adapters suspended for `pluginId`. A single adapter is only
-   * restored when its key is still empty (never clobbers a newer registration);
-   * multi adapters go through the idempotent path. @returns entries processed
+   * restored when its key is still empty (never clobbers a newer registration)
+   * — one whose key is held stays parked for when the key frees up; multi
+   * adapters go through the idempotent path. @returns entries processed
    */
   restoreAdaptersOwnedBy(pluginId: string): number {
     const entries = this.suspended.get(pluginId);
     if (!entries) return 0;
     this.suspended.delete(pluginId);
-    for (const entry of entries) this.restoreEntry(entry);
+    const blocked = entries.filter((entry) => !this.restoreEntry(entry));
+    if (blocked.length > 0) this.suspended.set(pluginId, blocked);
     return entries.length;
   }
 
@@ -159,13 +163,44 @@ export class PluginAdapterStore {
     return restored;
   }
 
-  private restoreEntry(entry: SuspendedEntry): void {
+  /** @returns false when another adapter holds the single slot (keep it parked). */
+  private restoreEntry(entry: SuspendedEntry): boolean {
     if (entry.multi) {
       this.registerMultiAdapter(entry.point, entry.key, entry.adapter);
-      return;
+      return true;
     }
-    if (this.adapters.get(entry.point)?.has(entry.key)) return;
+    const slot = this.adapters.get(entry.point);
+    if (slot?.has(entry.key)) return slot.get(entry.key) === entry.adapter;
     this.registerAdapter(entry.point, entry.key, entry.adapter);
+    return true;
+  }
+
+  /** A suspension may free a slot an active owner's parked adapter waits on. */
+  private retryActiveParked(suspendedOwner: string): void {
+    for (const owner of [...this.suspended.keys()]) {
+      if (owner !== suspendedOwner && this.isOwnerActive(owner))
+        this.restoreAdaptersOwnedBy(owner);
+    }
+  }
+
+  /**
+   * An inactive owner's single adapter lands suspended without ever touching
+   * the slot, so a live adapter already there keeps serving. Writing the slot
+   * first and suspending after would evict the live one and leave it empty.
+   */
+  private parkIfOwnerInactive(
+    point: string,
+    key: string,
+    adapter: unknown,
+    opts: AdapterRegistrationOptions | undefined,
+  ): boolean {
+    const owner = opts?.ownerPluginId;
+    if (owner === undefined || this.isOwnerActive(owner)) return false;
+    this.owners.set(adapter, owner);
+    this.suspendAdaptersOwnedBy(owner);
+    const parked: SuspendedEntry = { multi: false, point, key, adapter };
+    this.suspended.set(owner, [...(this.suspended.get(owner) ?? []), parked]);
+    return true;
   }
 
   private recordOwner(

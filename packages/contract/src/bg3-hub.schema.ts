@@ -93,6 +93,9 @@ export const Bg3PartyClaimSchema = z.object({
      */
     avatar: z.string().nullable().optional(),
     discordId: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
     customAvatarUrl: z.string().nullable().optional(),
 }).strict();
 export type Bg3PartyClaim = z.infer<typeof Bg3PartyClaimSchema>;

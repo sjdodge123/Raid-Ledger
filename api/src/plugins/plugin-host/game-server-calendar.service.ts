@@ -54,7 +54,7 @@ export class GameServerCalendarService {
           {
             pluginSlug: p.pluginSlug,
             providerLabel: p.providerLabel,
-            call: () => p.getCalendarItems(range, gameIds),
+            call: (signal) => p.getCalendarItems(range, gameIds, signal),
           },
           GameServerCalendarItemSchema,
           this.logger,
@@ -75,7 +75,7 @@ export class GameServerCalendarService {
           {
             pluginSlug: p.pluginSlug,
             providerLabel: p.providerLabel,
-            call: () => p.getStatuses(gameIds),
+            call: (signal) => p.getStatuses(gameIds, signal),
           },
           GameServerStatusSchema,
           this.logger,

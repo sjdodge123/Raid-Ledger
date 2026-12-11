@@ -306,7 +306,10 @@ export const InterestPlayerPreviewSchema = z.object({
     username: z.string(),
     avatar: z.string().nullable(),
     customAvatarUrl: z.string().nullable(),
-    discordId: z.string().nullable(),
+    discordId: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
 });
 
 export type InterestPlayerPreviewDto = z.infer<typeof InterestPlayerPreviewSchema>;
@@ -435,7 +438,10 @@ export const GameTopPlayerSchema = z.object({
     username: z.string(),
     avatar: z.string().nullable(),
     customAvatarUrl: z.string().nullable(),
-    discordId: z.string().nullable(),
+    discordId: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
     totalSeconds: z.number(),
 });
 
@@ -456,7 +462,10 @@ export const NowPlayingPlayerSchema = z.object({
     username: z.string(),
     avatar: z.string().nullable(),
     customAvatarUrl: z.string().nullable(),
-    discordId: z.string().nullable(),
+    discordId: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
 });
 
 export type NowPlayingPlayerDto = z.infer<typeof NowPlayingPlayerSchema>;

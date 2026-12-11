@@ -48,7 +48,10 @@ export const RosterAssignmentResponseSchema = z.object({
     id: z.number(),
     signupId: z.number(),
     userId: z.number(),
-    discordId: z.string(),
+    discordId: z.string().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
     username: z.string(),
     avatar: z.string().nullable(),
     customAvatarUrl: z.string().nullable().optional(),

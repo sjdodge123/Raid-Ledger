@@ -10,7 +10,7 @@
 import type { ViewerRosterAssignment } from '../../lib/api/viewer-event-schemas';
 import { Link } from 'react-router-dom';
 import { AvatarWithFallback } from '../shared/AvatarWithFallback';
-import { toAvatarUser } from '../../lib/avatar';
+import { toAvatarUser, discordAvatarFields } from '../../lib/avatar';
 import { guestProfileLink } from '../../lib/guest-profile-link';
 import type { AvatarUser } from '../../lib/avatar';
 import { formatRole } from '../../lib/role-colors';
@@ -46,6 +46,7 @@ function buildAvatarUser(player: ViewerRosterAssignment): {
         avatar: player.avatar,
         discordId: player.discordId ?? null,
         customAvatarUrl: player.customAvatarUrl,
+        ...discordAvatarFields(player),
     });
     if (player.character?.avatarUrl) {
         return {

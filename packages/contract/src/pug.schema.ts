@@ -48,6 +48,9 @@ export const PugSlotResponseSchema = z.object({
     discordUsername: z.string().nullable().optional(),
     discordUserId: z.string().nullable().optional(),
     discordAvatarHash: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
     role: PugRoleSchema,
     class: z.string().nullable().optional(),
     spec: z.string().nullable().optional(),

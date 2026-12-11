@@ -17,6 +17,7 @@ import {
   GameDiscoverRowMetadataEntryDto,
 } from '@raid-ledger/contract';
 import * as schema from '../drizzle/schema';
+import { showActivityVisibleSql } from '../users/show-activity-sql.helpers';
 import { mapDbRowToDetail } from './igdb.mappers';
 import { VISIBILITY_FILTER } from './igdb-visibility.helpers';
 import type { DiscoverCategory } from './igdb-discover.helpers';
@@ -66,7 +67,8 @@ async function setCommunityPlayingCache(
 
 // Privacy behavior mirrors showActivityVisibleSql (users/show-activity-sql.helpers.ts) —
 // duplicated because this CTE uses raw sql`` (ROK-565 architect guidance #2).
-const COMMUNITY_PLAYING_QUERY = sql`
+/** Exported for the SQL-compile spec only. */
+export const COMMUNITY_PLAYING_QUERY = sql`
   WITH discord_activity AS (
     SELECT user_id, game_id, SUM(total_seconds)::bigint AS seconds
     FROM game_activity_rollups
@@ -107,12 +109,7 @@ const COMMUNITY_PLAYING_QUERY = sql`
   ),
   filtered AS (
     SELECT c.* FROM combined c
-    WHERE NOT EXISTS (
-      SELECT 1 FROM user_preferences p
-      WHERE p.user_id = c.user_id
-        AND p.key = 'show_activity'
-        AND p.value = 'false'::jsonb
-    )
+    WHERE ${showActivityVisibleSql('c.user_id')}
   )
   SELECT game_id,
          COUNT(DISTINCT user_id)::int AS player_count,

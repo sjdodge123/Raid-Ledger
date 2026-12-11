@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import type { DiscordAvatarFields } from '../lib/avatar';
 import { useParams, Link, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { useGameDetail, useGameStreams } from '../hooks/use-games-discover';
 import { useEvents } from '../hooks/use-events';
@@ -159,7 +160,7 @@ function BackButton({ navigate }: { navigate: NavigateFunction }): JSX.Element {
 /** Want to Play button and interest avatars */
 function WantToPlaySection({ wantToPlay, count, source, players, toggle, isToggling, gameId, gameName }: {
     wantToPlay: boolean; count: number; source: string | null | undefined;
-    players: { id: number; username: string; avatar: string | null; customAvatarUrl: string | null; discordId: string | null }[];
+    players: ({ id: number; username: string; avatar: string | null; customAvatarUrl: string | null; discordId?: string | null | undefined } & DiscordAvatarFields)[];
     toggle: (v: boolean) => void; isToggling: boolean; gameId: number | undefined; gameName: string;
 }): JSX.Element {
     return (

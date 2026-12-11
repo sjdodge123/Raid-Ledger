@@ -4,7 +4,7 @@
  */
 import type { JSX } from 'react';
 import type { MatchDetailResponseDto } from '@raid-ledger/contract';
-import { toAvatarUser } from '../../lib/avatar';
+import { toUser } from './MatchContextCard.helpers';
 import { AvatarWithFallback } from '../../components/shared/AvatarWithFallback';
 import { COVER_INTRINSIC, coverSrcSetProps } from '../../lib/igdb-image';
 
@@ -12,16 +12,6 @@ interface MatchContextCardProps {
   match: MatchDetailResponseDto;
   /** Count of distinct users who have voted on any slot (ROK-1015). */
   uniqueVoterCount?: number | undefined;
-}
-
-/** Convert a match member to an AvatarUser for the shared component. */
-function toUser(m: MatchDetailResponseDto['members'][number]) {
-  return toAvatarUser({
-    id: m.userId,
-    avatar: m.avatar,
-    discordId: m.discordId,
-    customAvatarUrl: m.customAvatarUrl,
-  });
 }
 
 /** Stacked member avatar row (max 8 visible + overflow count). */

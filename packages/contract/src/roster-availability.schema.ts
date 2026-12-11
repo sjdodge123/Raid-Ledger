@@ -21,6 +21,9 @@ export const UserWithAvailabilitySlotsSchema = z.object({
     username: z.string(),
     avatar: z.string().nullable(),
     discordId: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
     customAvatarUrl: z.string().nullable().optional(),
     slots: z.array(UserAvailabilitySlotSchema),
 });

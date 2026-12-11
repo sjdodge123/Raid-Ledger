@@ -244,13 +244,21 @@ export interface GameServerProvider {
   readonly pluginSlug: string;
   /** Human label stamped onto every item/status, e.g. the panel's display name. */
   readonly providerLabel: string;
-  /** Windows + markers overlapping [from, to). `gameIds` undefined = all mapped games. */
+  /**
+   * Windows + markers overlapping [from, to). `gameIds` undefined = all mapped
+   * games. Core aborts `signal` when its per-provider timeout fires — stop
+   * work (and any outbound request) then; the result is discarded anyway.
+   */
   getCalendarItems(
     range: { from: Date; to: Date },
     gameIds?: number[],
+    signal?: AbortSignal,
   ): Promise<GameServerCalendarItemDto[]>;
-  /** Current state per mapped server. `gameIds` undefined = all mapped games. */
-  getStatuses(gameIds?: number[]): Promise<GameServerStatusDto[]>;
+  /** Current state per mapped server. `gameIds` / `signal` as above. */
+  getStatuses(
+    gameIds?: number[],
+    signal?: AbortSignal,
+  ): Promise<GameServerStatusDto[]>;
 }
 
 /** Multi-adapter key every game-server provider registers under (providers are not per-game). */

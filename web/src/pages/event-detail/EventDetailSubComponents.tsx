@@ -19,32 +19,10 @@ import type { ActionMenuItem } from '../../components/ui/action-menu';
 import { OverflowActionMenu } from '../../components/ui/overflow-action-menu';
 import { SeriesNotSignedUpSlot, SeriesSignedUpActions } from '../../components/events/series-signup/SeriesSignupSlots';
 import type { useEventDetailHandlers } from './use-event-detail-handlers';
+import { mapGameTimeAttendees, mapQuickInfoAvatars, type AttendeeUser } from './event-detail-sub-helpers';
 import { isRosterShownSignup } from './event-detail-helpers';
 import { RESTORE_DAY_SCROLL_STATE } from '../../components/calendar/day-scroll-restore-flag';
 import { isPhoneCalendarWidth } from '../../components/calendar/phone-calendar-width';
-
-/** Omits an absent character name instead of carrying the key as `undefined`. */
-type AttendeeCharacter = { gameId: number | string; name?: string; avatarUrl: string | null };
-type RawAttendeeCharacter = { gameId: number | string; name?: string | undefined; avatarUrl: string | null };
-function toAttendeeCharacter({ gameId, name, avatarUrl }: RawAttendeeCharacter): AttendeeCharacter {
-    return { gameId, avatarUrl, ...(name === undefined ? {} : { name }) };
-}
-
-/** `{ characters }` when the user has a character list, `{}` otherwise, so no key carries `undefined`. */
-function withCharacters(chars: RawAttendeeCharacter[] | undefined): { characters?: AttendeeCharacter[] } {
-    return chars ? { characters: chars.map(toAttendeeCharacter) } : {};
-}
-
-function mapGameTimeAttendees(roster: ViewerEventRosterDto | undefined) {
-    return roster?.signups.slice(0, 6).map(s => ({
-        id: s.user.id,
-        username: s.user.username,
-        avatar: s.user.avatar ?? null,
-        discordId: s.user.discordId ?? null,
-        customAvatarUrl: s.user.customAvatarUrl ?? null,
-        ...withCharacters(s.user.characters as RawAttendeeCharacter[] | undefined),
-    }));
-}
 
 export function EventDetailError({ message, onBack }: { message: string; onBack: () => void }) {
     return (
@@ -266,18 +244,13 @@ export function PostEventSections({ event, eventId, isCancelled, isAdHoc, canMan
 /** Mobile quick info bar */
 export function MobileQuickInfo({ event, roster, isSignedUp, alphabetical: sortFn }: {
     event: { startTime: string; game?: { id?: number } | null };
-    roster: { count: number; signups: Array<{ id: number; user: { id: number; username: string; avatar?: string | null | undefined; discordId?: string | null | undefined; customAvatarUrl?: string | null | undefined; characters?: unknown[] | undefined } }> } | undefined;
+    roster: { count: number; signups: Array<{ id: number; user: AttendeeUser }> } | undefined;
     isSignedUp: boolean;
     alphabetical: (a: { user: { username: string } }, b: { user: { username: string } }) => number;
 }): JSX.Element {
     const dateStr = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(event.startTime));
     const scrollToRoster = () => document.getElementById('event-roster-section')?.scrollIntoView({ behavior: 'smooth' });
-    const avatarSignups = (roster?.signups?.length ?? 0) > 0
-        ? [...roster!.signups].sort(sortFn).slice(0, 5).map(s => ({
-            id: s.user.id, username: s.user.username, avatar: s.user.avatar ?? null,
-            discordId: s.user.discordId ?? null, customAvatarUrl: s.user.customAvatarUrl ?? null,
-            ...withCharacters(s.user.characters as RawAttendeeCharacter[] | undefined),
-        })) : null;
+    const avatarSignups = mapQuickInfoAvatars(roster?.signups, sortFn);
 
     return (
         <div className="md:hidden event-detail-quick-info">
