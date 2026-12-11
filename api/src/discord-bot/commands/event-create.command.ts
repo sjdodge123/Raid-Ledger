@@ -18,6 +18,7 @@ import { SettingsService } from '../../settings/settings.service';
 import { MagicLinkService } from '../../auth/magic-link.service';
 import { parseNaturalTime } from '../utils/time-parser';
 import { LFG_BLOCKED_REPLY } from './lfg.command.helpers';
+import { newEventGameRefusal } from '../../events/event-game-eligibility';
 import type { SlashCommandHandler } from './register-commands';
 import type { CommandInteractionHandler } from '../listeners/interaction.listener';
 import {
@@ -82,6 +83,12 @@ export class EventCreateCommand
 
     const opts = await this.parseCreateOptions(interaction, user.id);
     if (!opts.parsed) return;
+    // ROK-2453: same refusal as `/bind event` for a hidden or banned game.
+    const refusal = newEventGameRefusal(opts.game);
+    if (refusal) {
+      await interaction.editReply(refusal);
+      return;
+    }
 
     await this.createAndConfirm(interaction, user.id, opts);
   }
@@ -223,7 +230,7 @@ export class EventCreateCommand
 
   private async resolveGame(
     gameName: string,
-  ): Promise<{ id: number; name: string } | null> {
+  ): Promise<ParsedCreateOptions['game']> {
     const matches = await this.db
       .select()
       .from(schema.games)
