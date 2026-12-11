@@ -108,3 +108,24 @@ test('--table calendar_connections rejects a non-numeric id and a --substitute',
   assert.equal(run([['7; DROP TABLE x', encryptFor(SRC, '{}')]], ['--table', 'calendar_connections']).rc, 3);
   assert.equal(run([['7', encryptFor(SRC, '{}')]], ['--table', 'calendar_connections', '--substitute', 'a=b']).rc, 2);
 });
+
+// Review MINOR-3: a wrong source secret skipped every calendar row and exited 0,
+// so the sync "succeeded" with every connection unreadable on the env.
+test('--table calendar_connections exits 3 when rows were given and none decrypted', () => {
+  const r = run([['7', encryptFor(OTHER, '{}')], ['9', encryptFor(OTHER, '{}')]], ['--table', 'calendar_connections']);
+  assert.equal(r.rc, 3, `0 of 2 re-keyed must fail closed; stderr: ${r.err}`);
+  assert.equal(r.sql, '', 'nothing may reach the env psql');
+  assert.ok(r.err.includes('re-encrypted 0 of 2 calendar_connections row(s), skipped 2'), `stderr: ${r.err}`);
+  assert.equal(run([], ['--table', 'calendar_connections']).rc, 0, 'an empty table is not a failure');
+});
+
+// Review MINOR-5: calendar_feeds.token_encrypted (ROK-1599) is keyed the same way.
+test('--table calendar_feeds re-keys token_encrypted by user_id, without an updated_at', () => {
+  const token = 'feed-token-not-real';
+  const r = run([['5', encryptFor(SRC, token)]], ['--table', 'calendar_feeds']);
+  assert.equal(r.rc, 0, `stderr: ${r.err}`);
+  const m = /^UPDATE calendar_feeds SET token_encrypted = \$rl\$([0-9a-f:]+)\$rl\$ WHERE user_id = 5;$/.exec(r.sql.trim());
+  assert.ok(m, `unexpected UPDATE shape: ${r.sql}`);
+  assert.equal(decryptFor(DST, m[1]), token, 'the new value must decrypt with the destination secret');
+  assert.ok(!r.err.includes('not-real') && !r.sql.includes('not-real'), 'a token leaked in plaintext');
+});
