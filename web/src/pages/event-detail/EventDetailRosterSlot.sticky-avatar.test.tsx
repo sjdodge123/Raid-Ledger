@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import type { EventResponseDto } from '@raid-ledger/contract';
 import type { ViewerEventRosterDto, ViewerRosterWithAssignments } from '../../lib/api/viewer-event-schemas';
 
-const captured: { attendees?: unknown[] } = {};
+const captured: { attendees?: unknown[] | undefined } = {};
 vi.mock('../../components/features/game-time/GameTimeWidget', () => ({
     GameTimeWidget: (props: { attendees?: unknown[] }) => {
         captured.attendees = props.attendees;
