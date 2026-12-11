@@ -79,18 +79,20 @@ function handleSilentFailed(navigate: ReturnType<typeof useNavigate>) {
     navigate('/', { replace: true });
 }
 
+/** `?error=` → fixed copy; a Map, so `__proto__` / `constructor` miss (ROK-2448). */
+const OAUTH_ERROR_COPY: ReadonlyMap<string, string> = new Map([
+    ['access_denied', 'Discord login was cancelled.'],
+    ['expired', 'Login session expired. Please try again.'],
+    ['invalid_state', 'Invalid login session. Please try again.'],
+]);
+
 function handleOAuthError(error: string, navigate: ReturnType<typeof useNavigate>) {
     // ROK-1367: MUST NOT clear the silent-reauth guard here. A silent
     // (prompt=none) attempt that fails at Discord bounces back as `?error=...`;
     // clearing would let the next mount fire another silent attempt → an
     // infinite `/` ↔ Discord loop. The timestamped guard's cooldown re-enables
     // a genuine retry instead (see silent-reauth.ts).
-    const errorMessages: Record<string, string> = {
-        'access_denied': 'Discord login was cancelled.',
-        'expired': 'Login session expired. Please try again.',
-        'invalid_state': 'Invalid login session. Please try again.',
-    };
-    toast.error(errorMessages[error] || 'Login failed. Please try again.');
+    toast.error(OAUTH_ERROR_COPY.get(error) || 'Login failed. Please try again.');
     navigate('/', { replace: true });
 }
 

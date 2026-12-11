@@ -10,6 +10,8 @@ import { ChannelBindingsService } from '../services/channel-bindings.service';
 import { DrizzleAsyncProvider } from '../../drizzle/drizzle.module';
 import { ChannelType } from 'discord.js';
 import { at } from '../../common/testing/narrow';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import type { SQL } from 'drizzle-orm';
 
 function makeSelectChain(rows: unknown[] = []) {
   const chain: Record<string, jest.Mock> = {};
@@ -155,18 +157,25 @@ function makeAutocompleteInteraction(
     focusedName?: string;
     focusedValue?: string;
     discordUserId?: string;
+    eventOption?: string | null;
   } = {},
 ) {
   const {
     focusedName = 'event',
     focusedValue = '',
     discordUserId = 'discord-user-100',
+    eventOption = null,
   } = overrides;
   return {
     options: {
       getFocused: jest
         .fn()
         .mockReturnValue({ name: focusedName, value: focusedValue }),
+      getString: jest
+        .fn()
+        .mockImplementation((name: string) =>
+          name === 'event' ? eventOption : null,
+        ),
     },
     user: { id: discordUserId },
     respond: jest.fn().mockResolvedValue(undefined),
@@ -328,5 +337,66 @@ describe('BindCommand ROK-599 misc — autocomplete: format & empty', () => {
       interaction as unknown as AutocompleteParam,
     );
     expect(interaction.respond).toHaveBeenCalledWith([]);
+  });
+});
+
+/** A games autocomplete chain that records the WHERE clause it was given. */
+function makeGamesAutocompleteChain(rows: unknown[]) {
+  const where = jest.fn().mockReturnValue({
+    orderBy: jest.fn().mockReturnValue({
+      limit: jest.fn().mockResolvedValue(rows),
+    }),
+  });
+  return { chain: { from: jest.fn().mockReturnValue({ where }) }, where };
+}
+
+function whereSql(where: jest.Mock): string {
+  const [arg] = at(where.mock.calls as unknown[][], 0) as [SQL];
+  return new PgDialect().sqlToQuery(arg).sql;
+}
+
+describe('BindCommand ROK-2453 — game autocomplete visibility', () => {
+  let command: BindCommand;
+  let mockDb: ReturnType<typeof buildMockDb>;
+
+  beforeEach(async () => {
+    mockDb = buildMockDb([]);
+    const module: TestingModule = await buildModule(mockDb);
+    command = module.get(BindCommand);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  async function gameWhereSql(eventOption: string | null): Promise<string> {
+    const { chain, where } = makeGamesAutocompleteChain([
+      { id: 1, name: 'Valheim' },
+    ]);
+    mockDb.select.mockReturnValueOnce(chain);
+    const interaction = makeAutocompleteInteraction({
+      focusedName: 'game',
+      focusedValue: 'val',
+      eventOption,
+    });
+    await command.handleAutocomplete(
+      interaction as unknown as AutocompleteParam,
+    );
+    expect(interaction.respond).toHaveBeenCalledWith([
+      { name: 'Valheim', value: 'Valheim' },
+    ]);
+    return whereSql(where);
+  }
+
+  it('/bind event: leaves out hidden and banned games', async () => {
+    const sql = await gameWhereSql('42');
+    expect(sql).toContain('"hidden" = $');
+    expect(sql).toContain('"banned" = $');
+  });
+
+  it('a plain /bind channel bind keeps hidden and banned games', async () => {
+    const sql = await gameWhereSql(null);
+    expect(sql).not.toContain('"hidden"');
+    expect(sql).not.toContain('"banned"');
   });
 });

@@ -8,11 +8,6 @@
  * Lifecycle per TESTING.md via `useTwitchLinkHarness` (no `afterAll` truncate).
  */
 import { eq } from 'drizzle-orm';
-import {
-  TWITCH_LINK_CANCELLED_MESSAGE,
-  TWITCH_LINK_FAILED_MESSAGE,
-  TWITCH_LINK_TAKEN_MESSAGE,
-} from '@raid-ledger/contract';
 import * as schema from '../../../drizzle/schema';
 import {
   ACCESS_TOKEN,
@@ -88,7 +83,7 @@ describe('I8–I9 — no Twitch token or code is stored or logged (AC3)', () => 
       { code: `${CODE}-2`, state: bad.state },
       bad.cookie,
     );
-    expect(failed.location).toBe(errorLanding(TWITCH_LINK_FAILED_MESSAGE));
+    expect(failed.location).toBe(errorLanding('link_failed'));
 
     const text = logged();
     expect(text).toContain(`twitch-link ok user=${me.id}`);
@@ -152,7 +147,7 @@ describe('I10–I11 — one Raid Ledger user per Twitch account (AC4)', () => {
     stubTwitch(okStub('1234', 'StreamerName'));
     const out = await verifyFlow(h.app, a);
     expect(out.status).toBe(302);
-    expect(out.location).toBe(errorLanding(TWITCH_LINK_TAKEN_MESSAGE));
+    expect(out.location).toBe(errorLanding('twitch_taken'));
     expect(await twitchSummaryOf(h.app, a.id)).toEqual({
       handle: 'atyped',
       twitchUserId: null,
@@ -176,7 +171,7 @@ describe('I10–I11 — one Raid Ledger user per Twitch account (AC4)', () => {
       land(h.app, { code: 'cb', state: atB.state }, atB.cookie),
     ]);
     expect(results.map((r) => r.location).sort()).toEqual(
-      [successLanding(), errorLanding(TWITCH_LINK_TAKEN_MESSAGE)].sort(),
+      [successLanding(), errorLanding('twitch_taken')].sort(),
     );
     const holders = await h.app.db
       .select()
@@ -203,7 +198,7 @@ describe('I17–I19 — refusals after a valid state', () => {
       at.cookie,
     );
     expect(out.status).toBe(302);
-    expect(out.location).toBe(errorLanding(TWITCH_LINK_CANCELLED_MESSAGE));
+    expect(out.location).toBe(errorLanding('twitch_cancelled'));
     expect(out.location).not.toContain(encodeURIComponent(description));
     expect(tw.of('exchange')).toEqual([]);
     expect(await twitchRowOf(h.app, me.id)).toBeNull();
@@ -215,7 +210,7 @@ describe('I17–I19 — refusals after a valid state', () => {
       exchange: { status: 500, json: { message: 'nope' } },
     });
     const out = await verifyFlow(h.app, me);
-    expect(out.location).toBe(errorLanding(TWITCH_LINK_FAILED_MESSAGE));
+    expect(out.location).toBe(errorLanding('link_failed'));
     expect(tw.of('exchange')).toHaveLength(1);
     expect(await twitchRowOf(h.app, me.id)).toBeNull();
   });
@@ -229,7 +224,7 @@ describe('I17–I19 — refusals after a valid state', () => {
     };
     const tw = stubTwitch(stub);
     const out = await verifyFlow(h.app, me);
-    expect(out.location).toBe(errorLanding(TWITCH_LINK_FAILED_MESSAGE));
+    expect(out.location).toBe(errorLanding('link_failed'));
     expect(await twitchRowOf(h.app, me.id)).toBeNull();
     expect(tw.of('revoke')).toHaveLength(1);
     expect(tw.of('revoke')[0]?.form.token).toBe(ACCESS_TOKEN);
@@ -247,7 +242,7 @@ describe('I17–I19 — refusals after a valid state', () => {
       stub.validate = { status: 200, json: body };
       const tw = stubTwitch(stub);
       expect((await verifyFlow(h.app, me)).location).toBe(
-        errorLanding(TWITCH_LINK_FAILED_MESSAGE),
+        errorLanding('link_failed'),
       );
       expect(await twitchRowOf(h.app, me.id)).toBeNull();
       expect(tw.of('revoke')).toHaveLength(1);
@@ -358,7 +353,7 @@ describe('I22 — a database failure on the verify write (ROK-2416)', () => {
     );
     expect(tx).toHaveBeenCalled();
     expect(out.status).toBe(302);
-    expect(out.location).toBe(errorLanding(TWITCH_LINK_FAILED_MESSAGE));
+    expect(out.location).toBe(errorLanding('link_failed'));
     expect(await twitchRowOf(h.app, me.id)).toBeNull();
     const text = logged();
     expect(text).toContain('twitch-link refused reason=write');

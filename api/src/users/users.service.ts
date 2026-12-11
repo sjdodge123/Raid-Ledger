@@ -34,6 +34,7 @@ import {
   setSteamIdReturningPrevious,
 } from './users-steam-link.helpers';
 import { fetchSteamWishlist } from '../steam/steam-wishlist.helpers';
+import { STEAM_LINK_TAKEN_MESSAGE } from '../steam/steam-link-error.helpers';
 import * as privacy from './users-activity-privacy.helpers';
 import { invalidateAuthUser } from '../auth/auth-user-cache';
 import {
@@ -201,9 +202,7 @@ export class UsersService {
   async linkSteam(userId: number, steamId: string): Promise<string | null> {
     const existing = await this.findBySteamId(steamId);
     if (existing && existing.id !== userId)
-      throw new ConflictException(
-        'This Steam account is already linked to another user',
-      );
+      throw new ConflictException(STEAM_LINK_TAKEN_MESSAGE);
     return setSteamIdReturningPrevious(this.db, userId, steamId);
   }
 

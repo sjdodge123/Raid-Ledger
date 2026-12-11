@@ -29,6 +29,7 @@ import {
     useSteamRedirectFeedback,
 } from './identity-hooks';
 import { toast } from '../../lib/toast';
+import { GENERIC_LINK_ERROR } from '../../lib/link-error-copy';
 import { getMyPreferences, updatePreference } from '../../lib/api-client';
 import { at } from '../../test/defined';
 
@@ -229,18 +230,18 @@ describe('useSteamRedirectFeedback', () => {
         expect(mockToast.info).not.toHaveBeenCalled();
     });
 
-    it('shows error toast with message when steam=error and message param present', () => {
-        mockLocationSearch({ steam: 'error', message: 'OAuth cancelled' });
+    it('shows the fixed copy for a known steam=error code', () => {
+        mockLocationSearch({ steam: 'error', code: 'link_expired' });
         const { wrapper } = createWrapper();
         renderHook(() => useSteamRedirectFeedback(), { wrapper });
-        expect(mockToast.error).toHaveBeenCalledWith('OAuth cancelled');
+        expect(mockToast.error).toHaveBeenCalledWith('Link request expired. Please try again.');
     });
 
-    it('shows fallback error toast when steam=error with no message param', () => {
-        mockLocationSearch({ steam: 'error' });
+    it('never toasts query text: a crafted message param shows the generic copy (ROK-2448)', () => {
+        mockLocationSearch({ steam: 'error', message: '<b>Your account is locked, call 555-0100</b>' });
         const { wrapper } = createWrapper();
         renderHook(() => useSteamRedirectFeedback(), { wrapper });
-        expect(mockToast.error).toHaveBeenCalledWith('Steam linking failed');
+        expect(mockToast.error).toHaveBeenCalledWith(GENERIC_LINK_ERROR);
     });
 
     it('calls replaceState to clean URL when steam param is present', () => {

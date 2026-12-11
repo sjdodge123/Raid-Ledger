@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom';
 import { SteamIcon } from '../icons/SteamIcon';
 import { useSteamLink } from '../../hooks/use-steam-link';
 import { Button } from '../ui/button';
+import { linkErrorCopy } from '../../lib/link-error-copy';
 import { BRAND_CTA_LABEL_CLS } from './brand-label-classes';
 
 /** Header with Steam icon in emerald circle and title. */
@@ -51,10 +52,11 @@ function SteamSuccessMessage() {
 }
 
 /** Error feedback with retry button shown after a failed Steam auth. */
-function SteamErrorMessage({ message, onRetry }: { message: string | null; onRetry: () => void }) {
+/** ROK-2448: `message` is fixed copy from {@link linkErrorCopy}, never query text. */
+function SteamErrorMessage({ message, onRetry }: { message: string; onRetry: () => void }) {
     return (
         <div className="space-y-3 text-center">
-            <p className="text-danger text-sm">{message || 'Something went wrong connecting Steam. Please try again.'}</p>
+            <p className="text-danger text-sm">{message}</p>
             <Button variant="steam" onClick={onRetry}>Retry</Button>
         </div>
     );
@@ -80,7 +82,7 @@ export function SteamStep() {
             <SteamStepHeader />
             <div className="max-w-sm mx-auto space-y-3">
                 {isSuccess && <SteamSuccessMessage />}
-                {isError && <SteamErrorMessage message={searchParams.get('message')} onRetry={handleConnect} />}
+                {isError && <SteamErrorMessage message={linkErrorCopy(searchParams.get('code'))} onRetry={handleConnect} />}
                 {!isSuccess && !isError && (
                     <ConnectSteamButton isRedirecting={isLinkPending} onClick={handleConnect} />
                 )}

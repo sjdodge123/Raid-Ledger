@@ -7,6 +7,7 @@ import {
   eventGameUnavailableMessage,
   findGameChangeRefusal,
   isGameChangeRefused,
+  newEventGameRefusal,
   type GameModeration,
 } from './event-game-eligibility';
 
@@ -74,5 +75,21 @@ describe('assertEventGameChangeAllowed (ROK-2431)', () => {
     await expect(assertEventGameChangeAllowed(db, [1], 2)).resolves.toBe(
       undefined,
     );
+  });
+});
+
+describe('newEventGameRefusal (ROK-2453)', () => {
+  it.each([
+    ['hidden', hidden],
+    ['banned', banned],
+  ])('refuses a %s game with the shared wording', (_label, game) => {
+    expect(newEventGameRefusal(game)).toBe(
+      eventGameUnavailableMessage(game.name),
+    );
+  });
+
+  it('allows a visible game and no game', () => {
+    expect(newEventGameRefusal(ok)).toBeNull();
+    expect(newEventGameRefusal(null)).toBeNull();
   });
 });
