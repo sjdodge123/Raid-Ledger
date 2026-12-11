@@ -226,7 +226,10 @@ export const ScheduleVoteVoterSchema = z.object({
   userId: z.number(),
   displayName: z.string(),
   avatar: z.string().nullable(),
-  discordId: z.string().nullable(),
+  discordId: z.string().nullable().optional(),
+  // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+  discordAvatarUrl: z.string().nullable().optional(),
+  discordLinked: z.boolean().optional(),
   customAvatarUrl: z.string().nullable(),
   /** ROK-1893 P3: on a hub-tagged poll, whether this voter is a live hub member. */
   isHubMember: z.boolean().optional(),
