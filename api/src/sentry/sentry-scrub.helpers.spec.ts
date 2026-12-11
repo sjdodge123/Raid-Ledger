@@ -401,6 +401,9 @@ const KEY_PARITY_INPUTS: ReadonlyArray<string> = [
   `POST https://generativelanguage.googleapis.com/v1beta/models/m:generateContent?key=${SECRET}`,
   `GET /x?a=1&api_key=${SECRET}`,
   `GET /x?apikey=${SECRET}&b=2`,
+  // ROK-2420: the Discord avatar proxy signature.
+  `GET /discord-avatars/u/42/abcdef012345?size=64&e=1765497600&sig=${SECRET}`,
+  `GET /discord-avatars/r/AAAAAAAAAAAAAAAAAAAAAA/abcdef012345?sig=${SECRET}&size=32`,
 ];
 
 describe('ROK-2117 parity with the admin-log scrubber (logs-scrub.patterns)', () => {
@@ -507,5 +510,103 @@ describe('TD L2808 URL userinfo (DATABASE_URL in a pg_restore error)', () => {
     expect(event.exception.values[0]?.value).toBe(
       `x postgres://${REDACTED}@h/db`,
     );
+  });
+});
+
+describe('ROK-2420 avatar proxy `sig` in every Sentry surface', () => {
+  const url = `https://raid.example.test/api/discord-avatars/u/42/abcdef012345?size=64&e=1765497600&sig=${SECRET}`;
+
+  it('redacts sig from the request, a breadcrumb, a span and the message', () => {
+    const event = scrubSecrets({
+      request: {
+        url,
+        query_string: `size=64&e=1765497600&sig=${SECRET}`,
+      },
+      breadcrumbs: [{ category: 'http', data: { url, method: 'GET' } }],
+      spans: [{ description: `GET ${url}`, data: { 'http.url': url } }],
+      message: `avatar proxy failed for ${url}`,
+      extra: { url },
+    });
+    const out = JSON.stringify(event);
+    expect(out).not.toContain(SECRET);
+    expect(out).toContain(`sig=${REDACTED}`);
+    // The route, size and expiry stay for triage.
+    expect(out).toContain('/discord-avatars/u/42/abcdef012345?size=64');
+  });
+
+  it('redacts sig as a [name, value] query pair and an object key', () => {
+    const event = {
+      request: {
+        query_string: [
+          ['size', '64'],
+          ['sig', SECRET],
+        ],
+        data: { sig: SECRET, size: '64' },
+      },
+      spans: [{ data: { 'http.query': { sig: SECRET } } }],
+    };
+    const out = scrubSecrets(event);
+    expect(out.request.query_string).toEqual([
+      ['size', '64'],
+      ['sig', REDACTED],
+    ]);
+    expect(out.request.data).toEqual({ sig: REDACTED, size: '64' });
+    expect(JSON.stringify(out)).not.toContain(SECRET);
+  });
+
+  it('leaves a param that merely ends in sig alone', () => {
+    expect(scrubString('/x?designsig=keep&msig=keep')).toBe(
+      '/x?designsig=keep&msig=keep',
+    );
+  });
+});
+
+describe('ROK-2420 avatar proxy upstream fetch keeps the snowflake out', () => {
+  const SNOWFLAKE = '123456789012345678';
+  const cdn = `https://cdn.discordapp.com/avatars/${SNOWFLAKE}/0123456789abcdef0123456789abcdef.png?size=64`;
+
+  it('redacts the Discord id from a fetch span, its breadcrumb and an error', () => {
+    const event = scrubSecrets({
+      breadcrumbs: [{ category: 'fetch', data: { url: cdn, method: 'GET' } }],
+      spans: [
+        {
+          description: `GET ${cdn}`,
+          data: { url: cdn, 'http.url': cdn, 'url.full': cdn },
+        },
+      ],
+      exception: { values: [{ value: `fetch failed: ${cdn}` }] },
+    });
+    const out = JSON.stringify(event);
+    expect(out).not.toContain(SNOWFLAKE);
+    expect(out).toContain(`cdn.discordapp.com/avatars/${REDACTED}/0123`);
+  });
+
+  it('the admin-log scrubber redacts it too', () => {
+    expect(scrubLogContent(`GET ${cdn}`)).not.toContain(SNOWFLAKE);
+    expect(scrubString(`GET ${cdn}`)).not.toContain(SNOWFLAKE);
+  });
+
+  it('redacts the host-less `url.path` a fetch span records', () => {
+    const path = `/avatars/${SNOWFLAKE}/0123456789abcdef0123456789abcdef.png`;
+    const event = scrubSecrets({
+      spans: [{ description: 'GET', data: { 'url.path': path } }],
+    });
+    const out = JSON.stringify(event);
+    expect(out).not.toContain(SNOWFLAKE);
+    expect(out).toContain(`"url.path":"/avatars/${REDACTED}/0123`);
+    // Parity: the admin-log scrubber redacts the same host-less path alike.
+    expect(scrubString(path).toLowerCase()).toBe(
+      scrubLogContent(path).toLowerCase(),
+    );
+  });
+
+  it.each([
+    `/discord-avatars/u/${SNOWFLAKE}/abcdef012345?size=64`,
+    '/avatars/12345678901234/0123.png',
+    `/avatars-x/${SNOWFLAKE}/0123.png`,
+    `/embed/avatars/0.png?id=${SNOWFLAKE}`,
+  ])('leaves a non-avatar-id path alone in both scrubbers: %s', (input) => {
+    expect(scrubString(input)).toBe(input);
+    expect(scrubLogContent(input)).toBe(input);
   });
 });
