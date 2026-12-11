@@ -2,6 +2,8 @@
  * ROK-2431: PATCH /events/:id refuses changing the game TO a hidden or banned
  * game (400, code EVENT_GAME_UNAVAILABLE); an event already on such a game
  * stays editable, and a normal game change still passes.
+ * ROK-2453: POST /events (no LFG lock-in) refuses a hidden or banned game the
+ * same way; the LFG lock-in pin lives in lfg-groups-lock-in.integration.spec.
  */
 import { randomUUID } from 'crypto';
 import { eq, inArray } from 'drizzle-orm';
@@ -208,5 +210,50 @@ describe('PATCH /events/:id/series game change (ROK-2431)', () => {
     });
     expect(res.status).toBe(200);
     expect(await storedGameIds(ids)).toEqual([home, home, home]);
+  });
+});
+
+function postEvent(gameId: number) {
+  const start = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  return testApp.request
+    .post('/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      title: `ROK-2453 ${randomUUID()}`,
+      startTime: start.toISOString(),
+      endTime: end.toISOString(),
+      gameId,
+    });
+}
+
+async function eventsOnGame(gameId: number): Promise<number> {
+  const rows = await testApp.db
+    .select({ id: schema.events.id })
+    .from(schema.events)
+    .where(eq(schema.events.gameId, gameId));
+  return rows.length;
+}
+
+describe('POST /events game (ROK-2453)', () => {
+  it.each([
+    ['hidden', { hidden: true }],
+    ['banned', { banned: true }],
+  ])('refuses a %s game and creates no event', async (label, flags) => {
+    const gameId = await insertGame(`create-${label}`, flags);
+    const res = await postEvent(gameId);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      code: EVENT_GAME_UNAVAILABLE_CODE,
+      message: `"Game create-${label}" is hidden or banned by an admin, so events can't use it. Pick another game.`,
+    });
+    expect(await eventsOnGame(gameId)).toBe(0);
+  });
+
+  it('creates an event on a visible game', async () => {
+    const gameId = await insertGame('create-visible');
+    const res = await postEvent(gameId);
+    expect(res.status).toBe(201);
+    expect(await storedGameId((res.body as { id: number }).id)).toBe(gameId);
   });
 });

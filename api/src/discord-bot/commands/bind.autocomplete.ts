@@ -27,6 +27,28 @@ export async function autocompleteGames(
 }
 
 /**
+ * {@link autocompleteGames} without admin-hidden and banned games (ROK-2453):
+ * the same `VISIBILITY_FILTER` the web game search applies. Used by
+ * `/event create` always, and by `/bind` only when its `event` option is set:
+ * both refuse a hidden or banned game there, so suggesting one only leads to
+ * that refusal. A plain `/bind` channel bind accepts such a game, so it (and
+ * `/playing`) keep the unfiltered {@link autocompleteGames} list.
+ */
+export async function autocompleteVisibleGames(
+  db: PostgresJsDatabase<typeof schemaType>,
+  value: string,
+): Promise<Array<{ name: string; value: string }>> {
+  const results = await db
+    .select({ id: schema.games.id, name: schema.games.name })
+    .from(schema.games)
+    .where(and(buildGameNameMatchFilter(value), VISIBILITY_FILTER()))
+    .orderBy(...gameRelevanceOrder(value))
+    .limit(25);
+
+  return results.map((g) => ({ name: g.name, value: g.name }));
+}
+
+/**
  * Autocomplete for game names, valued by `games.id` (ROK-1454 D10).
  *
  * Deliberately NOT {@link autocompleteGames}: that one returns the game NAME as
