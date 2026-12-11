@@ -330,7 +330,11 @@ describe('P21 — wiped author', () => {
 });
 
 describe('blocked author / editor (backlog 4746, ROK-2328)', () => {
-  async function moderatedUser(g: number, tag: string, at: 'bannedAt' | 'deactivatedAt') {
+  async function moderatedUser(
+    g: number,
+    tag: string,
+    at: 'bannedAt' | 'deactivatedAt',
+  ) {
     const [u] = nonEmpty(
       await ctx.testApp.db
         .insert(schema.users)
@@ -350,13 +354,22 @@ describe('blocked author / editor (backlog 4746, ROK-2328)', () => {
     const g = await newHub(ctx);
     const authorId = await moderatedUser(g, 'gone', 'deactivatedAt');
     const editorId = await moderatedUser(g, 'banned', 'bannedAt');
-    await ctx.testApp.db
-      .insert(schema.hubPosts)
-      .values({ guildId: g, body: 'by a blocked author', authorId, updatedBy: editorId });
+    await ctx.testApp.db.insert(schema.hubPosts).values({
+      guildId: g,
+      body: 'by a blocked author',
+      authorId,
+      updatedBy: editorId,
+    });
     const res = await list(g);
     expect(res.status).toBe(200);
-    expect(res.body.posts[0]?.author).toMatchObject({ userId: authorId, blocked: 'deactivated' });
-    expect(res.body.posts[0]?.editedBy).toMatchObject({ userId: editorId, blocked: 'banned' });
+    expect(res.body.posts[0]?.author).toMatchObject({
+      userId: authorId,
+      blocked: 'deactivated',
+    });
+    expect(res.body.posts[0]?.editedBy).toMatchObject({
+      userId: editorId,
+      blocked: 'banned',
+    });
   });
 
   it('an active author carries no `blocked` key', async () => {

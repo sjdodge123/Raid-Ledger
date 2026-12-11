@@ -329,7 +329,10 @@ describe('community hub', () => {
       .set({ updatedBy: banned.id })
       .where(eq(schema.hubSessionNotes.guildId, g));
     const note = noteOf(await get(g, 'member'));
-    expect(note.updatedBy).toMatchObject({ userId: banned.id, blocked: 'banned' });
+    expect(note.updatedBy).toMatchObject({
+      userId: banned.id,
+      blocked: 'banned',
+    });
   });
 
   it('T-I2: a member gets 403 on PUT/DELETE but ticks without moving updatedAt', async () => {

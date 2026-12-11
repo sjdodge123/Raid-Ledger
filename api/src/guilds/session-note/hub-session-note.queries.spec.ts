@@ -29,6 +29,9 @@ describe('findNoteQuery (backlog 4746)', () => {
       bannedAt: null,
       deactivatedAt: new Date('2026-12-01T00:00:00Z'),
     };
-    expect(toPerson(editor)).toMatchObject({ userId: 7, blocked: 'deactivated' });
+    expect(toPerson(editor)).toMatchObject({
+      userId: 7,
+      blocked: 'deactivated',
+    });
   });
 });
