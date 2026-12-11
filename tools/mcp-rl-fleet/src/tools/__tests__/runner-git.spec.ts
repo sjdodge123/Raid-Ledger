@@ -134,7 +134,13 @@ describe('ensureRunnerGit', () => {
 // leaving the runner's HEAD unborn, so validate-ci.sh counted every path as changed.
 describe('ensureRunnerGit scaffold failures are surfaced', () => {
   /** Runner owned by `me` on slot 3, .git missing, scaffold answered by `scaffold`. */
-  function runnerWithoutGit(scaffold: { stdout?: string; stderr?: string; fail?: boolean }): void {
+  function runnerWithoutGit(scaffold: {
+    stdout?: string;
+    stderr?: string;
+    fail?: boolean;
+    message?: string;
+    objectsDirExists?: boolean;
+  }): void {
     mockExecFile.mockImplementation(
       (_cmd: string, args: string[], _opts: unknown, cb?: (e: Error | null, o: string, s: string) => void) => {
         const callback = typeof _opts === 'function' ? (_opts as typeof cb) : cb;
@@ -144,9 +150,14 @@ describe('ensureRunnerGit scaffold failures are surfaced', () => {
         if (argv.includes(RL_STATUS_CMD)) {
           callback?.(null, JSON.stringify({ slots: [{ slot: 3, claimed: true, agent_id: 'me' }] }), '');
         } else if (argv.includes('test -d /workspace/.git/objects')) {
+          // a failed scaffold leaves .git/objects behind with HEAD unborn
+          const ok = scaffold.objectsDirExists === true;
+          callback?.(ok ? null : Object.assign(new Error('exit 1'), { code: 1 }), '', '');
+        } else if (argv.includes('rev-parse --verify -q HEAD') && !argv.includes('git init')) {
           callback?.(Object.assign(new Error('exit 1'), { code: 1 }), '', '');
         } else if (scaffold.fail) {
-          callback?.(Object.assign(new Error('Command failed'), { code: 41 }), '', scaffold.stderr ?? '');
+          const msg = scaffold.message ?? 'Command failed';
+          callback?.(Object.assign(new Error(msg), { code: 41 }), '', scaffold.stderr ?? '');
         } else {
           callback?.(null, scaffold.stdout ?? '', '');
         }
@@ -179,5 +190,36 @@ describe('ensureRunnerGit scaffold failures are surfaced', () => {
     expect(script).toContain("elif git fetch origin main --depth=500 -q; then echo RL_SCAFFOLD_REF=main;");
     expect(script).toMatch(/both failed" >&2; exit 41; fi;/);
     expect(script).toMatch(/git rev-parse --verify -q HEAD >\/dev\/null \|\| \{ echo "RL_SCAFFOLD_FAIL: HEAD is unborn/);
+  });
+
+  // Review MAJOR-1 / Codex P2-1: .git/objects from a failed scaffold, HEAD unborn.
+  it('re-scaffolds a runner whose .git exists but whose HEAD is unborn', async () => {
+    runnerWithoutGit({ objectsDirExists: true, stdout: 'RL_SCAFFOLD_REF=branch\n' });
+    await ensureRunnerGit('rl-agent', 'rl-infra', 'me', '/wt');
+    const argvs = mockExecFile.mock.calls.map((c) => (Array.isArray(c[1]) ? (c[1] as string[]).join(' ') : ''));
+    expect(argvs.some((a) => a.includes('git init')), `no re-scaffold ran: ${JSON.stringify(argvs)}`).toBe(true);
+  });
+
+  it('never echoes the ssh command line (origin URL, maybe a token) when the scaffold fails', async () => {
+    const message = "Command failed: ssh rl-agent@rl-infra git remote add origin 'https://x-access-token:tok-not-real@github.com/o/r.git'";
+    runnerWithoutGit({ fail: true, stderr: '', message });
+    const err = await ensureRunnerGit('rl-agent', 'rl-infra', 'me', '/wt').then(() => null, (e: unknown) => e);
+    expect(String(err)).toMatch(/rl-runner-3 failed: exit 41$/);
+    expect(String(err)).not.toContain('tok-not-real');
+  });
+
+  it('a failed scaffold leaves no .git behind for the next probe to trust', async () => {
+    const cp = await vi.importActual<typeof import('node:child_process')>('node:child_process');
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    const os = await vi.importActual<typeof import('node:os')>('node:os');
+    const dir = fs.mkdtempSync(`${os.tmpdir()}/rl-scaffold-`);
+    try {
+      const script = scaffoldScript(`${dir}/no-such-origin.git`, 'feat-x').replace('cd /workspace', `cd ${dir}`);
+      const res = cp.spawnSync('bash', ['-c', script], { encoding: 'utf8' });
+      expect(res.status, res.stderr).toBe(41);
+      expect(fs.existsSync(`${dir}/.git`), 'half-built .git survived exit 41').toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -115,7 +115,8 @@ export async function ensureRunnerGit(
         '-o',
         'ConnectTimeout=5',
         `${sshUser}@${sshHost}`,
-        `docker exec ${container} test -d /workspace/.git/objects`,
+        // A .git whose HEAD is unborn (a failed scaffold) is not a scaffold.
+        `docker exec ${container} git -C /workspace rev-parse --verify -q HEAD`,
       ],
       { timeout: 10_000 },
     );
@@ -157,7 +158,9 @@ export const SCAFFOLD_FELL_BACK = 'RL_SCAFFOLD_REF=main';
 export function scaffoldScript(originUrl: string, branch: string): string {
   const b = shellQuote(branch);
   return (
-    `set -e; cd /workspace; rm -rf .git; git init -q; ` +
+    // The EXIT trap removes a half-built .git on any failure (41, 42, set -e),
+    // so the next probe re-scaffolds instead of trusting an unborn HEAD.
+    `set -e; cd /workspace; rm -rf .git; trap '[ $? -eq 0 ] || rm -rf .git' EXIT; git init -q; ` +
     `git remote add origin ${shellQuote(originUrl)}; ` +
     `if git fetch origin ${b} --depth=500 -q; then echo RL_SCAFFOLD_REF=branch; ` +
     `elif git fetch origin main --depth=500 -q; then echo ${SCAFFOLD_FELL_BACK}; ` +
@@ -186,12 +189,24 @@ async function scaffoldRunnerGit(
       { timeout: 60_000 },
     ));
   } catch (err) {
-    const e = err as Error & { stderr?: string };
-    const why = (e.stderr ?? '').trim().split('\n').pop() || e.message;
-    throw new Error(`runner .git re-scaffold on ${container} failed: ${why}`);
+    throw new Error(`runner .git re-scaffold on ${container} failed: ${scaffoldFailReason(err)}`);
   }
   if (stdout.includes(SCAFFOLD_FELL_BACK)) {
     return `runner .git on ${container} was rebuilt from origin/main: origin/${branch} could not be fetched (unpushed branch?), so diff-scoped tiers compare against main.`;
   }
   return null;
+}
+
+/**
+ * Why the scaffold failed, without the error message: execFile's message holds
+ * the whole ssh command line, origin URL included, and an https origin can
+ * carry a token. Only the script's own RL_SCAFFOLD_FAIL line is passed on.
+ */
+export function scaffoldFailReason(err: unknown): string {
+  if (typeof err !== 'object' || err === null) return 'unknown error';
+  const stderr = 'stderr' in err && typeof err.stderr === 'string' ? err.stderr : '';
+  const last = stderr.trim().split('\n').pop() ?? '';
+  if (last.startsWith('RL_SCAFFOLD_FAIL')) return last;
+  const code = 'code' in err ? String(err.code) : '?';
+  return `exit ${code}${'killed' in err && err.killed === true ? ' (timeout)' : ''}`;
 }
