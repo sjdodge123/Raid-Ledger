@@ -24,6 +24,10 @@ import {
   formatBumpLog,
   buildBumpEmbed,
 } from './recruitment-reminder.helpers';
+import {
+  DISCORD_MESSAGE_KEY,
+  buildLiteralDmMessage,
+} from './notification-embed.discord-text';
 
 /** TTL for recruitment-reminder dedup keys: 48 hours in seconds */
 const DEDUP_TTL_SECONDS = 48 * 60 * 60;
@@ -203,13 +207,14 @@ export class RecruitmentReminderService {
   ): Promise<void> {
     const { clientUrl, voice, eventDate, signupSummary } =
       await this.resolveRecruitmentContext(event);
-    const message = `Spots available for ${event.gameName}: ${event.title} on ${eventDate}. ${signupSummary} — sign up now!`;
-    const payload = this.buildRecruitmentPayload(
-      event,
-      signupSummary,
-      clientUrl,
-      voice,
+    const { message, discordMessage } = buildLiteralDmMessage(
+      (esc) =>
+        `Spots available for ${esc.text(event.gameName)}: ${esc.text(event.title)} on ${eventDate}. ${signupSummary} — sign up now!`,
     );
+    const payload = {
+      ...this.buildRecruitmentPayload(event, signupSummary, clientUrl, voice),
+      [DISCORD_MESSAGE_KEY]: discordMessage,
+    };
     await this.storeRecruitmentNotices(event, recipientIds, message, payload);
   }
 

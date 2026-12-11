@@ -27,6 +27,10 @@ import {
   isSignupWithinLateGrace,
   isUserWithinLateGrace,
 } from './live-noshow-grace.helpers';
+import {
+  DISCORD_MESSAGE_KEY,
+  buildLiteralDmMessage,
+} from './notification-embed.discord-text';
 
 /**
  * Live no-show detection service (ROK-588).
@@ -83,12 +87,17 @@ export class LiveNoShowService {
   ): Promise<void> {
     if (!(await this.insertReminderDedup(event.id, userId, 'noshow_reminder')))
       return;
+    const { message, discordMessage } = buildLiteralDmMessage(
+      (esc) =>
+        `Your event **${esc.text(event.title)}** started 5 minutes ago — hop in the voice channel!`,
+    );
     await this.notificationService.create({
       userId,
       type: 'event_reminder',
       title: 'Are you joining?',
-      message: `Your event **${event.title}** started 5 minutes ago — hop in the voice channel!`,
+      message,
       payload: {
+        [DISCORD_MESSAGE_KEY]: discordMessage,
         eventId: event.id,
         startTime: event.startTime.toISOString(),
         ...voice,
@@ -188,13 +197,16 @@ export class LiveNoShowService {
       role: string | null;
     }>,
   ): Promise<void> {
-    const message = this.buildEscalationMessage(event.title, stillAbsent);
+    const { message, discordMessage } = buildLiteralDmMessage((esc) =>
+      this.buildEscalationMessage(event.title, stillAbsent, esc.text),
+    );
     await this.notificationService.create({
       userId: event.creatorId,
       type: 'missed_event_nudge',
       title: 'No-show Alert',
       message,
       payload: {
+        [DISCORD_MESSAGE_KEY]: discordMessage,
         eventId: event.id,
         eventTitle: event.title,
         absentPlayers: stillAbsent.map((p) => ({
@@ -240,19 +252,20 @@ export class LiveNoShowService {
     });
   }
 
-  /** Build escalation message for the creator. */
+  /** Build escalation message for the creator; `esc` writes each user value. */
   private buildEscalationMessage(
     eventTitle: string,
     stillAbsent: Array<{ displayName: string; role: string | null }>,
+    esc: (value: string) => string,
   ): string {
     if (stillAbsent.length === 1) {
       const p = defined(stillAbsent[0], 'absent player');
-      return `${p.displayName} hasn't shown up for **${eventTitle}** \u2014 their${p.role ? ` ${p.role}` : ''} slot is available to PUG.`;
+      return `${esc(p.displayName)} hasn't shown up for **${esc(eventTitle)}** \u2014 their${p.role ? ` ${p.role}` : ''} slot is available to PUG.`;
     }
     const lines = stillAbsent.map(
-      (p) => `- **${p.displayName}**${p.role ? ` (${p.role})` : ''}`,
+      (p) => `- **${esc(p.displayName)}**${p.role ? ` (${p.role})` : ''}`,
     );
-    return `${stillAbsent.length} players haven't shown up for **${eventTitle}**:\n${lines.join('\n')}\n\nTheir slots are available to PUG.`;
+    return `${stillAbsent.length} players haven't shown up for **${esc(eventTitle)}**:\n${lines.join('\n')}\n\nTheir slots are available to PUG.`;
   }
 
   /** Check if a specific reminder has already been sent. */

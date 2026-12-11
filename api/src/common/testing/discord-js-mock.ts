@@ -97,7 +97,12 @@ class MockActionRowBuilder {
   }
 }
 
+/** The real escaper: DM text builders escape user values with it (backlog L2859). */
+const { escapeMarkdown } =
+  jest.requireActual<typeof import('discord.js')>('discord.js');
+
 export const discordJsMock = {
+  escapeMarkdown,
   EmbedBuilder: MockEmbedBuilder,
   ButtonBuilder: MockButtonBuilder,
   ActionRowBuilder: MockActionRowBuilder,
