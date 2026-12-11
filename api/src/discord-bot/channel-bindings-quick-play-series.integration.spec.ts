@@ -193,6 +193,26 @@ describe('Quick Play Announcements — a series binding is never created as one 
     ).toEqual([]);
   });
 
+  // Codex P1: the refusal used to run AFTER cleanupSeriesBindings, so the
+  // series' existing text binding was deleted and the series left unbound.
+  it('bind() a series Quick Play row when the series already has a binding → 400, old binding kept', async () => {
+    const series = randomUUID();
+    const old = await insertBinding({
+      channelId: 'rok2450-old-text',
+      channelType: 'text',
+      bindingPurpose: 'game-announcements',
+      gameId: gameId(),
+      recurrenceGroupId: series,
+    });
+
+    const err: unknown = await bindQuickPlay(series).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(
+      await testApp.db.select().from(cb).where(eq(cb.id, old.id)),
+    ).toHaveLength(1);
+  });
+
   it('bind() a non-series Quick Play row → saved', async () => {
     const { binding } = await bindQuickPlay(null);
 
