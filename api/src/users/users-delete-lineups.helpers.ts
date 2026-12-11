@@ -6,10 +6,13 @@
  * `hub_forum_threads.lineup_id` / `.match_id` carry no FK, so the delete alone
  * leaves the lineup's and its scheduling polls' hub threads attached (and open)
  * forever. They are closed + detached first with the same writes the discussion
- * reconcilers use when a lineup or poll is gone. Cleanup of withdrawn data runs
+ * reconcilers use when a lineup or poll is gone. Their non-hub Discord
+ * planning posts (`event_planning_posts.subject_id`, no FK either) are retired
+ * in the same transaction (ROK-2454): `closes_at` = now, as for a deleted
+ * event, so the lock sweep closes them. Cleanup of withdrawn data runs
  * regardless of plugin activation.
  */
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../drizzle/schema';
 import { detachLineupThreads } from '../guilds/forum/subject-discussion/lineup-discussion.queries';
@@ -17,7 +20,38 @@ import { detachPollThreads } from '../guilds/forum/subject-discussion/poll-discu
 
 type Db = PostgresJsDatabase<typeof schema>;
 
-/** Close + detach the hub threads of the user's lineups and their polls. */
+/** Make the live planning posts of these lineups and polls due now. */
+async function retirePlanningPosts(
+  tx: Db,
+  lineupIds: number[],
+  matchIds: number[],
+  now: Date,
+): Promise<void> {
+  const p = schema.eventPlanningPosts;
+  const lineupPosts = and(
+    eq(p.subjectKind, 'lineup'),
+    inArray(p.subjectId, lineupIds),
+  );
+  const subjects =
+    matchIds.length === 0
+      ? lineupPosts
+      : or(
+          lineupPosts,
+          and(eq(p.subjectKind, 'poll'), inArray(p.subjectId, matchIds)),
+        );
+  await tx
+    .update(p)
+    .set({ closesAt: now })
+    .where(
+      and(
+        subjects,
+        isNull(p.discordDeletedAt),
+        or(isNull(p.closesAt), gt(p.closesAt, now)),
+      ),
+    );
+}
+
+/** Close + detach the hub threads and planning posts of the user's lineups and polls. */
 async function detachUserLineupThreads(tx: Db, userId: number): Promise<void> {
   const l = schema.communityLineups;
   const m = schema.communityLineupMatches;
@@ -34,6 +68,8 @@ async function detachUserLineupThreads(tx: Db, userId: number): Promise<void> {
   const now = new Date();
   for (const id of lineupIds) await detachLineupThreads(tx, id, now);
   for (const { id } of matches) await detachPollThreads(tx, id, now);
+  const matchIds = matches.map((r) => r.id);
+  await retirePlanningPosts(tx, lineupIds, matchIds, now);
 }
 
 /** Delete the lineups `userId` created. */
