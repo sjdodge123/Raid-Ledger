@@ -214,6 +214,20 @@ describe('GameServerCalendarService — provider timeout', () => {
     );
   });
 
+  it('aborts the signal it handed a provider that timed out (ROK-2630 backlog)', async () => {
+    jest.useFakeTimers();
+    const b = fakeProvider('fake-hang', [], never);
+    const { service } = build([b.provider]);
+    const pending = service.getStatuses();
+    const [call] = b.getStatuses.mock.calls;
+    if (!call) throw new Error('provider was never called');
+    const signal = call[1];
+    expect({ aborted: signal?.aborted }).toEqual({ aborted: false });
+    await jest.advanceTimersByTimeAsync(GAME_SERVER_PROVIDER_TIMEOUT_MS);
+    await pending;
+    expect({ aborted: signal?.aborted }).toEqual({ aborted: true });
+  });
+
   it('clears the timeout timer when a provider resolves in time', async () => {
     jest.useFakeTimers();
     const a = fakeProvider('fake-a', [windowItem()]);
@@ -262,12 +276,14 @@ describe('GameServerCalendarService — stamp, strip, filter, sort', () => {
       1,
       { from: new Date(FROM), to: new Date(TO) },
       [7, 3],
+      expect.any(AbortSignal),
     );
-    expect(a.getStatuses).toHaveBeenCalledWith([7, 3]);
+    expect(a.getStatuses).toHaveBeenCalledWith([7, 3], expect.any(AbortSignal));
     expect(a.getCalendarItems).toHaveBeenNthCalledWith(
       2,
       { from: new Date(FROM), to: new Date(TO) },
       undefined,
+      expect.any(AbortSignal),
     );
   });
 });

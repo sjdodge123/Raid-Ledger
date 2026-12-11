@@ -136,3 +136,21 @@ describe('PelicanGameServerProvider.getStatuses (ROK-1776)', () => {
     ]);
   });
 });
+
+describe('PelicanGameServerProvider — abort signal (ROK-2630 backlog)', () => {
+  it('stops before the server read once core has aborted the signal', async () => {
+    const { provider, listPollable } = build([], [pelicanRow(1)]);
+    const controller = new AbortController();
+    controller.abort();
+    const outcome = await provider
+      .getStatuses(undefined, controller.signal)
+      .then(
+        () => 'resolved',
+        () => 'rejected',
+      );
+    expect({ outcome, reads: listPollable.mock.calls.length }).toEqual({
+      outcome: 'rejected',
+      reads: 0,
+    });
+  });
+});
