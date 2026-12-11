@@ -21,11 +21,13 @@ import { SteamService } from './steam.service';
 import { SteamWishlistService } from './steam-wishlist.service';
 import { validateSteamReturnTo } from './steam-link-returnto.helpers';
 import { startSteamPostLinkSync } from './steam-link-autosync.helpers';
-import {
-  LinkNonceService,
-  LINK_REQUEST_EXPIRED_MESSAGE,
-} from '../auth/link-nonce.service';
+import { LinkNonceService } from '../auth/link-nonce.service';
 import { consumeBrowserBoundNonce } from '../auth/link-nonce-cookie.helpers';
+import {
+  LINK_ERROR_EXPIRED,
+  LINK_ERROR_NOT_CONFIGURED,
+  linkErrorQuery,
+} from '../auth/link-error-code.helpers';
 import {
   assertLinkStateBoundToBrowser,
   bindLinkStateToBrowser,
@@ -109,17 +111,15 @@ export class SteamAuthController {
     clientUrl: string,
     returnTo: string,
   ): void {
-    const msg = encodeURIComponent(
-      'Steam integration is not configured. Please ask an admin to set it up.',
+    res.redirect(
+      `${clientUrl}${returnTo}?steam=error&code=${LINK_ERROR_NOT_CONFIGURED}`,
     );
-    res.redirect(`${clientUrl}${returnTo}?steam=error&message=${msg}`);
   }
 
   /** Every GET-hop miss: one 302 to the integrations error landing (D7). */
   private redirectLinkExpired(res: Response, clientUrl: string): void {
-    const msg = encodeURIComponent(LINK_REQUEST_EXPIRED_MESSAGE);
     res.redirect(
-      `${clientUrl}/profile/integrations?steam=error&message=${msg}`,
+      `${clientUrl}/profile/integrations?steam=error&code=${LINK_ERROR_EXPIRED}`,
     );
   }
 
@@ -205,7 +205,7 @@ export class SteamAuthController {
     } catch (error) {
       this.logger.error('Steam link error:', error);
       res.redirect(
-        `${clientUrl}${returnTo}?steam=error&message=${encodeURIComponent(error instanceof Error ? error.message : 'Steam link failed')}`,
+        `${clientUrl}${returnTo}?steam=error&${linkErrorQuery(error instanceof Error ? error.message : '')}`,
       );
     }
   }

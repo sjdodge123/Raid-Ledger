@@ -32,11 +32,14 @@ import {
   issueDiscordRefreshCookie,
 } from './discord-auth.helpers';
 import { RefreshTokenService } from '../../auth/refresh/refresh-token.service';
-import {
-  LinkNonceService,
-  LINK_REQUEST_EXPIRED_MESSAGE,
-} from '../../auth/link-nonce.service';
+import { LinkNonceService } from '../../auth/link-nonce.service';
 import { consumeBrowserBoundNonce } from '../../auth/link-nonce-cookie.helpers';
+import {
+  LINK_ERROR_EXPIRED,
+  LINK_ERROR_NOT_CONFIGURED,
+  linkErrorQuery,
+} from '../../auth/link-error-code.helpers';
+import { DISCORD_LINK_ERROR_CODES } from './discord-link-conflict.helpers';
 import { bindLinkStateToBrowser } from '../../auth/link-state-cookie.helpers';
 import { verifyDiscordLinkState } from './discord-link-state.helpers';
 import { signBrowserBoundLoginState } from './discord-login-state.helpers';
@@ -209,7 +212,7 @@ export class DiscordAuthController {
     const oauthConfig = await this.settingsService.getDiscordOAuthConfig();
     if (!oauthConfig) {
       res.redirect(
-        `${clientUrl}/profile/integrations?linked=error&message=${encodeURIComponent('Discord OAuth is not configured. Please set it up in admin settings.')}`,
+        `${clientUrl}/profile/integrations?linked=error&code=${LINK_ERROR_NOT_CONFIGURED}`,
       );
       return;
     }
@@ -244,7 +247,7 @@ export class DiscordAuthController {
     );
     if (!claims) {
       res.redirect(
-        `${clientUrl}/profile/integrations?linked=error&message=${encodeURIComponent(LINK_REQUEST_EXPIRED_MESSAGE)}`,
+        `${clientUrl}/profile/integrations?linked=error&code=${LINK_ERROR_EXPIRED}`,
       );
       return;
     }
@@ -290,9 +293,9 @@ export class DiscordAuthController {
       res.redirect(`${clientUrl}/profile/integrations?linked=success`);
     } catch (error) {
       this.logger.error('Discord link error:', error);
-      const msg = error instanceof Error ? error.message : 'Link failed';
+      const msg = error instanceof Error ? error.message : '';
       res.redirect(
-        `${clientUrl}/profile/integrations?linked=error&message=${encodeURIComponent(msg)}`,
+        `${clientUrl}/profile/integrations?linked=error&${linkErrorQuery(msg, DISCORD_LINK_ERROR_CODES)}`,
       );
     }
   }
