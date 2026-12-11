@@ -396,6 +396,7 @@ describe('ROK-2420 avatar proxy sig is filtered on every web surface', () => {
                     span_id: 'a',
                     trace_id: 'b',
                     start_timestamp: 0,
+                    status: 'ok',
                     description: AVATAR,
                     op: 'resource.img',
                     data: { 'http.url': AVATAR },

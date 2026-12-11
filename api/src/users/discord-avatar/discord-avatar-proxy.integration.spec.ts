@@ -33,7 +33,9 @@ let request: jest.SpyInstance<Promise<Response>, [URL, RequestInit]>;
 let png: Buffer;
 
 const pngResponse = () =>
-  new Response(png, { headers: { 'content-type': 'image/png', etag: 'x' } });
+  new Response(new Uint8Array(png), {
+    headers: { 'content-type': 'image/png', etag: 'x' },
+  });
 
 async function makeUser(
   discordId: string,
@@ -191,7 +193,10 @@ describe('GET /discord-avatars (ROK-2420 D5)', () => {
     ],
     [
       'a disallowed content-type',
-      () => new Response(png, { headers: { 'content-type': 'text/html' } }),
+      () =>
+        new Response(new Uint8Array(png), {
+          headers: { 'content-type': 'text/html' },
+        }),
     ],
   ])('AC4: upstream %s → empty 502, nothing cached', async (_n, make) => {
     request.mockImplementation(() => Promise.resolve(make()));

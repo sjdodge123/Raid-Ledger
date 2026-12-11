@@ -23,7 +23,9 @@ let redis: ReturnType<typeof createRedisMock>['client'];
 let loader: CachedDiscordAvatarImageLoader;
 
 const image = async (type = 'image/png') =>
-  new Response(await solidPng(128, 128), { headers: { 'content-type': type } });
+  new Response(new Uint8Array(await solidPng(128, 128)), {
+    headers: { 'content-type': type },
+  });
 
 beforeEach(() => {
   request = jest.fn();
