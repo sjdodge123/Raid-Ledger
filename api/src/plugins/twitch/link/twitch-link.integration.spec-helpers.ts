@@ -51,8 +51,9 @@ export const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 /** The exact landing URLs of the interface table. */
 export const successLanding = (): string =>
   `${CLIENT_URL}${LANDING_PATH}?linked=success&provider=twitch${LANDING_HASH}`;
-export const errorLanding = (message: string): string =>
-  `${CLIENT_URL}${LANDING_PATH}?linked=error&provider=twitch&message=${encodeURIComponent(message)}${LANDING_HASH}`;
+/** ROK-2448: the landing carries a short code, never the refusal text. */
+export const errorLanding = (code: string): string =>
+  `${CLIENT_URL}${LANDING_PATH}?linked=error&provider=twitch&code=${code}${LANDING_HASH}`;
 
 function rawCookies(res: TestResponse): string[] {
   const raw: unknown = res.headers['set-cookie'];
@@ -346,7 +347,7 @@ export interface Landed {
   status: number;
   location: string;
   linked: string | null;
-  message: string | null;
+  code: string | null;
 }
 
 /** Hit the callback (optional Cookie header) and read where it lands. */
@@ -363,7 +364,7 @@ export async function land(
     status: res.status,
     location,
     linked: parsed?.searchParams.get('linked') ?? null,
-    message: parsed?.searchParams.get('message') ?? null,
+    code: parsed?.searchParams.get('code') ?? null,
   };
 }
 

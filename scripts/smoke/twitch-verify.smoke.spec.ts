@@ -205,8 +205,8 @@ test.describe('Twitch verification on /profile/integrations', () => {
             await resetVerification(member);
             await stubAvailable(page);
             await signInOnboardedMember(page, member.userId);
-            const message = encodeURIComponent(TWITCH_LINK_TAKEN_MESSAGE);
-            await page.goto(`/profile/integrations?linked=error&provider=twitch&message=${message}#streaming-links`);
+            // ROK-2448: the landing carries a code; the web maps it to the fixed copy.
+            await page.goto('/profile/integrations?linked=error&provider=twitch&code=twitch_taken#streaming-links');
 
             const toast = page.locator('[data-sonner-toast][data-type="error"]').filter({ hasText: TWITCH_LINK_TAKEN_MESSAGE });
             await expect(toast).toBeVisible({ timeout: 15_000 });

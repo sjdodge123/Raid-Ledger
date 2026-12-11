@@ -7,10 +7,7 @@
 import { Logger, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Request, Response } from 'express';
-import {
-  LINK_REQUEST_EXPIRED_MESSAGE,
-  LinkNonceService,
-} from '../../../auth/link-nonce.service';
+import { LinkNonceService } from '../../../auth/link-nonce.service';
 import { TwitchLinkController } from './twitch-link.controller';
 import { TwitchLinkService } from './twitch-link.service';
 
@@ -89,7 +86,7 @@ describe('TwitchLinkController (ROK-2416)', () => {
     expect(consume).not.toHaveBeenCalled();
     expect(res.redirect).toHaveBeenCalledTimes(1);
     expect(String(jest.mocked(res.redirect).mock.calls[0]?.[0])).toContain(
-      encodeURIComponent(LINK_REQUEST_EXPIRED_MESSAGE),
+      'code=link_expired',
     );
     expect(logSpy).toHaveBeenCalledWith('twitch-link refused reason=nonce');
   });

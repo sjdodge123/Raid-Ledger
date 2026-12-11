@@ -28,7 +28,7 @@ const STEAM_ID = '76561198000000077';
 const CLAIMED = `https://steamcommunity.com/openid/id/${STEAM_ID}`;
 const SIGNED =
   'signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle';
-const FAILED = 'steam=error&message=Steam%20verification%20failed';
+const FAILED = 'steam=error&code=link_failed'; // ROK-2448
 
 let testApp: TestApp;
 let token: string;

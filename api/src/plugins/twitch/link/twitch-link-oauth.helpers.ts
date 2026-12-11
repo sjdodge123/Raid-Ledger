@@ -8,6 +8,11 @@
 import { randomBytes } from 'node:crypto';
 import type { JwtService } from '@nestjs/jwt';
 import {
+  TWITCH_LINK_CANCELLED_MESSAGE,
+  TWITCH_LINK_TAKEN_MESSAGE,
+} from '@raid-ledger/contract';
+import { linkErrorQuery } from '../../../auth/link-error-code.helpers';
+import {
   signPurposeJwt,
   verifyPurposeJwt,
 } from '../../../auth/purpose-jwt.helpers';
@@ -107,13 +112,19 @@ export function verifyTwitchLinkState(
   return { r, n, uid };
 }
 
-/** Success / error landing on the profile's Streaming card. */
+/** ROK-2448: refusal message → landing code; anything else is `link_failed`. */
+const TWITCH_LINK_ERROR_CODES: ReadonlyMap<string, string> = new Map([
+  [TWITCH_LINK_TAKEN_MESSAGE, 'twitch_taken'],
+  [TWITCH_LINK_CANCELLED_MESSAGE, 'twitch_cancelled'],
+]);
+
+/** Success / error landing on the profile's Streaming card (`&code=`, never text). */
 export function twitchLinkResultUrl(clientUrl: string, error?: string): string {
   const base = clientUrl.replace(/\/+$/, '');
   const q =
     error === undefined
       ? 'linked=success&provider=twitch'
-      : `linked=error&provider=twitch&message=${encodeURIComponent(error)}`;
+      : `linked=error&provider=twitch&${linkErrorQuery(error, TWITCH_LINK_ERROR_CODES)}`;
   return `${base}${TWITCH_LINK_RESULT_PATH}?${q}${TWITCH_LINK_RESULT_HASH}`;
 }
 

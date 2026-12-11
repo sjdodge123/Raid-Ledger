@@ -21,7 +21,6 @@ import { LinkNonceService } from '../../auth/link-nonce.service';
 
 const SECRET = 'test-secret';
 const CLIENT_URL = 'https://raid.test';
-const LINK_EXPIRED_COPY = 'Link request expired. Please try again.';
 
 interface Mocks {
   consume: jest.Mock;
@@ -73,7 +72,7 @@ function reqWith(cookies?: Record<string, string>): Request {
 
 /** The browser that started the link: holds the cookie for 'good-nonce'. */
 const req = reqWith({ rl_link_discord: sha256('good-nonce') });
-const EXPIRED_LANDING = `${CLIENT_URL}/profile/integrations?linked=error&message=${encodeURIComponent(LINK_EXPIRED_COPY)}`;
+const EXPIRED_LANDING = `${CLIENT_URL}/profile/integrations?linked=error&code=link_expired`;
 
 function redirectedTo(res: Response): string {
   const calls = (res.redirect as jest.Mock).mock.calls as string[][];
@@ -112,6 +111,18 @@ describe('DiscordAuthController — GET /auth/discord/link?nonce= (ROK-1630)', (
       new Logger('test'),
     );
     expect(state).toMatchObject({ userId: 7, action: 'link' });
+  });
+
+  it('Discord OAuth not configured lands as discord_not_configured (ROK-2448)', async () => {
+    m.consume.mockResolvedValue({ userId: 7 });
+    m.getDiscordOAuthConfig.mockResolvedValue(null);
+    const res = mockRes();
+
+    await ctrl.discordLink('good-nonce', req, res);
+
+    expect(redirectedTo(res)).toBe(
+      `${CLIENT_URL}/profile/integrations?linked=error&code=discord_not_configured`,
+    );
   });
 
   it.each([
