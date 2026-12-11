@@ -44,6 +44,7 @@ export class PluginAdapterStore {
     adapter: unknown,
     opts?: AdapterRegistrationOptions,
   ): void {
+    if (this.parkIfOwnerInactive(point, key, adapter, opts)) return;
     let keyMap = this.adapters.get(point);
     if (!keyMap) {
       keyMap = new Map<string, unknown>();
@@ -166,6 +167,26 @@ export class PluginAdapterStore {
     }
     if (this.adapters.get(entry.point)?.has(entry.key)) return;
     this.registerAdapter(entry.point, entry.key, entry.adapter);
+  }
+
+  /**
+   * An inactive owner's single adapter lands suspended without ever touching
+   * the slot, so a live adapter already there keeps serving. Writing the slot
+   * first and suspending after would evict the live one and leave it empty.
+   */
+  private parkIfOwnerInactive(
+    point: string,
+    key: string,
+    adapter: unknown,
+    opts: AdapterRegistrationOptions | undefined,
+  ): boolean {
+    const owner = opts?.ownerPluginId;
+    if (owner === undefined || this.isOwnerActive(owner)) return false;
+    this.owners.set(adapter, owner);
+    this.suspendAdaptersOwnedBy(owner);
+    const parked: SuspendedEntry = { multi: false, point, key, adapter };
+    this.suspended.set(owner, [...(this.suspended.get(owner) ?? []), parked]);
+    return true;
   }
 
   private recordOwner(

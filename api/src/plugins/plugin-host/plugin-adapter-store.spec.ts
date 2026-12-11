@@ -199,3 +199,37 @@ describe('PluginAdapterStore — findSuspendedOwner() (ROK-1819)', () => {
     expect(store.findSuspendedOwner(PARSER, 'valheim')).toBeUndefined();
   });
 });
+
+describe('PluginAdapterStore — inactive owner vs a live single slot (ROK-2662 backlog)', () => {
+  const SLOT_POINT = 'character-identity';
+
+  it("parks the inactive owner's adapter and keeps the live one in the slot", () => {
+    const active = new Set(['live-plugin']);
+    store = new PluginAdapterStore((id) => active.has(id));
+    const live = { id: 'live' };
+    const parked = { id: 'parked' };
+    store.registerAdapter(SLOT_POINT, 'wow', live, {
+      ownerPluginId: 'live-plugin',
+    });
+    store.registerAdapter(SLOT_POINT, 'wow', parked, {
+      ownerPluginId: 'off-plugin',
+    });
+    expect({
+      inSlot: store.getAdapter(SLOT_POINT, 'wow'),
+      suspendedOwner: store.findSuspendedOwner(SLOT_POINT, 'wow'),
+    }).toEqual({ inSlot: live, suspendedOwner: 'off-plugin' });
+  });
+
+  it('restores the parked adapter into an empty slot once its owner activates', () => {
+    const active = new Set<string>();
+    store = new PluginAdapterStore((id) => active.has(id));
+    const parked = { id: 'parked' };
+    store.registerAdapter(SLOT_POINT, 'wow', parked, {
+      ownerPluginId: 'off-plugin',
+    });
+    expect(store.getAdapter(SLOT_POINT, 'wow')).toBeUndefined();
+    active.add('off-plugin');
+    store.restoreActiveOwners();
+    expect(store.getAdapter(SLOT_POINT, 'wow')).toBe(parked);
+  });
+});
