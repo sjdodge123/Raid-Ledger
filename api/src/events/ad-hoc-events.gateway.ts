@@ -17,6 +17,11 @@ import {
 import { Server, Socket } from 'socket.io';
 import type { AdHocParticipantDto } from '@raid-ledger/contract';
 import { toViewerParticipants } from './ad-hoc-roster-projection.helpers';
+import {
+  isSubscribableEvent,
+  parseSubscribeEventId,
+  PendingSubscribes,
+} from './ad-hoc-subscribe.helpers';
 
 /**
  * WebSocket gateway for real-time ad-hoc event updates (ROK-293).
@@ -36,6 +41,7 @@ import { toViewerParticipants } from './ad-hoc-roster-projection.helpers';
 @WebSocketGateway({ namespace: '/ad-hoc' })
 export class AdHocEventsGateway implements OnGatewayInit, OnGatewayDisconnect {
   private readonly logger = new Logger(AdHocEventsGateway.name);
+  private readonly pending = new PendingSubscribes();
 
   constructor(
     @Inject(JwtService) private readonly jwtService: JwtService,
@@ -65,35 +71,55 @@ export class AdHocEventsGateway implements OnGatewayInit, OnGatewayDisconnect {
   }
 
   /**
-   * Client subscribes to updates for a specific event.
+   * Client subscribes to updates for a specific event. ROK-2449: the join
+   * runs the REST event read's check first (`ad-hoc-subscribe.helpers.ts`);
+   * a malformed, unknown or unreadable id is ignored the same way, so a
+   * refusal is no existence oracle. The join waits on that lookup, so it is
+   * dropped when the socket disconnected, or unsubscribed from (or
+   * re-subscribed to) the same event, while the lookup ran.
    */
   @SubscribeMessage('subscribe')
-  handleSubscribe(
+  async handleSubscribe(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { eventId: number },
-  ): void {
-    const room = `event:${data.eventId}`;
-    void client.join(room);
-    this.logger.debug(
-      `Client ${client.id} subscribed to event ${data.eventId}`,
-    );
+    @MessageBody() data: unknown,
+  ): Promise<void> {
+    const eventId = parseSubscribeEventId(data);
+    if (eventId === null) return this.refuseSubscribe(client);
+    const token = this.pending.start(client, eventId);
+    const allowed = await isSubscribableEvent(this.db, eventId, this.logger);
+    const current = this.pending.settle(client, eventId, token);
+    if (!allowed) return this.refuseSubscribe(client);
+    if (!current || !client.connected) {
+      this.logger.debug(`Client ${client.id} subscribe superseded`);
+      return;
+    }
+    await client.join(`event:${eventId}`);
+    this.logger.debug(`Client ${client.id} subscribed to event ${eventId}`);
+  }
+
+  private refuseSubscribe(client: Socket): void {
+    this.logger.debug(`Client ${client.id} subscribe refused`);
   }
 
   /**
-   * Client unsubscribes from event updates.
+   * Client unsubscribes from event updates; also cancels a subscribe to the
+   * same event whose lookup is still running.
    */
   @SubscribeMessage('unsubscribe')
   handleUnsubscribe(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { eventId: number },
+    @MessageBody() data: unknown,
   ): void {
-    const room = `event:${data.eventId}`;
-    void client.leave(room);
+    const eventId = parseSubscribeEventId(data);
+    if (eventId === null) return;
+    this.pending.cancel(client, eventId);
+    void client.leave(`event:${eventId}`);
   }
 
   /**
    * Emit a roster update to all clients watching a specific event.
-   * ROK-2323: any signed-in socket may join the room, so the broadcast is
+   * ROK-2323: any signed-in socket may join the room of an existing event
+   * (ROK-2449 — the same rule as `GET /events/:id`), so the broadcast is
    * always the viewer projection (no Discord / Steam / platform ids). The
    * web refetches the REST roster on this event for its per-viewer detail.
    */
