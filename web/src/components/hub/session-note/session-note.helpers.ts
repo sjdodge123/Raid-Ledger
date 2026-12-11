@@ -9,6 +9,7 @@ import {
 import { formatEventTime } from '../../../lib/event-utils';
 import { moveRow } from '../move-row';
 import { syncedAgo } from '../../../lib/synced-ago';
+import { personName } from '../forum/forum-byline';
 
 /**
  * "Session 14 · Thu, Oct 29, 8:00 PM EDT" — the pinned event a self-clearing note names, in the
@@ -23,7 +24,7 @@ export const PENDING_CLEAR_AFTER_COPY = 'Clears after the next event';
 
 /** "Edited by Mira · 2 h ago" (ruling 1: ticks do not bump it). Display-only — never feeds `baseUpdatedAt`. */
 export function editedByLine(note: Pick<HubSessionNote, 'updatedAt' | 'updatedBy'>, now: number = Date.now()): string {
-    const who = note.updatedBy?.displayName ?? 'A former member';
+    const who = personName(note.updatedBy, 'A former member');
     return `Edited by ${who} · ${syncedAgo(note.updatedAt, now)}`;
 }
 
