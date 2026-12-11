@@ -238,3 +238,68 @@ describe('Regression: backlog 2818 — resolveWeekStart year bounds', () => {
     expect(() => resolveWeekStart('not-a-date')).toThrow(BadRequestException);
   });
 });
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * Emulate a server whose local clock is UTC+`hours` (fixed, no DST): the
+ * local getters/setters the old code used read and write that zone, so the
+ * case fails on a UTC CI host too. `process.env.TZ` cannot do it — jest hands
+ * the spec a copy of `process.env`, so assigning it never reaches Node.
+ */
+function emulateServerZone(hours: number): void {
+  const shift = hours * HOUR_MS;
+  const local = (d: Date) => new Date(d.getTime() + shift);
+  jest.spyOn(Date.prototype, 'getDay').mockImplementation(function (
+    this: Date,
+  ) {
+    return local(this).getUTCDay();
+  });
+  jest.spyOn(Date.prototype, 'getDate').mockImplementation(function (
+    this: Date,
+  ) {
+    return local(this).getUTCDate();
+  });
+  jest.spyOn(Date.prototype, 'setDate').mockImplementation(function (
+    this: Date,
+    date: number,
+  ) {
+    const l = local(this);
+    l.setUTCDate(date);
+    return this.setTime(l.getTime() - shift);
+  });
+  jest.spyOn(Date.prototype, 'setHours').mockImplementation(function (
+    this: Date,
+    h: number,
+    m?: number,
+    s?: number,
+    ms?: number,
+  ) {
+    const l = local(this);
+    l.setUTCHours(h, m ?? l.getUTCMinutes(), s ?? l.getUTCSeconds(), ms ?? 0);
+    return this.setTime(l.getTime() - shift);
+  });
+}
+
+describe('Regression: backlog 2625 — default week start is UTC, not server-local', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  // Sunday 02:00Z is still Saturday 22:00 in New York: a server-local
+  // computation lands on the PREVIOUS local Sunday (2026-10-04T04:00Z).
+  it('a UTC-4 server early on Sunday UTC → that Sunday 00:00Z', () => {
+    jest.useFakeTimers({ now: new Date('2026-10-11T02:00:00.000Z') });
+    emulateServerZone(-4);
+    expect(resolveWeekStart().toISOString()).toBe('2026-10-11T00:00:00.000Z');
+  });
+
+  // Wednesday 20:00Z is Thursday 05:00 in Tokyo; local Sunday 00:00 there is
+  // 2026-10-10T15:00Z.
+  it('a UTC+9 server mid-week → the Sunday 00:00Z before it', () => {
+    jest.useFakeTimers({ now: new Date('2026-10-14T20:00:00.000Z') });
+    emulateServerZone(9);
+    expect(resolveWeekStart().toISOString()).toBe('2026-10-11T00:00:00.000Z');
+  });
+});
