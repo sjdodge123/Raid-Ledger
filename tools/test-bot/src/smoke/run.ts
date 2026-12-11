@@ -64,6 +64,7 @@ import { quickPlayAnnouncementsTests } from "./tests/quick-play-announcements.te
 import { quickPlayOnePerGameTests } from "./tests/quick-play-one-per-game.test.js";
 import { bindQuickPlayTests } from "./tests/bind-quick-play.test.js";
 import { bindEventHiddenGameTests } from "./tests/bind-event-hidden-game.test.js";
+import { eventCreateHiddenGameTests } from "./tests/event-create-hidden-game.test.js";
 import { ephemeralVoiceTests } from "./tests/ephemeral-voice.test.js";
 import { ephemeralVoicePlannedTests } from "./tests/ephemeral-voice-planned.test.js";
 import { ephemeralVoiceRescheduleTests } from "./tests/ephemeral-voice-reschedule.test.js";
@@ -242,6 +243,7 @@ function collectTests(filterCat?: string): SmokeTest[] {
     ...quickPlayOnePerGameTests,
     ...bindQuickPlayTests,
     ...bindEventHiddenGameTests,
+    ...eventCreateHiddenGameTests,
     ...ephemeralVoiceTests,
     ...ephemeralVoicePlannedTests,
     ...ephemeralVoiceRescheduleTests,
