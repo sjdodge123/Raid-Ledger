@@ -7,24 +7,24 @@ import {
 const at = (iso: string) => new Date(iso);
 const epoch = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
+const original = process.env.JWT_SECRET;
+beforeEach(() => {
+  process.env.JWT_SECRET = 'unit-test-secret-for-avatar-signing';
+});
+afterAll(() => {
+  if (original === undefined) delete process.env.JWT_SECRET;
+  else process.env.JWT_SECRET = original;
+});
+
+const mintedAt = at('2026-12-11T10:00:00Z');
+const scope = (e = avatarUrlExpiry(mintedAt)) => ({
+  kind: 'u',
+  key: '42',
+  ver: 'abcdef012345',
+  e,
+});
+
 describe('discord avatar signer (ROK-2420 W1)', () => {
-  const original = process.env.JWT_SECRET;
-  beforeEach(() => {
-    process.env.JWT_SECRET = 'unit-test-secret-for-avatar-signing';
-  });
-  afterAll(() => {
-    if (original === undefined) delete process.env.JWT_SECRET;
-    else process.env.JWT_SECRET = original;
-  });
-
-  const mintedAt = at('2026-12-11T10:00:00Z');
-  const scope = (e = avatarUrlExpiry(mintedAt)) => ({
-    kind: 'u',
-    key: '42',
-    ver: 'abcdef012345',
-    e,
-  });
-
   describe('avatarUrlExpiry', () => {
     it.each([
       ['2026-12-11T00:00:00Z'],
@@ -47,7 +47,9 @@ describe('discord avatar signer (ROK-2420 W1)', () => {
       true,
     );
   });
+});
 
+describe('discord avatar signer rejections (ROK-2420 W1)', () => {
   it('rejects the URL once its expiry has passed', () => {
     const s = scope();
     const expired = at('2026-12-13T00:00:00Z');
@@ -65,9 +67,9 @@ describe('discord avatar signer (ROK-2420 W1)', () => {
     ['ver', { ver: 'abcdef012346' }],
   ])('rejects a signature reused with another %s', (_label, change) => {
     const sig = signAvatarScope(scope());
-    expect(verifyAvatarSignature({ ...scope(), ...change }, sig, mintedAt)).toBe(
-      false,
-    );
+    expect(
+      verifyAvatarSignature({ ...scope(), ...change }, sig, mintedAt),
+    ).toBe(false);
   });
 
   it('rejects a signature minted under another JWT_SECRET', () => {

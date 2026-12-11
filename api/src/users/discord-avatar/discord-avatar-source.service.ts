@@ -36,7 +36,9 @@ export class DiscordAvatarSourceService {
     key: string,
   ): Promise<DiscordAvatarSource | null> {
     const pair =
-      kind === 'u' ? await this.userPair(Number(key)) : await this.refs.get(key);
+      kind === 'u'
+        ? await this.userPair(Number(key))
+        : await this.refs.get(key);
     if (!pair) return null;
     return { ...pair, ver: avatarVersion(pair.hash) };
   }

@@ -19,11 +19,11 @@ function parsePath(path: string) {
   return { route, kind, key, ver, q: url.searchParams };
 }
 
-describe('discord avatar URL builder (ROK-2420 D1)', () => {
-  beforeEach(() => {
-    process.env.JWT_SECRET = 'unit-test-secret-for-avatar-signing';
-  });
+beforeEach(() => {
+  process.env.JWT_SECRET = 'unit-test-secret-for-avatar-signing';
+});
 
+describe('discord avatar URL builder (ROK-2420 D1)', () => {
   describe('memberDiscordAvatarUrl', () => {
     const row = { id: 42, discordId: SNOWFLAKE, avatar: HASH };
 
@@ -33,13 +33,24 @@ describe('discord avatar URL builder (ROK-2420 D1)', () => {
       expect(path).not.toContain(SNOWFLAKE);
       expect(path).not.toContain(HASH);
       const p = parsePath(path ?? '');
-      expect(p).toMatchObject({ route: 'discord-avatars', kind: 'u', key: '42' });
+      expect(p).toMatchObject({
+        route: 'discord-avatars',
+        kind: 'u',
+        key: '42',
+      });
       expect(p.ver).toBe(
         createHash('sha256').update(HASH).digest('hex').slice(0, 12),
       );
       expect(p.q.get('size')).toBe('32');
-      const scope = { kind: 'u', key: '42', ver: p.ver ?? '', e: Number(p.q.get('e')) };
-      expect(verifyAvatarSignature(scope, p.q.get('sig') ?? '', now)).toBe(true);
+      const scope = {
+        kind: 'u',
+        key: '42',
+        ver: p.ver ?? '',
+        e: Number(p.q.get('e')),
+      };
+      expect(verifyAvatarSignature(scope, p.q.get('sig') ?? '', now)).toBe(
+        true,
+      );
     });
 
     it('is identical for every mint on the same UTC day (browser cache)', () => {
@@ -60,7 +71,9 @@ describe('discord avatar URL builder (ROK-2420 D1)', () => {
       expect(memberDiscordAvatarUrl({ ...row, ...change }, { now })).toBeNull();
     });
   });
+});
 
+describe('discord avatar URL helpers (ROK-2420 D1)', () => {
   it('builds the upstream URL on the constant Discord CDN host, png only', () => {
     expect(discordCdnAvatarUrl({ discordId: SNOWFLAKE, hash: HASH }, 128)).toBe(
       `https://cdn.discordapp.com/avatars/${SNOWFLAKE}/${HASH}.png?size=128`,

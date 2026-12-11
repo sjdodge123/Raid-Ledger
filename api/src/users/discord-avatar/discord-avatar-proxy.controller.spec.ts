@@ -5,7 +5,6 @@ import {
   DiscordAvatarProxyController,
 } from './discord-avatar-proxy.controller';
 import type { DiscordAvatarSourceService } from './discord-avatar-source.service';
-import type { DiscordAvatarImageLoader } from './discord-avatar-image.loader';
 import { avatarVersion, signedAvatarPath } from './discord-avatar.url';
 
 const SNOWFLAKE = '123456789012345678';
@@ -65,27 +64,29 @@ function minted(kind: 'u' | 'r', key: string, now = new Date()): Call {
   };
 }
 
+let resolve: jest.Mock;
+let load: jest.Mock;
+let controller: DiscordAvatarProxyController;
+
+beforeEach(() => {
+  process.env.JWT_SECRET = 'unit-test-secret-for-avatar-signing';
+  resolve = jest
+    .fn()
+    .mockResolvedValue({ discordId: SNOWFLAKE, hash: HASH, ver: VER });
+  load = jest.fn().mockResolvedValue(WEBP);
+  controller = new DiscordAvatarProxyController(
+    { resolve } as unknown as DiscordAvatarSourceService,
+    { load },
+  );
+});
+
+async function call(c: Call): Promise<Sent> {
+  const { res, sent } = fakeRes();
+  await controller.avatar(c.kind, c.key, c.ver, c.size, c.e, c.sig, res);
+  return sent;
+}
+
 describe('DiscordAvatarProxyController (ROK-2420 D1)', () => {
-  let resolve: jest.Mock;
-  let load: jest.Mock;
-  let controller: DiscordAvatarProxyController;
-
-  beforeEach(() => {
-    process.env.JWT_SECRET = 'unit-test-secret-for-avatar-signing';
-    resolve = jest.fn().mockResolvedValue({ discordId: SNOWFLAKE, hash: HASH, ver: VER });
-    load = jest.fn().mockResolvedValue(WEBP);
-    controller = new DiscordAvatarProxyController(
-      { resolve } as unknown as DiscordAvatarSourceService,
-      { load } as DiscordAvatarImageLoader,
-    );
-  });
-
-  async function call(c: Call): Promise<Sent> {
-    const { res, sent } = fakeRes();
-    await controller.avatar(c.kind, c.key, c.ver, c.size, c.e, c.sig, res);
-    return sent;
-  }
-
   it('serves webp bytes, immutable, with no upstream-revealing header', async () => {
     const sent = await call(minted('u', '42'));
     expect(sent.status).toBe(200);
@@ -111,49 +112,93 @@ describe('DiscordAvatarProxyController (ROK-2420 D1)', () => {
 
   it('serves the current image for a stale ver with a short, non-immutable max-age', async () => {
     const newHash = 'fedcba9876543210fedcba9876543210';
-    resolve.mockResolvedValue({ discordId: SNOWFLAKE, hash: newHash, ver: avatarVersion(newHash) });
+    resolve.mockResolvedValue({
+      discordId: SNOWFLAKE,
+      hash: newHash,
+      ver: avatarVersion(newHash),
+    });
     const sent = await call(minted('u', '42'));
     expect(sent.status).toBe(200);
     expect(sent.headers['Cache-Control']).toBe(AVATAR_CACHE_STALE_VER);
-    expect(load).toHaveBeenCalledWith(expect.objectContaining({ ver: avatarVersion(newHash) }));
+    expect(load).toHaveBeenCalledWith(
+      expect.objectContaining({ ver: avatarVersion(newHash) }),
+    );
   });
+});
 
+describe('DiscordAvatarProxyController refusals (ROK-2420 D5 AC2)', () => {
   const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000 - 1000);
   const refusedBeforeIo: [string, () => Call][] = [
-    ['a tampered signature', () => ({ ...minted('u', '42'), sig: 'A'.repeat(43) })],
+    [
+      'a tampered signature',
+      () => ({ ...minted('u', '42'), sig: 'A'.repeat(43) }),
+    ],
     ['a missing signature', () => ({ ...minted('u', '42'), sig: undefined })],
-    ['a repeated sig param', () => { const m = minted('u', '42'); return { ...m, sig: [String(m.sig), String(m.sig)] }; }],
+    [
+      'a repeated sig param',
+      () => {
+        const m = minted('u', '42');
+        return { ...m, sig: [String(m.sig), String(m.sig)] };
+      },
+    ],
     ['an expired signature', () => minted('u', '42', twoDaysAgo)],
-    ['another user id under the same signature', () => ({ ...minted('u', '42'), key: '43' })],
+    [
+      'another user id under the same signature',
+      () => ({ ...minted('u', '42'), key: '43' }),
+    ],
     ['an unknown kind', () => ({ ...minted('u', '42'), kind: 'signup' })],
     ['a malformed user id', () => ({ ...minted('u', '42'), key: '42abc' })],
     ['a malformed ver', () => ({ ...minted('u', '42'), ver: 'XYZ' })],
     ['a malformed expiry', () => ({ ...minted('u', '42'), e: '12' })],
   ];
 
-  it.each(refusedBeforeIo)('answers %s with the same empty no-store 404, before any lookup', async (_l, make) => {
-    const sent = await call(make());
-    expect(sent).toEqual({ status: 404, headers: { 'Cache-Control': 'no-store' }, body: undefined });
-    expect(resolve).not.toHaveBeenCalled();
-    expect(load).not.toHaveBeenCalled();
-  });
+  it.each(refusedBeforeIo)(
+    'answers %s with the same empty no-store 404, before any lookup',
+    async (_l, make) => {
+      const sent = await call(make());
+      expect(sent).toEqual({
+        status: 404,
+        headers: { 'Cache-Control': 'no-store' },
+        body: undefined,
+      });
+      expect(resolve).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+    },
+  );
+});
 
+describe('DiscordAvatarProxyController refusals after the signature (ROK-2420 D5 AC2)', () => {
   it('answers an unknown user with the same empty 404 as a bad signature', async () => {
     resolve.mockResolvedValue(null);
     const sent = await call(minted('u', '42'));
-    expect(sent).toEqual({ status: 404, headers: { 'Cache-Control': 'no-store' }, body: undefined });
+    expect(sent).toEqual({
+      status: 404,
+      headers: { 'Cache-Control': 'no-store' },
+      body: undefined,
+    });
     expect(load).not.toHaveBeenCalled();
   });
 
   it('answers an unavailable image with an empty 404', async () => {
     load.mockResolvedValue(null);
     const sent = await call(minted('r', 'A'.repeat(22)));
-    expect(sent).toEqual({ status: 404, headers: { 'Cache-Control': 'no-store' }, body: undefined });
+    expect(sent).toEqual({
+      status: 404,
+      headers: { 'Cache-Control': 'no-store' },
+      body: undefined,
+    });
   });
 
-  it.each([['100'], ['0'], [['64', '64']]])('refuses size %p with an empty 400 before any lookup', async (size) => {
-    const sent = await call({ ...minted('u', '42'), size });
-    expect(sent).toEqual({ status: 400, headers: { 'Cache-Control': 'no-store' }, body: undefined });
-    expect(resolve).not.toHaveBeenCalled();
-  });
+  it.each([['100'], ['0'], [['64', '64']]])(
+    'refuses size %p with an empty 400 before any lookup',
+    async (size) => {
+      const sent = await call({ ...minted('u', '42'), size });
+      expect(sent).toEqual({
+        status: 400,
+        headers: { 'Cache-Control': 'no-store' },
+        body: undefined,
+      });
+      expect(resolve).not.toHaveBeenCalled();
+    },
+  );
 });

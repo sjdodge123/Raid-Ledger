@@ -46,8 +46,7 @@ function nowSeconds(now: Date): number {
 
 /** End of the next UTC day (= start of the day after tomorrow), epoch seconds. */
 export function avatarUrlExpiry(now: Date): number {
-  const startOfToday =
-    Math.floor(nowSeconds(now) / DAY_SECONDS) * DAY_SECONDS;
+  const startOfToday = Math.floor(nowSeconds(now) / DAY_SECONDS) * DAY_SECONDS;
   return startOfToday + 2 * DAY_SECONDS;
 }
 

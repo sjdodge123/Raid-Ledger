@@ -49,6 +49,24 @@ function refuse(res: Response, status: 400 | 404): void {
   res.status(status).set('Cache-Control', 'no-store').end();
 }
 
+/** `size` query → enumerated size; a repeated or unknown value → null. */
+function sizeOf(raw: QueryValue) {
+  const value = single(raw);
+  return value === null ? null : parseAvatarSize(value);
+}
+
+/** 200 with our own headers only — nothing from upstream is forwarded. */
+function serve(res: Response, bytes: Buffer, currentVer: boolean): void {
+  res.status(200).set({
+    'Content-Type': 'image/webp',
+    'Content-Length': String(bytes.length),
+    'Cache-Control': currentVer
+      ? AVATAR_CACHE_IMMUTABLE
+      : AVATAR_CACHE_STALE_VER,
+  });
+  res.end(bytes);
+}
+
 /**
  * ROK-2420 D1 — `GET /discord-avatars/:kind/:key/:ver?size&e&sig`.
  * Public on purpose (an `<img>` cannot send the bearer token): the HMAC
@@ -75,8 +93,7 @@ export class DiscordAvatarProxyController {
     @Query('sig') sigRaw: QueryValue,
     @Res() res: Response,
   ): Promise<void> {
-    const sizeValue = single(sizeRaw);
-    const size = sizeValue === null ? null : parseAvatarSize(sizeValue);
+    const size = sizeOf(sizeRaw);
     if (size === null) return refuse(res, 400);
     const scope = parseScope(kind, key, ver, single(eRaw));
     const sig = single(sigRaw);
@@ -93,12 +110,6 @@ export class DiscordAvatarProxyController {
       upstreamUrl: discordCdnAvatarUrl(source, size),
     });
     if (!bytes) return refuse(res, 404);
-    res.status(200).set({
-      'Content-Type': 'image/webp',
-      'Content-Length': String(bytes.length),
-      'Cache-Control':
-        source.ver === scope.ver ? AVATAR_CACHE_IMMUTABLE : AVATAR_CACHE_STALE_VER,
-    });
-    res.end(bytes);
+    serve(res, bytes, source.ver === scope.ver);
   }
 }

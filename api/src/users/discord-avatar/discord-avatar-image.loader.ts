@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { DiscordAvatarKind, DiscordAvatarSize } from './discord-avatar.url';
+import type {
+  DiscordAvatarKind,
+  DiscordAvatarSize,
+} from './discord-avatar.url';
 
 /**
  * ROK-2420 D1 — the seam between the proxy controller and the image pipeline
@@ -31,9 +34,7 @@ export const DISCORD_AVATAR_IMAGE_LOADER = Symbol(
  * is unavailable, so the route answers 404. Nothing mints these URLs yet.
  */
 @Injectable()
-export class UnavailableDiscordAvatarImageLoader
-  implements DiscordAvatarImageLoader
-{
+export class UnavailableDiscordAvatarImageLoader implements DiscordAvatarImageLoader {
   load(): Promise<Buffer | null> {
     return Promise.resolve(null);
   }

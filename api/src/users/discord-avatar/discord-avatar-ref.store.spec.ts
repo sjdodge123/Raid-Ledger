@@ -46,8 +46,13 @@ describe('DiscordAvatarRefStore (ROK-2420 W6)', () => {
     const e = Number(p.q.get('e'));
     const scope = { kind: 'r', key: p.ref, ver: p.ver, e };
     expect(verifyAvatarSignature(scope, p.q.get('sig') ?? '', now)).toBe(true);
-    expect(await store.get(p.ref)).toEqual({ discordId: SNOWFLAKE, hash: HASH });
-    expect(ttls.get(`discord-avatar:v1:ref:${p.ref}`)).toBe(e - now.getTime() / 1000);
+    expect(await store.get(p.ref)).toEqual({
+      discordId: SNOWFLAKE,
+      hash: HASH,
+    });
+    expect(ttls.get(`discord-avatar:v1:ref:${p.ref}`)).toBe(
+      e - now.getTime() / 1000,
+    );
     expect(data.size).toBe(2);
   });
 
@@ -55,7 +60,9 @@ describe('DiscordAvatarRefStore (ROK-2420 W6)', () => {
     const { redis } = fakeRedis();
     const store = new DiscordAvatarRefStore(redis);
     const a = await store.mint(SNOWFLAKE, HASH, { now });
-    const b = await store.mint(SNOWFLAKE, HASH, { now: new Date('2026-12-11T22:00:00Z') });
+    const b = await store.mint(SNOWFLAKE, HASH, {
+      now: new Date('2026-12-11T22:00:00Z'),
+    });
     expect(b).toBe(a);
   });
 
@@ -73,10 +80,16 @@ describe('DiscordAvatarRefStore (ROK-2420 W6)', () => {
   it.each([
     ['an unknown ref', undefined],
     ['corrupt JSON', '{not json'],
-    ['a stored pair that fails validation', JSON.stringify({ discordId: 'x', hash: HASH })],
+    [
+      'a stored pair that fails validation',
+      JSON.stringify({ discordId: 'x', hash: HASH }),
+    ],
   ])('get returns null for %s', async (_l, stored) => {
     const { redis, data } = fakeRedis();
-    if (stored !== undefined) data.set(`discord-avatar:v1:ref:${'A'.repeat(22)}`, stored);
-    expect(await new DiscordAvatarRefStore(redis).get('A'.repeat(22))).toBeNull();
+    if (stored !== undefined)
+      data.set(`discord-avatar:v1:ref:${'A'.repeat(22)}`, stored);
+    expect(
+      await new DiscordAvatarRefStore(redis).get('A'.repeat(22)),
+    ).toBeNull();
   });
 });

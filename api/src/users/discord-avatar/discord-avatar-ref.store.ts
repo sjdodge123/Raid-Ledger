@@ -71,7 +71,12 @@ export class DiscordAvatarRefStore {
   }
 
   private async store(ref: string, pair: StoredPair, ttl: number) {
-    await this.redis.set(`${REF_PREFIX}${ref}`, JSON.stringify(pair), 'EX', ttl);
+    await this.redis.set(
+      `${REF_PREFIX}${ref}`,
+      JSON.stringify(pair),
+      'EX',
+      ttl,
+    );
     return ref;
   }
 }

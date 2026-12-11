@@ -40,7 +40,10 @@ export function isDiscordAvatarKind(kind: string): kind is DiscordAvatarKind {
   return (DISCORD_AVATAR_KINDS as readonly string[]).includes(kind);
 }
 
-export function isValidAvatarKey(kind: DiscordAvatarKind, key: string): boolean {
+export function isValidAvatarKey(
+  kind: DiscordAvatarKind,
+  key: string,
+): boolean {
   return KEY_PATTERNS[kind].test(key);
 }
 
