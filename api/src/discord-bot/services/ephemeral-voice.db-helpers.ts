@@ -1,6 +1,7 @@
 import { eq, and, isNull, isNotNull, sql, type SQL } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../../drizzle/schema';
+import { rosterJoinOnSignupInEvent } from '../../events/roster-assignment-scope.helpers';
 import { utcIsoText, utcWallClock } from '../../drizzle/timestamp-utils';
 import type { RosterSignupRow } from './ephemeral-voice.private.helpers';
 import type { EphemeralVoiceState } from './planned-ephemeral-voice.helpers';
@@ -295,10 +296,7 @@ export async function fetchRosterSignupRows(
       signupDiscordUserId: schema.eventSignups.discordUserId,
     })
     .from(schema.eventSignups)
-    .leftJoin(
-      schema.rosterAssignments,
-      eq(schema.rosterAssignments.signupId, schema.eventSignups.id),
-    )
+    .leftJoin(schema.rosterAssignments, rosterJoinOnSignupInEvent())
     .leftJoin(schema.users, eq(schema.users.id, schema.eventSignups.userId))
     .where(eq(schema.eventSignups.eventId, eventId));
 }
