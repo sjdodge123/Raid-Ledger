@@ -1,4 +1,6 @@
+import { NotFoundException } from '@nestjs/common';
 import { AdHocEventsGateway } from './ad-hoc-events.gateway';
+import * as eventFind from './event-find.helpers';
 import { JwtService } from '@nestjs/jwt';
 import type { Socket } from 'socket.io';
 import { signPurposeJwt } from '../auth/purpose-jwt.helpers';
@@ -83,10 +85,14 @@ function testHandleDisconnect() {
   gateway.handleDisconnect(client);
 }
 
-function testHandleSubscribe() {
+async function testHandleSubscribe() {
+  const lookup = jest
+    .spyOn(eventFind, 'findOneEvent')
+    .mockResolvedValue({} as eventFind.EventRow);
   const mockJoin = jest.fn().mockResolvedValue(undefined);
   const client = { id: 'client-5', join: mockJoin } as unknown as Socket;
-  gateway.handleSubscribe(client, { eventId: 42 });
+  await gateway.handleSubscribe(client, { eventId: 42 });
+  expect(lookup).toHaveBeenCalledWith(expect.anything(), 42);
   expect(mockJoin).toHaveBeenCalledWith('event:42');
 }
 
@@ -182,6 +188,7 @@ function testEmitEndTimeExtended() {
 }
 
 beforeEach(() => setupEach());
+afterEach(() => jest.restoreAllMocks());
 
 describe('AdHocEventsGateway — connection', () => {
   it('accepts connection with valid auth token', () => testAcceptsValidToken());
@@ -194,6 +201,60 @@ describe('AdHocEventsGateway — connection', () => {
   it('handles client disconnect', () => testHandleDisconnect());
   it('joins the correct room for event', () => testHandleSubscribe());
   it('leaves the correct room for event', () => testHandleUnsubscribe());
+});
+
+/** Subscribe with `data`; returns the handler's result and the join mock. */
+async function subscribeWith(data: unknown) {
+  const join = jest.fn().mockResolvedValue(undefined);
+  const client = { id: 'client-sub', join } as unknown as Socket;
+  const result = await gateway.handleSubscribe(client, data);
+  return { result, join };
+}
+
+describe('AdHocEventsGateway — subscribe visibility (ROK-2449)', () => {
+  it('joins the room of an event the REST read would return', async () => {
+    jest
+      .spyOn(eventFind, 'findOneEvent')
+      .mockResolvedValue({} as eventFind.EventRow);
+    const { result, join } = await subscribeWith({ eventId: 7 });
+    expect(result).toBeUndefined();
+    expect(join).toHaveBeenCalledWith('event:7');
+  });
+
+  it('does not join an unknown event id (REST 404)', async () => {
+    jest
+      .spyOn(eventFind, 'findOneEvent')
+      .mockRejectedValue(new NotFoundException('Event with ID 9 not found'));
+    const { result, join } = await subscribeWith({ eventId: 9 });
+    expect(result).toBeUndefined();
+    expect(join).not.toHaveBeenCalled();
+  });
+
+  it('refuses a failed lookup with the same answer as an unknown id', async () => {
+    jest
+      .spyOn(eventFind, 'findOneEvent')
+      .mockRejectedValue(new Error('connection reset'));
+    const { result, join } = await subscribeWith({ eventId: 9 });
+    expect(result).toBeUndefined();
+    expect(join).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no payload', undefined],
+    ['null payload', null],
+    ['missing eventId', {}],
+    ['string id', { eventId: '42' }],
+    ['fractional id', { eventId: 1.5 }],
+    ['zero', { eventId: 0 }],
+    ['negative id', { eventId: -3 }],
+    ['beyond integer range', { eventId: 2_147_483_648 }],
+  ])('refuses a malformed id (%s) without a lookup', async (_label, data) => {
+    const lookup = jest.spyOn(eventFind, 'findOneEvent');
+    const { result, join } = await subscribeWith(data);
+    expect(result).toBeUndefined();
+    expect(lookup).not.toHaveBeenCalled();
+    expect(join).not.toHaveBeenCalled();
+  });
 });
 
 describe('AdHocEventsGateway — emit', () => {
