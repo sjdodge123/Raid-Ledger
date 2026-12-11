@@ -7,8 +7,11 @@
  *
  * Order (Codex round 3 P2 on ROK-1253): the job is cancelled BEFORE the clear,
  * so a claim made right after the clear keeps its freshly enqueued job. The
- * cancel shares one job id per lineup, so it only runs while the row still
- * carries the captured claim; the clear itself is compare-and-clear.
+ * cancel is by lineup (the `lineup-grace-<id>` id and its `-r` twin), so it
+ * only runs while the row still carries the captured claim; the clear itself
+ * is compare-and-clear. A newer claim made while this worker's job was still
+ * active got the `-r` twin (`scheduleGraceAdvance`), so keeping it here
+ * leaves it a runnable job.
  */
 import { and, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
