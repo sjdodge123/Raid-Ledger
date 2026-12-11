@@ -4997,3 +4997,7 @@ Evidence: `planning-artifacts/story-notes/overnight-2026-11-22/FLAKE-TRIAGE-5.md
 
 ### 2026-12-11 — fix/qpa-create-and-blizzard-boot-gaps (surfaced during the ROK-2450 lane-check on the laptop)
 - **low** `api/src/plugins/wow-common/guilds/roster-armory-fields.spec.ts` — a jest worker crashed with `SIGSEGV` once while running this spec during `scripts/lane-check.sh` (jest step `api/src/plugins/wow-common`). Pre-existing / not ROK-2450: the file is untouched by the branch and the rerun passed with no change. Suggested: reproduce with `./scripts/spec-loop.sh api/src/plugins/wow-common/guilds/roster-armory-fields.spec.ts 50` on the fleet before any fix.
+
+### 2026-12-11 — fix/qpa-create-and-blizzard-boot-gaps (ROK-2450 delta review, MINORs left for a follow-up)
+- **low** `api/src/plugins/wow-common/blizzard.constants.ts:243` (`getNamespacePrefixes`) — not gated on the config prefix load: the character, guild and instance fetches read the prefixes without the readiness wait `ForeverConfigService` now uses, so a fetch right after boot can use the default prefix. Suggested: route `getNamespacePrefixes` through the shared in-flight load (or await it in those three fetchers).
+- **nit** `api/src/plugins/wow-common/forever-config.prefix-load.spec.ts` — no test checks that a consumer awaits the in-flight prefix load; the second case only fails by timeout if the fix is reverted. Suggested: assert a consumer started mid-load reads the loaded prefix, with a short explicit timeout.
