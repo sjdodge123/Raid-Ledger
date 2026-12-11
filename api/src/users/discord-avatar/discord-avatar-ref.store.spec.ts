@@ -19,6 +19,7 @@ function fakeRedis() {
       ttls.set(k, ttl);
       return Promise.resolve('OK');
     }),
+    del: jest.fn((k: string) => Promise.resolve(data.delete(k) ? 1 : 0)),
   };
   return { redis: redis as unknown as Redis, data, ttls };
 }
@@ -64,6 +65,34 @@ describe('DiscordAvatarRefStore (ROK-2420 W6)', () => {
       now: new Date('2026-12-11T22:00:00Z'),
     });
     expect(b).toBe(a);
+  });
+
+  it('reuses the same ref on a second mint and leaves no orphan ref behind', async () => {
+    const { redis, data } = fakeRedis();
+    const store = new DiscordAvatarRefStore(redis);
+    await store.mint(SNOWFLAKE, HASH, { now });
+    await store.mint(SNOWFLAKE, HASH, { now });
+    expect(data.size).toBe(2);
+  });
+
+  it('writes the ref before the day index', async () => {
+    const { redis } = fakeRedis();
+    await new DiscordAvatarRefStore(redis).mint(SNOWFLAKE, HASH, { now });
+    const keys = (redis.set as jest.Mock).mock.calls.map((c) => String(c[0]));
+    expect(keys[0]).toMatch(/^discord-avatar:v1:ref:/);
+    expect(keys[1]).toMatch(/^discord-avatar:v1:ref-of:/);
+  });
+
+  it('leaves no index pointing at a missing ref when the ref write fails', async () => {
+    const { redis, data } = fakeRedis();
+    (redis.set as jest.Mock).mockRejectedValueOnce(new Error('redis down'));
+    const store = new DiscordAvatarRefStore(redis);
+    await expect(store.mint(SNOWFLAKE, HASH, { now })).rejects.toThrow(
+      'redis down',
+    );
+    expect([...data.keys()]).toEqual([]);
+    const p = refOf(await store.mint(SNOWFLAKE, HASH, { now }));
+    expect(await store.get(p.ref)).toEqual({ discordId: SNOWFLAKE, hash: HASH });
   });
 
   it.each([

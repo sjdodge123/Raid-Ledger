@@ -60,14 +60,25 @@ export class DiscordAvatarRefStore {
     }
   }
 
+  /**
+   * The ref is written BEFORE the day index, so a failed write can never
+   * leave an index pointing at a missing ref (which would 404 every `r/` URL
+   * for that author until `e`). A minter that loses the NX race drops its own
+   * fresh ref and returns the winner's.
+   */
   private async refFor(pair: StoredPair, e: number, ttl: number) {
     const indexKey = `${INDEX_PREFIX}${pair.discordId}:${pair.hash}:${e}`;
-    const fresh = randomBytes(16).toString('base64url');
+    const fresh = await this.store(
+      randomBytes(16).toString('base64url'),
+      pair,
+      ttl,
+    );
     const set = await this.redis.set(indexKey, fresh, 'EX', ttl, 'NX');
-    const ref = set === 'OK' ? fresh : await this.redis.get(indexKey);
-    if (!ref) return this.store(fresh, pair, ttl);
-    if (set === 'OK') await this.store(fresh, pair, ttl);
-    return ref;
+    if (set === 'OK') return fresh;
+    const winner = await this.redis.get(indexKey);
+    if (!winner) return fresh;
+    await this.redis.del(`${REF_PREFIX}${fresh}`);
+    return winner;
   }
 
   private async store(ref: string, pair: StoredPair, ttl: number) {
