@@ -11,6 +11,9 @@ import {
     FEEDBACK_MESSAGE_MAX_CHARS,
     scrubFeedbackPayload,
 } from '../components/feedback/feedback-scrub';
+import type * as Sentry from '@sentry/react';
+import { beforeBreadcrumbScrub, beforeSendError, beforeSendTransactionEvent } from './sentry-options';
+import { scrubRecordingEvent, scrubReplayEventUrls } from './sentry-scrub-events';
 
 const LINK = 'https://raid.example.test/join?token=abc';
 
@@ -354,5 +357,74 @@ describe('ROK-1955: companion device-link codes', () => {
         expect(scrubSecretsFromText(`saved rlcd_${'a'.repeat(43)} to keychain`)).toBe(
             'saved [Filtered] to keychain',
         );
+    });
+});
+
+/**
+ * ROK-2420: the Discord avatar proxy's `<img src>` carries `?sig=` (a
+ * capability for one avatar until it expires). Replay records no image URL
+ * (`blockAllMedia`), but resource spans, fetch breadcrumbs, the replay
+ * performance stream and a feedback page URL can all carry it.
+ */
+describe('ROK-2420 avatar proxy sig is filtered on every web surface', () => {
+    const SIG = 'q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c';
+    const AVATAR = `https://raid.example.test/api/discord-avatars/u/42/abcdef012345?size=64&e=1765497600&sig=${SIG}`;
+    const FILTERED = 'sig=[Filtered]';
+
+    it('error event: request url, message and extra', () => {
+        const event: Sentry.ErrorEvent = {
+            type: undefined,
+            request: { url: AVATAR },
+            message: `img failed ${AVATAR}`,
+            extra: { src: AVATAR },
+        };
+        const out = JSON.stringify(beforeSendError(event));
+        expect(out).not.toContain(SIG);
+        expect(out).toContain(FILTERED);
+    });
+
+    it('breadcrumb data url', () => {
+        const out = beforeBreadcrumbScrub({ category: 'fetch', data: { url: AVATAR } });
+        expect(out?.data?.['url']).toBe(AVATAR.replace(`sig=${SIG}`, FILTERED));
+    });
+
+    it('transaction resource spans (streaming telemetry, traceLifecycle static)', () => {
+        const event: Parameters<typeof beforeSendTransactionEvent>[0] = {
+            type: 'transaction',
+            spans: [
+                {
+                    span_id: 'a',
+                    trace_id: 'b',
+                    start_timestamp: 0,
+                    description: AVATAR,
+                    op: 'resource.img',
+                    data: { 'http.url': AVATAR },
+                },
+            ],
+        };
+        const out = JSON.stringify(beforeSendTransactionEvent(event));
+        expect(out).not.toContain(SIG);
+        expect(out).toContain(FILTERED);
+    });
+
+    it('replay: a recording custom event and the replay urls list', () => {
+        const recording = scrubRecordingEvent({
+            type: 5,
+            data: { tag: 'performanceSpan', payload: { description: AVATAR, data: { url: AVATAR } } },
+        });
+        const replay = scrubReplayEventUrls({ urls: [AVATAR] });
+        expect(JSON.stringify(recording)).not.toContain(SIG);
+        expect(JSON.stringify(replay)).not.toContain(SIG);
+    });
+
+    it('feedback payload page url, message and client logs', () => {
+        const scrubbed = scrubFeedbackPayload({
+            category: 'bug',
+            message: `avatar broken ${AVATAR}`,
+            pageUrl: AVATAR,
+            clientLogs: `GET ${AVATAR} 502`,
+        });
+        expect(JSON.stringify(scrubbed)).not.toContain(SIG);
+        expect(scrubbed.pageUrl).toBe(AVATAR.replace(`sig=${SIG}`, FILTERED));
     });
 });

@@ -70,6 +70,13 @@ const SHAPED_SCRUB_RULES: ShapedScrubRule[] = [
     pattern: /([?&]code=)(?!\[REDACTED\])[^\s"'&#,}\])]+/gi,
     replacement: '$1[REDACTED]',
   },
+  // ROK-2420: the Discord avatar proxy's `?sig=` URL signature (a
+  // capability for one avatar image until it expires). Parity with the api
+  // Sentry scrubber is pinned in `sentry-scrub.helpers.spec.ts`.
+  {
+    pattern: /([?&]sig=)(?!\[REDACTED\])[^\s"'&#,}\])]+/gi,
+    replacement: '$1[REDACTED]',
+  },
   // ROK-2341: the event invite code on `/auth/success?invite=` and
   // `/auth/first-time?invite=` — the same code `/i/<code>` carries.
   {

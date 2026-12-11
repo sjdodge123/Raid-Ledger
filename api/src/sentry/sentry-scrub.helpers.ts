@@ -28,8 +28,9 @@ const REQUEST_ONLY_KEYS = new Set(['code', 'state', 'key']);
 // ROK-2117: ITAD, Steam and Gemini send their API key as `?key=` (also
 // `api_key` / `apikey` / `api-key`). The `([?&#]|^)` anchor keeps `monkey=`
 // and `turkey=` out. Parity with `logs-scrub.patterns.ts` is pinned in the spec.
+// ROK-2420: `sig` is the Discord avatar proxy's URL signature (a capability).
 const QUERY_SECRET =
-  /([?&#]|^)((?:code|state|[a-z_]*token|code_verifier|client_secret|password|(?:api[-_]?)?key)=)[^&#\s"']*/gi;
+  /([?&#]|^)((?:code|state|sig|[a-z_]*token|code_verifier|client_secret|password|(?:api[-_]?)?key)=)[^&#\s"']*/gi;
 const JSON_SECRET =
   /("(?:[a-z_]*token|code_verifier|client_secret|password|secret|device_?code|user_?code|(?:x-)?(?:api[-_]?)?key)"\s*:\s*")(?:[^"\\]|\\.)*"/gi;
 // ROK-1750: a private poll's share token rides the PATH, not the query.

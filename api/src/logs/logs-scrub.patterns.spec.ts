@@ -41,3 +41,27 @@ describe('scrubLogContent — idempotent query-parameter rules', () => {
     },
   );
 });
+
+describe('scrubLogContent — ROK-2420 avatar proxy signature', () => {
+  const SIG = 'q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c';
+
+  it.each([
+    [
+      `GET /discord-avatars/u/42/abcdef012345?size=64&e=1765497600&sig=${SIG} HTTP/1.1`,
+    ],
+    [
+      `"url":"/discord-avatars/u/42/abcdef012345?sig=${SIG}&size=64","status":200`,
+    ],
+  ])('redacts sig in a log-export line, once: %s', (line) => {
+    const once = scrubLogContent(line);
+    expect(once).not.toContain(SIG);
+    expect(once).toContain('sig=[REDACTED]');
+    expect(scrubLogContent(once)).toBe(once);
+  });
+
+  it('keeps a JSON closing quote after a scrubbed sig', () => {
+    expect(scrubLogContent(`"url":"/a?sig=${SIG}","s":1`)).toBe(
+      '"url":"/a?sig=[REDACTED]","s":1',
+    );
+  });
+});

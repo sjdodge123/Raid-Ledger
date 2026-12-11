@@ -401,6 +401,9 @@ const KEY_PARITY_INPUTS: ReadonlyArray<string> = [
   `POST https://generativelanguage.googleapis.com/v1beta/models/m:generateContent?key=${SECRET}`,
   `GET /x?a=1&api_key=${SECRET}`,
   `GET /x?apikey=${SECRET}&b=2`,
+  // ROK-2420: the Discord avatar proxy signature.
+  `GET /discord-avatars/u/42/abcdef012345?size=64&e=1765497600&sig=${SECRET}`,
+  `GET /discord-avatars/r/AAAAAAAAAAAAAAAAAAAAAA/abcdef012345?sig=${SECRET}&size=32`,
 ];
 
 describe('ROK-2117 parity with the admin-log scrubber (logs-scrub.patterns)', () => {
@@ -506,6 +509,34 @@ describe('TD L2808 URL userinfo (DATABASE_URL in a pg_restore error)', () => {
     scrubSecrets(event);
     expect(event.exception.values[0]?.value).toBe(
       `x postgres://${REDACTED}@h/db`,
+    );
+  });
+});
+
+describe('ROK-2420 avatar proxy `sig` in every Sentry surface', () => {
+  const url = `https://raid.example.test/api/discord-avatars/u/42/abcdef012345?size=64&e=1765497600&sig=${SECRET}`;
+
+  it('redacts sig from the request, a breadcrumb, a span and the message', () => {
+    const event = scrubSecrets({
+      request: {
+        url,
+        query_string: `size=64&e=1765497600&sig=${SECRET}`,
+      },
+      breadcrumbs: [{ category: 'http', data: { url, method: 'GET' } }],
+      spans: [{ description: `GET ${url}`, data: { 'http.url': url } }],
+      message: `avatar proxy failed for ${url}`,
+      extra: { url },
+    });
+    const out = JSON.stringify(event);
+    expect(out).not.toContain(SECRET);
+    expect(out).toContain(`sig=${REDACTED}`);
+    // The route, size and expiry stay for triage.
+    expect(out).toContain('/discord-avatars/u/42/abcdef012345?size=64');
+  });
+
+  it('leaves a param that merely ends in sig alone', () => {
+    expect(scrubString('/x?designsig=keep&msig=keep')).toBe(
+      '/x?designsig=keep&msig=keep',
     );
   });
 });
