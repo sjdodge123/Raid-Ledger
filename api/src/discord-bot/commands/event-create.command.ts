@@ -19,6 +19,7 @@ import { MagicLinkService } from '../../auth/magic-link.service';
 import { parseNaturalTime } from '../utils/time-parser';
 import { LFG_BLOCKED_REPLY } from './lfg.command.helpers';
 import { newEventGameRefusal } from '../../events/event-game-eligibility';
+import { isVisibleGame } from '../../igdb/igdb-visibility.helpers';
 import type { SlashCommandHandler } from './register-commands';
 import type { CommandInteractionHandler } from '../listeners/interaction.listener';
 import {
@@ -34,6 +35,8 @@ import {
 const DEFAULT_SLOTS = 20;
 const DEFAULT_DURATION_HOURS = 2;
 const FALLBACK_TIMEZONE = 'America/New_York';
+/** Same-name rows read when resolving `/event create`'s game option. */
+const RESOLVE_GAME_MATCH_CAP = 25;
 
 @Injectable()
 export class EventCreateCommand
@@ -228,6 +231,11 @@ export class EventCreateCommand
     );
   }
 
+  /**
+   * `games.name` is not unique and autocomplete submits only the name, so a
+   * visible match wins over a hidden/banned twin (ROK-2453); a hidden or
+   * banned row comes back only when no visible game has that name.
+   */
   private async resolveGame(
     gameName: string,
   ): Promise<ParsedCreateOptions['game']> {
@@ -235,8 +243,8 @@ export class EventCreateCommand
       .select()
       .from(schema.games)
       .where(ilike(schema.games.name, escapeLikePattern(gameName)))
-      .limit(1);
-    return matches[0] ?? null;
+      .limit(RESOLVE_GAME_MATCH_CAP);
+    return matches.find(isVisibleGame) ?? matches[0] ?? null;
   }
 
   private async resolveTimezone(userId: number): Promise<string> {

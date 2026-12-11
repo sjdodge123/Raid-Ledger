@@ -419,6 +419,36 @@ describe('EventCreateCommand — create: hidden/banned game (ROK-2453)', () => {
       );
     },
   );
+
+  it('picks the visible game over a hidden same-name twin listed first', async () => {
+    mockDb.select.mockReturnValue(
+      createChainMock([
+        { ...mockGame, id: 7, hidden: true, banned: false },
+        { ...mockGame, id: 1, hidden: false, banned: false },
+      ]),
+    );
+    const interaction = makeInteraction();
+    await command.handleInteraction(castInteraction(interaction));
+    expect(eventsService.create).toHaveBeenCalledWith(
+      mockUser.id,
+      expect.objectContaining({ gameId: 1 }),
+    );
+  });
+
+  it('refuses when every same-name match is hidden or banned', async () => {
+    mockDb.select.mockReturnValue(
+      createChainMock([
+        { ...mockGame, id: 7, hidden: true, banned: false },
+        { ...mockGame, id: 8, hidden: false, banned: true },
+      ]),
+    );
+    const interaction = makeInteraction();
+    await command.handleInteraction(castInteraction(interaction));
+    expect(eventsService.create).not.toHaveBeenCalled();
+    expect(interaction.editReply).toHaveBeenCalledWith(
+      '"WoW" is hidden or banned by an admin, so events can\'t use it. Pick another game.',
+    );
+  });
 });
 
 describe('EventCreateCommand — create: game & embed', () => {
