@@ -14,17 +14,19 @@ const LOADED = 'loadedptr';
 
 type Call = (s: BlizzardService) => Promise<unknown>;
 
+const NAME = 'Thrall Doomhammer'; // Forever names are two-part
+const F = FOREVER_NAMESPACE_ALIAS;
+
 const FETCHES: Array<[string, Call]> = [
   ['guild roster', (s) => s.fetchForeverGuildRoster('my-guild', 'us')],
   ['guild summary', (s) => s.fetchForeverGuildSummary('my-guild', 'us')],
+  ['profile', (s) => s.fetchCharacterProfile(NAME, null, 'us', F)],
+  ['equipment', (s) => s.fetchCharacterEquipment(NAME, null, 'us', F)],
+  ['professions', (s) => s.fetchCharacterProfessions(NAME, null, 'us', F)],
+  ['quests', (s) => s.fetchCharacterQuests(NAME, null, 'us', F)],
   [
-    'character quests',
-    (s) => s.fetchCharacterQuests('Thrall', null, 'us', FOREVER_NAMESPACE_ALIAS),
-  ],
-  [
-    'character profile',
-    (s) =>
-      s.fetchCharacterProfile('Thrall', null, 'us', FOREVER_NAMESPACE_ALIAS),
+    'specializations',
+    (s) => s.fetchCharacterSpecializations(NAME, null, 'us', 'Warrior', F),
   ],
 ];
 
