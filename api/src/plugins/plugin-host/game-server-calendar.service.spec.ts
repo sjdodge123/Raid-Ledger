@@ -237,6 +237,44 @@ describe('GameServerCalendarService — provider timeout', () => {
   });
 });
 
+describe('GameServerCalendarService — provider rejects after the abort', () => {
+  it('handles a provider that rejects with AbortError once aborted (ROK-2630 review)', async () => {
+    jest.useFakeTimers();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    const rejections: string[] = [];
+    const abortable = (_ids?: number[], signal?: AbortSignal) =>
+      new Promise<GameServerStatusDto[]>((_, reject) => {
+        signal?.addEventListener('abort', () => {
+          const error = new DOMException('aborted', 'AbortError');
+          rejections.push(error.name);
+          reject(error);
+        });
+      });
+    const a = fakeProvider('fake-a', [], [status()]);
+    const b = fakeProvider('fake-abort', [], abortable);
+    const { service } = build([a.provider, b.provider]);
+    const pending = service.getStatuses();
+    await jest.advanceTimersByTimeAsync(GAME_SERVER_PROVIDER_TIMEOUT_MS);
+    const st = await pending;
+    jest.useRealTimers();
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off('unhandledRejection', onUnhandled);
+    expect({
+      providers: st.data.map((s) => s.provider),
+      rejections,
+      unhandled,
+    }).toEqual({
+      providers: ['Label fake-a'],
+      rejections: ['AbortError'],
+      unhandled: [],
+    });
+  });
+});
+
 describe('GameServerCalendarService — invalid payloads', () => {
   it('skips and logs a provider whose payload fails the contract schema', async () => {
     const a = fakeProvider('fake-a', [windowItem()], [status()]);

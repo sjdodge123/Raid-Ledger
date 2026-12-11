@@ -153,4 +153,23 @@ describe('PelicanGameServerProvider — abort signal (ROK-2630 backlog)', () => 
       reads: 0,
     });
   });
+
+  it('stops the calendar projection once core has aborted the signal', async () => {
+    const { provider, listServable } = build(evening());
+    const controller = new AbortController();
+    controller.abort();
+    const outcome = await provider
+      .getCalendarItems(RANGE, undefined, controller.signal)
+      .then(
+        (items) => `resolved with ${items.length} item(s)`,
+        (error: unknown) =>
+          typeof error === 'object' && error !== null && 'name' in error
+            ? `rejected: ${String(error.name)}`
+            : 'rejected',
+      );
+    expect({ outcome, reads: listServable.mock.calls.length }).toEqual({
+      outcome: 'rejected: AbortError',
+      reads: 1,
+    });
+  });
 });

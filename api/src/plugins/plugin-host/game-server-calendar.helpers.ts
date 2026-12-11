@@ -28,8 +28,11 @@ export async function withTimeout<T>(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      onTimeout?.();
-      reject(new Error(`timed out after ${ms}ms`));
+      try {
+        onTimeout?.();
+      } finally {
+        reject(new Error(`timed out after ${ms}ms`));
+      }
     }, ms);
   });
   try {
