@@ -297,7 +297,7 @@ export class LineupPhaseProcessor extends WorkerHost implements OnModuleInit {
       );
       // ROK-1374 (D3): record before swallowing. Only the guard's own 400
       // payload counts as a tie — a plain Error carrying the same text is a
-      // generic failure and falls through to the cancel + clear below.
+      // generic failure and falls through to the claim release below.
       await recordTieFromError(this.tieHoldDeps(), lineup, err);
       // ROK-1253 rework v2 (Codex round 2 P1): when grace hits
       // TIEBREAKER_REQUIRED the BullMQ job is already consumed; if we leave
