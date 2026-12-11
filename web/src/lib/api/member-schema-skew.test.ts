@@ -21,12 +21,20 @@ const MEMBER_SCHEMAS: ReadonlyArray<[string, z.ZodObject]> = [
     ['RosterAssignmentResponse', RosterAssignmentResponseSchema], ['PugSlotResponse', PugSlotResponseSchema],
     ['AdHocParticipant', AdHocParticipantSchema], ['InterestPlayerPreview', InterestPlayerPreviewSchema],
     ['GameTopPlayer', GameTopPlayerSchema], ['NowPlayingPlayer', NowPlayingPlayerSchema],
-    ['LineupParticipant', LineupParticipantSchema],
-    ['MatchDetail.members[]', MatchDetailResponseSchema.shape.members.element],
-    ['SchedulePoll.slots[].votes[]', SchedulePollResponseSchema.shape.slots.element.shape.votes.element],
-    ['ScheduleVoteVoter', ScheduleVoteVoterSchema], ['UserWithAvailabilitySlots', UserWithAvailabilitySlotsSchema],
+    ['LineupParticipant', LineupParticipantSchema], ['UserWithAvailabilitySlots', UserWithAvailabilitySlotsSchema],
     ['SteamHubMemberStats', SteamHubMemberStatsSchema], ['ValheimCharacterOwner', ValheimCharacterOwnerSchema],
     ['Bg3PartyClaim', Bg3PartyClaimSchema],
+];
+
+/**
+ * Inventory 16-18 keep `discordId` required (nullable) for now: relaxing it breaks the api's
+ * scheduling public projection, so it relaxes in S3b (ROK-2420, Lead option b). They still
+ * carry the optional proxy fields.
+ */
+const DEFERRED_TO_S3B: ReadonlyArray<[string, z.ZodObject]> = [
+    ['MatchDetail.members[]', MatchDetailResponseSchema.shape.members.element],
+    ['SchedulePoll.slots[].votes[]', SchedulePollResponseSchema.shape.slots.element.shape.votes.element],
+    ['ScheduleVoteVoter', ScheduleVoteVoterSchema],
 ];
 
 describe('member schemas tolerate absent legacy Discord fields (ROK-2420 AC17)', () => {
@@ -37,7 +45,7 @@ describe('member schemas tolerate absent legacy Discord fields (ROK-2420 AC17)',
         expect(required).toEqual([]);
     });
 
-    it.each(MEMBER_SCHEMAS)('%s: declares the optional proxy fields', (_name, schema) => {
+    it.each([...MEMBER_SCHEMAS, ...DEFERRED_TO_S3B])('%s: declares the optional proxy fields', (_name, schema) => {
         expect(schema.shape['discordAvatarUrl']?.safeParse(undefined).success).toBe(true);
         expect(schema.shape['discordLinked']?.safeParse(undefined).success).toBe(true);
     });

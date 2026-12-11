@@ -26,7 +26,9 @@ describe('avatar adapters forward discordAvatarUrl + discordLinked', () => {
     it('MatchContextCard toUser', () => {
         const user = matchMemberToUser({
             id: 1, matchId: 1, userId: 7, source: 'voted', createdAt: '2026-12-01T00:00:00Z', displayName: 'K',
-            avatar: null, customAvatarUrl: null, schedulingSubmittedAt: null, joinedAt: '2026-12-01T00:00:00Z', ...SIGNED,
+            // discordId stays required on match members until S3b (ROK-2420, Lead option b).
+            avatar: null, discordId: null, customAvatarUrl: null, schedulingSubmittedAt: null,
+            joinedAt: '2026-12-01T00:00:00Z', ...SIGNED,
         });
         expect(user.avatar).toBe(`/api${PROXY}`);
     });

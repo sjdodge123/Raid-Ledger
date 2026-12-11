@@ -152,8 +152,8 @@ export const MatchDetailResponseSchema = LineupMatchSchema.extend({
         LineupMatchMemberSchema.extend({
             displayName: z.string(),
             avatar: z.string().nullable(),
-            discordId: z.string().nullable().optional(),
-            // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+            discordId: z.string().nullable(),
+            // ROK-2420 S2: the proxy fields readers prefer. discordId stays required here: it relaxes in S3b (Lead option b).
             discordAvatarUrl: z.string().nullable().optional(),
             discordLinked: z.boolean().optional(),
             customAvatarUrl: z.string().nullable(),
@@ -189,8 +189,8 @@ export const SchedulePollResponseSchema = z.object({
                     userId: z.number(),
                     displayName: z.string(),
                     avatar: z.string().nullable(),
-                    discordId: z.string().nullable().optional(),
-                    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+                    discordId: z.string().nullable(),
+                    // ROK-2420 S2: the proxy fields readers prefer. discordId stays required here: it relaxes in S3b (Lead option b).
                     discordAvatarUrl: z.string().nullable().optional(),
                     discordLinked: z.boolean().optional(),
                     customAvatarUrl: z.string().nullable(),
