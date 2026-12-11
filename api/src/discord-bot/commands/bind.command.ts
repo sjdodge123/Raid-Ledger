@@ -43,7 +43,6 @@ import {
   bindErrorReply,
   parsePurposeOption,
   PURPOSE_WITH_EVENT_ERROR,
-  resolveBindBehavior,
   resolvePurpose,
   type ExplicitTextPurpose,
 } from './bind.purpose';
@@ -168,12 +167,12 @@ export class BindCommand
     series: { id: string; title: string } | null,
     purpose: ExplicitTextPurpose | null,
   ): Promise<void> {
-    const ctx = { purpose, guildId, ch, game, series };
-    const behavior = await resolveBindBehavior(
-      this.db,
-      this.channelBindingsService,
-      ctx,
-    );
+    const behavior =
+      purpose ??
+      this.channelBindingsService.detectBehavior(
+        ch.bindingChannelType,
+        game?.id ?? null,
+      );
     const confirmed = await confirmMultiMonitor(
       this.db,
       interaction,

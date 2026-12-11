@@ -6,8 +6,7 @@
  * Covers: a Quick Play bind writes the same row as the admin POST and titles
  * the reply with the game; the one-per-game 409 names the channel that already
  * posts; QP without a game / on voice / with a series is refused with no row;
- * no purpose keeps the old game-announcements default, but never downgrades an
- * existing Quick Play row (backlog 2713); a member is refused
+ * no purpose keeps the old game-announcements default; a member is refused
  * (ROK-1628).
  */
 import { randomUUID } from 'node:crypto';
@@ -254,20 +253,6 @@ describe('/bind without purpose and as a member (ROK-1768)', () => {
     const rows = await rowsOn(CH_A);
     expect(rows.map((r) => [r.bindingPurpose, r.gameId])).toEqual([
       ['game-announcements', valheimId],
-    ]);
-  });
-
-  it("no purpose keeps an existing Quick Play row's purpose (backlog 2713)", async () => {
-    await runBind({
-      channel: { id: CH_A, type: TEXT },
-      game: 'Valheim',
-      purpose: QP,
-    });
-    await runBind({ channel: { id: CH_A, type: TEXT }, game: 'Valheim' });
-
-    const rows = await rowsOn(CH_A);
-    expect(rows.map((r) => [r.bindingPurpose, r.gameId])).toEqual([
-      [QP, valheimId],
     ]);
   });
 
