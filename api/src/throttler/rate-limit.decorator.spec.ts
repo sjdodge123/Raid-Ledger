@@ -23,6 +23,10 @@ describe('RATE_LIMIT_TIERS', () => {
     expect(RATE_LIMIT_TIERS.signinPoll).toEqual({ ttl: 60_000, limit: 40 });
   });
 
+  it('should define avatar tier as 600/min (ROK-2420)', () => {
+    expect(RATE_LIMIT_TIERS.avatar).toEqual({ ttl: 60_000, limit: 600 });
+  });
+
   it('should define media tier as 600/min (ROK-1942)', () => {
     expect(RATE_LIMIT_TIERS.media).toEqual({ ttl: 60_000, limit: 600 });
   });

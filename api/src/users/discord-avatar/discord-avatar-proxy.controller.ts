@@ -1,4 +1,14 @@
-import { Controller, Get, Inject, Param, Query, Res } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Query,
+  Res,
+  UseFilters,
+} from '@nestjs/common';
+import { RateLimit } from '../../throttler/rate-limit.decorator';
+import { DiscordAvatarErrorFilter } from './discord-avatar-error.filter';
 import type { Response } from 'express';
 import {
   AVATAR_EXPIRY_PATTERN,
@@ -76,6 +86,7 @@ function serve(res: Response, bytes: Buffer, currentVer: boolean): void {
  * same empty 404 — no oracle.
  */
 @Controller(DISCORD_AVATAR_ROUTE)
+@UseFilters(DiscordAvatarErrorFilter)
 export class DiscordAvatarProxyController {
   constructor(
     private readonly sources: DiscordAvatarSourceService,
@@ -84,6 +95,7 @@ export class DiscordAvatarProxyController {
   ) {}
 
   @Get(':kind/:key/:ver')
+  @RateLimit('avatar')
   async avatar(
     @Param('kind') kind: string,
     @Param('key') key: string,
