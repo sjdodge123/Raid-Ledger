@@ -27,6 +27,7 @@ const makeResponse = (
     username: string;
     discordId: string | null;
     steamLinked?: boolean;
+    discordLinked?: boolean;
   }>,
 ) => ({
   data: members.map((m) => ({
@@ -35,6 +36,7 @@ const makeResponse = (
     avatar: null,
     discordId: m.discordId,
     steamLinked: m.steamLinked ?? true,
+    ...(m.discordLinked === undefined ? {} : { discordLinked: m.discordLinked }),
   })),
   meta: { total: members.length, page: 1, limit: 20, hasMore: false },
 });
@@ -117,5 +119,39 @@ describe('InviteeMultiSelect — Steam link badge (ROK-1530 TD-2)', () => {
     expect(screen.getByTestId('invitee-option-21').textContent).not.toMatch(
       /No Steam linked/i,
     );
+  });
+});
+
+describe('InviteeMultiSelect — discordLinked flag (ROK-2420)', () => {
+  beforeEach(() => {
+    vi.mocked(getPlayers).mockReset();
+  });
+
+  it('prefers the server discordLinked flag over the raw id', async () => {
+    vi.mocked(getPlayers).mockResolvedValue(
+      makeResponse([
+        { id: 31, username: 'ivan', discordId: null, discordLinked: true },
+        { id: 32, username: 'judy', discordId: 'd-32', discordLinked: false },
+      ]),
+    );
+
+    renderWithClient(<InviteeMultiSelect value={[]} onChange={() => {}} />);
+
+    expect((await screen.findByTestId('invitee-option-31')).textContent).not.toMatch(/No Discord/i);
+    expect(screen.getByTestId('invitee-option-32').textContent).toMatch(/No Discord/i);
+  });
+
+  it('falls back to the raw id when a legacy payload has no discordLinked', async () => {
+    vi.mocked(getPlayers).mockResolvedValue(
+      makeResponse([
+        { id: 41, username: 'kim', discordId: 'd-41' },
+        { id: 42, username: 'lee', discordId: null },
+      ]),
+    );
+
+    renderWithClient(<InviteeMultiSelect value={[]} onChange={() => {}} />);
+
+    expect((await screen.findByTestId('invitee-option-41')).textContent).not.toMatch(/No Discord/i);
+    expect(screen.getByTestId('invitee-option-42').textContent).toMatch(/No Discord/i);
   });
 });
