@@ -77,10 +77,8 @@ describe('fetchDiscordAvatar (ROK-2420 D1)', () => {
     const { stub, request } = http(new TypeError('fetch failed'), png());
     expect((await fetchDiscordAvatar(stub, URL_OK)).kind).toBe('ok');
     expect(request).toHaveBeenCalledTimes(2);
-    const [[, first], [, second]] = request.mock.calls as Array<
-      [URL, RequestInit]
-    >;
-    expect(second?.signal).toBe(first?.signal);
+    const calls = request.mock.calls as Array<[URL, RequestInit]>;
+    expect(calls[1]?.[1].signal).toBe(calls[0]?.[1].signal);
   });
 
   it('does not retry a timeout (a hung CDN costs one budget, not two)', async () => {
