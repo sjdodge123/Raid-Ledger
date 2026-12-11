@@ -54,14 +54,19 @@ export function assertValidBindingTriple(t: {
   });
 }
 
-/** Site-A wrapper (upsert path): asserts the incoming opts triple. */
+/**
+ * Site-A wrapper (upsert path): asserts the incoming opts triple. ROK-2450:
+ * also refuses a series-scoped Quick Play row on create, as the edit path does.
+ */
 export function assertUpsertTriple(opts: {
   guildId: string;
   channelId: string;
   channelType: ChannelType;
   bindingPurpose: BindingPurpose;
   gameId: number | null;
+  recurrenceGroupId?: string | null | undefined;
 }): void {
+  assertQuickPlayNotSeries(opts.bindingPurpose, opts.recurrenceGroupId);
   assertValidBindingTriple({
     channelType: opts.channelType,
     bindingPurpose: opts.bindingPurpose,
