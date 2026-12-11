@@ -32,7 +32,9 @@ export const SECRET_VALUE = String.raw`[^&#\s"'(){},]+`;
  * covers OAuth `?code=` callbacks, and a false positive costs only a
  * `[Filtered]` in a breadcrumb.
  */
-const TOKEN_PARAM = new RegExp(String.raw`([#?&](?:token|code)=)` + SECRET_VALUE, 'g');
+// ROK-2420: `sig=` — the Discord avatar proxy's URL signature — rides the
+// `<img src>` that Replay performance spans and resource spans record.
+const TOKEN_PARAM = new RegExp(String.raw`([#?&](?:token|code|sig)=)` + SECRET_VALUE, 'g');
 
 /**
  * ROK-1750: a private poll's share token is a PATH segment — the page
