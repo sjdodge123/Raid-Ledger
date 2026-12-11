@@ -1,0 +1,11 @@
+# ROK-2400 — run the network watchdog every minute.
+[Unit]
+Description=rl-infra network watchdog, every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
