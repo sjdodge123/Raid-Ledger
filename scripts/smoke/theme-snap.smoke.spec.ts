@@ -13,16 +13,30 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './base';
-import { PREFERENCES_ROUTE, THEME_MODE_KEY, isPreferencesRead } from './axe-contrast';
+import {
+    DARK_THEME_KEY,
+    LIGHT_THEME_KEY,
+    PREFERENCES_ROUTE,
+    THEME_MODE_KEY,
+    gotoWithPinnedPreferences,
+    isPreferencesRead,
+} from './axe-contrast';
 
 const SNAP_ATTR = 'data-theme-switching';
+/** The registry defaults (web/src/stores/theme-registry.ts) — they render `data-scheme` light/dark. */
+const LIGHT_THEME_ID = 'default-light';
+const DARK_THEME_ID = 'default-dark';
 
-/** Pin the signed-in user's server-side theme mode to `auto` so the OS scheme drives it. */
+/**
+ * Pin the signed-in user's server-side theme to `auto` with the default light
+ * and dark themes, so the OS scheme alone decides `data-scheme` — a custom theme
+ * the shared test user saved can never answer for either side.
+ */
 function pinAutoPreferences(body: unknown): unknown {
     if (typeof body !== 'object' || body === null) return body;
     const data = (body as { data?: unknown }).data;
     if (typeof data !== 'object' || data === null) return body;
-    return { ...body, data: { ...data, themeMode: 'auto' } };
+    return { ...body, data: { ...data, themeMode: 'auto', lightTheme: LIGHT_THEME_ID, darkTheme: DARK_THEME_ID } };
 }
 
 const bodyTransitionDuration = (page: Page) =>
@@ -40,9 +54,17 @@ test.describe('theme snap on an OS light/dark switch (ROK-2451)', () => {
             const response = await route.fetch();
             await route.fulfill({ response, json: pinAutoPreferences(await response.json()) });
         });
-        await page.addInitScript((key) => localStorage.setItem(key, 'auto'), THEME_MODE_KEY);
+        await page.addInitScript(
+            ([modeKey, lightKey, darkKey, lightId, darkId]) => {
+                localStorage.setItem(modeKey, 'auto');
+                localStorage.setItem(lightKey, lightId);
+                localStorage.setItem(darkKey, darkId);
+            },
+            [THEME_MODE_KEY, LIGHT_THEME_KEY, DARK_THEME_KEY, LIGHT_THEME_ID, DARK_THEME_ID] as const,
+        );
 
-        await page.goto('/events');
+        // Waits for the pinned preferences read, so a late server theme sync cannot overtake the sample.
+        await gotoWithPinnedPreferences(page, '/events', 'auto');
         await expect(page.locator('header').first()).toBeVisible({ timeout: 15_000 });
         await expect(page.locator('html')).toHaveAttribute('data-scheme', 'dark');
         await expect.poll(() => page.evaluate((a) => document.documentElement.hasAttribute(a), SNAP_ATTR)).toBe(false);
