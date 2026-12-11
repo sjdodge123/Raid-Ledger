@@ -15,8 +15,8 @@ import { buildTruncateSql } from './integration-truncate-sql';
 import { nonEmpty } from './narrow';
 
 const SENTINEL_CRON = 'rok-2196:truncate-sentinel';
-const REPLICA_LINE =
-  "PERFORM set_config('session_replication_role', 'replica', true);";
+const RESTORE_LINE =
+  "PERFORM set_config('session_replication_role', 'origin', true);";
 
 /**
  * `session_replication_role` as seen by each pooled connection: one parallel
@@ -34,6 +34,28 @@ async function rolesOnEveryPooledConnection(
     ),
   );
   return results.flatMap((rows) => Array.from(rows, (r) => r.role));
+}
+
+/** Put every pooled connection back in `origin`, session-wide. */
+async function restoreOriginOnEveryPooledConnection(
+  testApp: TestApp,
+): Promise<void> {
+  await Promise.all(
+    Array.from({ length: TEST_DB_POOL_MAX }, () =>
+      testApp.db.execute(
+        sql`SELECT set_config('session_replication_role', 'origin', false)`,
+      ),
+    ),
+  );
+}
+
+/** The reset SQL minus its `origin` restore; throws if the line moved. */
+function resetSqlWithoutOriginRestore(): string {
+  const resetSql = buildTruncateSql();
+  if (!resetSql.includes(RESTORE_LINE)) {
+    throw new Error(`reset SQL no longer contains: ${RESTORE_LINE}`);
+  }
+  return resetSql.replace(RESTORE_LINE, '');
 }
 
 async function rowCount(
@@ -68,22 +90,20 @@ describe('truncateAllTables single-statement reset (integration)', () => {
     expect(new Set(roles)).toEqual(new Set(['origin']));
   });
 
-  it('leaves every pooled connection in origin when the reset raises after setting replica', async () => {
-    // The DO block's last line restores `origin` on success, so only a reset
-    // that fails between the two set_config calls shows whether `replica`
-    // stays transaction-local (backlog L4361).
-    const resetSql = buildTruncateSql();
-    expect(resetSql).toContain(REPLICA_LINE);
-    const failingSql = resetSql.replace(
-      REPLICA_LINE,
-      `${REPLICA_LINE}\n  RAISE EXCEPTION 'rok-2196 injected reset failure';`,
-    );
-
-    await expect(testApp.db.execute(sql.raw(failingSql))).rejects.toThrow();
-
-    const roles = await rolesOnEveryPooledConnection(testApp);
-    expect(roles).toHaveLength(TEST_DB_POOL_MAX);
-    expect(new Set(roles)).toEqual(new Set(['origin']));
+  it('sets replica transaction-locally: without the restore line every connection is still origin', async () => {
+    // The DO block's last line restores `origin`, hiding a session-wide
+    // `replica` (backlog L4361); drop it. Transaction-local reverts at commit,
+    // session-wide leaves its connection in `replica`. (A failing reset
+    // proves nothing: an aborted transaction reverts session-wide SETs too.)
+    const noRestore = resetSqlWithoutOriginRestore();
+    try {
+      await testApp.db.execute(sql.raw(noRestore));
+      const roles = await rolesOnEveryPooledConnection(testApp);
+      expect(roles).toHaveLength(TEST_DB_POOL_MAX);
+      expect(new Set(roles)).toEqual(new Set(['origin']));
+    } finally {
+      await restoreOriginOnEveryPooledConnection(testApp);
+    }
   });
 
   it('keeps cron_jobs rows and resets other tables to the seeded baseline', async () => {
