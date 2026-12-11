@@ -68,7 +68,8 @@ assert_heap "not-a-number" "" "non-numeric limit"
 # A limit so small the 75% share rounds to zero.
 assert_heap 1024 "" "sub-megabyte limit"
 
-# The api lint heap: 7/8 of a capped cgroup (over the runner's injected 3/4),
+# The api lint heap: 3/4 of a capped cgroup (the clamp itself — no x7/6 over it,
+# which left ~0.8 GB of native headroom on a 6 GiB runner and was OOM-killed),
 # else a caller-set heap, else GitHub CI's 8192.
 assert_lint_opts() {
     local limit="$1" inherited="$2" expected="$3" label="$4" actual tmp
@@ -83,7 +84,8 @@ assert_lint_opts() {
     fi
 }
 
-assert_lint_opts 6442450944 "--max-old-space-size=4608" "--max-old-space-size=5376" "6 GiB runner overrides the injected 4608"
+assert_lint_opts 6442450944 "--max-old-space-size=4608" "--max-old-space-size=4608" "6 GiB runner pins 3/4 of the cgroup (4608), not 7/8"
+assert_lint_opts 6442450944 "--max-old-space-size=6000" "--max-old-space-size=4608" "6 GiB runner clamps a larger caller heap down to 3/4"
 assert_lint_opts max "--max-old-space-size=6000 --trace-warnings" "--max-old-space-size=6000 --trace-warnings" "no cgroup limit keeps a caller-set heap"
 assert_lint_opts max "--trace-warnings" "--trace-warnings --max-old-space-size=8192" "no cgroup limit, no heap -> 8192"
 

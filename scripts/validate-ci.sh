@@ -1256,14 +1256,17 @@ _cgroup_heap_mb() {
 
 # NODE_OPTIONS for the type-aware api lint. It outgrew the runner's injected
 # 4608 MB ceiling (rl-infra/docker-compose.yml; heap OOM on a 6 GiB runner,
-# 2026-11-02), and GitHub CI already pins 8192 for the same growth. Lint runs
-# alone, so a capped cgroup gets 7/8 of its limit instead of jest's 3/4; with
-# no usable limit a caller-set heap wins, else GitHub's 8192.
+# 2026-11-02), and GitHub CI already pins 8192 for the same growth. A capped
+# cgroup pins the heap at 3/4 of its limit (the _cgroup_heap_mb clamp, 4608 MB
+# on a 6 GiB runner), the same share jest gets: the old 7/8 (x7/6 over the
+# clamp, 5376 MB) left ~0.8 GB for native memory and the "rest" shard was
+# OOM-killed (TDB 2026-12-07). The shards keep each process under it. With no
+# usable limit a caller-set heap wins, else GitHub's 8192.
 _lint_node_opts() {
   local opts="${NODE_OPTIONS:-}" heap_mb
   heap_mb="$(_cgroup_heap_mb)"
   if [ -n "$heap_mb" ]; then
-    _repin_heap "$opts" $(( heap_mb * 7 / 6 ))
+    _repin_heap "$opts" "$heap_mb"
   elif printf '%s' "$opts" | grep -Eq -- '--max[-_]old[-_]space[-_]size='; then
     printf '%s' "$opts"
   else
@@ -1307,15 +1310,15 @@ _api_lint_shards_for() {
 
 # ROK-2381 #54: the shards exist for the fleet runner's 4-6 GiB cgroup. A host
 # with no usable cgroup limit (laptop, unlimited runner) or one big enough for
-# GitHub CI's single 8192 MB process (a 3/4 heap of 7000 MB, i.e. a ~9.3 GiB
-# limit, lints at 7000*7/6 = 8166 MB) runs `npm run lint -w api`'s exact file
+# GitHub CI's single 8192 MB process (a 3/4 heap of 8192 MB, i.e. a ~10.7 GiB
+# limit, lints at that 8192 MB heap) runs `npm run lint -w api`'s exact file
 # set as ONE eslint process, the way GitHub CI does, instead of building the
 # typed program fourteen times. Same glob, same config, same rules.
 # On a fleet runner (RL_TARGET=remote) an empty heap means the limit could not
 # be read (cgroup v1, a nested cgroupns, a parent-slice limit), not that there
 # is none, so it keeps the shards: one process runs only when the memory is
 # known to be big enough.
-API_LINT_ONE_PROCESS_MIN_HEAP_MB=7000
+API_LINT_ONE_PROCESS_MIN_HEAP_MB=8192
 
 # Args: $1 - heap MB from _cgroup_heap_mb (may be empty).
 _api_lint_one_process() {
