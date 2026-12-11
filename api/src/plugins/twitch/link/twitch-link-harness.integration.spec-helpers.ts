@@ -69,8 +69,7 @@ export function useTwitchLinkHarness(prefix: string): LinkHarness {
 }
 
 /** The landing of a refused / stale link request. */
-export const expiredLanding = (): string =>
-  errorLanding('link_expired');
+export const expiredLanding = (): string => errorLanding('link_expired');
 
 const LEVELS = ['log', 'warn', 'error', 'debug', 'verbose', 'fatal'] as const;
 

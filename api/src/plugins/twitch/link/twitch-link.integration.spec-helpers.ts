@@ -347,7 +347,7 @@ export interface Landed {
   status: number;
   location: string;
   linked: string | null;
-  message: string | null;
+  code: string | null;
 }
 
 /** Hit the callback (optional Cookie header) and read where it lands. */

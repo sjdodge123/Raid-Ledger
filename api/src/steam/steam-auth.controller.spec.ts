@@ -34,7 +34,6 @@ import type { Response, Request } from 'express';
 import type { AuthenticatedExpressRequest } from '../auth/types';
 import { at } from '../common/testing/narrow';
 
-
 /** The browser-binding cookie POST /link/start sets: sha256(nonce), hex. */
 const sha256 = (v: string) =>
   crypto.createHash('sha256').update(v).digest('hex');
