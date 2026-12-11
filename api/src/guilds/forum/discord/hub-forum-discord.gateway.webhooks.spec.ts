@@ -169,7 +169,7 @@ describe('ROK-2337 discardCreatedForum — a timed-out bind drops its new forum'
     const pending = t.gw.ensureWebhook('c1', null);
     void pending.catch(() => undefined);
     await new Promise((r) => setImmediate(r));
-    await t.gw.discardCreatedForum('c1');
+    await expect(t.gw.discardCreatedForum('c1')).resolves.toBe(true);
     expect(t.forum.delete).toHaveBeenCalledTimes(1);
     // The map entry is gone: a fresh ensureWebhook POSTs again.
     void t.gw.ensureWebhook('c1', null).catch(() => undefined);
@@ -177,11 +177,11 @@ describe('ROK-2337 discardCreatedForum — a timed-out bind drops its new forum'
     expect(t.forum.createWebhook).toHaveBeenCalledTimes(2);
   });
 
-  it('resolves (the 503 still surfaces) when Discord refuses the delete', async () => {
+  it('resolves false (the 503 still surfaces) when Discord refuses the delete', async () => {
     const t = setup([]);
     t.forum.delete.mockRejectedValueOnce(
       new Error('50013 Missing Permissions'),
     );
-    await expect(t.gw.discardCreatedForum('c1')).resolves.toBeUndefined();
+    await expect(t.gw.discardCreatedForum('c1')).resolves.toBe(false);
   });
 });

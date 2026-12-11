@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSessionNote, NOTE_UPDATED_AT } from '../../../test/mocks/hub-session-note-handlers';
 import {
+    editedByLine,
     EMPTY_NOTE_ERROR, ITEM_BLANK_ERROR, ITEM_TOO_LONG_ERROR,
     draftError, draftOf, isDirty, itemError, itemOps, toPutBody,
 } from './session-note.helpers';
@@ -46,5 +47,15 @@ describe('session-note draft helpers', () => {
         expect(itemOps.move(items, 1, -1).map((r) => r.id)).toEqual([2, 1]);
         expect(itemOps.move(items, 0, -1)).toBe(items);
         expect(itemOps.move(items, 1, 1)).toBe(items);
+    });
+});
+
+describe('editedByLine — blocked editor (backlog 4746)', () => {
+    it('names a deactivated editor with the blocked name, not their display name', () => {
+        const line = editedByLine({
+            updatedAt: NOTE_UPDATED_AT,
+            updatedBy: { userId: 3, displayName: 'Mira', avatarUrl: null, blocked: 'deactivated' },
+        });
+        expect(line).toMatch(/^Edited by Blocked user · /);
     });
 });

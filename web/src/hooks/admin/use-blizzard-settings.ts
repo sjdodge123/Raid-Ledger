@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getAuthToken } from '../use-auth';
 import { usePluginStore } from '../../stores/plugin-store';
 import { adminFetch } from './admin-fetch';
+import { scrubSecrets } from '../scrub-secret-variables';
 import type {
     BlizzardStatusResponse,
     BlizzardConfigDto,
@@ -48,11 +49,14 @@ function useBlizzardMutations() {
     };
 
     const updateBlizzard = useMutation<ApiResponse, Error, BlizzardConfigDto>({
+        gcTime: 0, // backlog 3380: never keep the client secret in the MutationCache
         mutationFn: (config) =>
             adminFetch('/admin/settings/blizzard', {
                 method: 'PUT', body: JSON.stringify(config),
             }, 'Failed to update Blizzard configuration'),
         onSuccess: invalidateBlizzard,
+        // Backlog 3380: the form stays mounted after a save, so blank the secret now.
+        onSettled: scrubSecrets('clientSecret'),
     });
 
     const testBlizzard = useMutation<OAuthTestResponse, Error>({

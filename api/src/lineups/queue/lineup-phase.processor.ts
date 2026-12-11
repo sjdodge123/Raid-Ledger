@@ -32,6 +32,10 @@ import {
   type LineupPhaseJobData,
 } from './lineup-phase.constants';
 import { LineupPhaseQueueService } from './lineup-phase.queue';
+import {
+  clearHeldClaim,
+  releaseGraceClaim,
+} from './lineup-grace-claim.helpers';
 import { rehydratePendingJobs as rehydratePendingJobsFor } from './lineup-phase-rehydrate.helpers';
 import { EmbedSyncQueueService } from '../../discord-bot/queues/embed-sync.queue';
 import { SettingsService } from '../../settings/settings.service';
@@ -205,7 +209,9 @@ export class LineupPhaseProcessor extends WorkerHost implements OnModuleInit {
       return;
     }
     if (!quorum.ready) {
-      await this.clearPendingAdvance(lineupId);
+      // ROK-2454: scoped to the claim judged here, so a quorum break + recover
+      // while this worker ran keeps the newer claim (and its queued job).
+      await clearHeldClaim(this.db, lineupId, lineup.pendingAdvanceAt);
       return;
     }
     // A hold left behind by a tie that a later vote dissolved would report
@@ -306,9 +312,9 @@ export class LineupPhaseProcessor extends WorkerHost implements OnModuleInit {
       // after the clear, we'd delete that NEW job by ID and leave the
       // row in the same deadlock we're trying to prevent. The consumed
       // job is removed first so the same-ID cancel is a no-op by the
-      // time a new one is enqueued.
-      await this.queueService.cancelGraceAdvance(lineupId);
-      await this.clearPendingAdvance(lineupId);
+      // time a new one is enqueued. ROK-2454: both are scoped to the claim
+      // this worker judged on, so a newer claim keeps its row and its job.
+      await releaseGraceClaim(this.db, this.queueService, lineup);
     }
   }
 

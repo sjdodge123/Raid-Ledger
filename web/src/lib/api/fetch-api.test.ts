@@ -449,3 +449,33 @@ describe('fetchWithAuth — ROK-1754 §3.6 native fetch captured at module init'
         }
     });
 });
+
+describe('fetchWithAuth — keepalive skips the pre-flight refresh (backlog 3962)', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        authState.token = null;
+    });
+
+    it('sends a keepalive request at once with the held token, no refresh first', async () => {
+        localStorage.setItem(AUTH_METHOD_KEY, 'discord');
+        authState.token = EXPIRED_TOKEN;
+        let refreshCalls = 0;
+        let authHeader: string | null = null;
+        server.use(
+            http.post(`${API_BASE}/auth/refresh`, () => {
+                refreshCalls += 1;
+                return HttpResponse.json({ access_token: 'fresh-token' });
+            }),
+            http.post(`${API_BASE}/flush`, ({ request }) => {
+                authHeader = request.headers.get('authorization');
+                return HttpResponse.json({ ok: true });
+            }),
+        );
+
+        const res = await fetchWithAuth('/flush', { method: 'POST', keepalive: true, body: '{}' });
+
+        expect(res.status).toBe(200);
+        expect(refreshCalls, 'a keepalive flush must not wait on a pre-flight refresh').toBe(0);
+        expect(authHeader).toBe(`Bearer ${EXPIRED_TOKEN}`);
+    });
+});

@@ -9,6 +9,7 @@ import {
 } from '@raid-ledger/contract';
 import { errorBodyOf } from '../../../lib/api/api-error';
 import { updatedLabel } from '../content/guild-content.helpers';
+import { personName } from '../forum/forum-byline';
 
 /** D20 — the editor counts markdown SOURCE characters. */
 export const BODY_TOO_LONG = `Too long — formatting counts toward the ${HUB_POST_BODY_MAX} characters.`;
@@ -24,7 +25,7 @@ export function isEdited(post: HubPost): boolean {
 export function postMeta(post: HubPost): string {
     const posted = `Posted ${updatedLabel(post.createdAt)}`;
     if (!post.editedBy) return posted;
-    const by = post.editedBy.displayName ?? 'a former member';
+    const by = personName(post.editedBy, 'a former member');
     return `${posted} · Edited ${updatedLabel(post.updatedAt)} by ${by}`;
 }
 
