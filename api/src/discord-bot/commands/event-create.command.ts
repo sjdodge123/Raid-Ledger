@@ -10,7 +10,7 @@ import { escapeLikePattern } from '../../common/search.util';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { DrizzleAsyncProvider } from '../../drizzle/drizzle.module';
 import * as schema from '../../drizzle/schema';
-import { autocompleteGames } from './bind.autocomplete';
+import { autocompleteVisibleGames } from './bind.autocomplete';
 import { EventsService } from '../../events/events.service';
 import { UsersService } from '../../users/users.service';
 import { PreferencesService } from '../../users/preferences.service';
@@ -282,7 +282,7 @@ export class EventCreateCommand
     interaction: AutocompleteInteraction,
     query: string,
   ): Promise<void> {
-    // ROK-1531: third inline copy of the unordered query — same relevance bug.
-    await interaction.respond(await autocompleteGames(this.db, query));
+    // ROK-1531 relevance order; ROK-2453 leaves out hidden/banned games.
+    await interaction.respond(await autocompleteVisibleGames(this.db, query));
   }
 }

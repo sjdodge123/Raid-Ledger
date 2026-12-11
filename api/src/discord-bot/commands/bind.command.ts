@@ -17,7 +17,7 @@ import type { CommandInteractionHandler } from '../listeners/interaction.listene
 import {
   buildBindSuccessEmbed,
   buildEventBindEmbed,
-  autocompleteGames,
+  autocompleteVisibleGames,
   autocompleteSeries,
   autocompleteEvents,
   buildEventUpdatePayload,
@@ -96,7 +96,7 @@ export class BindCommand
       );
     } else if (focused.name === 'game') {
       await interaction.respond(
-        await autocompleteGames(this.db, focused.value),
+        await autocompleteVisibleGames(this.db, focused.value),
       );
     } else if (focused.name === 'series') {
       await interaction.respond(
