@@ -118,18 +118,6 @@ const ALLOWLIST: ScheduleAllowlist = {
   'plugins/discord/discord.module.ts#DiscordModule.onModuleInit':
     host('discord'),
   'plugins/twitch/twitch.module.ts#TwitchModule.onModuleInit': host('twitch'),
-
-  // ---- Real gaps (ROK-2436; TECH-DEBT-BACKLOG 2026-12-08) ----
-  'plugins/wow-common/forever-config.service.ts#ForeverConfigService.onModuleInit':
-    {
-      plugin: 'blizzard',
-      reason: 'gap: reads the Forever namespace prefix setting while off',
-    },
-  'plugins/wow-common/forever-quest-import/forever-quest-import.service.ts#ForeverQuestImportService.onModuleInit':
-    {
-      plugin: 'blizzard',
-      reason: 'gap: settles an interrupted quest-import report while off',
-    },
 };
 
 describe('ROK-2436 — plugin crons and boot hooks check that their plugin is active', () => {

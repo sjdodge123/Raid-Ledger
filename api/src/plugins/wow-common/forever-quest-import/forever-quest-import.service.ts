@@ -24,10 +24,12 @@ import { bestEffortInit } from '../../../common/lifecycle.util';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import * as schema from '../../../drizzle/schema';
 import { SettingsService } from '../../../settings/settings.service';
+import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import { BlizzardAuthService } from '../blizzard-auth.service';
 import { DungeonQuestsService } from '../dungeon-quests.service';
 import { WOW_FOREVER_QUEST_IMPORT_STATUS_KEY } from '../forever.settings';
 import { attunementExtraQuestIds } from '../data/forever-attunements';
+import { WOW_COMMON_MANIFEST } from '../manifest';
 import { listStaleQuestIds, upsertBlizzardQuests } from './blizzard-quest.repo';
 import {
   FOREVER_QUEST_IMPORT_OFF_MESSAGE,
@@ -80,6 +82,7 @@ export class ForeverQuestImportService implements OnModuleInit {
     private readonly auth: BlizzardAuthService,
     private readonly quests: DungeonQuestsService,
     private readonly adapterHost: HttpAdapterHost,
+    private readonly registry: PluginRegistryService,
   ) {}
 
   /**
@@ -87,9 +90,11 @@ export class ForeverQuestImportService implements OnModuleInit {
    * the last process died in: settle it as `failed` (prod runs one instance).
    * Only the HTTP server does this: a script building AppModule through
    * `createApplicationContext` (no adapter) runs beside the live server and
-   * must not fail the server's in-progress run.
+   * must not fail the server's in-progress run. Blizzard off: no report read
+   * (ROK-2450); once it is on, `getStatus` settles a dead marker on read.
    */
   async onModuleInit(): Promise<void> {
+    if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) return;
     const adapter: unknown = this.adapterHost.httpAdapter;
     if (adapter === undefined || adapter === null) return;
     await bestEffortInit(

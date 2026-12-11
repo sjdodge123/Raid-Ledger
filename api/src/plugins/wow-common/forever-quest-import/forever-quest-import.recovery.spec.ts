@@ -9,6 +9,7 @@ import type { HttpAdapterHost } from '@nestjs/core';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../../drizzle/schema';
 import type { SettingsService } from '../../../settings/settings.service';
+import type { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import type { BlizzardAuthService } from '../blizzard-auth.service';
 import type { DungeonQuestsService } from '../dungeon-quests.service';
 import { WOW_FOREVER_QUEST_IMPORT_STATUS_KEY } from '../forever.settings';
@@ -36,6 +37,7 @@ jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn() }));
 const NOW = new Date('2026-11-09T12:00:00.000Z');
 const store = new Map<string, string>();
 let runSpy: jest.SpyInstance | undefined;
+let settingsGet: jest.Mock;
 
 function runningReport(ageMs: number): ForeverQuestImportReport {
   return {
@@ -57,13 +59,18 @@ function storedReport(): ForeverQuestImportReport {
 }
 
 /** `http: false` = a `createApplicationContext` script (no HTTP adapter). */
-function build({ http = true } = {}): ForeverQuestImportService {
+function build({
+  http = true,
+  blizzardActive = true,
+} = {}): ForeverQuestImportService {
   const where = jest.fn().mockResolvedValue([]);
   const db = {
     select: () => ({ from: () => ({ where }) }),
   } as unknown as PostgresJsDatabase<typeof schema>;
   const settings = {
-    get: jest.fn((k: string) => Promise.resolve(store.get(k) ?? null)),
+    get: (settingsGet = jest.fn((k: string) =>
+      Promise.resolve(store.get(k) ?? null),
+    )),
     set: jest.fn((k: string, v: string) => {
       store.set(k, v);
       return Promise.resolve();
@@ -79,7 +86,17 @@ function build({ http = true } = {}): ForeverQuestImportService {
   const adapterHost = {
     httpAdapter: http ? {} : undefined,
   } as unknown as HttpAdapterHost;
-  return new ForeverQuestImportService(db, settings, auth, quests, adapterHost);
+  const registry = {
+    isActive: jest.fn((slug: string) => slug === 'blizzard' && blizzardActive),
+  } as unknown as PluginRegistryService;
+  return new ForeverQuestImportService(
+    db,
+    settings,
+    auth,
+    quests,
+    adapterHost,
+    registry,
+  );
 }
 
 beforeEach(() => {
@@ -136,6 +153,14 @@ describe('ForeverQuestImportService — interrupted run recovery (M1)', () => {
     const live = runningReport(1000);
     storeReport(live);
     await build({ http: false }).onModuleInit();
+    expect(storedReport()).toEqual(live);
+  });
+
+  it('boot with blizzard off reads no report and leaves a running one untouched (ROK-2450)', async () => {
+    const live = runningReport(1000);
+    storeReport(live);
+    await build({ blizzardActive: false }).onModuleInit();
+    expect(settingsGet).not.toHaveBeenCalled();
     expect(storedReport()).toEqual(live);
   });
 
