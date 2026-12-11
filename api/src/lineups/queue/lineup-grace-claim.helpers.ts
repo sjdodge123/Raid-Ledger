@@ -33,27 +33,33 @@ async function clearAnyClaim(
     .where(eq(lineups.id, lineupId));
 }
 
+/** The lineup row the grace worker loaded: its id and the claim it judged. */
+interface ClaimedLineup {
+  id: number;
+  pendingAdvanceAt: Date | null;
+}
+
 /**
  * Cancel the grace job + clear `pending_advance_at` only while the row still
- * holds `claim`. Resolves `false` (touching nothing) when a newer claim, or no
- * claim, has replaced it.
+ * holds the captured claim. Resolves `false` (touching nothing) when a newer
+ * claim, or no claim, has replaced it.
  */
 export async function releaseGraceClaim(
   db: Db,
   queue: GraceQueue,
-  lineupId: number,
-  claim: Date | null,
+  lineup: ClaimedLineup,
 ): Promise<boolean> {
+  const { id: lineupId, pendingAdvanceAt: claim } = lineup;
   if (claim === null) {
     await clearAnyClaim(db, queue, lineupId);
     return true;
   }
   const [row] = await db
-    .select({ at: lineups.pendingAdvanceAt })
+    .select({ pendingAdvanceAt: lineups.pendingAdvanceAt })
     .from(lineups)
     .where(eq(lineups.id, lineupId))
     .limit(1);
-  if (row?.at?.getTime() !== claim.getTime()) return false;
+  if (row?.pendingAdvanceAt?.getTime() !== claim.getTime()) return false;
   await queue.cancelGraceAdvance(lineupId);
   await db
     .update(lineups)

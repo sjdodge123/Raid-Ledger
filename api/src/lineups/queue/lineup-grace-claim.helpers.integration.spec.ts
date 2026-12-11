@@ -55,7 +55,10 @@ describe('releaseGraceClaim (integration, ROK-2454)', () => {
   it('a worker failing on stale claim A keeps newer claim B and its job', async () => {
     const id = await seedClaimed(claimB);
     const queue = { cancelGraceAdvance: jest.fn() };
-    await releaseGraceClaim(testApp.db, queue, id, claimA);
+    await releaseGraceClaim(testApp.db, queue, {
+      id,
+      pendingAdvanceAt: claimA,
+    });
     expect({
       claim: await claimOf(id),
       cancels: queue.cancelGraceAdvance.mock.calls.length,
@@ -65,7 +68,10 @@ describe('releaseGraceClaim (integration, ROK-2454)', () => {
   it('a worker failing on the live claim clears it and cancels the job', async () => {
     const id = await seedClaimed(claimA);
     const queue = { cancelGraceAdvance: jest.fn() };
-    await releaseGraceClaim(testApp.db, queue, id, new Date(claimA.getTime()));
+    await releaseGraceClaim(testApp.db, queue, {
+      id,
+      pendingAdvanceAt: new Date(claimA.getTime()),
+    });
     expect({
       claim: await claimOf(id),
       cancels: queue.cancelGraceAdvance.mock.calls,

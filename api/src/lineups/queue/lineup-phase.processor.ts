@@ -309,12 +309,7 @@ export class LineupPhaseProcessor extends WorkerHost implements OnModuleInit {
       // job is removed first so the same-ID cancel is a no-op by the
       // time a new one is enqueued. ROK-2454: both are scoped to the claim
       // this worker judged on, so a newer claim keeps its row and its job.
-      await releaseGraceClaim(
-        this.db,
-        this.queueService,
-        lineupId,
-        lineup.pendingAdvanceAt,
-      );
+      await releaseGraceClaim(this.db, this.queueService, lineup);
     }
   }
 

@@ -10,7 +10,9 @@ function fakeDb(current: Date | null) {
   const db = {
     select: () => ({
       from: () => ({
-        where: () => ({ limit: () => Promise.resolve([{ at: current }]) }),
+        where: () => ({
+          limit: () => Promise.resolve([{ pendingAdvanceAt: current }]),
+        }),
       }),
     }),
     update: () => ({
@@ -32,7 +34,10 @@ describe('releaseGraceClaim (ROK-2454)', () => {
   it('a stale claim A leaves a newer claim B and its job alone', async () => {
     const { db, updates } = fakeDb(claimB);
     const queue = { cancelGraceAdvance: jest.fn() };
-    const released = await releaseGraceClaim(db, queue, 42, claimA);
+    const released = await releaseGraceClaim(db, queue, {
+      id: 42,
+      pendingAdvanceAt: claimA,
+    });
     expect({
       released,
       cancels: queue.cancelGraceAdvance.mock.calls,
@@ -43,7 +48,10 @@ describe('releaseGraceClaim (ROK-2454)', () => {
   it('the live claim cancels the job, then compare-and-clears on that claim', async () => {
     const { db, updates } = fakeDb(new Date(claimA.getTime()));
     const queue = { cancelGraceAdvance: jest.fn() };
-    const released = await releaseGraceClaim(db, queue, 42, claimA);
+    const released = await releaseGraceClaim(db, queue, {
+      id: 42,
+      pendingAdvanceAt: claimA,
+    });
     expect(released).toBe(true);
     expect(queue.cancelGraceAdvance).toHaveBeenCalledWith(42);
     expect(updates).toHaveLength(1);
@@ -53,7 +61,7 @@ describe('releaseGraceClaim (ROK-2454)', () => {
   it('no captured claim keeps the old clear-by-id', async () => {
     const { db, updates } = fakeDb(null);
     const queue = { cancelGraceAdvance: jest.fn() };
-    await releaseGraceClaim(db, queue, 42, null);
+    await releaseGraceClaim(db, queue, { id: 42, pendingAdvanceAt: null });
     expect(queue.cancelGraceAdvance).toHaveBeenCalledWith(42);
     expect(updates).toHaveLength(1);
     expect(updates[0]).not.toMatch(/pending_advance_at/);
