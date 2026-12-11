@@ -2,7 +2,6 @@
  * Sub-components for the Event Detail page.
  * Extracted from event-detail-page.tsx for file size compliance (ROK-719).
  */
-import { discordAvatarFields, type DiscordAvatarFields } from '../../lib/avatar';
 import type { JSX } from 'react';
 import { CalendarDaysIcon, EllipsisVerticalIcon, NoSymbolIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useNavigate, Link } from 'react-router-dom';
@@ -20,33 +19,11 @@ import type { ActionMenuItem } from '../../components/ui/action-menu';
 import { OverflowActionMenu } from '../../components/ui/overflow-action-menu';
 import { SeriesNotSignedUpSlot, SeriesSignedUpActions } from '../../components/events/series-signup/SeriesSignupSlots';
 import type { useEventDetailHandlers } from './use-event-detail-handlers';
+import { mapGameTimeAttendees, withCharacters, type RawAttendeeCharacter } from './event-detail-sub-helpers';
+import { discordAvatarFields, type DiscordAvatarFields } from '../../lib/avatar';
 import { isRosterShownSignup } from './event-detail-helpers';
 import { RESTORE_DAY_SCROLL_STATE } from '../../components/calendar/day-scroll-restore-flag';
 import { isPhoneCalendarWidth } from '../../components/calendar/phone-calendar-width';
-
-/** Omits an absent character name instead of carrying the key as `undefined`. */
-type AttendeeCharacter = { gameId: number | string; name?: string; avatarUrl: string | null };
-type RawAttendeeCharacter = { gameId: number | string; name?: string | undefined; avatarUrl: string | null };
-function toAttendeeCharacter({ gameId, name, avatarUrl }: RawAttendeeCharacter): AttendeeCharacter {
-    return { gameId, avatarUrl, ...(name === undefined ? {} : { name }) };
-}
-
-/** `{ characters }` when the user has a character list, `{}` otherwise, so no key carries `undefined`. */
-function withCharacters(chars: RawAttendeeCharacter[] | undefined): { characters?: AttendeeCharacter[] } {
-    return chars ? { characters: chars.map(toAttendeeCharacter) } : {};
-}
-
-export function mapGameTimeAttendees(roster: ViewerEventRosterDto | undefined) {
-    return roster?.signups.slice(0, 6).map(s => ({
-        id: s.user.id,
-        username: s.user.username,
-        avatar: s.user.avatar ?? null,
-        discordId: s.user.discordId ?? null,
-        customAvatarUrl: s.user.customAvatarUrl ?? null,
-        ...discordAvatarFields(s.user),
-        ...withCharacters(s.user.characters as RawAttendeeCharacter[] | undefined),
-    }));
-}
 
 export function EventDetailError({ message, onBack }: { message: string; onBack: () => void }) {
     return (

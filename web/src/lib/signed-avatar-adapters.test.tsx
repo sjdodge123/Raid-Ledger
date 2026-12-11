@@ -2,10 +2,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { AvatarWithFallback } from '../components/shared/AvatarWithFallback';
-import { MemberAvatarGroup, toAvatarGroupMember } from '../components/lineups/decided/MemberAvatarGroup';
+import { MemberAvatarGroup } from '../components/lineups/decided/MemberAvatarGroup';
+import { toAvatarGroupMember } from '../components/lineups/decided/MemberAvatarGroup.helpers';
 import { forumByline } from '../components/hub/forum/forum-byline';
-import { claimAvatarUser } from '../plugins/bg3/hub/bg3-claim-control';
-import { toUser as matchMemberToUser } from '../pages/scheduling/MatchContextCard';
+import { claimAvatarUser } from '../plugins/bg3/hub/bg3-claim-control.helpers';
+import { toUser as matchMemberToUser } from '../pages/scheduling/MatchContextCard.helpers';
 
 vi.mock('./config', () => ({ API_BASE_URL: '/api' }));
 

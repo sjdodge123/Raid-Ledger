@@ -7,7 +7,8 @@
  * does the chasing). Renders nothing once everyone has answered.
  */
 import type { JSX } from 'react';
-import { MemberAvatarGroup, toAvatarGroupMember } from '../decided/MemberAvatarGroup';
+import { MemberAvatarGroup } from '../decided/MemberAvatarGroup';
+import { toAvatarGroupMember } from '../decided/MemberAvatarGroup.helpers';
 import {
   pendingVoters,
   type SchedulingPollMember,

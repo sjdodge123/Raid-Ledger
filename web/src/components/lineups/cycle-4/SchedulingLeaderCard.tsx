@@ -16,7 +16,8 @@ import type { JSX, ReactNode } from 'react';
 import type { ScheduleSlotWithVotesDto } from '@raid-ledger/contract';
 import { SLOT_TIE_RULE } from '@raid-ledger/contract';
 import { PollDeadlineBanner } from '../../../pages/scheduling/PollDeadlineBanner';
-import { MemberAvatarGroup, toAvatarGroupMember } from '../decided/MemberAvatarGroup';
+import { MemberAvatarGroup } from '../decided/MemberAvatarGroup';
+import { toAvatarGroupMember } from '../decided/MemberAvatarGroup.helpers';
 import {
     resolveCardLeader,
     type SchedulingLeader,

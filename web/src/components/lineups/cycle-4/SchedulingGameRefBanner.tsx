@@ -10,7 +10,8 @@
 import type { JSX } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MatchDetailResponseDto } from '@raid-ledger/contract';
-import { MemberAvatarGroup, toAvatarGroupMember } from '../decided/MemberAvatarGroup';
+import { MemberAvatarGroup } from '../decided/MemberAvatarGroup';
+import { toAvatarGroupMember } from '../decided/MemberAvatarGroup.helpers';
 import type { SchedulingMode } from './scheduling-hero';
 import { coverSrcSetProps } from '../../../lib/igdb-image';
 

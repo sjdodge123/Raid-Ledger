@@ -19,7 +19,8 @@
 import type { JSX, ReactNode } from 'react';
 import type { ScheduleSlotWithVotesDto } from '@raid-ledger/contract';
 import { API_BASE_URL } from '../../../constants/api';
-import { MemberAvatarGroup, toAvatarGroupMember } from '../decided/MemberAvatarGroup';
+import { MemberAvatarGroup } from '../decided/MemberAvatarGroup';
+import { toAvatarGroupMember } from '../decided/MemberAvatarGroup.helpers';
 import { SchedulingVoteControls } from './SchedulingVoteControls';
 import { formatSlotTime } from './scheduling-slot-time';
 
