@@ -85,8 +85,12 @@ export function buildBotLinkMessage(
   };
 }
 
+/**
+ * Every `[` of a user value is escaped, link or not: a `[` in one value and a
+ * `](url)` in the next would otherwise assemble a masked link in the DM.
+ */
 const DM_LITERAL_TEXT: UserTextEscapes = {
-  text: (v) => escapeDmName(v),
+  text: (v) => escapeLinkOpeners(escapeMarkdown(v)),
   label: (v) => escapeLinkLabel(escapeMarkdown(v)),
 };
 

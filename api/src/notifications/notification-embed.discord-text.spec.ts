@@ -144,6 +144,19 @@ describe('buildLiteralDmMessage (backlog L2859)', () => {
     );
   });
 
+  it('cannot assemble a masked link from two separate user values', () => {
+    const out = buildLiteralDmMessage(
+      (esc) =>
+        `${esc.text('[foo')} hasn't shown up for **${esc.text('bar](https://evil.example)')}**`,
+    );
+    expect(out.message).toBe(
+      "[foo hasn't shown up for **bar](https://evil.example)**",
+    );
+    expect(out.discordMessage).toBe(
+      "\\[foo hasn't shown up for **bar](https://evil.example)**",
+    );
+  });
+
   it('escapes both brackets of a value inside a bot link label', () => {
     const out = buildLiteralDmMessage(
       (esc) => `[${esc.label('a](https://evil.example) *b*')}](https://bot)`,
