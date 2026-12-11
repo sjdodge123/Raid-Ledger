@@ -183,6 +183,62 @@ describe('LiveNoShowService — phase1', () => {
       );
     });
 
+    it('escapes a markdown/masked-link event title in the DM text only (backlog L2859)', async () => {
+      const event = makeEvent({
+        startTime: new Date(Date.now() - 11 * 60 * 1000),
+        title: '**x** [a](https://evil.example)',
+      });
+
+      mockDb.select
+        // findLiveEventsInNoShowWindow
+        .mockReturnValueOnce(
+          makeSelectFromWhere([
+            {
+              id: event.id,
+              title: event.title,
+              creatorId: event.creatorId,
+              duration: [event.startTime, event.endTime],
+            },
+          ]),
+        )
+        // fetchNonBenchSignups
+        .mockReturnValueOnce(
+          makeSelectFromWhere([
+            {
+              userId: 10,
+              discordUserId: 'discord-10',
+              discordUsername: 'PlayerOne',
+            },
+          ]),
+        )
+        // batchFetchVoiceSessions (no sessions — absent)
+        .mockReturnValueOnce(makeSelectFromWhere([]));
+
+      mockDb.insert.mockReturnValue({
+        values: jest.fn().mockReturnValue({
+          onConflictDoNothing: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([{ id: 1 }]),
+          }),
+        }),
+      });
+
+      mockVoiceAttendance.isUserActive.mockReturnValue(false);
+
+      await service.checkNoShows();
+
+      const call = mockNotificationService.create.mock.calls.find(
+        (c: unknown[]) => (c[0] as { type: string }).type === 'event_reminder',
+      );
+      const input = call?.[0] as {
+        message: string;
+        payload: Record<string, unknown>;
+      };
+      expect(input.message).toContain('**x** [a](https://evil.example)');
+      expect(input.payload.discordMessage).toBe(
+        'Your event **\\*\\*x\\*\\* \\[a](https://evil.example)** started 5 minutes ago — hop in the voice channel!',
+      );
+    });
+
     it('carries a planned temporary voice channel in the reminder DM', async () => {
       const event = makeEvent({
         startTime: new Date(Date.now() - 11 * 60 * 1000),

@@ -86,6 +86,30 @@ export function buildBotLinkMessage(
 }
 
 /**
+ * Every `[` of a user value is escaped, link or not: a `[` in one value and a
+ * `](url)` in the next would otherwise assemble a masked link in the DM.
+ */
+const DM_LITERAL_TEXT: UserTextEscapes = {
+  text: (v) => escapeLinkOpeners(escapeMarkdown(v)),
+  label: (v) => escapeLinkLabel(escapeMarkdown(v)),
+};
+
+/**
+ * Build a DM message whose user values (event titles, display names, game
+ * names) must render as literal text in Discord: raw for the stored in-app
+ * `message`, each user value markdown-escaped and link-neutralised for the
+ * DM, which the producer puts in the payload under {@link DISCORD_MESSAGE_KEY}.
+ */
+export function buildLiteralDmMessage(
+  build: (esc: UserTextEscapes) => string,
+): BotLinkMessage {
+  return {
+    message: build(RAW_USER_TEXT),
+    discordMessage: build(DM_LITERAL_TEXT),
+  };
+}
+
+/**
  * Cut text to a Discord limit AFTER escaping, ending in `…`: never splits a
  * surrogate pair and never leaves a dangling half of a `\[` escape.
  */
