@@ -534,6 +534,26 @@ describe('ROK-2420 avatar proxy `sig` in every Sentry surface', () => {
     expect(out).toContain('/discord-avatars/u/42/abcdef012345?size=64');
   });
 
+  it('redacts sig as a [name, value] query pair and an object key', () => {
+    const event = {
+      request: {
+        query_string: [
+          ['size', '64'],
+          ['sig', SECRET],
+        ],
+        data: { sig: SECRET, size: '64' },
+      },
+      spans: [{ data: { 'http.query': { sig: SECRET } } }],
+    };
+    const out = scrubSecrets(event);
+    expect(out.request.query_string).toEqual([
+      ['size', '64'],
+      ['sig', REDACTED],
+    ]);
+    expect(out.request.data).toEqual({ sig: REDACTED, size: '64' });
+    expect(JSON.stringify(out)).not.toContain(SECRET);
+  });
+
   it('leaves a param that merely ends in sig alone', () => {
     expect(scrubString('/x?designsig=keep&msig=keep')).toBe(
       '/x?designsig=keep&msig=keep',
