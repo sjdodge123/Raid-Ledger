@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { PugAvatar } from './pug-avatar';
+import { API_BASE_URL } from '../../lib/config';
 
 describe('PugAvatar — part 1', () => {
     describe('Discord CDN avatar', () => {
@@ -99,4 +100,25 @@ describe('PugAvatar — part 2', () => {
         });
     });
 
+});
+
+describe('PugAvatar — signed Discord avatar (ROK-2420)', () => {
+    const PROXY = '/discord-avatars/pug/p1/abc?size=64&sig=x';
+
+    it('renders the signed proxy path without an id or hash', () => {
+        render(<PugAvatar username="testplayer" discordAvatarUrl={PROXY} />);
+        expect(screen.getByRole('img')).toHaveAttribute('src', `${API_BASE_URL}${PROXY}`);
+    });
+
+    it('prefers the proxy path over the id + hash CDN URL', () => {
+        render(<PugAvatar username="testplayer" discordUserId="123" discordAvatarHash="h1" discordAvatarUrl={PROXY} />);
+        expect(screen.getByRole('img')).toHaveAttribute('src', `${API_BASE_URL}${PROXY}`);
+    });
+
+    it('falls back to initials when the proxy image fails', () => {
+        render(<PugAvatar username="testplayer" discordAvatarUrl={PROXY} />);
+        fireEvent.error(screen.getByRole('img'));
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+        expect(screen.getByText('T')).toBeInTheDocument();
+    });
 });
