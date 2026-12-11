@@ -49,4 +49,19 @@ describe('wipeAllTestData', () => {
     await wipeAllTestData({ execute } as never);
     expect(statements.filter((s) => s.includes('TRUNCATE'))).toEqual([]);
   });
+
+  it('still wipes when stale event_planning_posts are the only rows left (ROK-2454)', async () => {
+    const statements: string[] = [];
+    const execute = jest.fn((q: SQL) => {
+      const text = dialect.sqlToQuery(q).sql;
+      statements.push(text);
+      const stale = text.includes('"event_planning_posts"');
+      return Promise.resolve([{ count: stale ? '1' : '0' }]);
+    });
+    await wipeAllTestData({ execute } as never);
+    const truncates = statements.filter((s) => s.includes('TRUNCATE'));
+    expect(truncates.join('\n')).toMatch(
+      /TRUNCATE TABLE[^;]*\bevent_planning_posts\b[^;]*RESTART IDENTITY/,
+    );
+  });
 });

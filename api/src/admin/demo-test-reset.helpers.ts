@@ -225,8 +225,13 @@ async function wipeParents(db: Db): Promise<void> {
  */
 export async function wipeAllTestData(db: Db): Promise<WipeCounts> {
   const before = await snapshotCounts(db);
-  // No-op fast path so reset on an already-clean DB is cheap.
-  if (allZero(before)) return emptyWipeCounts();
+  // No-op fast path so reset on an already-clean DB is cheap. Planning posts
+  // count too (ROK-2454): with no FK on `subject_id` an older reset could
+  // leave them alone in an otherwise clean DB, and a kept row makes a reused
+  // event / poll id look already posted. Not in WipeCounts (reported shape).
+  if (allZero(before) && (await countAll(db, 'event_planning_posts')) === 0) {
+    return emptyWipeCounts();
+  }
   await wipeChildren(db);
   await wipeParents(db);
   return before;
