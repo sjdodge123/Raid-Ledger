@@ -547,6 +547,21 @@ describe('LineupPhaseProcessor — ROK-1374 tie hold', () => {
       expect.objectContaining({ pendingAdvanceAt: null }),
     );
   });
+
+  // ROK-2454 (review M2): the failure path releases only the claim it judged.
+  it('grace path: a failed transition leaves a NEWER claim and its job alone', async () => {
+    (checkVotingQuorum as jest.Mock).mockResolvedValue({ ready: true });
+    (runStatusTransition as jest.Mock).mockRejectedValue(new Error('boom'));
+    const newer = new Date(votingLineup.pendingAdvanceAt.getTime() + 250);
+    mockDb.limit
+      .mockResolvedValueOnce([votingLineup])
+      .mockResolvedValueOnce([{ pendingAdvanceAt: newer }]);
+    await processor.process(graceJob as never);
+    expect({
+      cancels: queue.cancelGraceAdvance.mock.calls,
+      sets: mockDb.set.mock.calls,
+    }).toEqual({ cancels: [], sets: [] });
+  });
 });
 
 // ROK-1443 (T2): the building-deadline floor sits AFTER the stale-job check and
