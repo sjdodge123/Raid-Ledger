@@ -63,12 +63,24 @@ function loadTiers(env: Record<string, string | undefined>) {
 describe('RATE_LIMIT_TIERS under DEMO_MODE (ROK-1633)', () => {
   const demo = { DEMO_MODE: 'true', THROTTLE_DISABLED: undefined };
 
-  it.each(['search', 'refresh', 'media', 'pollCreate', 'health'] as const)(
+  it.each([
+    'search',
+    'refresh',
+    'media',
+    'pollCreate',
+    'health',
+    'avatar',
+  ] as const)(
     'lifts the %s tier',
     (tier) => {
       expect(loadTiers(demo)[tier].limit).toBe(999_999);
     },
   );
+
+  it('lifts the avatar tier under THROTTLE_DISABLED too (ROK-2420 AC13)', () => {
+    const tiers = loadTiers({ DEMO_MODE: undefined, THROTTLE_DISABLED: 'true' });
+    expect(tiers.avatar.limit).toBe(999_999);
+  });
 
   it.each([
     ['auth', 10],
