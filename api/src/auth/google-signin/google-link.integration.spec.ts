@@ -133,7 +133,7 @@ describe('Google link from Profile (ROK-2371 §3, AC 6)', () => {
       path: '/profile/integrations',
       linked: 'success',
       provider: 'google',
-      message: null,
+      code: null,
     });
     expect(await googleSubsOf(me.id)).toEqual([SUB]);
     const forms = formsSentTo(spy, GOOGLE_TOKEN_URL);
