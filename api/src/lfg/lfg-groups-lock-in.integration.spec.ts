@@ -292,7 +292,9 @@ describe('Lock-in on a game hidden after the hands formed (ROK-2453)', () => {
     'still creates the event on the %s game — an LFG lock-in is exempt from the create refusal',
     async (_label, flags) => {
       const [a] = await createMembers(testApp, 'hg-a');
-      const game = await createGame(testApp, 'Hidden Lock Spec', { slug: SLUG });
+      const game = await createGame(testApp, 'Hidden Lock Spec', {
+        slug: SLUG,
+      });
       await hand(a, game.id, 'dungeon:1', 'now');
       await testApp.db
         .update(schema.games)
