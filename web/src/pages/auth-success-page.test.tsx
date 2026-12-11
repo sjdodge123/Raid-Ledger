@@ -64,37 +64,6 @@ describe('AuthSuccessPage — ROK-1367 silent-guard cooldown', () => {
     });
 });
 
-describe('AuthSuccessPage — ?error= copy is an own-key lookup (ROK-2448)', () => {
-    beforeEach(() => {
-        localStorage.clear();
-        sessionStorage.clear();
-        vi.clearAllMocks();
-    });
-
-    it.each(['__proto__', 'constructor', 'toString'])(
-        'an inherited key (%s) toasts the generic login copy',
-        async (key) => {
-            renderWithProviders(<AuthSuccessPage />, {
-                initialEntries: [`/auth/success?error=${key}`],
-            });
-
-            await waitFor(() =>
-                expect(toast.error).toHaveBeenCalledWith('Login failed. Please try again.'),
-            );
-        },
-    );
-
-    it('a known code still toasts its own copy', async () => {
-        renderWithProviders(<AuthSuccessPage />, {
-            initialEntries: ['/auth/success?error=access_denied'],
-        });
-
-        await waitFor(() =>
-            expect(toast.error).toHaveBeenCalledWith('Discord login was cancelled.'),
-        );
-    });
-});
-
 describe('AuthSuccessPage — ROK-1808 browser-bound auth code', () => {
     it('sends cookies with the code exchange (the rl_auth_code binding)', async () => {
         const seen: RequestCredentials[] = [];

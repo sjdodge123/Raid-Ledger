@@ -111,9 +111,9 @@ describe('Google link landings (ROK-2371)', () => {
         expect(refetch).toHaveBeenCalledTimes(1);
     });
 
-    it('provider=google error toasts the fixed copy for its code (ROK-2448)', async () => {
+    it('provider=google error toasts the server message', async () => {
         const message = 'This Google account is already linked to another Raid Ledger account';
-        await renderAt('/profile/integrations?linked=error&provider=google&code=google_taken');
+        await renderAt(`/profile/integrations?linked=error&provider=google&message=${encodeURIComponent(message)}`);
 
         await waitFor(() => expect(window.location.search).toBe(''));
         expect(toast.error).toHaveBeenCalledWith(message);

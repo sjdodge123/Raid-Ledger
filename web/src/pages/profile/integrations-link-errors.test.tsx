@@ -1,7 +1,7 @@
 /**
  * Link-error landings on the Integrations page (ROK-1366 AC14).
  *
- * A spent/expired link nonce 302s to `/profile/integrations?{linked|steam}=error&code=link_expired`
+ * A spent/expired link nonce 302s to `/profile/integrations?{linked|steam}=error&message=…`
  * — the page that owns account linking. Rendered under the real ProfileLayout
  * (which reads `linked=`) with a BrowserRouter, because the Steam hook reads
  * `window.location` directly. Each landing must toast the ruled copy once,
@@ -74,7 +74,7 @@ describe('Integrations page — link-error landings (ROK-1366 AC14)', () => {
         ['Discord', 'linked'],
         ['Steam', 'steam'],
     ])('%s: toasts the ruled copy once, stays on Integrations, clears the params', async (_p, flag) => {
-        renderAt(`/profile/integrations?${flag}=error&code=link_expired`);
+        renderAt(`/profile/integrations?${flag}=error&message=${encodeURIComponent(EXPIRED_COPY)}`);
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith(EXPIRED_COPY));
         expect(toast.error).toHaveBeenCalledTimes(1);
