@@ -14,6 +14,7 @@
  *   request URL). Elsewhere `code` is a Discord / Postgres error code that
  *   triage needs.
  * - Blizzard character profile paths lose their realm/name segments (ROK-2129).
+ * - Discord CDN avatar paths lose their snowflake segment (ROK-2420).
  * - Every string (URLs, query strings, messages, exception values) loses its
  *   secret query params (incl. `?key=` API keys, ROK-2117) and JSON-ish
  *   `"…token": "…"` / `"apiKey": "…"` values.
@@ -59,6 +60,10 @@ const CALDAV_PATH =
 // in its PATH (`/profile/wow/character/<realm>/<name>` or a realmless
 // `<slug>`); native-fetch spans/breadcrumbs record it. Sub-routes are folded in.
 const BLIZZARD_CHARACTER_PATH = /(\/profile\/wow\/character\/)[^?#\s"']+/g;
+// ROK-2420: the avatar proxy's upstream fetch URL names the member's Discord
+// id (snowflake) in its PATH; native-fetch spans/breadcrumbs record it.
+const DISCORD_AVATAR_CDN_PATH =
+  /(cdn\.discordapp\.com\/avatars\/)\d{15,22}(?=[/?#\s"']|$)/gi;
 // TD L2808: the userinfo of any `scheme://user:pass@host` URL — a failed
 // pg_restore's "Command failed: … --dbname=postgresql://u:p@db/rl". The scheme
 // is bounded (RFC 3986 schemes are short) so a long dotted run is linear.
@@ -85,6 +90,7 @@ export function scrubString(value: string): string {
     .replace(CALENDAR_PATH, `$1${REDACTED}`)
     .replace(CALDAV_PATH, `$1${REDACTED}`)
     .replace(BLIZZARD_CHARACTER_PATH, `$1${REDACTED}`)
+    .replace(DISCORD_AVATAR_CDN_PATH, `$1${REDACTED}`)
     .replace(VALHEIM_LINK_TOKEN, REDACTED)
     .replace(COMPANION_DEVICE_TOKEN, REDACTED)
     .replace(BACKUP_EXPORT_TOKEN, REDACTED)

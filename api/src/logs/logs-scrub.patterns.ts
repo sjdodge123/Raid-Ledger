@@ -107,6 +107,13 @@ const SHAPED_SCRUB_RULES: ShapedScrubRule[] = [
       /(^|[\s"'(=,:]|https?:\/\/[^\s/"'?#]+)((?:\/api)?\/(?:p\/poll|i|h|invite|hubs\/invites|scheduling-polls\/share|cal\/u)\/)[A-Za-z0-9._~%-]+/g,
     replacement: '$1$2[REDACTED]',
   },
+  // ROK-2420: a Discord CDN avatar URL names the member's Discord id
+  // (snowflake) in its PATH — the avatar proxy's upstream fetch. Parity with
+  // the api Sentry scrubber is pinned in `sentry-scrub.helpers.spec.ts`.
+  {
+    pattern: /(cdn\.discordapp\.com\/avatars\/)\d{15,22}(?=[/?#\s"']|$)/gi,
+    replacement: '$1[REDACTED]',
+  },
 ];
 
 /**

@@ -540,3 +540,29 @@ describe('ROK-2420 avatar proxy `sig` in every Sentry surface', () => {
     );
   });
 });
+
+describe('ROK-2420 avatar proxy upstream fetch keeps the snowflake out', () => {
+  const SNOWFLAKE = '123456789012345678';
+  const cdn = `https://cdn.discordapp.com/avatars/${SNOWFLAKE}/0123456789abcdef0123456789abcdef.png?size=64`;
+
+  it('redacts the Discord id from a fetch span, its breadcrumb and an error', () => {
+    const event = scrubSecrets({
+      breadcrumbs: [{ category: 'fetch', data: { url: cdn, method: 'GET' } }],
+      spans: [
+        {
+          description: `GET ${cdn}`,
+          data: { url: cdn, 'http.url': cdn, 'url.full': cdn },
+        },
+      ],
+      exception: { values: [{ value: `fetch failed: ${cdn}` }] },
+    });
+    const out = JSON.stringify(event);
+    expect(out).not.toContain(SNOWFLAKE);
+    expect(out).toContain(`cdn.discordapp.com/avatars/${REDACTED}/0123`);
+  });
+
+  it('the admin-log scrubber redacts it too', () => {
+    expect(scrubLogContent(`GET ${cdn}`)).not.toContain(SNOWFLAKE);
+    expect(scrubString(`GET ${cdn}`)).not.toContain(SNOWFLAKE);
+  });
+});
