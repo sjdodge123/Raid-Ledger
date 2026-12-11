@@ -3,6 +3,7 @@
  * Grid rule: LedgerLink TalentGrid.lua (PR #25) — gap > 2000 splits sub-trees,
  * col = round((posX − cluster min) / 600), row = round((posY − 2130) / 600).
  */
+import { Logger } from '@nestjs/common';
 import {
   snapshotToForeverTalents,
   type ForeverTalentNodeInput,
@@ -281,5 +282,34 @@ describe('snapshotToForeverTalents — grid sanity bails', () => {
       trees: [],
       nodes: [],
     });
+  });
+});
+
+describe('snapshotToForeverTalents — one invalid node (ROK-2551 backlog)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  /** The kept node ids, or 'threw' when the whole parse failed. */
+  function keptIds(snapshot: ForeverTalentSnapshotInput): number[] | 'threw' {
+    try {
+      return snapshotToForeverTalents(snapshot).nodes.map((n) => n.nodeId);
+    } catch {
+      return 'threw';
+    }
+  }
+
+  it('drops only the node whose name breaks the 64-char cap and warns once', () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const snapshot: ForeverTalentSnapshotInput = {
+      capturedAt: CAPTURED_AT,
+      nodes: [
+        { nodeId: 1, rank: 2, name: 'Improved Heroic Strike' },
+        { nodeId: 2, rank: 1, name: 'x'.repeat(65) },
+        { nodeId: 3, rank: 0, name: 'Deflection' },
+      ],
+    };
+    expect(keptIds(snapshot)).toEqual([1, 3]);
+    expect(warn.mock.calls).toEqual([['Dropped 1 invalid talent node(s): 2']]);
   });
 });

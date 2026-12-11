@@ -2,7 +2,9 @@
  * Pure adapter: LedgerLink talent snapshot → `ForeverTalentsDto` (ROK-1744).
  * No DB / Nest. Grid rule shared with the addon (LedgerLink TalentGrid.lua, PR #25).
  */
+import { Logger } from '@nestjs/common';
 import {
+  ForeverTalentNodeSchema,
   ForeverTalentsSchema,
   type ForeverTalentNodeDto,
   type ForeverTalentsDto,
@@ -20,6 +22,8 @@ const TREE_COUNT = 3;
 const MAX_COL = 3;
 /** Hardened rule (vanilla 7-row shape): a row outside 0–6 bails to list. The wire bound stays 9. */
 const MAX_ROW = 6;
+
+const logger = new Logger('ForeverTalentsAdapter');
 
 /** One snapshot node as the adapter consumes it (1742's schema maps onto this). */
 export interface ForeverTalentNodeInput {
@@ -131,15 +135,36 @@ function treeSpend(nodes: ForeverTalentNodeDto[]): ForeverTalentsDto['trees'] {
   }));
 }
 
+/**
+ * Drop the nodes that fail the wire schema (e.g. a name over 64 chars) so one
+ * bad node no longer blanks the whole Talents section; warn once per parse.
+ */
+function keepValidNodes(nodes: ForeverTalentNodeDto[]): ForeverTalentNodeDto[] {
+  const kept: ForeverTalentNodeDto[] = [];
+  const dropped: number[] = [];
+  for (const node of nodes) {
+    const parsed = ForeverTalentNodeSchema.safeParse(node);
+    if (parsed.success) kept.push(parsed.data);
+    else dropped.push(node.nodeId);
+  }
+  if (dropped.length > 0)
+    logger.warn(
+      `Dropped ${dropped.length} invalid talent node(s): ${dropped.join(', ')}`,
+    );
+  return kept;
+}
+
 /** Map a talent snapshot onto the `format:'forever'` DTO; grid when resolvable, else list. */
 export function snapshotToForeverTalents(
   snapshot: ForeverTalentSnapshotInput,
 ): ForeverTalentsDto {
   const slots = pickSlots(snapshot.nodes);
-  const nodes = snapshot.nodes.map((n, i) => ({
-    ...copyNode(n),
-    ...(slots ? slots[i] : {}),
-  }));
+  const nodes = keepValidNodes(
+    snapshot.nodes.map((n, i) => ({
+      ...copyNode(n),
+      ...(slots ? slots[i] : {}),
+    })),
+  );
   const trees = slots ? treeSpend(nodes) : [];
   const dto: ForeverTalentsDto = {
     format: 'forever',
