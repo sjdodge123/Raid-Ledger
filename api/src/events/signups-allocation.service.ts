@@ -223,7 +223,29 @@ export class SignupsAllocationService {
       rearrangedToRole,
       destination,
     });
+    this.emitVictimDisplaced(p.eventId, p.victim.signupId);
     return true;
+  }
+
+  /**
+   * Backlog 2582: the victim's own UPDATED, so the calendar write fan-out
+   * re-syncs their Google copy (no longer "(Tentative) ") and the embed
+   * re-syncs. Like the DM above it is fired, not awaited. It fires INSIDE the
+   * caller's transaction, which is safe only because every
+   * `signup.updated` consumer is delayed and re-reads committed state when it
+   * runs: the calendar write waits `WRITE_DEBOUNCE_MS` (5 s) and the embed
+   * sync `COALESCE_DELAY_MS` (2 s), both far longer than the tx stays open.
+   * A rollback only causes a harmless, idempotent repeat sync. Lowering
+   * either delay to 0 would reintroduce a pre-commit read; the post-commit
+   * alternative is to return the victim ids from the tx owners, as
+   * `reslotTentativePlayer` does.
+   */
+  private emitVictimDisplaced(eventId: number, signupId: number): void {
+    this.eventEmitter.emit(SIGNUP_EVENTS.UPDATED, {
+      eventId,
+      signupId,
+      action: 'tentative_displaced',
+    });
   }
 
   private fireDisplacedNotification(p: DisplacedNotificationParams) {

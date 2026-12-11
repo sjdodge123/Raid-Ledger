@@ -20,10 +20,9 @@
  * Bench is a roster assignment, not a status, so the reconcile job reads it
  * (`loadSignupBenched`); every bench move already emits SIGNUP_EVENTS.UPDATED
  * — manual roster saves (`roster_updated`, event-wide), bench promotion and
- * priority rejoin (`userId`), `tentative_reslotted` (`signupId`). Known gap:
- * a tentative player displaced to the bench by a newcomer's signup gets no
- * emit of its own; its copy is already Free, and only the "(Tentative)" →
- * "(Bench)" title waits for the nightly reconcile.
+ * priority rejoin (`userId`), `tentative_reslotted` and `tentative_displaced`
+ * (`signupId`, backlog 2582 — a tentative player displaced by a newcomer's
+ * signup gets its own emit, so its "(Tentative)" title re-syncs at once).
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';

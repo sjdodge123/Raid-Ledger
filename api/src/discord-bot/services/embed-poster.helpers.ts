@@ -2,6 +2,7 @@ import type { Logger } from '@nestjs/common';
 import { eq, and, sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../../drizzle/schema';
+import { rosterJoinOnSignupInEvent } from '../../events/roster-assignment-scope.helpers';
 import { announcementRowsOnly } from './event-message-rows.helpers';
 import type { EmbedEventData } from './discord-embed.factory';
 import type { DiscordBotClientService } from '../discord-bot-client.service';
@@ -71,10 +72,7 @@ export async function querySignupRows(
     })
     .from(schema.eventSignups)
     .leftJoin(schema.users, eq(schema.eventSignups.userId, schema.users.id))
-    .leftJoin(
-      schema.rosterAssignments,
-      eq(schema.eventSignups.id, schema.rosterAssignments.signupId),
-    )
+    .leftJoin(schema.rosterAssignments, rosterJoinOnSignupInEvent())
     .leftJoin(
       schema.characters,
       eq(schema.eventSignups.characterId, schema.characters.id),
@@ -93,10 +91,7 @@ export async function queryRoleCounts(
       count: sql<number>`count(*)::int`,
     })
     .from(schema.rosterAssignments)
-    .innerJoin(
-      schema.eventSignups,
-      eq(schema.rosterAssignments.signupId, schema.eventSignups.id),
-    )
+    .innerJoin(schema.eventSignups, rosterJoinOnSignupInEvent())
     .where(
       and(
         eq(schema.rosterAssignments.eventId, eventId),
