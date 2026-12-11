@@ -31,6 +31,8 @@ function useOnboardingCoreMutations() {
   const queryClient = useQueryClient();
 
   const changePassword = useMutation({
+    // Backlog 3380: drop the settled mutation (and the passwords in its variables) at once.
+    gcTime: 0,
     // ROK-1820: fenced from the refresh client, so a refresh POSTed under the
     // pre-change session can't overwrite the re-issued token or cookie.
     mutationFn: (data: { currentPassword: string; newPassword: string }) => installSessionExclusively(() =>
@@ -89,6 +91,7 @@ function useOnboardingDataSourceMutations() {
   const queryClient = useQueryClient();
 
   const saveIgdbConfig = useMutation({
+    gcTime: 0, // backlog 3380: never keep the client secret in the MutationCache
     mutationFn: (data: { clientId: string; clientSecret: string }) =>
       fetchApi<{ success: boolean; message: string }>('/admin/settings/igdb', { method: 'PUT', body: JSON.stringify(data) }),
     onSuccess: () => { toast.success('IGDB/Twitch credentials saved'); void queryClient.invalidateQueries({ queryKey: OB_DATA_KEY }); },

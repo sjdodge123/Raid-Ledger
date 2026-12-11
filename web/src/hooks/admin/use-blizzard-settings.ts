@@ -48,6 +48,7 @@ function useBlizzardMutations() {
     };
 
     const updateBlizzard = useMutation<ApiResponse, Error, BlizzardConfigDto>({
+        gcTime: 0, // backlog 3380: never keep the client secret in the MutationCache
         mutationFn: (config) =>
             adminFetch('/admin/settings/blizzard', {
                 method: 'PUT', body: JSON.stringify(config),

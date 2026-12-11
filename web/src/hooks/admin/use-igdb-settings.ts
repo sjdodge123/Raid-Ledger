@@ -22,6 +22,7 @@ function useIgdbCoreMutations() {
     });
 
     const updateIgdb = useMutation<ApiResponse, Error, IgdbConfigDto>({
+        gcTime: 0, // backlog 3380: never keep the client secret in the MutationCache
         mutationFn: (config) =>
             adminFetch('/admin/settings/igdb', {
                 method: 'PUT', body: JSON.stringify(config),
