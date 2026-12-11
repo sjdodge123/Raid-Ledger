@@ -248,7 +248,7 @@ function describeReset() {
       expect(remaining).toHaveLength(0);
     }, 120_000);
 
-    it('wipes event_planning_posts so a reused event id posts again (ROK-2454)', async () => {
+    it('wipes event_planning_posts so a reused subject id posts again (ROK-2454)', async () => {
       const [forum] = nonEmpty(
         await testApp.db
           .insert(schema.hubForumDiscordForums)
@@ -259,9 +259,21 @@ function describeReset() {
           .returning({ id: schema.hubForumDiscordForums.id }),
         'forum',
       );
+      // A live lineup keeps the snapshot non-zero, so the wipe really runs.
+      const [lineup] = nonEmpty(
+        await testApp.db
+          .insert(schema.communityLineups)
+          .values({
+            title: 'planning-post-wipe-test',
+            createdBy: testApp.seed.adminUser.id,
+            publicSlug: `pp-wipe-${Date.now().toString(36)}`,
+          })
+          .returning({ id: schema.communityLineups.id }),
+        'lineup',
+      );
       await testApp.db.insert(schema.eventPlanningPosts).values({
-        subjectKind: 'event',
-        subjectId: 1,
+        subjectKind: 'lineup',
+        subjectId: lineup.id,
         forumId: forum.id,
         discordThreadId: '477220000000022454',
       });
