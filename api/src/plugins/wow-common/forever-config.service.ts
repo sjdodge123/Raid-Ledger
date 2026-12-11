@@ -20,6 +20,7 @@ import {
   FOREVER_DEFAULT_PREFIX,
   FOREVER_NAMESPACE_ALIAS,
   getForeverNamespacePrefix,
+  loadForeverNamespacePrefixOnce,
   setForeverNamespacePrefix,
 } from './forever-namespace.resolver';
 import {
@@ -87,16 +88,19 @@ export class ForeverConfigService implements OnModuleInit {
     await this.onPluginActivated(payload);
   }
 
-  private async loadPrefix(): Promise<void> {
-    await bestEffortInit(
-      'ForeverConfigService: load prefix',
-      this.logger,
-      async () => {
-        const stored = await this.settings.get(
-          WOW_FOREVER_NAMESPACE_PREFIX_KEY,
-        );
-        setForeverNamespacePrefix(stored);
-      },
+  /** One shared in-flight load the prefix consumers await (ROK-2450 P2). */
+  private loadPrefix(): Promise<void> {
+    return loadForeverNamespacePrefixOnce(() =>
+      bestEffortInit(
+        'ForeverConfigService: load prefix',
+        this.logger,
+        async () => {
+          const stored = await this.settings.get(
+            WOW_FOREVER_NAMESPACE_PREFIX_KEY,
+          );
+          setForeverNamespacePrefix(stored);
+        },
+      ),
     );
   }
 

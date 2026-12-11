@@ -34,6 +34,7 @@ import {
 import { isNamespaceRefusal } from './blizzard-upstream-error';
 import {
   FOREVER_NAMESPACE_ALIAS,
+  foreverNamespacePrefixReady,
   resolveBlizzardNamespacePrefix,
 } from './forever-namespace.resolver';
 import type {
@@ -228,6 +229,7 @@ export class BlizzardService {
   ): Promise<WowRealm[]> {
     // Keyed on the RESOLVED prefix (ROK-1717): a Forever override is a new
     // key, so a 403 remembered for the old prefix cannot block it.
+    await foreverNamespacePrefixReady(); // ROK-2450: activation load in flight
     const resolved = resolveBlizzardNamespacePrefix(apiNamespacePrefix);
     const cacheKey = `${region}:${resolved ?? 'retail'}`;
     this.throwIfRealmRefused(cacheKey);

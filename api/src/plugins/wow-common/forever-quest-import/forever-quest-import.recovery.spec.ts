@@ -206,7 +206,6 @@ describe('ForeverQuestImportService — settle on late activation (ROK-2450)', (
     const service = build({ blizzardActive: () => active });
     await service.onModuleInit();
     expect(storedReport().status).toBe('running');
-    await expect(service.start()).rejects.toBeInstanceOf(ConflictException);
     active = true;
     await service.onPluginActivated({ slug: 'discord' });
     expect(storedReport().status).toBe('running');
@@ -220,6 +219,28 @@ describe('ForeverQuestImportService — settle on late activation (ROK-2450)', (
       status: 'running',
     });
     await service.currentRun;
+  });
+
+  // Codex P2: the registry emits ACTIVATED without awaiting this listener, so
+  // a POST can arrive before it settled the marker. start() settles it itself.
+  it('ACTIVATED fired but its handler not yet run → start() settles the dead marker, no 409', async () => {
+    storeReport(runningReport(1000));
+    const dead = storedReport().runId;
+    runSpy = jest.spyOn(QuestImportCrawl.prototype, 'run').mockResolvedValue();
+    const service = build();
+
+    const started = await service.start();
+
+    expect(started.status).toBe('running');
+    expect(started.runId).not.toBe(dead);
+    await service.currentRun;
+  });
+
+  it('a script context (no HTTP adapter) still refuses a live running marker', async () => {
+    storeReport(runningReport(1000));
+    await expect(build({ http: false }).start()).rejects.toBeInstanceOf(
+      ConflictException,
+    );
   });
 
   it('INSTALLED settles a leftover running marker too', async () => {

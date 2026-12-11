@@ -42,10 +42,13 @@ import {
   type QuestImportDeps,
 } from './forever-quest-import.crawl';
 import {
+  isDeadRunningMarker,
+  isLiveRunningMarker,
+} from './forever-quest-import.markers';
+import {
   FOREVER_QUEST_IMPORT_FETCH_TIMEOUT_MS,
   FOREVER_QUEST_IMPORT_REGION,
   FOREVER_QUEST_IMPORT_SENTRY_CONTEXT,
-  FOREVER_QUEST_IMPORT_STALE_RUNNING_MS,
   ForeverQuestImportReportSchema,
   QuestImportAbort,
   emptyQuestImportReport,
@@ -53,6 +56,8 @@ import {
   pushQuestImportError,
   type ForeverQuestImportReport,
 } from './forever-quest-import.report';
+
+export { isDeadRunningMarker, isLiveRunningMarker };
 
 type Db = PostgresJsDatabase<typeof schema>;
 
@@ -173,10 +178,7 @@ export class ForeverQuestImportService implements OnModuleInit {
     if (!(await this.settings.isBlizzardConfigured())) {
       throw new ConflictException(FOREVER_QUEST_IMPORT_UNCONFIGURED_MESSAGE);
     }
-    const previous = await this.readReport();
-    if (isLiveRunningMarker(previous, new Date())) {
-      throw runningConflict();
-    }
+    const previous = await this.settleOrRefuse(await this.readReport());
     const startedAt = new Date().toISOString();
     const report: ForeverQuestImportReport = {
       ...emptyQuestImportReport(),
@@ -274,8 +276,7 @@ export class ForeverQuestImportService implements OnModuleInit {
    * must not fail the server's in-progress run.
    */
   private async settleLeftoverRun(): Promise<void> {
-    const adapter: unknown = this.adapterHost.httpAdapter;
-    if (adapter === undefined || adapter === null) return;
+    if (!this.isHttpServer()) return;
     await bestEffortInit(
       'ForeverQuestImportService: settle an interrupted run',
       this.logger,
@@ -286,6 +287,26 @@ export class ForeverQuestImportService implements OnModuleInit {
         }
       },
     );
+  }
+
+  /**
+   * ROK-2450 (Codex P2): `start()` got past the busy flag, so on the HTTP
+   * server a stored `running` marker is a dead run (one instance, see
+   * `onModuleInit`): settle it here, not only in the ACTIVATED listener the
+   * registry does not await. A script context (no adapter) keeps the 409.
+   */
+  private async settleOrRefuse(
+    previous: ForeverQuestImportReport | null,
+  ): Promise<ForeverQuestImportReport | null> {
+    if (previous?.status !== 'running') return previous;
+    if (this.isHttpServer()) return this.settleInterrupted(previous);
+    if (isLiveRunningMarker(previous, new Date())) throw runningConflict();
+    return previous;
+  }
+
+  private isHttpServer(): boolean {
+    const adapter: unknown = this.adapterHost.httpAdapter;
+    return adapter !== undefined && adapter !== null;
   }
 
   private async readReport(): Promise<ForeverQuestImportReport | null> {
@@ -314,28 +335,4 @@ export class ForeverQuestImportService implements OnModuleInit {
       JSON.stringify(report),
     );
   }
-}
-
-/**
- * A stored `running` marker younger than the stale cut-off — treated as a live
- * run (best effort across instances: the check and the write are not atomic).
- */
-export function isLiveRunningMarker(
-  report: ForeverQuestImportReport | null,
-  now: Date,
-): boolean {
-  if (report?.status !== 'running' || report.startedAt === null) return false;
-  const age = now.getTime() - Date.parse(report.startedAt);
-  return age < FOREVER_QUEST_IMPORT_STALE_RUNNING_MS;
-}
-
-/** A stored `running` marker with no run behind it: not ours, and stale. */
-export function isDeadRunningMarker(
-  report: ForeverQuestImportReport,
-  busy: boolean,
-  now: Date,
-): boolean {
-  return (
-    report.status === 'running' && !busy && !isLiveRunningMarker(report, now)
-  );
 }

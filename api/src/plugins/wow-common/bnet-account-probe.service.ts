@@ -25,7 +25,10 @@ import * as schema from '../../drizzle/schema';
 import { SettingsService } from '../../settings/settings.service';
 import { getClientUrl } from '../../settings/settings-bot.helpers';
 import { BlizzardAuthService } from './blizzard-auth.service';
-import { getForeverNamespacePrefix } from './forever-namespace.resolver';
+import {
+  foreverNamespacePrefixReady,
+  getForeverNamespacePrefix,
+} from './forever-namespace.resolver';
 import { WOW_FOREVER_BNET_PROBE_LAST_RESULT_KEY } from './forever.settings';
 import {
   bnetProbeReturnLocation,
@@ -141,6 +144,7 @@ export class BnetAccountProbeService {
         bnetProbeErrorResult(this.now(), region, 'unavailable'),
       );
     }
+    await foreverNamespacePrefixReady(); // ROK-2450: activation load in flight
     const deps: BnetProbeRunDeps = {
       fetchFn: globalFetch,
       getAppToken: (r) => this.auth.getAccessToken(r),

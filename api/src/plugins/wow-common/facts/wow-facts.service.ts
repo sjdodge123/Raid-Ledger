@@ -6,6 +6,7 @@ import { SettingsService } from '../../../settings/settings.service';
 import { isForeverArmoryImportEnabled } from '../forever-armory-switch';
 import {
   FOREVER_NAMESPACE_ALIAS,
+  foreverNamespacePrefixReady,
   getForeverNamespacePrefix,
 } from '../forever-namespace.resolver';
 import { loadRosterRows } from '../guilds/guild-roster.helpers';
@@ -166,6 +167,7 @@ export class WowFactsService {
 
   /** Effective prefix is past the alias AND the Armory kill switch is on. */
   private async isForeverNamespaceLive(): Promise<boolean> {
+    await foreverNamespacePrefixReady(); // ROK-2450: activation load in flight
     if (getForeverNamespacePrefix() === FOREVER_NAMESPACE_ALIAS) return false;
     return isForeverArmoryImportEnabled(this.settings);
   }
