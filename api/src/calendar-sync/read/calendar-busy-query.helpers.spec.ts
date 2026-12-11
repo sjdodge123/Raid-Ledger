@@ -143,10 +143,10 @@ describe('composite busy hours key to the viewer local week (ROK-1595)', () => {
 });
 
 /**
- * With no `week`, `resolveWeekStart` returns the SERVER's local Sunday 00:00.
- * The dates below are built explicitly (no machine-TZ dependency) as a
- * non-UTC server would produce them; the viewer offset must apply to Sunday
- * 00:00Z, not to the already-localised boundary.
+ * With no `week`, `resolveWeekStart` now returns Sunday 00:00Z (backlog batch
+ * P). These cases keep the older server-local boundary a non-UTC host used to
+ * produce (built explicitly, no machine-TZ dependency) as a guard: the viewer
+ * offset must apply to Sunday 00:00Z, not to an already-localised boundary.
  */
 describe('calendarBusyWeekStart on a non-UTC server (no week sent)', () => {
   it('New York server (local midnight = 04:00Z) + tz 300 → Sunday 05:00Z', () => {

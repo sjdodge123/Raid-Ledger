@@ -210,4 +210,47 @@ describe('buildDuoCandidate', () => {
       eventTitles: ['Event 1', 'Event 2'],
     });
   });
+
+  // Backlog batch P: the duo bars (120 min, 2 events) are applied per pair,
+  // so the most-minutes pair in ONE event no longer hides a qualifying pair.
+  it('skips a top pair short on events for the next pair that clears the bars', () => {
+    const c = buildDuoCandidate([
+      session(1, 1, 0, 300),
+      session(1, 2, 0, 300),
+      session(2, 3, 0, 75),
+      session(2, 4, 0, 75),
+      session(3, 3, 0, 75),
+      session(3, 4, 0, 75),
+    ]);
+    expect(c).toEqual({
+      kind: 'duo',
+      members: [
+        { userId: 3, name: 'user3' },
+        { userId: 4, name: 'user4' },
+      ],
+      minutesTogether: 150,
+      eventCount: 2,
+      eventTitles: ['Event 2', 'Event 3'],
+    });
+  });
+
+  // The early stop breaks only BELOW the bar: a pair at exactly 120 min
+  // still qualifies.
+  it('still finds a pair exactly at the 120-minute bar', () => {
+    const c = buildDuoCandidate([
+      session(1, 1, 0, 300),
+      session(1, 2, 0, 300),
+      session(2, 3, 0, 60),
+      session(2, 4, 0, 60),
+      session(3, 3, 0, 60),
+      session(3, 4, 0, 60),
+    ]);
+    expect(c?.members.map((m) => m.userId)).toEqual([3, 4]);
+    expect(c?.minutesTogether).toBe(120);
+  });
+
+  it('returns the top pair when no pair clears the bars', () => {
+    const c = buildDuoCandidate([session(1, 1, 0, 300), session(1, 2, 0, 300)]);
+    expect(c?.members.map((m) => m.userId)).toEqual([1, 2]);
+  });
 });

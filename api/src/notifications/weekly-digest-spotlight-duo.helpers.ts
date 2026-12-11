@@ -20,9 +20,11 @@ import {
 } from '../taste-profile/co-play-graph.helpers';
 import { GUILD_MEMBER_SEEN } from './weekly-digest-milestones-sql.helpers';
 import { SHOWS_ACTIVITY_SQL } from './weekly-digest-recap.helpers';
-import type {
-  DuoCandidate,
-  SpotlightMember,
+import {
+  isSpotlightEligible,
+  SPOTLIGHT_BARS,
+  type DuoCandidate,
+  type SpotlightMember,
 } from './weekly-digest-spotlight.helpers';
 
 /** One voice session of this week, with the names the candidate needs. */
@@ -74,17 +76,16 @@ export function groupSessionsByEvent(
   return byEvent;
 }
 
-/** Most minutes together; ties → lower user ids (deterministic). */
-export function topPair(
+/** Most minutes together first; ties → lower user ids (deterministic). */
+export function rankPairs(
   aggregates: readonly CoPlayAggregate[],
-): CoPlayAggregate | null {
-  const sorted = [...aggregates].sort(
+): CoPlayAggregate[] {
+  return [...aggregates].sort(
     (a, b) =>
       b.totalMinutes - a.totalMinutes ||
       a.userIdA - b.userIdA ||
       a.userIdB - b.userIdB,
   );
-  return sorted[0] ?? null;
 }
 
 function sessionOf(
@@ -120,12 +121,10 @@ function member(
   return { userId, name: row?.user_name ?? '' };
 }
 
-/** Pure: this week's session rows → the top pair's candidate, or null. */
-export function buildDuoCandidate(
+function toCandidate(
   rows: readonly DuoSessionRow[],
-): DuoCandidate | null {
-  const pair = topPair(aggregateCoPlay(groupSessionsByEvent(rows), new Map()));
-  if (!pair) return null;
+  pair: CoPlayAggregate,
+): DuoCandidate {
   const titles = sharedEventTitles(rows, pair);
   return {
     kind: 'duo',
@@ -134,6 +133,33 @@ export function buildDuoCandidate(
     eventCount: titles.length,
     eventTitles: titles,
   };
+}
+
+/**
+ * Pure: this week's session rows → the pair with the most minutes that clears
+ * the duo bars (`SPOTLIGHT_BARS.duo`), so a top pair short on events falls
+ * back to the next eligible one (backlog batch P). With no eligible pair the
+ * top pair is returned and `pickSpotlight` rejects it; null when no two
+ * members overlapped.
+ */
+export function buildDuoCandidate(
+  rows: readonly DuoSessionRow[],
+): DuoCandidate | null {
+  const ranked = rankPairs(
+    aggregateCoPlay(groupSessionsByEvent(rows), new Map()),
+  );
+  const bar = SPOTLIGHT_BARS.duo;
+  for (const pair of ranked) {
+    // Ranked by minutes desc: the first pair under the bar ends the scan.
+    if (pair.totalMinutes < bar.minMinutes) break;
+    // sessionCount ≥ shared-event count, so it rules a pair out cheaply
+    // before `toCandidate` rescans the rows.
+    if (pair.sessionCount < bar.minEvents) continue;
+    const candidate = toCandidate(rows, pair);
+    if (isSpotlightEligible(candidate)) return candidate;
+  }
+  const top = ranked[0];
+  return top ? toCandidate(rows, top) : null;
 }
 
 /** A2 — duo candidate, or null when no two members shared voice time. */

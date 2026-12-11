@@ -246,10 +246,10 @@ export function toBusyRanges(
 }
 
 /**
- * The Sunday 00:00Z nearest `d`. With no `week` sent, `resolveWeekStart` uses
- * the SERVER's local Sunday midnight, which is within ±14h of its Sunday 00:00Z
- * in any zone (and IS it on a UTC server) — Sundays are 7 days apart, so the
- * nearest one is always the right one.
+ * The Sunday 00:00Z nearest `d`. With no `week` sent, `resolveWeekStart`
+ * returns Sunday 00:00Z already (backlog batch P), so this returns it
+ * unchanged; normalising stays as a guard for any boundary within ±3.5 days
+ * — Sundays are 7 days apart, so the nearest one is always the right one.
  */
 function nearestUtcSunday(d: Date): Date {
   const day = new Date(d);
