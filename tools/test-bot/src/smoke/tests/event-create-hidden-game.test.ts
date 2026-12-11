@@ -56,13 +56,27 @@ function eventCreate(
   });
 }
 
-/** Ids of events whose title is exactly `title`. */
+/**
+ * Ids of the game's events whose title is exactly `title`. `/events` has no
+ * text search, so filter by `gameId` (plus ad-hoc and cancelled rows, and only
+ * events starting after the test began) and match the title here.
+ */
 async function eventsTitled(
   ctx: TestContext,
   title: string,
+  gameId: number,
+  since: string,
 ): Promise<number[]> {
+  const query = new URLSearchParams({
+    gameId: String(gameId),
+    startAfter: since,
+    includeAdHoc: "true",
+    includeCancelled: "true",
+    limit: "100",
+    page: "1",
+  });
   const res = await ctx.api.get<{ data?: { id: number; title: string }[] }>(
-    `/events?search=${encodeURIComponent(title)}&limit=5&page=1`,
+    `/events?${query.toString()}`,
   );
   return (res.data ?? []).filter((e) => e.title === title).map((e) => e.id);
 }
@@ -88,6 +102,7 @@ async function assertRefusedAndNothingCreated(
   ctx: TestContext,
   title: string,
   game: { id: number; name: string },
+  since: string,
 ): Promise<void> {
   const res = await eventCreate(ctx, title, game.name);
   if (!REFUSAL.test(res.content ?? "")) {
@@ -96,7 +111,7 @@ async function assertRefusedAndNothingCreated(
         JSON.stringify(res),
     );
   }
-  const created = await eventsTitled(ctx, title);
+  const created = await eventsTitled(ctx, title, game.id, since);
   if (created.length > 0) {
     throw new SmokeAssertionError(
       `Refused /event create must create nothing, found events ${JSON.stringify(created)}`,
@@ -115,6 +130,7 @@ async function cleanup(
   ctx: TestContext,
   title: string,
   gameId: number,
+  since: string,
 ): Promise<unknown> {
   const unhideErr = await ctx.api
     .post(`/admin/settings/games/${gameId}/unhide`, {})
@@ -122,7 +138,9 @@ async function cleanup(
       () => null,
       (err: unknown) => err,
     );
-  const leaked = await eventsTitled(ctx, title).catch(() => [] as number[]);
+  const leaked = await eventsTitled(ctx, title, gameId, since).catch(
+    () => [] as number[],
+  );
   for (const id of leaked) await deleteEvent(ctx.api, id).catch(() => {});
   return unhideErr;
 }
@@ -135,15 +153,16 @@ const eventCreateHiddenGame: SmokeTest = {
   async run(ctx) {
     const game = await pickVisibleGame(ctx);
     const title = `rok2453-${Date.now()}`;
+    const since = new Date().toISOString();
     await ctx.api.post(`/admin/settings/games/${game.id}/hide`, {});
     let bodyPassed = false;
     try {
-      await assertRefusedAndNothingCreated(ctx, title, game);
+      await assertRefusedAndNothingCreated(ctx, title, game, since);
       bodyPassed = true;
     } finally {
       // A failed unhide leaves a demo game hidden for every later test: fail
       // loudly (without masking the body's own error when it already threw).
-      const unhideErr = await cleanup(ctx, title, game.id);
+      const unhideErr = await cleanup(ctx, title, game.id, since);
       if (unhideErr !== null) {
         console.error("[ROK-2453] unhide failed", unhideErr);
         if (bodyPassed) {
