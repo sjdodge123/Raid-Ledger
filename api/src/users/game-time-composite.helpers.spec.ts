@@ -243,7 +243,7 @@ describe('Regression: Codex P2 batch P — composite week day math is UTC', () =
 
   // NY springs forward 2026-03-08T07:00Z: a local +1 day gives
   // 2026-03-08T23:00Z, so Monday read Sunday's date and missed its absence.
-  it('Monday slots read Monday\'s date on a DST host', () => {
+  it("Monday slots read Monday's date on a DST host", () => {
     emulateDstServer('2026-03-08T07:00:00.000Z', -5, -4);
     const [slot] = buildCompositeSlots(
       [{ dayOfWeek: 1, hour: 20 }],
