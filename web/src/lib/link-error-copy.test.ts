@@ -8,6 +8,9 @@ const HOSTILE = '<b>Your account is locked, call 555-0100</b>';
 describe('linkErrorCopy', () => {
     it.each([
         ['link_expired', 'Link request expired. Please try again.'],
+        ['link_invalid_state', 'That link request is no longer valid. Please start linking again from your profile.'],
+        ['discord_not_configured', 'Discord linking is not set up yet. Please ask an admin to set it up.'],
+        ['steam_not_configured', 'Steam linking is not set up yet. Please ask an admin to set it up.'],
         ['discord_taken', 'This Discord account is already linked to another user'],
         ['google_unlink_first', 'Unlink your current Google account first'],
         ['steam_taken', 'This Steam account is already linked to another user'],
@@ -20,6 +23,7 @@ describe('linkErrorCopy', () => {
         ['a missing code', null],
         ['an unknown code', 'no_such_code'],
         ['an inherited object key', 'constructor'],
+        ['the retired shared code', 'not_configured'],
         ['hostile text', HOSTILE],
     ])('shows the generic message for %s', (_label, code) => {
         expect(linkErrorCopy(code)).toBe(GENERIC_LINK_ERROR);

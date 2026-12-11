@@ -12,7 +12,9 @@ export const GENERIC_LINK_ERROR = 'Could not link that account. Please try again
 
 const LINK_ERROR_COPY: ReadonlyMap<string, string> = new Map([
     ['link_expired', 'Link request expired. Please try again.'],
-    ['not_configured', 'This integration is not set up yet. Please ask an admin to set it up.'],
+    ['link_invalid_state', 'That link request is no longer valid. Please start linking again from your profile.'],
+    ['discord_not_configured', 'Discord linking is not set up yet. Please ask an admin to set it up.'],
+    ['steam_not_configured', 'Steam linking is not set up yet. Please ask an admin to set it up.'],
     ['discord_taken', 'This Discord account is already linked to another user'],
     ['discord_taken_google',
         "That Discord account already has its own Raid Ledger account. Sign out, sign in with Discord, and link Google from that account's Profile instead."],

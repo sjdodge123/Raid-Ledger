@@ -338,6 +338,29 @@ describe('SteamAuthController — link refusals land with a fixed code (ROK-2448
     ]);
     expect(m.emitAsync).not.toHaveBeenCalled();
   });
+
+  it('an unverifiable state lands as link_invalid_state before OpenID or link', async () => {
+    const res = mockRes();
+
+    await ctrl.steamLinkCallback({ state: 'not-a-state' }, reqWith({}), res);
+
+    expect(onlyRedirect(res)).toEqual([
+      `${CLIENT_URL}/profile?steam=error&code=link_invalid_state`,
+    ]);
+    expect(verifyOpenIdMock).not.toHaveBeenCalled();
+    expect(m.linkSteam).not.toHaveBeenCalled();
+  });
+
+  it('Steam not configured lands as steam_not_configured', async () => {
+    m.isSteamConfigured.mockResolvedValue(false);
+    const res = mockRes();
+
+    await ctrl.steamLink('n', reqWith({ rl_link_steam: sha256('n') }), res);
+
+    expect(onlyRedirect(res)).toEqual([
+      `${CLIENT_URL}/profile?steam=error&code=steam_not_configured`,
+    ]);
+  });
 });
 
 describe('SteamAuthController — link hops are no-store (ROK-1731 AC2)', () => {

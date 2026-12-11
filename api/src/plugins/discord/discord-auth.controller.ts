@@ -36,7 +36,7 @@ import { LinkNonceService } from '../../auth/link-nonce.service';
 import { consumeBrowserBoundNonce } from '../../auth/link-nonce-cookie.helpers';
 import {
   LINK_ERROR_EXPIRED,
-  LINK_ERROR_NOT_CONFIGURED,
+  LINK_ERROR_DISCORD_NOT_CONFIGURED,
   linkErrorQuery,
 } from '../../auth/link-error-code.helpers';
 import { DISCORD_LINK_ERROR_CODES } from './discord-link-conflict.helpers';
@@ -212,7 +212,7 @@ export class DiscordAuthController {
     const oauthConfig = await this.settingsService.getDiscordOAuthConfig();
     if (!oauthConfig) {
       res.redirect(
-        `${clientUrl}/profile/integrations?linked=error&code=${LINK_ERROR_NOT_CONFIGURED}`,
+        `${clientUrl}/profile/integrations?linked=error&code=${LINK_ERROR_DISCORD_NOT_CONFIGURED}`,
       );
       return;
     }

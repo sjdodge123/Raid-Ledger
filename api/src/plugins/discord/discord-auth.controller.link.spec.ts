@@ -113,6 +113,18 @@ describe('DiscordAuthController — GET /auth/discord/link?nonce= (ROK-1630)', (
     expect(state).toMatchObject({ userId: 7, action: 'link' });
   });
 
+  it('Discord OAuth not configured lands as discord_not_configured (ROK-2448)', async () => {
+    m.consume.mockResolvedValue({ userId: 7 });
+    m.getDiscordOAuthConfig.mockResolvedValue(null);
+    const res = mockRes();
+
+    await ctrl.discordLink('good-nonce', req, res);
+
+    expect(redirectedTo(res)).toBe(
+      `${CLIENT_URL}/profile/integrations?linked=error&code=discord_not_configured`,
+    );
+  });
+
   it.each([
     ['a replayed/expired/cross-provider nonce', 'spent-nonce'],
     ['a missing nonce', undefined],

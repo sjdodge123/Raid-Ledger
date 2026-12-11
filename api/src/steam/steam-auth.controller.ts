@@ -25,7 +25,8 @@ import { LinkNonceService } from '../auth/link-nonce.service';
 import { consumeBrowserBoundNonce } from '../auth/link-nonce-cookie.helpers';
 import {
   LINK_ERROR_EXPIRED,
-  LINK_ERROR_NOT_CONFIGURED,
+  LINK_ERROR_STEAM_NOT_CONFIGURED,
+  LINK_STATE_INVALID_MESSAGE,
   linkErrorQuery,
 } from '../auth/link-error-code.helpers';
 import { STEAM_LINK_ERROR_CODES } from './steam-link-error.helpers';
@@ -113,7 +114,7 @@ export class SteamAuthController {
     returnTo: string,
   ): void {
     res.redirect(
-      `${clientUrl}${returnTo}?steam=error&code=${LINK_ERROR_NOT_CONFIGURED}`,
+      `${clientUrl}${returnTo}?steam=error&code=${LINK_ERROR_STEAM_NOT_CONFIGURED}`,
     );
   }
 
@@ -228,7 +229,7 @@ export class SteamAuthController {
     if (!query.state) throw new Error('Missing state parameter');
     const stateData = this.verifyState(query.state);
     if (!stateData || stateData.action !== 'steam_link')
-      throw new Error('Invalid or tampered state parameter');
+      throw new Error(LINK_STATE_INVALID_MESSAGE);
     assertLinkStateBoundToBrowser(req, res, 'steam', stateData.r);
     await assertFreshSteamAssertion(query, this.linkCallbackUrl(req), {
       nonceStore: this.nonceStore,
