@@ -259,8 +259,12 @@ export class SteamStatsStorageRepository {
    * served, counted or used to unmask. The next refresh rebuilds them.
    * The card games' `steam_library` playtime is nulled too: library sync
    * only rewrites games the new account owns, so A's hours would otherwise
-   * read as B's forever. Scoped to {@link STEAM_STATS_APP_IDS} — other
-   * features' library rows keep their pre-1953 unlink behaviour.
+   * read as B's forever. Scoped to {@link STEAM_STATS_APP_IDS}, but the
+   * nulled `steam_library` playtime is shared: those games' hours (Valheim's)
+   * are gone for EVERY reader of `game_interests.playtime_forever`, not only
+   * the card — taste profile, lineups, LFG/PUG personalization, discover
+   * "community playing" and `users-steam-query.helpers.ts` — while other
+   * games' rows keep their pre-1953 unlink behaviour (ROK-2454).
    */
   async purgeUser(userId: number): Promise<void> {
     await this.db.transaction(async (tx) => {

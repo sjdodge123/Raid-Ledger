@@ -317,3 +317,38 @@ describe('LineupPhaseQueueService retained finished jobs (ROK-1762)', () => {
     expect(addedJobId(add)).toBe(graceId);
   });
 });
+
+describe('LineupPhaseQueueService grace job while the previous one is active (ROK-2454)', () => {
+  const GRACE_ID = 'lineup-grace-7';
+  const GRACE_ALT_ID = 'lineup-grace-7-r';
+
+  it('schedules a replacement claim under the -r twin when the base grace job is still ACTIVE (a same-id add collapses into the running job)', async () => {
+    const active = fakeJob(GRACE_ID, 'active');
+    const { service, add } = buildService({ [GRACE_ID]: active });
+
+    await service.scheduleGraceAdvance(7, 30_000);
+
+    expect(active.remove).not.toHaveBeenCalled();
+    expect(add).toHaveBeenCalledTimes(1);
+    const opts = add.mock.calls[0][2] as { jobId: string; delay: number };
+    expect(opts).toMatchObject({ jobId: GRACE_ALT_ID, delay: 30_000 });
+    expect(bullmqJobIdRejection(opts.jobId)).toBeNull();
+  });
+
+  it('cancelGraceAdvance removes a pending -r grace twin too', async () => {
+    const parked = fakeJob(GRACE_ALT_ID, 'delayed');
+    const { service } = buildService({ [GRACE_ALT_ID]: parked });
+
+    await service.cancelGraceAdvance(7);
+
+    expect(parked.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancelAllForLineup removes a pending -r grace twin too', async () => {
+    const parked = fakeJob(GRACE_ALT_ID, 'delayed');
+    const { service } = buildService({ [GRACE_ALT_ID]: parked });
+
+    expect(await service.cancelAllForLineup(7)).toBe(1);
+    expect(parked.remove).toHaveBeenCalledTimes(1);
+  });
+});

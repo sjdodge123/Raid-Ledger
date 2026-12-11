@@ -154,13 +154,15 @@ export class LineupPhaseQueueService implements OnModuleInit {
    * fires unintentionally.
    */
   async scheduleGraceAdvance(lineupId: number, delayMs: number): Promise<void> {
-    const jobId = `lineup-grace-${lineupId}`;
     try {
       // ROK-1762: a retained failed grace job (removeOnFail: 50) would make
       // every later quorum re-schedule a silent no-op (stuck
       // `pending_advance_at`). Then replace a pending one, as before.
-      await clearFinishedJob(this.queue, jobId);
-      await this.removeExisting(jobId);
+      // ROK-2454: a claim made while the previous claim's grace job is still
+      // ACTIVE lands under the `-r` twin — the same-id add would collapse
+      // into the running job, and the worker (judging the old claim) now
+      // leaves the newer claim in place, so it needs a job of its own.
+      const jobId = await this.freeTransitionJobId(`lineup-grace-${lineupId}`);
       await this.enqueue(
         jobId,
         LINEUP_GRACE_ADVANCE,
@@ -186,6 +188,7 @@ export class LineupPhaseQueueService implements OnModuleInit {
     const jobId = `lineup-grace-${lineupId}`;
     try {
       await this.removeExisting(jobId);
+      await this.removeExisting(`${jobId}${LINEUP_PHASE_RESCHEDULED_SUFFIX}`);
     } catch (error) {
       this.logger.debug(
         `cancelGraceAdvance(${lineupId}) ignored: ${error instanceof Error ? error.message : 'Unknown'}`,
@@ -209,8 +212,11 @@ export class LineupPhaseQueueService implements OnModuleInit {
       const altId = `${jobId}${LINEUP_PHASE_RESCHEDULED_SUFFIX}`;
       removed += (await this.removeIfPending(altId)) ? 1 : 0;
     }
-    // ROK-1253: also drop any pending grace-advance job.
-    removed += (await this.removeIfPending(`lineup-grace-${lineupId}`)) ? 1 : 0;
+    // ROK-1253: also drop any pending grace-advance job (and its ROK-2454 twin).
+    const graceId = `lineup-grace-${lineupId}`;
+    removed += (await this.removeIfPending(graceId)) ? 1 : 0;
+    const graceAltId = `${graceId}${LINEUP_PHASE_RESCHEDULED_SUFFIX}`;
+    removed += (await this.removeIfPending(graceAltId)) ? 1 : 0;
     if (removed > 0) {
       this.logger.debug(
         `Cancelled ${removed} phase job(s) for lineup ${lineupId}`,
@@ -220,7 +226,7 @@ export class LineupPhaseQueueService implements OnModuleInit {
   }
 
   /**
-   * ROK-1443: the id a fresh transition job can actually occupy. A job that
+   * ROK-1443: the id a fresh transition (or grace) job can actually occupy. A job that
    * is still ACTIVE under the base id cannot be removed (locked by its
    * worker) and `queue.add` with its id is BullMQ's duplicate branch — the
    * existing job is returned and nothing is stored, silently. That is the
@@ -234,7 +240,8 @@ export class LineupPhaseQueueService implements OnModuleInit {
    * failed base pushed the job to the `-r` id, and a retained failed twin
    * as well meant the add collapsed into it silently — a stuck lineup. The
    * `-r` id stays, because an ACTIVE base cannot be removed; only that case
-   * needs it now.
+   * needs it now. ROK-2454: grace jobs use the same pair (a claim made while
+   * the previous claim's grace job is still active).
    */
   private async freeTransitionJobId(baseId: string): Promise<string> {
     const altId = `${baseId}${LINEUP_PHASE_RESCHEDULED_SUFFIX}`;
