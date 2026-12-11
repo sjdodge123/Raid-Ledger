@@ -16,6 +16,7 @@
     },
     "scripts": {
         "build": "tsc",
+        "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.spec.json",
         "lint": "echo 'lint passed'",
         "test": "vitest run",
         "gen:ledgerlink-schema": "tsc && node scripts/gen-ledgerlink-schema.mjs"

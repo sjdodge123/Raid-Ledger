@@ -713,6 +713,31 @@ if (( REENCRYPT_RC[0] != 0 )); then
     exit "${REENCRYPT_RC[0]}"
 fi
 
+# 1b. Full mode copies calendar_connections and calendar_feeds too, and their
+#     credentials_encrypted / token_encrypted are keyed like app_settings
+#     (TDB 2026-12-11): re-key them in place with UPDATEs by id. A table is
+#     skipped unless BOTH the env and the local DB have it (schema drift).
+for CAL_SPEC in calendar_connections:id:credentials_encrypted calendar_feeds:user_id:token_encrypted; do
+    [[ "$MODE" == "full" ]] || break
+    IFS=: read -r CAL_TABLE CAL_ID CAL_COL <<<"$CAL_SPEC"
+    grep -qx "$CAL_TABLE" <<<"${ENV_TABLES:-}" && grep -qx "$CAL_TABLE" <<<"${LOCAL_TABLES:-}" || continue
+    set +e
+    docker exec "$LOCAL_DB_CONTAINER" psql "$DATABASE_URL" -tA -F$'\t' -c \
+        "SELECT $CAL_ID, $CAL_COL FROM $CAL_TABLE ORDER BY $CAL_ID;" \
+    | RL_REENCRYPT_SRC_SECRET="$LOCAL_JWT_SECRET_RESOLVED" \
+      RL_REENCRYPT_DST_SECRET="$REMOTE_ENV_JWT_SECRET" \
+      node "$SCRIPT_DIR/rl-reencrypt-settings.mjs" --table "$CAL_TABLE" \
+    | "${SSH_TO_VM[@]}" "${REMOTE_PSQL_CMD[@]}" 2>&1 | tail -20
+    CAL_RC=("${PIPESTATUS[@]}")
+    set -e
+    for i in 0 1 2; do
+        if (( CAL_RC[i] != 0 )); then
+            echo "ERROR: $CAL_TABLE re-encrypt pipeline stage $i exit ${CAL_RC[i]} (0=local psql, 1=helper, 2=env psql)." >&2
+            exit "${CAL_RC[i]}"
+        fi
+    done
+done
+
 # 2. Seed admin@local in the env's DB. The sync (esp. with full mode
 #    from clone_prod) leaves local_credentials empty because prod
 #    backups sanitize that table. Without an admin row no one can log

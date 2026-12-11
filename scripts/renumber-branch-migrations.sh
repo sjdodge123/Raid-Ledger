@@ -5,8 +5,10 @@
 # that lands second collides (the index-collision guard in CI and in
 # `validate-ci.sh --static` fails with this command as the fix). This moves
 # THIS branch's new migrations after origin/main's newest: .sql filenames,
-# journal idx/tag/when, snapshot filenames and the prevId chain. SQL bodies are
-# never edited. Idempotent; refuses uncommitted changes to tracked files (untracked notes are fine) (commit first — never stash).
+# journal idx/tag/when, snapshot filenames and the prevId chain, and merges
+# main's post-fork schema into each renumbered snapshot BODY (it prints a ⚠
+# regenerate recipe when it cannot find the fork or a key conflicts). SQL
+# bodies are never edited. Idempotent; refuses uncommitted changes to tracked files (untracked notes are fine) (commit first — never stash).
 #
 # Usage:
 #   ./scripts/renumber-branch-migrations.sh                 # vs origin/main (fetched first)

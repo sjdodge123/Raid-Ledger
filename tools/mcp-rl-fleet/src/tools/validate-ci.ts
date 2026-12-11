@@ -153,6 +153,11 @@ export interface ValidateCiAsyncResult {
   message?: string | undefined;
 }
 
+/** Set when the runner's `.git` re-scaffold failed or fell back to main (backlog 4954). */
+export interface RunnerGitNote {
+  runner_git_warning?: string | undefined;
+}
+
 const FLEET_DOMAIN = process.env.RL_FLEET_DOMAIN ?? 'fleet.gamernight.net';
 
 /** 12-char task_id matching `[a-z0-9]{8,32}`. */
@@ -162,19 +167,22 @@ function newTaskId(): string {
 
 export async function execute(
   params: ValidateCiParams,
-): Promise<ValidateCiAsyncResult | task.ExecuteWaitResult | task.StillRunningResult> {
+): Promise<(ValidateCiAsyncResult | task.ExecuteWaitResult | task.StillRunningResult) & RunnerGitNote> {
   const { user: sshUser, host: sshHost } = await getSshTarget();
   const agentId = deriveAgentId(params.worktree_path);
   const wait = params.wait ?? false;
   const waitTimeoutS = params.wait_timeout_seconds ?? 120;
 
-  // Defensive re-scaffold — non-fatal.
-  await ensureRunnerGit(sshUser, sshHost, agentId, params.worktree_path).catch(
+  // Defensive re-scaffold — the gate still dispatches, but a failure or a
+  // main fallback is surfaced in the result as runner_git_warning.
+  const runnerGitWarning = await ensureRunnerGit(sshUser, sshHost, agentId, params.worktree_path).catch(
     (err: unknown) => {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[rl_validate_ci] ensureRunnerGit failed (non-fatal): ${msg}`);
+      console.error(`[rl_validate_ci] ensureRunnerGit failed: ${msg}`);
+      return `${msg} — diff-scoped tiers on this run may count every path as changed; run rl_force_resync and re-dispatch.`;
     },
   );
+  const gitNote = runnerGitWarning ? { runner_git_warning: runnerGitWarning } : {};
 
   // ROK-1793 S2: a parallel gate copies this slot's tree, so it must be OURS.
   // ROK-2205 r3 m2: every gate resolves exactly — an unclaimed caller passes no
@@ -329,10 +337,12 @@ export async function execute(
       weight,
       sync_verified: sync.ok,
       ...(sync.ok ? {} : { sync_warning: `${sync.message ?? 'unverified'} — run rl_force_resync and re-dispatch; this run cannot write the pre-push sentinel.` }),
+      ...gitNote,
     };
   }
 
   // wait:true — chain through ONE ≤120s executeWait. Returns terminal status OR
   // a still_running snapshot (ROK-1362); the caller re-polls to keep watching.
-  return task.executeWait({ task_id: finalTaskId, timeout_seconds: waitTimeoutS });
+  const waited = await task.executeWait({ task_id: finalTaskId, timeout_seconds: waitTimeoutS });
+  return { ...waited, ...gitNote };
 }

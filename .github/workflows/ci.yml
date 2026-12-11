@@ -223,6 +223,10 @@ jobs:
       - name: Build contract
         run: npm run build -w packages/contract
 
+      # The build tsconfig excludes the contract specs; this typechecks them.
+      - name: Typecheck contract specs
+        run: npx tsc -p packages/contract/tsconfig.spec.json
+
       - name: Build API
         run: npm run build -w api
 

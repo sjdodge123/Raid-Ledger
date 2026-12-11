@@ -41,12 +41,24 @@
 //     --dst-secret <env-jwt-secret> \
 //     [--substitute <key>=<plaintext>]... \
 //     [--no-truncate]
+//   node rl-reencrypt-settings.mjs --table calendar_connections|calendar_feeds
+//
+// --table calendar_connections (TDB 2026-12-11, batch M): rotates
+//   calendar_connections.credentials_encrypted (ROK-1592) with the same key
+//   pair. Stdin TSV "<id>\t<credentials_encrypted>"; stdout one
+//   `UPDATE calendar_connections SET credentials_encrypted = ... WHERE id = N;`
+//   per row — never a TRUNCATE (the rows arrive with the full-mode dump). A row
+//   that does not decrypt is skipped by id (the TS script's skip rule); stderr
+//   ends with `calendar_skipped_undecryptable: [ids]`. No --substitute.
+//   Rows given but none decrypted (wrong source secret) exits 3.
+// --table calendar_feeds: the same for calendar_feeds.token_encrypted (ROK-1599),
+//   keyed by user_id: `UPDATE calendar_feeds SET token_encrypted = ... WHERE user_id = N;`.
 //
 // Exit codes:
 //   0   success
 //   2   bad CLI args
 //   3   stdin parse failure OR decrypt failure on a NON-shared row (detail
-//       on stderr)
+//       on stderr) OR, with --table calendar_*, no row decrypted at all
 //
 // ROK-2202 — unusable SHARED keys are skipped, not written. A key in the VM
 //   bundle's allowlist (rl-settings-shared-keys.mjs) whose laptop value does
@@ -66,6 +78,11 @@ import { stdin } from 'node:process';
 import { SHARED_KEYS } from './rl-settings-shared-keys.mjs';
 
 const ALGORITHM = 'aes-256-gcm';
+// --table <name> other than app_settings: [id column, encrypted column, extra SET].
+const REKEY_TABLES = {
+  calendar_connections: ['id', 'credentials_encrypted', ', updated_at = now()'],
+  calendar_feeds: ['user_id', 'token_encrypted', ''],
+};
 const IV_LENGTH = 16;
 const SALT_LENGTH = 32;
 const KEY_LENGTH = 32;
@@ -82,6 +99,7 @@ function parseArgs(argv) {
     dst: process.env.RL_REENCRYPT_DST_SECRET || null,
     substitutes: new Map(),
     truncate: true,
+    table: 'app_settings',
   };
   for (let i = 2; i < argv.length; i++) {
     const flag = argv[i];
@@ -99,6 +117,13 @@ function parseArgs(argv) {
       case '--no-truncate':
         args.truncate = false;
         break;
+      case '--table':
+        args.table = argv[++i];
+        if (args.table !== 'app_settings' && !Object.hasOwn(REKEY_TABLES, args.table)) {
+          console.error(`--table expects app_settings, ${Object.keys(REKEY_TABLES).join(', ')}; got: ${args.table}`);
+          process.exit(2);
+        }
+        break;
       case '-h':
       case '--help':
         printUsageAndExit(0);
@@ -107,6 +132,10 @@ function parseArgs(argv) {
         console.error(`unknown arg: ${flag}`);
         printUsageAndExit(2);
     }
+  }
+  if (args.table !== 'app_settings' && args.substitutes.size > 0) {
+    console.error(`--substitute applies to app_settings only, not ${args.table}`);
+    process.exit(2);
   }
   if (!args.src || !args.dst) {
     console.error(
@@ -120,7 +149,8 @@ function parseArgs(argv) {
 function printUsageAndExit(code) {
   console.error(
     'usage: RL_REENCRYPT_SRC_SECRET=<src> RL_REENCRYPT_DST_SECRET=<dst> ' +
-      'rl-reencrypt-settings.mjs [--substitute key=value]... [--no-truncate]',
+      'rl-reencrypt-settings.mjs [--substitute key=value]... [--no-truncate] ' +
+      '[--table app_settings|calendar_connections|calendar_feeds]',
   );
   process.exit(code);
 }
@@ -214,6 +244,44 @@ function decryptRow(key, encrypted, srcKey, isShared) {
   return plaintext;
 }
 
+/**
+ * TDB 2026-12-11: re-key a REKEY_TABLES table's encrypted column. UPDATE by
+ * id (the rows already landed with the dump), never TRUNCATE; an undecryptable
+ * row is skipped by id. Logs ids only — never a credential.
+ */
+function reencryptCalendar(table, lines, srcKey, dstKey) {
+  const [idCol, col, touch] = REKEY_TABLES[table];
+  const out = [];
+  const skipped = [];
+  for (const [n, line] of lines.entries()) {
+    const tab = line.indexOf('\t');
+    const id = tab < 0 ? '' : line.slice(0, tab);
+    if (!/^\d+$/.test(id)) {
+      console.error(`malformed ${table} input line ${n + 1} (length ${line.length}): expected <id>\\t<ciphertext>`);
+      process.exit(3);
+    }
+    let plaintext;
+    try {
+      plaintext = decryptWithKey(line.slice(tab + 1), srcKey);
+    } catch {
+      console.error(`${table} ${idCol}=${id} did not decrypt with the source secret — skipped`);
+      skipped.push(Number(id));
+      continue;
+    }
+    out.push(
+      `UPDATE ${table} SET ${col} = ` +
+        `${sqlDollarQuote(encryptWithKey(plaintext, dstKey))}${touch} WHERE ${idCol} = ${id};`,
+    );
+  }
+  console.error(`re-encrypted ${out.length} of ${lines.length} ${table} row(s), skipped ${skipped.length}`);
+  console.error(`calendar_skipped_undecryptable: [${skipped.sort((a, b) => a - b).join(', ')}]`);
+  if (lines.length > 0 && out.length === 0) {
+    console.error(`no ${table} row decrypted with the source secret (${skipped.length} skipped): wrong LOCAL_JWT_SECRET?`);
+    process.exit(3);
+  }
+  process.stdout.write(out.length ? out.join('\n') + '\n' : '');
+}
+
 async function readStdin() {
   let buf = '';
   for await (const chunk of stdin) buf += chunk;
@@ -227,6 +295,7 @@ async function main() {
 
   const input = await readStdin();
   const lines = input.split(/\r?\n/).filter((l) => l.length > 0);
+  if (args.table !== 'app_settings') return reencryptCalendar(args.table, lines, srcKey, dstKey);
   const seenKeys = new Set();
   const out = [];
   let substitutedFromSource = 0;
