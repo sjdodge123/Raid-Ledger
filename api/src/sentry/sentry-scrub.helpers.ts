@@ -14,6 +14,7 @@
  *   request URL). Elsewhere `code` is a Discord / Postgres error code that
  *   triage needs.
  * - Blizzard character profile paths lose their realm/name segments (ROK-2129).
+ * - Discord CDN avatar paths lose their snowflake segment (ROK-2420).
  * - Every string (URLs, query strings, messages, exception values) loses its
  *   secret query params (incl. `?key=` API keys, ROK-2117) and JSON-ish
  *   `"…token": "…"` / `"apiKey": "…"` values.
@@ -24,12 +25,14 @@ const SECRET_KEY =
   /token|secret|credential|authorization|code_verifier|password|cookie|api[-_]?key|device_?code|user_?code/i;
 // ROK-2117: `key` is an API key in a request (query pairs, `{ key }` params),
 // but too generic to redact everywhere (hub widget ids, sort keys).
-const REQUEST_ONLY_KEYS = new Set(['code', 'state', 'key']);
+// ROK-2420: `sig` (the avatar proxy signature) as a structured query key.
+const REQUEST_ONLY_KEYS = new Set(['code', 'state', 'key', 'sig']);
 // ROK-2117: ITAD, Steam and Gemini send their API key as `?key=` (also
 // `api_key` / `apikey` / `api-key`). The `([?&#]|^)` anchor keeps `monkey=`
 // and `turkey=` out. Parity with `logs-scrub.patterns.ts` is pinned in the spec.
+// ROK-2420: `sig` is the Discord avatar proxy's URL signature (a capability).
 const QUERY_SECRET =
-  /([?&#]|^)((?:code|state|[a-z_]*token|code_verifier|client_secret|password|(?:api[-_]?)?key)=)[^&#\s"']*/gi;
+  /([?&#]|^)((?:code|state|sig|[a-z_]*token|code_verifier|client_secret|password|(?:api[-_]?)?key)=)[^&#\s"']*/gi;
 const JSON_SECRET =
   /("(?:[a-z_]*token|code_verifier|client_secret|password|secret|device_?code|user_?code|(?:x-)?(?:api[-_]?)?key)"\s*:\s*")(?:[^"\\]|\\.)*"/gi;
 // ROK-1750: a private poll's share token rides the PATH, not the query.
@@ -58,6 +61,12 @@ const CALDAV_PATH =
 // in its PATH (`/profile/wow/character/<realm>/<name>` or a realmless
 // `<slug>`); native-fetch spans/breadcrumbs record it. Sub-routes are folded in.
 const BLIZZARD_CHARACTER_PATH = /(\/profile\/wow\/character\/)[^?#\s"']+/g;
+// ROK-2420: the avatar proxy's upstream fetch URL names the member's Discord
+// id (snowflake) in its PATH; native-fetch spans/breadcrumbs record it. The
+// host is optional: a fetch span's `url.path` carries `/avatars/<id>/…` alone.
+// `\/avatars\/` needs a `/` right before it, so `/discord-avatars/` is left be.
+const DISCORD_AVATAR_CDN_PATH =
+  /((?:cdn\.discordapp\.com)?\/avatars\/)\d{15,22}(?=[/?#\s"']|$)/gi;
 // TD L2808: the userinfo of any `scheme://user:pass@host` URL — a failed
 // pg_restore's "Command failed: … --dbname=postgresql://u:p@db/rl". The scheme
 // is bounded (RFC 3986 schemes are short) so a long dotted run is linear.
@@ -84,6 +93,7 @@ export function scrubString(value: string): string {
     .replace(CALENDAR_PATH, `$1${REDACTED}`)
     .replace(CALDAV_PATH, `$1${REDACTED}`)
     .replace(BLIZZARD_CHARACTER_PATH, `$1${REDACTED}`)
+    .replace(DISCORD_AVATAR_CDN_PATH, `$1${REDACTED}`)
     .replace(VALHEIM_LINK_TOKEN, REDACTED)
     .replace(COMPANION_DEVICE_TOKEN, REDACTED)
     .replace(BACKUP_EXPORT_TOKEN, REDACTED)

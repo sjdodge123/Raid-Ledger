@@ -45,6 +45,10 @@ export const RATE_LIMIT_TIERS = {
   // 60/min 429'd ordinary browsing. 600/min covers ~5 such viewers at once;
   // the bytes are auth-gated, immutable and browser-cached for a week.
   media: { ttl: 60_000, limit: isBrowseRelaxed ? 999_999 : 600 },
+  // ROK-2420 D1: the public Discord avatar proxy. A roster page fires dozens
+  // of avatar <img> requests from one NAT; same budget and browse relaxation
+  // as `media`. The HMAC signature, checked before any I/O, is the defence.
+  avatar: { ttl: 60_000, limit: isBrowseRelaxed ? 999_999 : 600 },
   // ROK-1965 D8: the coarse per-IP guard on hub Gallery uploads; the real
   // allowance is the per-user 20/hour window (hub-media-upload.limits.ts).
   upload: { ttl: 60_000, limit: isTestEnv ? 999_999 : 30 },
