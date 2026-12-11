@@ -331,6 +331,11 @@ is no `font-light`.
   for `Modal` and `BottomSheet`.
 - A global rule scales `button:active, a:active, [role="button"]:active` to `0.97` — you get press
   feedback for free; do not add your own.
+- **Theme switches snap (ROK-2451).** A global `*` rule crossfades colour/background/border for 150 ms, so
+  `stores/theme-snap.ts` → `snapThemeSwitch` wraps every theme write (OS light/dark change and a picker
+  choice) with `data-theme-switching` on `<html>` for one painted frame; `index.css` sets
+  `transition: none !important` under it, so the page repaints at once. Never key a transition on a theme
+  change; it would be cut by this rule.
 - `@media (prefers-reduced-motion: reduce)` flattens every spring and animation. Any new animation must
   survive that block being applied.
 
