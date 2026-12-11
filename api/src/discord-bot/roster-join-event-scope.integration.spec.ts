@@ -2,7 +2,7 @@
  * Backlog 4979 — the Discord bot's signup ⋈ roster joins stay inside the
  * signup's own event, as ROK-2409/ROK-2433 made the non-bot joins do.
  *
- * Seed: event A holds one signup (the creator's auto-signups are removed),
+ * Seed: event A holds one signup (events inserted directly, no auto-signup),
  * slotted as tank in A, plus a legacy (pre-ROK-2141) roster row that event B
  * holds for that same signup id as dps.
  * Before the fix the embed and voice joins matched on signup id alone, so A's
@@ -11,14 +11,12 @@
  */
 import { eq, inArray } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
-import {
-  truncateAllTables,
-  loginAsAdmin,
-} from '../common/testing/integration-helpers';
+import { truncateAllTables } from '../common/testing/integration-helpers';
 import * as schema from '../drizzle/schema';
 import {
   createMemberAndLogin,
-  createMmoEvent,
+  createPastEvent,
+  MMO_SLOT_CONFIG,
   signupViaDb,
 } from '../events/signups.integration.spec-helpers';
 import { buildEventData } from './processors/embed-sync.helpers';
@@ -30,27 +28,56 @@ import { fetchRosterSignupRows } from './services/ephemeral-voice.db-helpers';
 import { ChannelResolverService } from './services/channel-resolver.service';
 
 let testApp: TestApp;
-let adminToken: string;
 
-/** A's signup slotted tank in A, plus B's legacy dps row for it. */
+/** A future MMO event inserted straight into the DB: no creator auto-signup. */
+async function insertMmoEvent(title: string): Promise<number> {
+  const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 3 * 60 * 60 * 1000);
+  return createPastEvent(testApp, testApp.seed.adminUser.id, {
+    title,
+    duration: [start, end] as [Date, Date],
+    slotConfig: MMO_SLOT_CONFIG,
+  });
+}
+
+/**
+ * A's signup slotted tank in A, plus B's legacy dps row for it. Events are
+ * inserted directly so no creator auto-signup joins A or B, and the seed
+ * asserts the cross-event row exists, so the joins under test are the only
+ * thing that can hide it.
+ */
 async function seedForeignRow(): Promise<{ eventA: number; eventB: number }> {
-  const eventA = await createMmoEvent(testApp, adminToken);
-  const eventB = await createMmoEvent(testApp, adminToken);
-  // POST /events signs the creator up to each event (unslotted): drop those
-  // so each join sees only the seeded signup and the bug is the only noise.
-  await testApp.db
-    .delete(schema.eventSignups)
-    .where(inArray(schema.eventSignups.eventId, [eventA, eventB]));
+  const eventA = await insertMmoEvent('Bot join scope A');
+  const eventB = await insertMmoEvent('Bot join scope B');
   const member = await createMemberAndLogin(
     testApp,
     'botjoinscope',
     'botjoinscope@test.local',
   );
   const signup = await signupViaDb(testApp, eventA, member.userId);
-  await testApp.db.insert(schema.rosterAssignments).values([
-    { eventId: eventA, signupId: signup.id, role: 'tank', position: 1 },
-    { eventId: eventB, signupId: signup.id, role: 'dps', position: 1 },
-  ]);
+  await testApp.db.insert(schema.rosterAssignments).values({
+    eventId: eventA,
+    signupId: signup.id,
+    role: 'tank',
+    position: 1,
+  });
+  await testApp.db
+    .insert(schema.rosterAssignments)
+    .values({ eventId: eventB, signupId: signup.id, role: 'dps', position: 1 });
+  const rows = await testApp.db
+    .select({
+      eventId: schema.rosterAssignments.eventId,
+      role: schema.rosterAssignments.role,
+    })
+    .from(schema.rosterAssignments)
+    .where(eq(schema.rosterAssignments.signupId, signup.id));
+  expect(rows).toHaveLength(2);
+  expect(rows).toContainEqual({ eventId: eventB, role: 'dps' });
+  const signups = await testApp.db
+    .select({ id: schema.eventSignups.id })
+    .from(schema.eventSignups)
+    .where(inArray(schema.eventSignups.eventId, [eventA, eventB]));
+  expect(signups).toEqual([{ id: signup.id }]);
   return { eventA, eventB };
 }
 
@@ -103,13 +130,11 @@ async function testVoiceRosterRows(): Promise<void> {
 
 beforeAll(async () => {
   testApp = await getTestApp();
-  adminToken = await loginAsAdmin(testApp.request, testApp.seed);
 });
 
 afterEach(async () => {
   jest.restoreAllMocks();
   testApp.seed = await truncateAllTables(testApp.db);
-  adminToken = await loginAsAdmin(testApp.request, testApp.seed);
 });
 
 describe("Bot signup ⋈ roster joins ignore another event's row (backlog 4979)", () => {
