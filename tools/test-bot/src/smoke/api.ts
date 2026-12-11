@@ -41,6 +41,17 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export const REQUEST_TIMEOUT_MS = 90_000;
 
 /**
+ * ROK-1350 diagnostic: log undici's transport cause (`ECONNRESET`,
+ * `UND_ERR_SOCKET`, …) of a failed fetch, which the rethrown message drops.
+ */
+function logTransportCause(method: string, path: string, err: unknown): void {
+  const cause = err instanceof Error ? err.cause : undefined;
+  if (!(cause instanceof Error)) return;
+  const code = 'code' in cause && typeof cause.code === 'string' ? cause.code : 'none';
+  console.warn(`[api] ${method} ${path} fetch failed: cause.code=${code} cause.message=${cause.message}`);
+}
+
+/**
  * `fetch`, bounded by `timeoutMs`, re-throwing any transport failure with the
  * verb and path in front. Never retries: a re-sent mutation could apply twice.
  */
@@ -54,6 +65,7 @@ async function fetchNamed(
   try {
     return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
+    logTransportCause(method, path, err);
     if (err instanceof Error && err.name === 'TimeoutError') {
       throw new Error(`${method} ${path} → no response after ${timeoutMs}ms (client timeout)`, {
         cause: err,

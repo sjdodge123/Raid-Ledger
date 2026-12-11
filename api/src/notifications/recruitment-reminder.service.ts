@@ -24,6 +24,7 @@ import {
   formatBumpLog,
   buildBumpEmbed,
 } from './recruitment-reminder.helpers';
+import { recruitmentDmText } from './recruitment-reminder.dm-text';
 
 /** TTL for recruitment-reminder dedup keys: 48 hours in seconds */
 const DEDUP_TTL_SECONDS = 48 * 60 * 60;
@@ -203,13 +204,15 @@ export class RecruitmentReminderService {
   ): Promise<void> {
     const { clientUrl, voice, eventDate, signupSummary } =
       await this.resolveRecruitmentContext(event);
-    const message = `Spots available for ${event.gameName}: ${event.title} on ${eventDate}. ${signupSummary} — sign up now!`;
-    const payload = this.buildRecruitmentPayload(
+    const { message, dmPayload } = recruitmentDmText(
       event,
+      eventDate,
       signupSummary,
-      clientUrl,
-      voice,
     );
+    const payload = {
+      ...this.buildRecruitmentPayload(event, signupSummary, clientUrl, voice),
+      ...dmPayload,
+    };
     await this.storeRecruitmentNotices(event, recipientIds, message, payload);
   }
 

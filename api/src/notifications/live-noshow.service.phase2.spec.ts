@@ -468,6 +468,34 @@ describe('LiveNoShowService — phase2', () => {
       expect(callArg.message).not.toMatch(/players haven't shown up/);
     });
 
+    it('escapes a markdown/masked-link display name in the DM text only (backlog L2859)', async () => {
+      setupPhase2Flow({ displayName: '**x** [a](https://evil.example)' });
+      mockDb.insert.mockReturnValue({
+        values: jest.fn().mockReturnValue({
+          onConflictDoNothing: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([{ id: 1 }]),
+          }),
+        }),
+      });
+
+      await service.checkNoShows();
+
+      const nudgeCall = mockNotificationService.create.mock.calls.find(
+        (call: unknown[]) =>
+          (call[0] as { type: string }).type === 'missed_event_nudge',
+      );
+      const input = nudgeCall?.[0] as {
+        message: string;
+        payload: Record<string, unknown>;
+      };
+      expect(input.message).toContain(
+        "**x** [a](https://evil.example) hasn't shown up",
+      );
+      expect(input.payload.discordMessage).toContain(
+        "\\*\\*x\\*\\* \\[a](https://evil.example) hasn't shown up",
+      );
+    });
+
     it('should send Phase 2 to creator even if creator is the absent player', async () => {
       const event = makeEvent({
         startTime: new Date(Date.now() - 16 * 60 * 1000),

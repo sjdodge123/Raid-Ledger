@@ -2,7 +2,10 @@ import { DiscordNotificationEmbedService } from './discord-notification-embed.se
 import type { SettingsService } from '../settings/settings.service';
 import { escapeHubName } from '../discord-bot/services/discord-embed-event-body.helpers';
 import type { NotificationType } from '../drizzle/schema/notification-preferences';
-import { neutraliseMaskedLinks } from './notification-embed.discord-text';
+import {
+  buildLiteralDmMessage,
+  neutraliseMaskedLinks,
+} from './notification-embed.discord-text';
 
 /** A `[label](url)` whose `[` is not escaped by an odd run of backslashes. */
 const LIVE_LINK = /(^|[^\\])(\\\\)*\[[^\n]*\]\(https:\/\/evil\.example\)/;
@@ -126,6 +129,40 @@ describe('neutraliseMaskedLinks', () => {
   it('escapes a bracket behind an escaped backslash', () => {
     expect(neutraliseMaskedLinks('\\\\[x](https://evil.example)')).toBe(
       '\\\\\\[x](https://evil.example)',
+    );
+  });
+});
+
+describe('buildLiteralDmMessage (backlog L2859)', () => {
+  it('keeps the in-app message raw and escapes user values for the DM', () => {
+    const out = buildLiteralDmMessage(
+      (esc) => `**${esc.text('**x** [a](https://evil.example)')}** joined`,
+    );
+    expect(out.message).toBe('****x** [a](https://evil.example)** joined');
+    expect(out.discordMessage).toBe(
+      '**\\*\\*x\\*\\* \\[a](https://evil.example)** joined',
+    );
+  });
+
+  it('cannot assemble a masked link from two separate user values', () => {
+    const out = buildLiteralDmMessage(
+      (esc) =>
+        `${esc.text('[foo')} hasn't shown up for **${esc.text('bar](https://evil.example)')}**`,
+    );
+    expect(out.message).toBe(
+      "[foo hasn't shown up for **bar](https://evil.example)**",
+    );
+    expect(out.discordMessage).toBe(
+      "\\[foo hasn't shown up for **bar](https://evil.example)**",
+    );
+  });
+
+  it('escapes both brackets of a value inside a bot link label', () => {
+    const out = buildLiteralDmMessage(
+      (esc) => `[${esc.label('a](https://evil.example) *b*')}](https://bot)`,
+    );
+    expect(out.discordMessage).toBe(
+      '[a\\](https://evil.example) \\*b\\*](https://bot)',
     );
   });
 });
