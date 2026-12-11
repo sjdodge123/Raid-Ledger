@@ -6,14 +6,17 @@
  * then waited for the next mutation to re-claim.
  *
  * Batch P (TECH-DEBT 2026-12-11): a held claim is released WITHOUT a job
- * cancel. While the row holds claim A, the only job ever queued for A is the
- * one running this worker — a claim is only made on a NULL row
- * (`claimGraceWindow`), and `scheduleGraceAdvance` (claim or boot rehydrate)
- * replaces any pending job, so no second job for A can exist. That running
- * job is ACTIVE, so the by-lineup cancel could never remove it; all it could
- * remove was the OTHER id of the pair — the `-r` twin a newer claim B gets
- * when A's job is still running. A claim cleared by id and re-made between
- * the compare SELECT and the cancel therefore lost its job. The clear is
+ * cancel. A claim is only made on a NULL row (`claimGraceWindow`), and
+ * `scheduleGraceAdvance` replaces any pending job, so the claim paths queue
+ * one job for A — the one running this worker. One duplicate can exist: boot
+ * rehydrate may run while A's overdue job is already ACTIVE and park a second
+ * job for A on the `-r` id. It is harmless — it either runs against a NULL
+ * row (the processor returns early) or is removed when a newer claim B
+ * schedules (`freeTransitionJobId` frees both ids). The running job is ACTIVE,
+ * so the by-lineup cancel could never remove it; what it could remove was the
+ * `-r` twin a newer claim B gets when A's job is still running. A claim
+ * cleared by id and re-made between the compare SELECT and the cancel
+ * therefore lost its job. The clear is
  * compare-and-clear, so B's row is safe too.
  */
 import { and, eq } from 'drizzle-orm';
