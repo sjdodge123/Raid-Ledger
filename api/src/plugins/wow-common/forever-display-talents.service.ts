@@ -48,16 +48,22 @@ export class ForeverDisplayTalentsService {
       const blizzard = blizzardToForeverTalents(row.talents, row.lastSyncedAt);
       if (blizzard) return blizzard;
     }
-    const snapshot = await loadForeverCharSnapshot(this.db, row.id);
+    return this.fromSnapshot(row.id);
+  }
+
+  /** The addon snapshot's talents; undefined for none, or when every node was invalid. */
+  private async fromSnapshot(
+    characterId: string,
+  ): Promise<ForeverTalentsDto | undefined> {
+    const snapshot = await loadForeverCharSnapshot(this.db, characterId);
     if (!snapshot) return undefined;
-    const { capturedAt } = snapshot;
     const talents = snapshot.data.talents;
     const nodes = toNodeInputs(talents?.nodes);
     if (nodes.length === 0) return undefined;
-    this.warnOnOriginDeviation(row.id, nodes);
-    return snapshotToForeverTalents(
+    this.warnOnOriginDeviation(characterId, nodes);
+    const dto = snapshotToForeverTalents(
       {
-        capturedAt: capturedAt.toISOString(),
+        capturedAt: snapshot.capturedAt.toISOString(),
         ...(talents.configId !== undefined
           ? { configId: talents.configId }
           : {}),
@@ -66,8 +72,10 @@ export class ForeverDisplayTalentsService {
           : {}),
         nodes,
       },
-      (dropped) => this.warnOnDroppedNodes(row.id, dropped),
+      (dropped) => this.warnOnDroppedNodes(characterId, dropped),
     );
+    // Every node dropped as invalid: keep the no-data fallback, not an empty tree.
+    return dto.nodes.length > 0 ? dto : undefined;
   }
 
   /** One warning per character and drop set per process, not per page view. */

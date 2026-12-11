@@ -211,6 +211,18 @@ describe('ForeverDisplayTalentsService dropped talent nodes (ROK-2551 review)', 
       ['Dropped 1 invalid talent node(s) for character char-1: 2'],
     ]);
   });
+
+  it('every node invalid keeps the no-data fallback, not an empty tree (batch O Codex P3)', async () => {
+    const service = new ForeverDisplayTalentsService(db);
+    loadMock.mockResolvedValue(
+      snapshot([
+        { nodeId: 1, rank: -1 },
+        { nodeId: 2, rank: -1 },
+      ]),
+    );
+    const dto = await service.resolve(row({ gameVariant: null }));
+    expect({ dto }).toEqual({ dto: undefined });
+  });
 });
 
 describe('ForeverDisplayTalentsService Blizzard talents (ROK-2110)', () => {
