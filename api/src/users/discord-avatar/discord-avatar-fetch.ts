@@ -48,6 +48,22 @@ export function parseDiscordAvatarUpstream(raw: string): URL | null {
 
 class NetworkError extends Error {}
 
+/**
+ * A timeout spent the whole budget, so it is not retried. Checked by `name`,
+ * not `instanceof Error`: a `DOMException` from another realm (Node's host
+ * realm seen from a vm / jest sandbox) fails `instanceof Error`, which made a
+ * timeout look like a network error and get retried.
+ */
+function isTimeout(err: unknown, signal: AbortSignal): boolean {
+  if (signal.aborted) return true;
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    err.name === 'TimeoutError'
+  );
+}
+
 /** Stream the body, refusing past the cap without buffering the excess. */
 async function readCapped(res: Response): Promise<Buffer | null> {
   const declared = Number(res.headers.get('content-length') ?? '0');
@@ -74,9 +90,8 @@ async function send(
       signal,
     });
   } catch (err) {
-    // A timeout spent the whole budget: not retried (a hung CDN costs 5 s).
-    if (signal.aborted || (err instanceof Error && err.name === 'TimeoutError'))
-      throw err;
+    // A hung CDN costs one 5 s budget, not two.
+    if (isTimeout(err, signal)) throw err;
     throw new NetworkError();
   }
 }
