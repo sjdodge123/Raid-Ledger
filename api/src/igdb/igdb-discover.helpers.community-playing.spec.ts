@@ -7,7 +7,9 @@ import {
   buildDiscoverCategories,
   buildCommunityPlayingCategory,
 } from './igdb-discover.helpers';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import {
+  COMMUNITY_PLAYING_QUERY,
   buildCommunityPlayingMetadata,
   type CommunityPlayingRow,
 } from './igdb-discover-community-playing.helpers';
@@ -69,5 +71,18 @@ describe('buildCommunityPlayingMetadata', () => {
     const metadata = buildCommunityPlayingMetadata(rows, [99]);
     expect(metadata['99']?.totalSeconds).toBe(2_000_000_000);
     expect(typeof metadata['99']?.totalSeconds).toBe('number');
+  });
+});
+
+describe('COMMUNITY_PLAYING_QUERY — show_activity clause (ROK-2608 backlog)', () => {
+  it('uses the shared showActivityVisibleSql clause, not a hand-written one', () => {
+    const { sql: text } = new PgDialect().sqlToQuery(COMMUNITY_PLAYING_QUERY);
+    const squashed = text.replace(/\s+/g, ' ');
+    expect({
+      shared: squashed.includes(
+        "WHERE sa_pref.user_id = c.user_id AND sa_pref.key = 'show_activity' AND sa_pref.value::text = 'false'",
+      ),
+      handWritten: squashed.includes("'false'::jsonb"),
+    }).toEqual({ shared: true, handWritten: false });
   });
 });
