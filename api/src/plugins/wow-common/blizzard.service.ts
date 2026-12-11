@@ -77,6 +77,16 @@ export class BlizzardService {
 
   constructor(private readonly auth: BlizzardAuthService) {}
 
+  /**
+   * ROK-2450: the one choke point for every fetch that resolves the Forever
+   * namespace — waits for an in-flight activation prefix load before the
+   * token (and so before the helper builds its URL from the prefix).
+   */
+  private async readyToken(region: string): Promise<string> {
+    await foreverNamespacePrefixReady();
+    return this.auth.getAccessToken(region);
+  }
+
   /** Fetch a character profile from the Blizzard API.
    * @param apiNamespacePrefix - From the game row (null for retail)
    */
@@ -86,7 +96,7 @@ export class BlizzardService {
     region: string,
     apiNamespacePrefix: string | null = null,
   ): Promise<BlizzardCharacterProfile> {
-    const token = await this.auth.getAccessToken(region);
+    const token = await this.readyToken(region);
     const data = await profileH.fetchProfileData(
       name,
       realm,
@@ -116,7 +126,7 @@ export class BlizzardService {
     region: string,
     signal: AbortSignal,
   ): Promise<ForeverRulesetFetchOutcome> {
-    const token = await this.auth.getAccessToken(region);
+    const token = await this.readyToken(region);
     return fetchForeverRulesetRaw(name, region, token, signal, this.logger);
   }
 
@@ -127,7 +137,7 @@ export class BlizzardService {
     region: string,
     apiNamespacePrefix: string | null = null,
   ): Promise<BlizzardCharacterEquipment | null> {
-    const token = await this.auth.getAccessToken(region);
+    const token = await this.readyToken(region);
     return equipH.fetchCharacterEquipment(
       name,
       realm,
@@ -145,7 +155,7 @@ export class BlizzardService {
     region: string,
     apiNamespacePrefix: string | null = null,
   ): Promise<ExternalCharacterProfessions | null> {
-    const token = await this.auth.getAccessToken(region);
+    const token = await this.readyToken(region);
     return profH.fetchCharacterProfessions(
       name,
       realm,
@@ -166,7 +176,7 @@ export class BlizzardService {
     // Forever-only: decide before touching the token, so a non-Forever sync
     // neither spends an auth call nor fails on one (ROK-2109).
     if (apiNamespacePrefix !== FOREVER_NAMESPACE_ALIAS) return null;
-    const token = await this.auth.getAccessToken(region);
+    const token = await this.readyToken(region);
     return questH.fetchCharacterQuests(
       name,
       realm,
@@ -185,7 +195,7 @@ export class BlizzardService {
     characterClass: string,
     apiNamespacePrefix: string | null = null,
   ): Promise<InferredSpecialization> {
-    const token = await this.auth.getAccessToken(region);
+    const token = await this.readyToken(region);
     return specH.fetchCharacterSpecializations(
       name,
       realm,
@@ -204,7 +214,7 @@ export class BlizzardService {
     guildSlug: string,
     region: string,
   ): Promise<guildH.ForeverGuildRoster | null> {
-    const token = await this.auth.getAccessToken(region);
+    const token = await this.readyToken(region);
     return guildH.fetchForeverGuildRoster(
       guildSlug,
       region,
@@ -218,7 +228,7 @@ export class BlizzardService {
     guildSlug: string,
     region: string,
   ): Promise<sumH.SummaryFetch> {
-    const token = await this.auth.getAccessToken(region);
+    const token = await this.readyToken(region);
     return sumH.fetchForeverGuildSummary(guildSlug, region, token, this.logger);
   }
 
