@@ -2,13 +2,14 @@
  * Backlog 4979 — the Discord bot's signup ⋈ roster joins stay inside the
  * signup's own event, as ROK-2409/ROK-2433 made the non-bot joins do.
  *
- * Seed: event A holds a signup slotted as tank in A, plus a legacy
- * (pre-ROK-2141) roster row that event B holds for that same signup id as dps.
+ * Seed: event A holds one signup (the creator's auto-signups are removed),
+ * slotted as tank in A, plus a legacy (pre-ROK-2141) roster row that event B
+ * holds for that same signup id as dps.
  * Before the fix the embed and voice joins matched on signup id alone, so A's
  * embed listed the signup twice (once with B's role) and B's role counts
  * counted A's signup.
  */
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
 import {
   truncateAllTables,
@@ -35,6 +36,11 @@ let adminToken: string;
 async function seedForeignRow(): Promise<{ eventA: number; eventB: number }> {
   const eventA = await createMmoEvent(testApp, adminToken);
   const eventB = await createMmoEvent(testApp, adminToken);
+  // POST /events signs the creator up to each event (unslotted): drop those
+  // so each join sees only the seeded signup and the bug is the only noise.
+  await testApp.db
+    .delete(schema.eventSignups)
+    .where(inArray(schema.eventSignups.eventId, [eventA, eventB]));
   const member = await createMemberAndLogin(
     testApp,
     'botjoinscope',
