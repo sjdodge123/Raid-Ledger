@@ -7,7 +7,7 @@ import * as schema from '../../drizzle/schema';
 import {
   assertNoBindingConflict,
   assertQuickPlayGameFree,
-  cleanupSeriesBindings,
+  refuseThenCleanupSeries,
   findExistingBinding,
   findQuickPlayBinding,
   mappingConflicts,
@@ -90,14 +90,7 @@ export class ChannelBindingsService {
     options: BindOptions = {},
   ): Promise<{ binding: BindingRecord; replacedChannelIds: string[] }> {
     const db = options.db ?? this.db;
-    const replacedChannelIds = await cleanupSeriesBindings(
-      db,
-      guildId,
-      channelId,
-      channelType,
-      recurrenceGroupId,
-    );
-    const binding = await this.upsertBinding(db, {
+    const opts: UpsertBindingOpts = {
       guildId,
       channelId,
       channelType,
@@ -106,7 +99,9 @@ export class ChannelBindingsService {
       ...(config !== undefined ? { config } : {}),
       ...(recurrenceGroupId !== undefined ? { recurrenceGroupId } : {}),
       ...(options.lifecycle ? { lifecycle: options.lifecycle } : {}),
-    });
+    };
+    const replacedChannelIds = await refuseThenCleanupSeries(db, opts);
+    const binding = await this.upsertBinding(db, opts);
     this.logger.log(
       `Bound channel ${channelId} in guild ${guildId} as ${bindingPurpose}` +
         (recurrenceGroupId ? ` (series: ${recurrenceGroupId})` : ''),

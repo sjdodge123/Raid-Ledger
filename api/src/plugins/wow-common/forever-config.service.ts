@@ -13,12 +13,14 @@ import type {
 } from '@raid-ledger/contract';
 import { bestEffortInit } from '../../common/lifecycle.util';
 import { SettingsService } from '../../settings/settings.service';
+import { PLUGIN_EVENTS } from '../plugin-host/plugin-manifest.interface';
 import { PluginRegistryService } from '../plugin-host/plugin-registry.service';
 import { BlizzardService } from './blizzard.service';
 import {
   FOREVER_DEFAULT_PREFIX,
   FOREVER_NAMESPACE_ALIAS,
   getForeverNamespacePrefix,
+  loadForeverNamespacePrefixOnce,
   setForeverNamespacePrefix,
 } from './forever-namespace.resolver';
 import {
@@ -59,17 +61,46 @@ export class ForeverConfigService implements OnModuleInit {
     private readonly registry: PluginRegistryService,
   ) {}
 
-  /** Load the stored prefix into the resolver; a failure keeps the default. */
+  /**
+   * Load the stored prefix into the resolver; a failure keeps the default.
+   * Blizzard off: no read at boot — activation loads it instead (ROK-2450).
+   */
   async onModuleInit(): Promise<void> {
-    await bestEffortInit(
-      'ForeverConfigService: load prefix',
-      this.logger,
-      async () => {
-        const stored = await this.settings.get(
-          WOW_FOREVER_NAMESPACE_PREFIX_KEY,
-        );
-        setForeverNamespacePrefix(stored);
-      },
+    if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) return;
+    await this.loadPrefix();
+  }
+
+  /**
+   * Blizzard turned on after boot: load the prefix the boot hook skipped. The
+   * registry refreshes its cache before it emits, so the check is true on a
+   * real activation and false if Blizzard went off again meanwhile.
+   */
+  @OnEvent(PLUGIN_EVENTS.ACTIVATED)
+  async onPluginActivated({ slug }: { slug: string }): Promise<void> {
+    if (slug !== WOW_COMMON_MANIFEST.id) return;
+    if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) return;
+    await this.loadPrefix();
+  }
+
+  /** `install()` inserts the row already active and emits only INSTALLED. */
+  @OnEvent(PLUGIN_EVENTS.INSTALLED)
+  async onPluginInstalled(payload: { slug: string }): Promise<void> {
+    await this.onPluginActivated(payload);
+  }
+
+  /** One shared in-flight load the prefix consumers await (ROK-2450 P2). */
+  private loadPrefix(): Promise<void> {
+    return loadForeverNamespacePrefixOnce(() =>
+      bestEffortInit(
+        'ForeverConfigService: load prefix',
+        this.logger,
+        async () => {
+          const stored = await this.settings.get(
+            WOW_FOREVER_NAMESPACE_PREFIX_KEY,
+          );
+          setForeverNamespacePrefix(stored);
+        },
+      ),
     );
   }
 

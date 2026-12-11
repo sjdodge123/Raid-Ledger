@@ -7,6 +7,7 @@ import type { HttpAdapterHost } from '@nestjs/core';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../../drizzle/schema';
 import type { SettingsService } from '../../../settings/settings.service';
+import type { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import type { BlizzardAuthService } from '../blizzard-auth.service';
 import type { DungeonQuestsService } from '../dungeon-quests.service';
 import { QuestImportCrawl } from './forever-quest-import.crawl';
@@ -22,7 +23,7 @@ let clearCache: jest.Mock;
 let service: ForeverQuestImportService;
 let runSpy: jest.SpyInstance | undefined;
 
-function build(): ForeverQuestImportService {
+function build(blizzardActive = true): ForeverQuestImportService {
   const where = jest.fn().mockResolvedValue([]);
   const db = {
     select: () => ({ from: () => ({ where }) }),
@@ -38,7 +39,17 @@ function build(): ForeverQuestImportService {
   clearCache = jest.fn().mockResolvedValue(undefined);
   const quests = { clearCache } as unknown as DungeonQuestsService;
   const adapterHost = { httpAdapter: {} } as unknown as HttpAdapterHost;
-  return new ForeverQuestImportService(db, settings, auth, quests, adapterHost);
+  const registry = {
+    isActive: jest.fn((slug: string) => slug === 'blizzard' && blizzardActive),
+  } as unknown as PluginRegistryService;
+  return new ForeverQuestImportService(
+    db,
+    settings,
+    auth,
+    quests,
+    adapterHost,
+    registry,
+  );
 }
 
 /** The crawl "writes" `upserted` rows, then throws when `fail` is set. */

@@ -12,6 +12,7 @@
  * accepts one that re-purposes it.
  */
 import { randomUUID } from 'node:crypto';
+import { BadRequestException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../common/testing/test-app';
 import {
@@ -21,6 +22,7 @@ import {
 import * as schema from '../drizzle/schema';
 import { nonEmpty } from '../common/testing/narrow';
 import { DiscordBotClientService } from './discord-bot-client.service';
+import { ChannelBindingsService } from './services/channel-bindings.service';
 
 const GUILD = 'rok2413-guild';
 const TEXT = 'rok2413-text';
@@ -169,5 +171,51 @@ describe('Quick Play Announcements — a series binding is never edited into one
     expect((await readBack(legacy.id)).bindingPurpose).toBe(
       'game-announcements',
     );
+  });
+});
+
+describe('Quick Play Announcements — a series binding is never created as one (ROK-2450)', () => {
+  const bindQuickPlay = (recurrenceGroupId: string | null) =>
+    testApp.app
+      .get(ChannelBindingsService)
+      .bind(GUILD, TEXT, 'text', QP, gameId(), undefined, recurrenceGroupId);
+
+  it('bind() a Quick Play row tied to a series → 400 with the code, no row written', async () => {
+    const err: unknown = await bindQuickPlay(randomUUID()).catch(
+      (e: unknown) => e,
+    );
+
+    expect(err).toBeInstanceOf(BadRequestException);
+    const body = err instanceof BadRequestException ? err.getResponse() : err;
+    expect(body).toMatchObject({ code: CODE, field: 'bindingPurpose' });
+    expect(
+      await testApp.db.select().from(cb).where(eq(cb.channelId, TEXT)),
+    ).toEqual([]);
+  });
+
+  // Codex P1: the refusal used to run AFTER cleanupSeriesBindings, so the
+  // series' existing text binding was deleted and the series left unbound.
+  it('bind() a series Quick Play row when the series already has a binding → 400, old binding kept', async () => {
+    const series = randomUUID();
+    const old = await insertBinding({
+      channelId: 'rok2450-old-text',
+      channelType: 'text',
+      bindingPurpose: 'game-announcements',
+      gameId: gameId(),
+      recurrenceGroupId: series,
+    });
+
+    const err: unknown = await bindQuickPlay(series).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(
+      await testApp.db.select().from(cb).where(eq(cb.id, old.id)),
+    ).toHaveLength(1);
+  });
+
+  it('bind() a non-series Quick Play row → saved', async () => {
+    const { binding } = await bindQuickPlay(null);
+
+    expect((await readBack(binding.id)).bindingPurpose).toBe(QP);
   });
 });
