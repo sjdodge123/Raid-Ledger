@@ -20,6 +20,7 @@ import {
   type GoogleClient,
 } from '../../calendar-sync/providers/google/google-oauth.helpers';
 import { LINK_REQUEST_EXPIRED_MESSAGE } from '../link-nonce.service';
+import { linkErrorQuery } from '../link-error-code.helpers';
 import {
   assertLinkStateBoundToBrowser,
   bindLinkStateToBrowser,
@@ -56,6 +57,13 @@ export const GOOGLE_LINK_FAILED_MESSAGE =
   'Could not link your Google account. Please try again.';
 export const GOOGLE_LINK_UNVERIFIED_MESSAGE =
   'Google has not verified the email on that account, so it cannot be linked.';
+
+/** ROK-2448: refusal message → landing code; anything else is `link_failed`. */
+const GOOGLE_LINK_ERROR_CODES: ReadonlyMap<string, string> = new Map([
+  [GOOGLE_SUB_TAKEN_MESSAGE, 'google_taken'],
+  [UNLINK_CURRENT_GOOGLE_MESSAGE, 'google_unlink_first'],
+  [GOOGLE_LINK_UNVERIFIED_MESSAGE, 'google_unverified'],
+]);
 
 /** Where every link hop lands (mirrors the Discord link). */
 export const GOOGLE_LINK_RESULT_PATH = '/profile/integrations';
@@ -109,10 +117,10 @@ export class GoogleLinkService {
     @Inject(DrizzleAsyncProvider) private readonly db: Db,
   ) {}
 
-  /** `${CLIENT_URL}/profile/integrations?linked=…&provider=google[…]`. */
+  /** `${CLIENT_URL}/profile/integrations?linked=…&provider=google[&code=…]`. */
   resultUrl(base: string, error?: string): string {
     const q = error
-      ? `linked=error&provider=google&message=${encodeURIComponent(error)}`
+      ? `linked=error&provider=google&${linkErrorQuery(error, GOOGLE_LINK_ERROR_CODES)}`
       : 'linked=success&provider=google';
     return `${base}${GOOGLE_LINK_RESULT_PATH}?${q}`;
   }

@@ -6,6 +6,7 @@
 import { useEffect } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { toast } from '../../lib/toast';
+import { linkErrorCopy } from '../../lib/link-error-copy';
 import { GAME_ROLES_OPT_OUT_PREF_KEY } from '@raid-ledger/contract';
 import { getMyPreferences, updatePreference } from '../../lib/api-client';
 import { unlinkDiscord, unlinkGoogle } from '../../lib/api/users-api';
@@ -60,7 +61,7 @@ export function useSteamRedirectFeedback(): void {
         const params = new URLSearchParams(window.location.search);
         const steamParam = params.get('steam');
         if (steamParam === 'error') {
-            toast.error(params.get('message') || 'Steam linking failed');
+            toast.error(linkErrorCopy(params.get('code')));
         } else if (steamParam === 'success') {
             toast.success('Steam account linked successfully!');
             if (params.get('steam_private') === 'true') {
