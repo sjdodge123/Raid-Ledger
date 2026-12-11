@@ -10,6 +10,10 @@ import {
   type ChannelType as BindingChannelType,
 } from '@raid-ledger/contract';
 import type { ChatInputCommandInteraction } from 'discord.js';
+import { and, eq, isNull } from 'drizzle-orm';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import * as schema from '../../drizzle/schema';
+import type { ChannelBindingsService } from '../services/channel-bindings.service';
 
 /** The text-channel purposes `/bind` lets a caller choose explicitly. */
 export type ExplicitTextPurpose =
@@ -124,4 +128,70 @@ export function bindErrorReply(err: unknown): string | null {
     if (typeof first === 'string') return first;
   }
   return null;
+}
+
+/**
+ * Backlog 2713: `/bind` with no `purpose` on a channel that already holds the
+ * game's Quick Play Announcements row keeps that purpose. The upsert keys on
+ * (guild, channel, series = null, game), so binding with the detected
+ * `game-announcements` would silently overwrite the Quick Play row.
+ *
+ * @returns 'quick-play-announcements' when that row exists, else null.
+ */
+async function keptQuickPlayPurpose(
+  db: PostgresJsDatabase<typeof schema>,
+  key: {
+    guildId: string;
+    channelId: string;
+    gameId: number | null;
+    hasSeries: boolean;
+  },
+): Promise<'quick-play-announcements' | null> {
+  if (key.gameId === null || key.hasSeries) return null;
+  const cb = schema.channelBindings;
+  const [row] = await db
+    .select({ id: cb.id })
+    .from(cb)
+    .where(
+      and(
+        eq(cb.guildId, key.guildId),
+        eq(cb.channelId, key.channelId),
+        isNull(cb.recurrenceGroupId),
+        eq(cb.gameId, key.gameId),
+        eq(cb.bindingPurpose, 'quick-play-announcements'),
+      ),
+    )
+    .limit(1);
+  return row ? 'quick-play-announcements' : null;
+}
+
+/**
+ * The purpose a `/bind` channel bind writes: the explicit option, else an
+ * existing Quick Play row's purpose (backlog 2713), else the detected default.
+ */
+export async function resolveBindBehavior(
+  db: PostgresJsDatabase<typeof schema>,
+  bindings: Pick<ChannelBindingsService, 'detectBehavior'>,
+  b: {
+    purpose: ExplicitTextPurpose | null;
+    guildId: string;
+    ch: {
+      channelId: string;
+      bindingChannelType: Parameters<
+        ChannelBindingsService['detectBehavior']
+      >[0];
+    };
+    game: { id: number } | null;
+    series: unknown;
+  },
+): Promise<ReturnType<ChannelBindingsService['detectBehavior']>> {
+  const gameId = b.game?.id ?? null;
+  if (b.purpose) return b.purpose;
+  const kept = await keptQuickPlayPurpose(db, {
+    guildId: b.guildId,
+    channelId: b.ch.channelId,
+    gameId,
+    hasSeries: b.series !== null,
+  });
+  return kept ?? bindings.detectBehavior(b.ch.bindingChannelType, gameId);
 }
