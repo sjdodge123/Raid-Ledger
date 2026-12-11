@@ -19,8 +19,7 @@ import type { ActionMenuItem } from '../../components/ui/action-menu';
 import { OverflowActionMenu } from '../../components/ui/overflow-action-menu';
 import { SeriesNotSignedUpSlot, SeriesSignedUpActions } from '../../components/events/series-signup/SeriesSignupSlots';
 import type { useEventDetailHandlers } from './use-event-detail-handlers';
-import { mapGameTimeAttendees, withCharacters, type RawAttendeeCharacter } from './event-detail-sub-helpers';
-import { discordAvatarFields, type DiscordAvatarFields } from '../../lib/avatar';
+import { mapGameTimeAttendees, mapQuickInfoAvatars, type AttendeeUser } from './event-detail-sub-helpers';
 import { isRosterShownSignup } from './event-detail-helpers';
 import { RESTORE_DAY_SCROLL_STATE } from '../../components/calendar/day-scroll-restore-flag';
 import { isPhoneCalendarWidth } from '../../components/calendar/phone-calendar-width';
@@ -245,19 +244,13 @@ export function PostEventSections({ event, eventId, isCancelled, isAdHoc, canMan
 /** Mobile quick info bar */
 export function MobileQuickInfo({ event, roster, isSignedUp, alphabetical: sortFn }: {
     event: { startTime: string; game?: { id?: number } | null };
-    roster: { count: number; signups: Array<{ id: number; user: { id: number; username: string; avatar?: string | null | undefined; discordId?: string | null | undefined; customAvatarUrl?: string | null | undefined; characters?: unknown[] | undefined } & DiscordAvatarFields }> } | undefined;
+    roster: { count: number; signups: Array<{ id: number; user: AttendeeUser }> } | undefined;
     isSignedUp: boolean;
     alphabetical: (a: { user: { username: string } }, b: { user: { username: string } }) => number;
 }): JSX.Element {
     const dateStr = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(event.startTime));
     const scrollToRoster = () => document.getElementById('event-roster-section')?.scrollIntoView({ behavior: 'smooth' });
-    const avatarSignups = (roster?.signups?.length ?? 0) > 0
-        ? [...roster!.signups].sort(sortFn).slice(0, 5).map(s => ({
-            id: s.user.id, username: s.user.username, avatar: s.user.avatar ?? null,
-            discordId: s.user.discordId ?? null, customAvatarUrl: s.user.customAvatarUrl ?? null,
-            ...discordAvatarFields(s.user),
-            ...withCharacters(s.user.characters as RawAttendeeCharacter[] | undefined),
-        })) : null;
+    const avatarSignups = mapQuickInfoAvatars(roster?.signups, sortFn);
 
     return (
         <div className="md:hidden event-detail-quick-info">

@@ -51,18 +51,24 @@ function useViewer(
     poll: SchedulePollPageResponseDto,
     me: number | null,
 ): SchedulingVoter | undefined {
-    return useMemo(() => {
-        const member = poll.match.members.find((m) => m.userId === me);
-        if (!member) return undefined;
-        return {
-            userId: member.userId,
-            displayName: member.displayName,
-            avatar: member.avatar,
-            discordId: member.discordId,
-            customAvatarUrl: member.customAvatarUrl,
-            ...discordAvatarFields(member),
-        };
-    }, [poll.match.members, me]);
+    return useMemo(() => viewerAsVoter(poll.match.members, me), [poll.match.members, me]);
+}
+
+/** The viewer's poll membership as a slot voter; forwards the signed Discord avatar fields (ROK-2420). */
+export function viewerAsVoter(
+    members: SchedulePollPageResponseDto['match']['members'],
+    me: number | null,
+): SchedulingVoter | undefined {
+    const member = members.find((m) => m.userId === me);
+    if (!member) return undefined;
+    return {
+        userId: member.userId,
+        displayName: member.displayName,
+        avatar: member.avatar,
+        discordId: member.discordId,
+        customAvatarUrl: member.customAvatarUrl,
+        ...discordAvatarFields(member),
+    };
 }
 
 /** The set of slots with a toggle in flight, plus its drop helper. */

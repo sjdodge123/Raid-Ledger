@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AvatarWithFallback } from './AvatarWithFallback';
+import { API_BASE_URL } from '../../lib/config';
 
 const DEAD_URL = 'https://cdn.discordapp.com/avatars/1/deadhash.png';
 const NEW_URL = 'https://cdn.discordapp.com/avatars/1/newhash.png';
@@ -51,5 +52,13 @@ describe('AvatarWithFallback (ROK-1714)', () => {
 
         expect(img?.getAttribute('loading'), 'loading prop should reach the <img>').toBe('lazy');
         expect(img?.getAttribute('alt'), 'alt="" should override the username alt').toBe('');
+    });
+});
+
+describe('AvatarWithFallback — API-relative proxy URL (ROK-2420)', () => {
+    it('prefixes a /discord-avatars/ avatarUrl with the API base', () => {
+        const proxy = '/discord-avatars/u/7/3?size=64&sig=abc';
+        render(<AvatarWithFallback avatarUrl={proxy} username="Karlach" />);
+        expect(screen.getByRole('img', { name: 'Karlach' })).toHaveAttribute('src', `${API_BASE_URL}${proxy}`);
     });
 });

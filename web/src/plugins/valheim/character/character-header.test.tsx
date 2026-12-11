@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { valheimCharacterClaimed } from '../../../test/mocks/valheim-armory-handlers';
 import { ValheimCharacterHeader } from './character-header';
+import { API_BASE_URL } from '../../../lib/config';
 
 describe('ValheimCharacterHeader — lifetime deaths (ROK-1931)', () => {
     it('shows "Deaths (all worlds): N" in text-muted when deathCount is a number', () => {
@@ -42,5 +43,16 @@ describe('ValheimCharacterHeader — claimer withheld from a non-member (ROK-239
         render(<ValheimCharacterHeader character={valheimCharacterClaimed} />);
         expect(screen.getByText('member1')).toBeInTheDocument();
         expect(screen.queryByText('Owned by a hub member')).not.toBeInTheDocument();
+    });
+});
+
+describe('owner avatar — signed Discord avatar (ROK-2420)', () => {
+    it('draws the owner\'s signed proxy URL', () => {
+        const proxy = '/discord-avatars/u/3/3?size=64&sig=abc';
+        const owner = valheimCharacterClaimed.claimedBy;
+        if (owner === null) throw new Error('fixture must be claimed');
+        const character = { ...valheimCharacterClaimed, claimedBy: { ...owner, discordAvatarUrl: proxy, discordLinked: true } };
+        const { container } = render(<ValheimCharacterHeader character={character} />);
+        expect(container.querySelector(`img[src="${API_BASE_URL}${proxy}"]`), `no <img> with the signed proxy src ${API_BASE_URL}${proxy}`).not.toBeNull();
     });
 });
