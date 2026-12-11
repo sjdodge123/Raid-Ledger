@@ -1,5 +1,6 @@
 /**
- * ROK-2431: an event's game may not be CHANGED to a hidden or banned game.
+ * ROK-2431: an event's game may not be CHANGED to a hidden or banned game;
+ * ROK-2453: nor may a user-started create use one (see below).
  * One rule shared by the web/API update paths (single + series) and the
  * Discord `/bind event` game change. An event that already sits on such a
  * game stays editable: only a move TO it is refused.
@@ -64,13 +65,8 @@ export async function findGameChangeRefusal(
     : null;
 }
 
-/** API form: throws a 400 `{ code: EVENT_GAME_UNAVAILABLE, message }`. */
-export async function assertEventGameChangeAllowed(
-  db: PostgresJsDatabase<typeof schema>,
-  currentGameIds: readonly (number | null)[],
-  nextGameId: number | null | undefined,
-): Promise<void> {
-  const message = await findGameChangeRefusal(db, currentGameIds, nextGameId);
+/** Throws the 400 `{ code: EVENT_GAME_UNAVAILABLE, message }` for a refusal. */
+function throwIfRefused(message: string | null): void {
   if (!message) return;
   throw new BadRequestException({
     statusCode: 400,
@@ -78,4 +74,36 @@ export async function assertEventGameChangeAllowed(
     code: EVENT_GAME_UNAVAILABLE_CODE,
     message,
   });
+}
+
+/** API form: throws a 400 `{ code: EVENT_GAME_UNAVAILABLE, message }`. */
+export async function assertEventGameChangeAllowed(
+  db: PostgresJsDatabase<typeof schema>,
+  currentGameIds: readonly (number | null)[],
+  nextGameId: number | null | undefined,
+): Promise<void> {
+  throwIfRefused(await findGameChangeRefusal(db, currentGameIds, nextGameId));
+}
+
+/**
+ * ROK-2453: a USER-started create (`POST /events` without an LFG lock-in,
+ * Discord `/event create`) may not use a hidden or banned game — creating is
+ * a change from "no game". Automated creates (LFG lock-in, event-plan
+ * resolution, lineup scheduling, standalone-poll lock-in) never call this:
+ * their game was chosen before it was hidden.
+ */
+export async function assertNewEventGameAllowed(
+  db: PostgresJsDatabase<typeof schema>,
+  gameId: number | null | undefined,
+): Promise<void> {
+  throwIfRefused(await findGameChangeRefusal(db, [null], gameId));
+}
+
+/** ROK-2453: the same rule on an already-loaded game row (`/event create`). */
+export function newEventGameRefusal(
+  game: GameModeration | null | undefined,
+): string | null {
+  return game && !isVisibleGame(game)
+    ? eventGameUnavailableMessage(game.name)
+    : null;
 }
