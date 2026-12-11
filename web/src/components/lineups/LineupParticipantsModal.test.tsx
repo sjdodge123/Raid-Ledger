@@ -8,6 +8,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LineupParticipantDto } from '@raid-ledger/contract';
 import { LineupParticipantsModal } from './LineupParticipantsModal';
+import { API_BASE_URL } from '../../lib/config';
 
 const baseProps = {
   isOpen: true,
@@ -82,5 +83,21 @@ describe('LineupParticipantsModal (ROK-1346)', () => {
     expect(screen.getByText('Voted')).toBeInTheDocument();
     // Steam badge only on the linked user.
     expect(screen.getAllByText('Steam')).toHaveLength(1);
+  });
+});
+
+describe('LineupParticipantsModal — signed Discord avatar (ROK-2420)', () => {
+  it('a participant row draws the signed proxy URL', () => {
+    const proxy = '/discord-avatars/u/1/3?size=64&sig=abc';
+    const [alice] = sample;
+    if (!alice) throw new Error('fixture');
+    render(
+      <LineupParticipantsModal
+        {...baseProps}
+        participants={[{ ...alice, discordAvatarUrl: proxy, discordLinked: true }]}
+      />,
+    );
+    const row = screen.getByTestId('lineup-participant-row');
+    expect(row.querySelector('img')?.getAttribute('src') ?? null).toBe(`${API_BASE_URL}${proxy}`);
   });
 });

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { discordAvatarFields, type DiscordAvatarFields } from '../../../lib/avatar';
 import { Link } from 'react-router-dom';
 import { useGameTimeEditor } from '../../../hooks/use-game-time-editor';
 import { useMediaQuery } from '../../../hooks/use-media-query';
@@ -10,7 +11,8 @@ import { checkGameTimeOverlap, walkEventHours } from './game-time-overlap.utils'
 import { PHONE_MQ } from '../../../lib/breakpoints';
 import { cssUrl } from '../../../constants/game-colors';
 
-interface AttendeePreview {
+/** ROK-2420: carries the signed-avatar fields so the group can prefer them. */
+interface AttendeePreview extends DiscordAvatarFields {
     id: number;
     username: string;
     avatar: string | null;
@@ -167,6 +169,7 @@ function EventDetailCard({ title, coverUrl, gameName, gameId, timeLabel, creator
                                 avatar: attendee.avatar,
                                 discordId: attendee.discordId ?? null,
                                 customAvatarUrl: attendee.customAvatarUrl ?? null,
+                                ...discordAvatarFields(attendee),
                                 ...(attendee.characters ? { characters: attendee.characters } : {}),
                             }))}
                             max={4}

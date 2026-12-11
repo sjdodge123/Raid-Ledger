@@ -1,5 +1,6 @@
 import type { AdHocParticipantDto } from '@raid-ledger/contract';
 import { AvatarWithFallback } from '../shared/AvatarWithFallback';
+import { resolveApiImageUrl } from '../../lib/api-image-url';
 import { serverGuestParticipants, splitVoiceGroups, voiceParticipants } from './voice-participants';
 
 interface VoiceRosterProps {
@@ -24,7 +25,9 @@ function ParticipantAvatar({ participant }: { participant: AdHocParticipantDto }
   const discordId = participant.discordUserId;
   // ROK-1800: a Steam-only (game-server) participant has no Discord id — never
   // build a CDN url around a null; fall back to initials.
-  const url = hash && discordId ? `https://cdn.discordapp.com/avatars/${discordId}/${hash}.png?size=32` : null;
+  // ROK-2420: the signed proxy path wins once the server sends it.
+  const cdnUrl = hash && discordId ? `https://cdn.discordapp.com/avatars/${discordId}/${hash}.png?size=32` : null;
+  const url = resolveApiImageUrl(participant.discordAvatarUrl) ?? cdnUrl;
   // ROK-1714: a stale hash falls back to initials instead of a broken glyph.
   return <AvatarWithFallback avatarUrl={url} username={participant.discordUsername} alt="" sizeClassName="w-6 h-6" />;
 }

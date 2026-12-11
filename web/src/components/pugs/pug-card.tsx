@@ -127,7 +127,7 @@ export function PugCard({ pug, canManage = false, onEdit, onRemove, onRegenerate
 
     return (
         <div className="relative flex items-center gap-3 rounded-lg border border-dashed border-amber-500/40 bg-amber-900/10 p-2 min-h-[60px] transition-all">
-            <PugAvatar username={pug.discordUsername ?? null} discordUserId={pug.discordUserId} discordAvatarHash={pug.discordAvatarHash} sizeClassName="h-8 w-8" />
+            <PugAvatar username={pug.discordUsername ?? null} discordUserId={pug.discordUserId} discordAvatarHash={pug.discordAvatarHash} discordAvatarUrl={pug.discordAvatarUrl} sizeClassName="h-8 w-8" />
             <PugCardInfo pug={pug} statusInfo={statusInfo} canManage={canManage} inviteUrl={inviteUrl} showRole={showRole} onCopy={handleCopyInviteUrl} />
             {canManage && <PugCardMenu pug={pug} inviteUrl={inviteUrl} onEdit={onEdit} onRemove={onRemove} onRegenerateLink={onRegenerateLink} onCopy={copyInviteUrl} />}
         </div>

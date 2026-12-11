@@ -7,6 +7,7 @@
  * shows as "Blocked user" with no avatar.
  */
 import type { HubForumDiscordAuthor, HubForumSource, HubPostPerson } from '@raid-ledger/contract';
+import { resolveApiImageUrl } from '../../../lib/api-image-url';
 
 /** The fields a thread summary and a reply share for the byline. */
 export interface ForumBylineSource {
@@ -38,7 +39,7 @@ export function forumByline(message: ForumBylineSource): ForumByline {
     const guest = message.author === null ? (message.discordAuthor ?? null) : null;
     return {
         name: message.author?.displayName ?? guest?.name ?? 'Former member',
-        avatarUrl: message.author?.avatarUrl ?? guest?.avatarUrl ?? null,
+        avatarUrl: resolveApiImageUrl(message.author?.avatarUrl ?? guest?.avatarUrl),
         viaDiscord: message.source === 'discord' || guest !== null,
     };
 }

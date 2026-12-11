@@ -12,6 +12,7 @@
  */
 
 import { API_BASE_URL } from './config';
+import { resolveApiImageUrl } from './api-image-url';
 
 export type AvatarType = 'custom' | 'character' | 'discord' | 'initials';
 
@@ -31,9 +32,27 @@ export interface AvatarPreference {
     characterName?: string | undefined;
 }
 
+/**
+ * ROK-2420 — the signed Discord avatar fields a member DTO carries.
+ * `discordAvatarUrl` is an API-relative proxy path (`/discord-avatars/...`),
+ * normalised by `resolveApiImageUrl`; `discordLinked` replaces reading the raw
+ * Discord id. Adapters that rebuild avatar objects forward both.
+ */
+export interface DiscordAvatarFields {
+    discordAvatarUrl?: string | null | undefined;
+    discordLinked?: boolean | undefined;
+}
+
+/** Copy the signed-avatar fields from a DTO onto a freshly built avatar object. */
+export function discordAvatarFields(src: DiscordAvatarFields): DiscordAvatarFields {
+    return { discordAvatarUrl: src.discordAvatarUrl, discordLinked: src.discordLinked };
+}
+
 export interface AvatarUser {
     /** Discord avatar URL (full URL, not hash) */
     avatar: string | null;
+    /** Signed proxy path (ROK-2420); preferred over `avatar` when set */
+    discordAvatarUrl?: string | null | undefined;
     /** Custom uploaded avatar (relative path like /avatars/...) */
     customAvatarUrl?: string | null | undefined;
     /** User's characters (optional). gameId is number (games.id) or '__resolved__' sentinel. */
@@ -126,7 +145,21 @@ type AvatarUserInput = {
     customAvatarUrl?: string | null | undefined;
     characters?: Array<{ gameId: number | string; name?: string | undefined; avatarUrl: string | null }> | undefined;
     avatarPreference?: AvatarPreference | null | undefined;
-};
+} & DiscordAvatarFields;
+
+/**
+ * The Discord avatar to show: the signed proxy URL when the DTO carries one
+ * (ROK-2420), else the legacy hash-to-CDN build, else an absolute `avatar`.
+ */
+export function discordAvatarFor(user: {
+    avatar?: string | null | undefined;
+    discordId?: string | null | undefined;
+    discordAvatarUrl?: string | null | undefined;
+}): string | null {
+    return resolveApiImageUrl(user.discordAvatarUrl)
+        ?? buildDiscordAvatarUrl(user.discordId, user.avatar)
+        ?? (user.avatar?.startsWith('http') ? user.avatar : null);
+}
 
 function getOverlay(userId?: number): CurrentUserAvatarData | null {
     return _currentUserAvatarData && userId != null && userId === _currentUserAvatarData.id
@@ -146,6 +179,7 @@ function buildOverlayResult(
     }
     return {
         avatar,
+        discordAvatarUrl: user.discordAvatarUrl,
         customAvatarUrl: overlay.customAvatarUrl !== undefined ? overlay.customAvatarUrl : user.customAvatarUrl,
         characters,
         avatarPreference: pref,
@@ -158,13 +192,13 @@ function buildOverlayResult(
  */
 export function toAvatarUser(user: AvatarUserInput): AvatarUser {
     const overlay = getOverlay(user.id);
-    const avatar = buildDiscordAvatarUrl(user.discordId, user.avatar)
-        ?? (user.avatar?.startsWith('http') ? user.avatar : null);
+    const avatar = discordAvatarFor(user);
 
     if (overlay) return buildOverlayResult(overlay, user, avatar);
 
     return {
         avatar,
+        discordAvatarUrl: user.discordAvatarUrl,
         customAvatarUrl: user.customAvatarUrl,
         characters: user.characters,
         avatarPreference: user.avatarPreference,
@@ -182,14 +216,20 @@ export function toAvatarUser(user: AvatarUserInput): AvatarUser {
  */
 const INITIALS_RESULT: ResolvedAvatar = { url: null, type: 'initials' };
 
+/** The Discord slot's URL: the signed proxy path first, both API-relative-normalised (ROK-2420). */
+function discordUrlOf(user: AvatarUser): string | null {
+    return resolveApiImageUrl(user.discordAvatarUrl) ?? resolveApiImageUrl(user.avatar);
+}
+
 function resolveFromPreference(user: AvatarUser): ResolvedAvatar | null {
     const pref = user.avatarPreference;
     if (!pref) return null;
     if (pref.type === 'custom' && user.customAvatarUrl) {
         return { url: `${API_BASE_URL}${user.customAvatarUrl}`, type: 'custom' };
     }
-    if (pref.type === 'discord' && user.avatar) {
-        return { url: user.avatar, type: 'discord' };
+    const discordUrl = discordUrlOf(user);
+    if (pref.type === 'discord' && discordUrl) {
+        return { url: discordUrl, type: 'discord' };
     }
     if (pref.type === 'character' && pref.characterName && user.characters) {
         const character = user.characters.find(c => c.name === pref.characterName);
@@ -206,7 +246,8 @@ function resolveByDefault(user: AvatarUser, gameId?: number | string): ResolvedA
         const character = user.characters.find(c => c.gameId === gameId);
         if (character?.avatarUrl) return { url: character.avatarUrl, type: 'character' };
     }
-    if (user.avatar) return { url: user.avatar, type: 'discord' };
+    const discordUrl = discordUrlOf(user);
+    if (discordUrl) return { url: discordUrl, type: 'discord' };
     return INITIALS_RESULT;
 }
 

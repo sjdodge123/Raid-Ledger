@@ -2,6 +2,7 @@
 import type { JSX } from 'react';
 import type { HubPost } from '@raid-ledger/contract';
 import { AvatarWithFallback } from '../../shared/AvatarWithFallback';
+import { resolveApiImageUrl } from '../../../lib/api-image-url';
 import { isBlockedAuthor, personName } from '../forum/forum-byline';
 import { postMeta } from './hub-post.helpers';
 
@@ -11,7 +12,7 @@ export function PostByline({ post, testId }: { post: HubPost; testId?: string })
     const author = personName(post.author, 'A former member');
     return (
         <div className="flex items-center gap-2" data-testid={testId}>
-            <AvatarWithFallback username={author} avatarUrl={blocked ? null : post.author.avatarUrl} sizeClassName="h-8 w-8" alt="" />
+            <AvatarWithFallback username={author} avatarUrl={blocked ? null : resolveApiImageUrl(post.author.avatarUrl)} sizeClassName="h-8 w-8" alt="" />
             <p className="text-sm">
                 <span className="font-semibold text-foreground">{author}</span>
                 <span className="block text-xs text-dim">{postMeta(post)}</span>

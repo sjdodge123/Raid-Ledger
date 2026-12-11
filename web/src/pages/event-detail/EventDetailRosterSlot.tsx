@@ -9,6 +9,7 @@ import type { ViewerEventRosterDto, ViewerRosterWithAssignments } from '../../li
 import { RosterBuilder } from '../../components/roster';
 import { GameTimeWidget } from '../../components/features/game-time/GameTimeWidget';
 import { AutoSubToggle, SignedUpActions } from './EventDetailSubComponents';
+import { mapGameTimeAttendees } from './event-detail-sub-helpers';
 import { Button } from '../../components/ui/button';
 import { SeriesNotSignedUpSlot } from '../../components/events/series-signup/SeriesSignupSlots';
 import type { useEventDetailHandlers } from './use-event-detail-handlers';
@@ -42,7 +43,7 @@ function buildStickyExtra(isAuthenticated: boolean, event: EventResponseDto, ros
         <GameTimeWidget eventStartTime={event.startTime} eventEndTime={event.endTime} eventTitle={event.title}
             gameName={event.game?.name} gameSlug={event.game?.slug} coverUrl={event.game?.coverUrl} description={event.description}
             creatorUsername={event.creator?.username}
-            attendees={roster?.signups.slice(0, 6).map(s => ({ id: s.id, username: s.user.username, avatar: s.user.avatar ?? null }))}
+            attendees={mapGameTimeAttendees(roster)}
             attendeeCount={roster?.count} />
     );
 }

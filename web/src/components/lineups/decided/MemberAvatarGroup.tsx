@@ -4,17 +4,9 @@
  * Displays up to `max` circles plus a "+N more" overflow indicator.
  */
 import type { JSX } from 'react';
-import { toAvatarUser } from '../../../lib/avatar';
+import { discordAvatarFields, toAvatarUser } from '../../../lib/avatar';
+import type { Member } from './MemberAvatarGroup.helpers';
 import { AvatarWithFallback } from '../../shared/AvatarWithFallback';
-
-interface Member {
-  userId: number;
-  displayName: string;
-  avatar: string | null;
-  discordId: string | null;
-  customAvatarUrl: string | null;
-  characters?: Array<{ gameId: number | string; name?: string; avatarUrl: string | null }>;
-}
 
 interface MemberAvatarGroupProps {
   members: Member[];
@@ -30,6 +22,7 @@ function toUser(m: Member) {
     discordId: m.discordId,
     customAvatarUrl: m.customAvatarUrl,
     characters: m.characters,
+    ...discordAvatarFields(m),
   });
 }
 
