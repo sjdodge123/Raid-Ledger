@@ -73,10 +73,21 @@ describe('fetchDiscordAvatar (ROK-2420 D1)', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('retries once on a network error (redirect refusal, timeout)', async () => {
+  it('retries once on a connection error, inside the same 5 s budget', async () => {
     const { stub, request } = http(new TypeError('fetch failed'), png());
     expect((await fetchDiscordAvatar(stub, URL_OK)).kind).toBe('ok');
     expect(request).toHaveBeenCalledTimes(2);
+    const [[, first], [, second]] = request.mock.calls as Array<
+      [URL, RequestInit]
+    >;
+    expect(second?.signal).toBe(first?.signal);
+  });
+
+  it('does not retry a timeout (a hung CDN costs one budget, not two)', async () => {
+    const timeout = new DOMException('The operation timed out.', 'TimeoutError');
+    const { stub, request } = http(timeout, png());
+    expect(await fetchDiscordAvatar(stub, URL_OK)).toEqual({ kind: 'failed' });
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it('fails after two network errors', async () => {

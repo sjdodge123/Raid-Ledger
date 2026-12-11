@@ -4,7 +4,8 @@
  * it is still re-checked here (defence in depth): https only, exactly
  * `cdn.discordapp.com`, no userinfo or port, an `/avatars/` path. Redirects
  * are never followed, the body is streamed under a 1 MiB cap and the whole
- * request times out after 5 s. One retry on a network error; none on a 404.
+ * request times out after 5 s — one budget shared by both attempts. One retry
+ * on a connection-level error; none on a timeout, a non-200 or a 404.
  */
 
 /** Injection token for the HTTP seam (integration specs spy on `request`). */
@@ -61,14 +62,17 @@ async function readCapped(res: Response): Promise<Buffer | null> {
   return Buffer.concat(chunks);
 }
 
-async function send(http: DiscordAvatarHttp, url: URL): Promise<Response> {
+async function send(
+  http: DiscordAvatarHttp,
+  url: URL,
+  signal: AbortSignal,
+): Promise<Response> {
   try {
-    return await http.request(url, {
-      method: 'GET',
-      redirect: 'error',
-      signal: AbortSignal.timeout(DISCORD_AVATAR_TIMEOUT_MS),
-    });
-  } catch {
+    return await http.request(url, { method: 'GET', redirect: 'error', signal });
+  } catch (err) {
+    // A timeout spent the whole budget: not retried (a hung CDN costs 5 s).
+    if (signal.aborted || (err instanceof Error && err.name === 'TimeoutError'))
+      throw err;
     throw new NetworkError();
   }
 }
@@ -76,10 +80,13 @@ async function send(http: DiscordAvatarHttp, url: URL): Promise<Response> {
 async function fetchOnce(
   http: DiscordAvatarHttp,
   url: URL,
+  signal: AbortSignal,
 ): Promise<DiscordAvatarUpstream> {
-  const res = await send(http, url);
-  if (res.status === 404) return NOT_FOUND;
-  if (res.status !== 200) return FAILED;
+  const res = await send(http, url, signal);
+  if (res.status !== 200) {
+    await res.body?.cancel().catch(() => undefined);
+    return res.status === 404 ? NOT_FOUND : FAILED;
+  }
   let bytes: Buffer | null;
   try {
     bytes = await readCapped(res);
@@ -101,9 +108,10 @@ export async function fetchDiscordAvatar(
 ): Promise<DiscordAvatarUpstream> {
   const url = parseDiscordAvatarUpstream(raw);
   if (!url) return FAILED;
+  const signal = AbortSignal.timeout(DISCORD_AVATAR_TIMEOUT_MS);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      return await fetchOnce(http, url);
+      return await fetchOnce(http, url, signal);
     } catch (err) {
       if (!(err instanceof NetworkError)) return FAILED;
     }
