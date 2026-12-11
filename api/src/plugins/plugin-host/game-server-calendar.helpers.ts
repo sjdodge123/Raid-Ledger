@@ -18,7 +18,9 @@ export interface WarnLogger {
 
 /**
  * Rejects after `ms` unless `work` settles first; the timer is always cleared.
- * `onTimeout` runs just before the rejection (the caller aborts its signal).
+ * The timeout rejects BEFORE `onTimeout` runs (the caller aborts its signal), so
+ * a provider that resolves synchronously from its abort handler cannot win the
+ * race. A throwing `onTimeout` is swallowed: the rejection already decided it.
  */
 export async function withTimeout<T>(
   work: Promise<T>,
@@ -28,10 +30,11 @@ export async function withTimeout<T>(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
+      reject(new Error(`timed out after ${ms}ms`));
       try {
         onTimeout?.();
-      } finally {
-        reject(new Error(`timed out after ${ms}ms`));
+      } catch {
+        // The race is already settled by the rejection above; nothing to surface.
       }
     }, ms);
   });
