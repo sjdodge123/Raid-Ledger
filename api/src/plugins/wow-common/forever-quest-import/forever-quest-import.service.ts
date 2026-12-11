@@ -15,6 +15,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import { OnEvent } from '@nestjs/event-emitter';
 import * as Sentry from '@sentry/nestjs';
 import { randomUUID } from 'node:crypto';
 import { isNotNull } from 'drizzle-orm';
@@ -24,6 +25,7 @@ import { bestEffortInit } from '../../../common/lifecycle.util';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import * as schema from '../../../drizzle/schema';
 import { SettingsService } from '../../../settings/settings.service';
+import { PLUGIN_EVENTS } from '../../plugin-host/plugin-manifest.interface';
 import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import { BlizzardAuthService } from '../blizzard-auth.service';
 import { DungeonQuestsService } from '../dungeon-quests.service';
@@ -88,23 +90,29 @@ export class ForeverQuestImportService implements OnModuleInit {
   /**
    * A boot never has a run of its own, so a stored `running` report is a run
    * the last process died in: settle it as `failed` (prod runs one instance).
-   * Only the HTTP server does this: a script building AppModule through
-   * `createApplicationContext` (no adapter) runs beside the live server and
-   * must not fail the server's in-progress run. Blizzard off: no report read
-   * (ROK-2450); once it is on, `getStatus` settles a dead marker on read.
+   * Blizzard off: no report read at boot — activation settles it (ROK-2450).
    */
   async onModuleInit(): Promise<void> {
     if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) return;
-    const adapter: unknown = this.adapterHost.httpAdapter;
-    if (adapter === undefined || adapter === null) return;
-    await bestEffortInit(
-      'ForeverQuestImportService: settle an interrupted run',
-      this.logger,
-      async () => {
-        const stored = await this.readReport();
-        if (stored?.status === 'running') await this.settleInterrupted(stored);
-      },
-    );
+    await this.settleLeftoverRun();
+  }
+
+  /**
+   * Blizzard turned on after a boot that skipped the settle (ROK-2450). Unless
+   * this process is running an import, a stored `running` marker is a dead
+   * run, so `start()` no longer answers 409 for up to the stale cut-off.
+   */
+  @OnEvent(PLUGIN_EVENTS.ACTIVATED)
+  async onPluginActivated({ slug }: { slug: string }): Promise<void> {
+    if (slug !== WOW_COMMON_MANIFEST.id || this.busy) return;
+    if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) return;
+    await this.settleLeftoverRun();
+  }
+
+  /** `install()` inserts the row already active and emits only INSTALLED. */
+  @OnEvent(PLUGIN_EVENTS.INSTALLED)
+  async onPluginInstalled(payload: { slug: string }): Promise<void> {
+    await this.onPluginActivated(payload);
   }
 
   /** The run in progress (the integration spec awaits it); null when idle. */
@@ -257,6 +265,27 @@ export class ForeverQuestImportService implements OnModuleInit {
       tags: { context: FOREVER_QUEST_IMPORT_SENTRY_CONTEXT },
       extra: { runId: report.runId, counts: report.counts },
     });
+  }
+
+  /**
+   * Settle a stored `running` report no run of ours is behind. Only the HTTP
+   * server does this: a script building AppModule through
+   * `createApplicationContext` (no adapter) runs beside the live server and
+   * must not fail the server's in-progress run.
+   */
+  private async settleLeftoverRun(): Promise<void> {
+    const adapter: unknown = this.adapterHost.httpAdapter;
+    if (adapter === undefined || adapter === null) return;
+    await bestEffortInit(
+      'ForeverQuestImportService: settle an interrupted run',
+      this.logger,
+      async () => {
+        const stored = await this.readReport();
+        if (stored?.status === 'running' && !this.busy) {
+          await this.settleInterrupted(stored);
+        }
+      },
+    );
   }
 
   private async readReport(): Promise<ForeverQuestImportReport | null> {

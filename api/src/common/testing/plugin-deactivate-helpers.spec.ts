@@ -202,6 +202,10 @@ describe('ROK-2369 deactivate inventory', () => {
         'ForeverQuestAutoImportService',
         { handleBlizzardKeysSaved: noop, handleForeverConfigSaved: noop },
       ],
+      [
+        'ForeverQuestImportService',
+        { onPluginActivated: noop, onPluginInstalled: noop },
+      ],
     ]);
     const inv = checkedHandlerTargets(raw, index);
     const dir = 'plugins/valheim/armory/identity';
@@ -210,6 +214,8 @@ describe('ROK-2369 deactivate inventory', () => {
     // isActive('blizzard') first (one same-class hop).
     const quest =
       'plugins/wow-common/forever-quest-import/forever-quest-auto-import.service.ts';
+    const questImport =
+      'plugins/wow-common/forever-quest-import/forever-quest-import.service.ts';
     expect(inv.unresolved).toEqual([]);
     expect(inv.targets.map((t) => [t.key, t.gate])).toEqual([
       [`${ai}/ai-chat/ai-chat.listener.ts#onBotConnected`, 'callback'],
@@ -245,6 +251,9 @@ describe('ROK-2369 deactivate inventory', () => {
       ],
       [`${quest}#handleBlizzardKeysSaved`, 'direct'],
       [`${quest}#handleForeverConfigSaved`, 'direct'],
+      // ROK-2450: an interrupted run is settled on activation, not at boot while off.
+      [`${questImport}#onPluginActivated`, 'direct'],
+      [`${questImport}#onPluginInstalled`, 'direct'],
     ]);
   });
 

@@ -5,6 +5,7 @@
  * predicates, and a mid-run kill switch ends `failed` without a Sentry event.
  */
 import * as Sentry from '@sentry/nestjs';
+import { ConflictException } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '../../../drizzle/schema';
@@ -59,10 +60,16 @@ function storedReport(): ForeverQuestImportReport {
 }
 
 /** `http: false` = a `createApplicationContext` script (no HTTP adapter). */
+/** `blizzardActive` as a function: the plugin flips on after boot. */
 function build({
   http = true,
   blizzardActive = true,
+}: {
+  http?: boolean;
+  blizzardActive?: boolean | (() => boolean);
 } = {}): ForeverQuestImportService {
+  const blizzardOn = (): boolean =>
+    typeof blizzardActive === 'function' ? blizzardActive() : blizzardActive;
   const where = jest.fn().mockResolvedValue([]);
   const db = {
     select: () => ({ from: () => ({ where }) }),
@@ -87,7 +94,7 @@ function build({
     httpAdapter: http ? {} : undefined,
   } as unknown as HttpAdapterHost;
   const registry = {
-    isActive: jest.fn((slug: string) => slug === 'blizzard' && blizzardActive),
+    isActive: jest.fn((slug: string) => slug === 'blizzard' && blizzardOn()),
   } as unknown as PluginRegistryService;
   return new ForeverQuestImportService(
     db,
@@ -189,6 +196,52 @@ describe('ForeverQuestImportService — interrupted run recovery (M1)', () => {
     storeReport(runningReport(1000));
     expect((await build().getStatus()).status).toBe('running');
     expect(storedReport().status).toBe('running');
+  });
+});
+
+describe('ForeverQuestImportService — settle on late activation (ROK-2450)', () => {
+  it('boot while off settles nothing; ACTIVATED settles it and start() no longer 409s', async () => {
+    storeReport(runningReport(1000));
+    let active = false;
+    const service = build({ blizzardActive: () => active });
+    await service.onModuleInit();
+    expect(storedReport().status).toBe('running');
+    await expect(service.start()).rejects.toBeInstanceOf(ConflictException);
+    active = true;
+    await service.onPluginActivated({ slug: 'discord' });
+    expect(storedReport().status).toBe('running');
+    await service.onPluginActivated({ slug: 'blizzard' });
+    expect(storedReport().status).toBe('failed');
+    expect(storedReport().errors).toEqual([
+      FOREVER_QUEST_IMPORT_INTERRUPTED_MESSAGE,
+    ]);
+    runSpy = jest.spyOn(QuestImportCrawl.prototype, 'run').mockResolvedValue();
+    await expect(service.start()).resolves.toMatchObject({
+      status: 'running',
+    });
+    await service.currentRun;
+  });
+
+  it('INSTALLED settles a leftover running marker too', async () => {
+    storeReport(runningReport(1000));
+    await build().onPluginInstalled({ slug: 'blizzard' });
+    expect(storedReport().status).toBe('failed');
+  });
+
+  it('ACTIVATED during a run in this process leaves its running report alone', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    runSpy = jest
+      .spyOn(QuestImportCrawl.prototype, 'run')
+      .mockImplementation(() => gate);
+    const service = build();
+    const live = await service.start();
+    await service.onPluginActivated({ slug: 'blizzard' });
+    expect(storedReport()).toEqual(live);
+    release();
+    await service.currentRun;
   });
 });
 
