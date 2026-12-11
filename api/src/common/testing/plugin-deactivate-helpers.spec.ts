@@ -229,17 +229,18 @@ describe('ROK-2369 deactivate inventory', () => {
       ],
       [`${dir}/valheim-claim-suggest.listener.ts#onBotConnected`, 'callback'],
       [`${dir}/valheim-steam-link.listener.ts#handleLinked`, 'direct'],
-      [
-        'plugins/wow-common/forever-config.service.ts#handleConfigUpdated',
-        'direct',
-      ],
-      // ROK-2450: the prefix loads on activation, not at boot while off.
+      // ROK-2450: the prefix loads on activation, not at boot while off
+      // (source order: both sit above handleConfigUpdated).
       [
         'plugins/wow-common/forever-config.service.ts#onPluginActivated',
         'direct',
       ],
       [
         'plugins/wow-common/forever-config.service.ts#onPluginInstalled',
+        'direct',
+      ],
+      [
+        'plugins/wow-common/forever-config.service.ts#handleConfigUpdated',
         'direct',
       ],
       [`${quest}#handleBlizzardKeysSaved`, 'direct'],
