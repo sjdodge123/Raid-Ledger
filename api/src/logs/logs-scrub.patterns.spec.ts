@@ -59,6 +59,16 @@ describe('scrubLogContent — ROK-2420 avatar proxy signature', () => {
     expect(scrubLogContent(once)).toBe(once);
   });
 
+  it.each([
+    'https://cdn.discordapp.com/avatars/123456789012345678/0123abcd.png?size=64',
+    '"url.path":"/avatars/123456789012345678/0123abcd.png"',
+  ])('redacts the Discord id in an avatar CDN path: %s', (line) => {
+    const once = scrubLogContent(line);
+    expect(once).not.toContain('123456789012345678');
+    expect(once).toContain('/avatars/[REDACTED]/0123abcd.png');
+    expect(scrubLogContent(once)).toBe(once);
+  });
+
   it('keeps a JSON closing quote after a scrubbed sig', () => {
     expect(scrubLogContent(`"url":"/a?sig=${SIG}","s":1`)).toBe(
       '"url":"/a?sig=[REDACTED]","s":1',

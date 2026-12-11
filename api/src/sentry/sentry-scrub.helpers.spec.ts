@@ -585,4 +585,28 @@ describe('ROK-2420 avatar proxy upstream fetch keeps the snowflake out', () => {
     expect(scrubLogContent(`GET ${cdn}`)).not.toContain(SNOWFLAKE);
     expect(scrubString(`GET ${cdn}`)).not.toContain(SNOWFLAKE);
   });
+
+  it('redacts the host-less `url.path` a fetch span records', () => {
+    const path = `/avatars/${SNOWFLAKE}/0123456789abcdef0123456789abcdef.png`;
+    const event = scrubSecrets({
+      spans: [{ description: 'GET', data: { 'url.path': path } }],
+    });
+    const out = JSON.stringify(event);
+    expect(out).not.toContain(SNOWFLAKE);
+    expect(out).toContain(`"url.path":"/avatars/${REDACTED}/0123`);
+    // Parity: the admin-log scrubber redacts the same host-less path alike.
+    expect(scrubString(path).toLowerCase()).toBe(
+      scrubLogContent(path).toLowerCase(),
+    );
+  });
+
+  it.each([
+    `/discord-avatars/u/${SNOWFLAKE}/abcdef012345?size=64`,
+    '/avatars/12345678901234/0123.png',
+    `/avatars-x/${SNOWFLAKE}/0123.png`,
+    `/embed/avatars/0.png?id=${SNOWFLAKE}`,
+  ])('leaves a non-avatar-id path alone in both scrubbers: %s', (input) => {
+    expect(scrubString(input)).toBe(input);
+    expect(scrubLogContent(input)).toBe(input);
+  });
 });

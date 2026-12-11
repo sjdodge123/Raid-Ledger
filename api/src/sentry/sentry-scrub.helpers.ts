@@ -62,9 +62,11 @@ const CALDAV_PATH =
 // `<slug>`); native-fetch spans/breadcrumbs record it. Sub-routes are folded in.
 const BLIZZARD_CHARACTER_PATH = /(\/profile\/wow\/character\/)[^?#\s"']+/g;
 // ROK-2420: the avatar proxy's upstream fetch URL names the member's Discord
-// id (snowflake) in its PATH; native-fetch spans/breadcrumbs record it.
+// id (snowflake) in its PATH; native-fetch spans/breadcrumbs record it. The
+// host is optional: a fetch span's `url.path` carries `/avatars/<id>/…` alone.
+// `\/avatars\/` needs a `/` right before it, so `/discord-avatars/` is left be.
 const DISCORD_AVATAR_CDN_PATH =
-  /(cdn\.discordapp\.com\/avatars\/)\d{15,22}(?=[/?#\s"']|$)/gi;
+  /((?:cdn\.discordapp\.com)?\/avatars\/)\d{15,22}(?=[/?#\s"']|$)/gi;
 // TD L2808: the userinfo of any `scheme://user:pass@host` URL — a failed
 // pg_restore's "Command failed: … --dbname=postgresql://u:p@db/rl". The scheme
 // is bounded (RFC 3986 schemes are short) so a long dotted run is linear.
