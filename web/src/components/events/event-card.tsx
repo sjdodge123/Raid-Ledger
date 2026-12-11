@@ -90,7 +90,7 @@ function GameCoverSection({ event, showPlaceholder, gameCoverUrl, placeholderPat
             </div>
             {event.game && (
                 <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-3">
-                    <span className="text-sm text-secondary">{event.game.name}</span>
+                    <span className="text-sm text-white">{event.game.name}</span>
                 </div>
             )}
         </div>

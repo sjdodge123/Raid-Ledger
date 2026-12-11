@@ -195,7 +195,9 @@ other panel-level surface.
 Frame is tokens (`bg-surface` / `border-edge` / hover `bg-overlay`) and flips. The artwork
 does not: `GradientOverlay`'s `from-black/80 to-transparent`
 (`components/games/game-card-parts.tsx:66`) stays dark in both families because it exists
-to make white title text legible over the *image*, not over the theme surface. Anything
+to make white title text legible over the *image*, not over the theme surface. Text on that
+scrim is a raw `text-white` (`CardTitle`, and the event card's game caption, `event-card.tsx` —
+never `text-secondary`, which turns `#334155` on the light schemes; backlog 4970). Anything
 layered on top of the art needs `.badge-overlay` (§1). `CoverPlaceholder` draws in
 `text-dim` — `#8291a7` dark (5.57 surface / 4.57 panel, TDB:2050; slate-500 `#64748b` was 3.75 / 3.07), `#5a697f` light (the same slate, a step darker so it clears AA on
 the light panel and overlay; the tinted schemes' own dims — sky `#4E6E8B`, dawn `#8A6045`, holy `#576E93`,
