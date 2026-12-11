@@ -174,6 +174,7 @@ async function readEvent(eventId: number) {
       title: schema.events.title,
       slotConfig: schema.events.slotConfig,
       contentInstances: schema.events.contentInstances,
+      gameId: schema.events.gameId,
     })
     .from(schema.events)
     .where(eq(schema.events.id, eventId));
@@ -281,6 +282,30 @@ describe('LFG group Lock-in (ROK-2352)', () => {
       'converted',
     ]);
   });
+});
+
+describe('Lock-in on a game hidden after the hands formed (ROK-2453)', () => {
+  it.each([
+    ['hidden', { hidden: true }],
+    ['banned', { banned: true }],
+  ])(
+    'still creates the event on the %s game — an LFG lock-in is exempt from the create refusal',
+    async (_label, flags) => {
+      const [a] = await createMembers(testApp, 'hg-a');
+      const game = await createGame(testApp, 'Hidden Lock Spec', { slug: SLUG });
+      await hand(a, game.id, 'dungeon:1', 'now');
+      await testApp.db
+        .update(schema.games)
+        .set(flags)
+        .where(eq(schema.games.id, game.id));
+
+      const res = await lockIn(a, game.id, 'dungeon:1');
+
+      expect(res.status).toBe(201);
+      const event = await readEvent((res.body as { id: number }).id);
+      expect(event.gameId).toBe(game.id);
+    },
+  );
 });
 
 describe('Any-group Lock-in picks an instance (ROK-2352 lfgChosenGroupKey)', () => {

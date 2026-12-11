@@ -411,6 +411,19 @@ describe('EventCreateCommand — create: game & embed', () => {
     );
   });
 
+  it.each([
+    ['hidden', { hidden: true, banned: false }],
+    ['banned', { hidden: false, banned: true }],
+  ])('refuses a %s game with the /bind wording and creates nothing (ROK-2453)', async (_l, flags) => {
+    mockDb.select.mockReturnValue(createChainMock([{ ...mockGame, ...flags }]));
+    const interaction = makeInteraction();
+    await command.handleInteraction(castInteraction(interaction));
+    expect(eventsService.create).not.toHaveBeenCalled();
+    expect(interaction.editReply).toHaveBeenCalledWith(
+      '"WoW" is hidden or banned by an admin, so events can\'t use it. Pick another game.',
+    );
+  });
+
   it('should create without game ID when not found', async () => {
     mockDb.select.mockReturnValue(createChainMock([]));
     const interaction = makeInteraction({ game: 'Unknown Game' });
