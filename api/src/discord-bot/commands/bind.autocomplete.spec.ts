@@ -1,7 +1,8 @@
 /**
- * ROK-2453 — `/event create` and `/bind` game autocomplete leaves out
- * admin-hidden and banned games (both commands refuse them), while `/playing`
- * keeps the unfiltered list. Row order and real-SQL matching are proven in
+ * ROK-2453 — `/event create` and `/bind event:` game autocomplete leaves out
+ * admin-hidden and banned games (both refuse them), while `/playing` and a
+ * plain `/bind` channel bind keep the unfiltered list (the command-level
+ * branch is pinned in bind.command.rok599.misc.spec.ts). Row order and real-SQL matching are proven in
  * bind.autocomplete.integration.spec.ts; here we pin the WHERE clause.
  */
 import { PgDialect } from 'drizzle-orm/pg-core';

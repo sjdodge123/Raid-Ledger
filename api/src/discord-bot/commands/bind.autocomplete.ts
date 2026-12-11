@@ -29,9 +29,10 @@ export async function autocompleteGames(
 /**
  * {@link autocompleteGames} without admin-hidden and banned games (ROK-2453):
  * the same `VISIBILITY_FILTER` the web game search applies. Used by
- * `/event create` and `/bind`, which both refuse a hidden or banned game, so
- * suggesting one only leads to that refusal. `/playing` keeps the unfiltered
- * list.
+ * `/event create` always, and by `/bind` only when its `event` option is set:
+ * both refuse a hidden or banned game there, so suggesting one only leads to
+ * that refusal. A plain `/bind` channel bind accepts such a game, so it (and
+ * `/playing`) keep the unfiltered {@link autocompleteGames} list.
  */
 export async function autocompleteVisibleGames(
   db: PostgresJsDatabase<typeof schemaType>,
