@@ -85,6 +85,25 @@ async function seedMatch(lineupId: number): Promise<number> {
 
 type ThreadSubject = { lineupId: number } | { matchId: number };
 
+const snow = (n: number): string =>
+  `4772245400000000${String(n).padStart(2, '0')}`;
+
+async function seedPlanningPost(
+  forumId: number,
+  subjectKind: 'lineup' | 'poll',
+  subjectId: number,
+  n: number,
+): Promise<number> {
+  const [row] = nonEmpty(
+    await testApp.db
+      .insert(schema.eventPlanningPosts)
+      .values({ subjectKind, subjectId, forumId, discordThreadId: snow(n) })
+      .returning({ id: schema.eventPlanningPosts.id }),
+    'planning post',
+  );
+  return row.id;
+}
+
 async function seedThread(guildId: number, subject: ThreadSubject) {
   const [t] = nonEmpty(
     await testApp.db
@@ -146,5 +165,43 @@ describe('deleteUserTransaction — lineup hub threads', () => {
       detachedAt: null,
       closesAt: null,
     });
+  });
+});
+
+describe('deleteUserTransaction — lineup planning posts (ROK-2454)', () => {
+  it('makes the deleted user’s lineup and poll planning posts due now; others stay open', async () => {
+    const [targetId, otherId, guildId] = [
+      await seedUser('post-owner'),
+      await seedUser('post-survivor'),
+      await seedGuild(),
+    ];
+    const [forum] = nonEmpty(
+      await testApp.db
+        .insert(schema.hubForumDiscordForums)
+        .values({ discordGuildId: snow(90), channelId: snow(91) })
+        .returning({ id: schema.hubForumDiscordForums.id }),
+      'forum',
+    );
+    const ownLineupId = await seedLineup(targetId, guildId);
+    const ownMatchId = await seedMatch(ownLineupId);
+    const otherLineupId = await seedLineup(otherId, guildId);
+    const ids = [
+      await seedPlanningPost(forum.id, 'lineup', ownLineupId, 1),
+      await seedPlanningPost(forum.id, 'poll', ownMatchId, 2),
+      await seedPlanningPost(forum.id, 'lineup', otherLineupId, 3),
+    ];
+    const before = Date.now();
+
+    await deleteUserTransaction(testApp.db, targetId, otherId);
+
+    const p = schema.eventPlanningPosts;
+    const rows = await testApp.db
+      .select({ id: p.id, closesAt: p.closesAt })
+      .from(p)
+      .where(inArray(p.id, ids));
+    const due = new Map(
+      rows.map((r) => [r.id, (r.closesAt?.getTime() ?? 0) >= before]),
+    );
+    expect(ids.map((id) => due.get(id))).toEqual([true, true, false]);
   });
 });

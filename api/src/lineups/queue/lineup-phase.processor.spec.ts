@@ -1,4 +1,6 @@
 import { Logger, ConflictException, BadRequestException } from '@nestjs/common';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import {
   createDrizzleMock,
   type MockDb,
@@ -545,6 +547,31 @@ describe('LineupPhaseProcessor — ROK-1374 tie hold', () => {
     expect(queue.cancelGraceAdvance).toHaveBeenCalledWith(42);
     expect(mockDb.set).toHaveBeenCalledWith(
       expect.objectContaining({ pendingAdvanceAt: null }),
+    );
+  });
+
+  // ROK-2454 (review M2): the failure path releases only the claim it judged.
+  it('grace path: a failed transition leaves a NEWER claim and its job alone', async () => {
+    (checkVotingQuorum as jest.Mock).mockResolvedValue({ ready: true });
+    (runStatusTransition as jest.Mock).mockRejectedValue(new Error('boom'));
+    const newer = new Date(votingLineup.pendingAdvanceAt.getTime() + 250);
+    mockDb.limit
+      .mockResolvedValueOnce([votingLineup])
+      .mockResolvedValueOnce([{ pendingAdvanceAt: newer }]);
+    await processor.process(graceJob as never);
+    expect({
+      cancels: queue.cancelGraceAdvance.mock.calls,
+      sets: mockDb.set.mock.calls,
+    }).toEqual({ cancels: [], sets: [] });
+  });
+
+  // ROK-2454 (review M1): the no-quorum clear is compare-and-clear on the claim.
+  it('grace path: quorum gone clears only the claim this worker judged', async () => {
+    (checkVotingQuorum as jest.Mock).mockResolvedValue({ ready: false });
+    await processor.process(graceJob as never);
+    const cond = mockDb.where.mock.calls.at(-1)?.[0] as SQL;
+    expect(new PgDialect().sqlToQuery(cond).sql).toMatch(
+      /"pending_advance_at" = \$\d/,
     );
   });
 });

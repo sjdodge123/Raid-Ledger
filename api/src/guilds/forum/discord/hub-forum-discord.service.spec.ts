@@ -107,7 +107,7 @@ function fakeGateway(store: ReturnType<typeof fakeStore>) {
     cachedForum: jest.fn(() => null),
     deleteForum: jest.fn(() => Promise.resolve()),
     deleteOwnWebhooks: jest.fn(() => Promise.resolve()),
-    discardCreatedForum: jest.fn(() => Promise.resolve()),
+    discardCreatedForum: jest.fn(() => Promise.resolve(true)),
   };
   return { gw, created, gateway: gw as unknown as HubForumDiscordGateway };
 }
@@ -294,6 +294,17 @@ describe('ROK-2337 bind — a webhook timeout discards a forum this bind made', 
     expect(gw.discardCreatedForum).toHaveBeenCalledWith('chan-new');
     expect(q.deleteForumRow).toHaveBeenCalledWith(db, 1);
     expect(store.binds).toEqual([]);
+  });
+
+  it('create mode: keeps the row when Discord refuses the channel delete (ROK-2454)', async () => {
+    const { gw, created, svc } = timedOut();
+    gw.discardCreatedForum.mockResolvedValueOnce(false);
+    created.resolve(forumInfo('chan-new', 'raiders'));
+    await expect(svc.bind(actor, 101, OWN)).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(gw.discardCreatedForum).toHaveBeenCalledWith('chan-new');
+    expect(q.deleteForumRow).not.toHaveBeenCalled();
   });
 
   it('existing channel: 503s and never deletes the channel', async () => {

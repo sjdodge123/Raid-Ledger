@@ -293,7 +293,7 @@ describe('ROK-2432 bind job — webhook timeout via POST only (AC3, AC14)', () =
       .spyOn(gw, 'discardCreatedForum')
       .mockImplementation((ch) => {
         fake.forums.delete(ch);
-        return Promise.resolve();
+        return Promise.resolve(true);
       });
     const created: string[] = [];
     fake.spies.ensureWebhook.mockImplementationOnce((ch) => {
