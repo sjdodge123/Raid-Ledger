@@ -19,6 +19,7 @@ const LINK_ERROR_COPY: ReadonlyMap<string, string> = new Map([
     ['google_taken', 'This Google account is already linked to another Raid Ledger account'],
     ['google_unlink_first', 'Unlink your current Google account first'],
     ['google_unverified', 'Google has not verified the email on that account, so it cannot be linked.'],
+    ['steam_taken', 'This Steam account is already linked to another user'],
     ['twitch_taken', TWITCH_LINK_TAKEN_MESSAGE],
     ['twitch_cancelled', TWITCH_LINK_CANCELLED_MESSAGE],
 ]);

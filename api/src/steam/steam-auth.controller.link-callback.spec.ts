@@ -10,6 +10,7 @@
  */
 import * as crypto from 'crypto';
 import { Test } from '@nestjs/testing';
+import { ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 
@@ -33,6 +34,7 @@ import { LinkNonceService } from '../auth/link-nonce.service';
 import { STEAM_OPENID_URL } from './steam-http.util';
 import { STEAM_OPENID_NS } from './steam-openid-assertion.helpers';
 import { SteamOpenIdNonceStore } from './steam-openid-nonce.store';
+import { STEAM_LINK_TAKEN_MESSAGE } from './steam-link-error.helpers';
 
 const SECRET = 'test-secret';
 const CLIENT_URL = 'https://raid.test';
@@ -312,6 +314,29 @@ describe('SteamAuthController — OpenID assertion hardening (ROK-1731)', () => 
     expect(onlyRedirect(res)).toEqual([failed]);
     expect(verifyOpenIdMock).not.toHaveBeenCalled();
     expect(m.linkSteam).not.toHaveBeenCalled();
+  });
+});
+
+describe('SteamAuthController — link refusals land with a fixed code (ROK-2448)', () => {
+  let ctrl: SteamAuthController;
+  let m: Mocks;
+
+  beforeEach(async () => {
+    ({ ctrl, m } = await build());
+    verifyOpenIdMock.mockReset().mockResolvedValue('76561190000000001');
+  });
+
+  it('a SteamID already on another user lands as steam_taken, not link_failed', async () => {
+    m.linkSteam.mockRejectedValueOnce(
+      new ConflictException(STEAM_LINK_TAKEN_MESSAGE),
+    );
+
+    const res = await callback(ctrl);
+
+    expect(onlyRedirect(res)).toEqual([
+      `${CLIENT_URL}/profile?steam=error&code=steam_taken`,
+    ]);
+    expect(m.emitAsync).not.toHaveBeenCalled();
   });
 });
 

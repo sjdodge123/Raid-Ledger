@@ -10,6 +10,7 @@ describe('linkErrorCopy', () => {
         ['link_expired', 'Link request expired. Please try again.'],
         ['discord_taken', 'This Discord account is already linked to another user'],
         ['google_unlink_first', 'Unlink your current Google account first'],
+        ['steam_taken', 'This Steam account is already linked to another user'],
         ['twitch_taken', TWITCH_LINK_TAKEN_MESSAGE],
     ])('maps the known code %s to its fixed copy', (code, copy) => {
         expect(linkErrorCopy(code)).toBe(copy);

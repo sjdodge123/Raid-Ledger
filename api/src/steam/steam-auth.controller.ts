@@ -28,6 +28,7 @@ import {
   LINK_ERROR_NOT_CONFIGURED,
   linkErrorQuery,
 } from '../auth/link-error-code.helpers';
+import { STEAM_LINK_ERROR_CODES } from './steam-link-error.helpers';
 import {
   assertLinkStateBoundToBrowser,
   bindLinkStateToBrowser,
@@ -205,7 +206,7 @@ export class SteamAuthController {
     } catch (error) {
       this.logger.error('Steam link error:', error);
       res.redirect(
-        `${clientUrl}${returnTo}?steam=error&${linkErrorQuery(error instanceof Error ? error.message : '')}`,
+        `${clientUrl}${returnTo}?steam=error&${linkErrorQuery(error instanceof Error ? error.message : '', STEAM_LINK_ERROR_CODES)}`,
       );
     }
   }
