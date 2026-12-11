@@ -181,8 +181,8 @@ export function buildCompositeSlots(
   weekStart: Date,
 ): CompositeSlot[] {
   const slots = templateSlots.map((s) => {
-    const dayDate = new Date(weekStart);
-    dayDate.setDate(dayDate.getDate() + s.dayOfWeek);
+    const dayDate = new Date(weekStart); // Sunday 00:00Z → UTC day math
+    dayDate.setUTCDate(dayDate.getUTCDate() + s.dayOfWeek);
     const dateStr = defined(dayDate.toISOString().split('T')[0], 'slot date');
     const status = resolveSlotStatus(
       dateStr,

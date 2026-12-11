@@ -297,7 +297,7 @@ export class LineupPhaseProcessor extends WorkerHost implements OnModuleInit {
       );
       // ROK-1374 (D3): record before swallowing. Only the guard's own 400
       // payload counts as a tie — a plain Error carrying the same text is a
-      // generic failure and falls through to the cancel + clear below.
+      // generic failure and falls through to the claim release below.
       await recordTieFromError(this.tieHoldDeps(), lineup, err);
       // ROK-1253 rework v2 (Codex round 2 P1): when grace hits
       // TIEBREAKER_REQUIRED the BullMQ job is already consumed; if we leave
@@ -306,14 +306,9 @@ export class LineupPhaseProcessor extends WorkerHost implements OnModuleInit {
       // so the next mutation (or operator tiebreaker resolution) can
       // re-trigger cleanly. Same hygiene for any other failure mode.
       //
-      // Codex round 3 P2: cancel BEFORE clearing. Once `pendingAdvanceAt`
-      // is null, `scheduleOrAdvance` can race ahead and claim a fresh
-      // window + enqueue a new `lineup-grace-<id>` job. If we cancelled
-      // after the clear, we'd delete that NEW job by ID and leave the
-      // row in the same deadlock we're trying to prevent. The consumed
-      // job is removed first so the same-ID cancel is a no-op by the
-      // time a new one is enqueued. ROK-2454: both are scoped to the claim
-      // this worker judged on, so a newer claim keeps its row and its job.
+      // ROK-2454 + batch P: the clear is scoped to the claim this worker
+      // judged on, and cancels no job — this running job is that claim's
+      // only one, so a newer claim keeps its row and its `-r` job.
       await releaseGraceClaim(this.db, this.queueService, lineup);
     }
   }

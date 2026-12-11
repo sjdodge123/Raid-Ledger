@@ -534,7 +534,7 @@ describe('LineupPhaseProcessor — ROK-1374 tie hold', () => {
 
   // REWORK-4 shape: `lineup-auto-advance-grace.integration.spec.ts:1027`
   // rejects with a PLAIN Error, not a BadRequestException. It must keep taking
-  // the generic-failure path — cancel + clear, no tie hold.
+  // the generic-failure path — clear, no tie hold.
   it('grace path: a plain Error(TIEBREAKER_REQUIRED) stays a generic failure', async () => {
     (checkVotingQuorum as jest.Mock).mockResolvedValue({ ready: true });
     (runStatusTransition as jest.Mock).mockRejectedValue(
@@ -544,7 +544,9 @@ describe('LineupPhaseProcessor — ROK-1374 tie hold', () => {
     await processor.process(graceJob as never);
 
     expect(openTieHold).not.toHaveBeenCalled();
-    expect(queue.cancelGraceAdvance).toHaveBeenCalledWith(42);
+    // Batch P: releasing the held claim cancels no job (the running one is
+    // the claim's only job).
+    expect(queue.cancelGraceAdvance).not.toHaveBeenCalled();
     expect(mockDb.set).toHaveBeenCalledWith(
       expect.objectContaining({ pendingAdvanceAt: null }),
     );

@@ -118,7 +118,7 @@ export function parseTzOffset(tzOffsetStr?: string): number {
 const WEEK_MIN_YEAR = 2000;
 const WEEK_MAX_YEAR = 2100;
 
-/** Resolve week start date from query param or current week. */
+/** Resolve week start date from query param or the current UTC week (Sunday 00:00Z). */
 export function resolveWeekStart(week?: string): Date {
   if (week) {
     const d = new Date(week);
@@ -131,8 +131,10 @@ export function resolveWeekStart(week?: string): Date {
       throw new BadRequestException('Invalid week parameter');
     return d;
   }
+  // UTC, not server-local: the ROK-1595 viewer shift is applied to Sunday
+  // 00:00Z, so a non-UTC host would otherwise shift busy hours twice.
   const weekStart = new Date();
-  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
-  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setUTCDate(weekStart.getUTCDate() - weekStart.getUTCDay());
+  weekStart.setUTCHours(0, 0, 0, 0);
   return weekStart;
 }

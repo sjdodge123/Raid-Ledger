@@ -65,14 +65,18 @@ interface CompositeRange {
   eventWindow: [Date, Date];
 }
 
-/** One shifted window for the event fetch, committed slots and blocks. */
-function compositeRange(
+/**
+ * One shifted window for the event fetch, committed slots and blocks. The
+ * week start is Sunday 00:00Z, so the +7 days is UTC too: a local `setDate`
+ * on a DST host lands an hour off and widens the override/absence dates.
+ */
+export function compositeRange(
   weekStart: Date,
   tzOffset: number,
   weekSent: boolean,
 ): CompositeRange {
   const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekEnd.getDate() + 7);
+  weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
   const eventWindow = eventWeekWindow(weekStart, weekEnd, tzOffset, weekSent);
   return { weekStart, weekEnd, eventWindow };
 }

@@ -45,17 +45,25 @@ describe('releaseGraceClaim (ROK-2454)', () => {
     }).toEqual({ released: false, cancels: [], updates: [] });
   });
 
-  it('the live claim cancels the job, then compare-and-clears on that claim', async () => {
+  // Batch P: the running job is the only job for the live claim, and it is
+  // ACTIVE — a cancel could only remove the `-r` twin a claim B, made between
+  // the compare SELECT and the cancel, had just been given.
+  it('the live claim compare-and-clears and cancels no queued job', async () => {
     const { db, updates } = fakeDb(new Date(claimA.getTime()));
     const queue = { cancelGraceAdvance: jest.fn() };
     const released = await releaseGraceClaim(db, queue, {
       id: 42,
       pendingAdvanceAt: claimA,
     });
-    expect(released).toBe(true);
-    expect(queue.cancelGraceAdvance).toHaveBeenCalledWith(42);
-    expect(updates).toHaveLength(1);
-    expect(updates[0]).toMatch(/"pending_advance_at" = \$\d/);
+    expect({
+      released,
+      cancels: queue.cancelGraceAdvance.mock.calls,
+      updates,
+    }).toEqual({
+      released: true,
+      cancels: [],
+      updates: [expect.stringMatching(/"pending_advance_at" = \$\d/)],
+    });
   });
 
   it('no captured claim keeps the old clear-by-id', async () => {

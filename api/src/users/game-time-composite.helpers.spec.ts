@@ -7,9 +7,11 @@
 import {
   assembleCompositeView,
   buildAbsenceDateSet,
+  buildCompositeSlots,
   compositeWeekWindow,
   eventWeekWindow,
 } from './game-time-composite.helpers';
+import { compositeRange } from './game-time-composite-view.helpers';
 import type { SignedUpEventRow } from './game-time.types';
 
 const WEEK = { firstDate: '2026-04-05', lastDate: '2026-04-11' };
@@ -192,5 +194,65 @@ describe('eventWeekWindow', () => {
       new Date('2026-11-01T05:00:00.000Z'),
       new Date('2026-11-08T05:00:00.000Z'),
     ]);
+  });
+});
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * Emulate a New York server across a DST change at `switchAt` (offset
+ * `before` → `after` hours): `getDate`/`setDate` — the local methods the old
+ * day arithmetic used — read and write that zone, so the case fails on a UTC
+ * CI host too. Same `Date.prototype` technique as the batch-P week-start spec
+ * (`users-controller.helpers.spec.ts`); `process.env.TZ` cannot reach Node.
+ */
+function emulateDstServer(switchAt: string, before: number, after: number) {
+  const at = new Date(switchAt).getTime();
+  const off = (t: number) => (t < at ? before : after) * HOUR_MS;
+  jest.spyOn(Date.prototype, 'getDate').mockImplementation(function (
+    this: Date,
+  ) {
+    return new Date(this.getTime() + off(this.getTime())).getUTCDate();
+  });
+  jest.spyOn(Date.prototype, 'setDate').mockImplementation(function (
+    this: Date,
+    date: number,
+  ) {
+    const local = new Date(this.getTime() + off(this.getTime()));
+    local.setUTCDate(date);
+    const guess = local.getTime() - off(this.getTime());
+    return this.setTime(local.getTime() - off(guess));
+  });
+}
+
+describe('Regression: Codex P2 batch P — composite week day math is UTC', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  // NY falls back 2026-11-01T06:00Z: a local +7 days from Sunday 00:00Z
+  // lands on 2026-11-08T01:00Z, and the override/absence query grows to
+  // eight dates.
+  it('week end is the next Sunday 00:00Z on a DST host', () => {
+    emulateDstServer('2026-11-01T06:00:00.000Z', -4, -5);
+    const { weekEnd } = compositeRange(
+      new Date('2026-11-01T00:00:00.000Z'),
+      0,
+      true,
+    );
+    expect(weekEnd.toISOString()).toBe('2026-11-08T00:00:00.000Z');
+  });
+
+  // NY springs forward 2026-03-08T07:00Z: a local +1 day gives
+  // 2026-03-08T23:00Z, so Monday read Sunday's date and missed its absence.
+  it("Monday slots read Monday's date on a DST host", () => {
+    emulateDstServer('2026-03-08T07:00:00.000Z', -5, -4);
+    const [slot] = buildCompositeSlots(
+      [{ dayOfWeek: 1, hour: 20 }],
+      new Set(['1:20']),
+      new Set(),
+      new Set(['2026-03-09']),
+      new Map(),
+      new Date('2026-03-08T00:00:00.000Z'),
+    );
+    expect(slot?.status).toBe('blocked');
   });
 });
