@@ -73,7 +73,7 @@ beforeEach(() => {
   resolve = jest
     .fn()
     .mockResolvedValue({ discordId: SNOWFLAKE, hash: HASH, ver: VER });
-  load = jest.fn().mockResolvedValue(WEBP);
+  load = jest.fn().mockResolvedValue({ status: 'ok', bytes: WEBP });
   controller = new DiscordAvatarProxyController(
     { resolve } as unknown as DiscordAvatarSourceService,
     { load },
@@ -179,8 +179,18 @@ describe('DiscordAvatarProxyController refusals after the signature (ROK-2420 D5
     expect(load).not.toHaveBeenCalled();
   });
 
+  it('answers an upstream failure with an empty 502', async () => {
+    load.mockResolvedValue({ status: 'upstream_error' });
+    const sent = await call(minted('u', '42'));
+    expect(sent).toEqual({
+      status: 502,
+      headers: { 'Cache-Control': 'no-store' },
+      body: undefined,
+    });
+  });
+
   it('answers an unavailable image with an empty 404', async () => {
-    load.mockResolvedValue(null);
+    load.mockResolvedValue({ status: 'not_found' });
     const sent = await call(minted('r', 'A'.repeat(22)));
     expect(sent).toEqual({
       status: 404,

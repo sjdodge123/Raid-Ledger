@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import type {
   DiscordAvatarKind,
   DiscordAvatarSize,
@@ -6,10 +5,10 @@ import type {
 
 /**
  * ROK-2420 D1 — the seam between the proxy controller and the image pipeline
- * (Redis byte cache + single-flight, SSRF-safe fetcher, sniff + sharp → webp).
- * The controller hands over only server-derived values: the cache key parts
- * use the CURRENT `ver` from the row, and `upstreamUrl` was built by
- * `discordCdnAvatarUrl` from stored values.
+ * (`CachedDiscordAvatarImageLoader`: Redis byte cache + single-flight,
+ * SSRF-safe fetcher, sniff + sharp → webp). The controller hands over only
+ * server-derived values: the cache key parts use the CURRENT `ver` from the
+ * row, and `upstreamUrl` was built by `discordCdnAvatarUrl` from stored values.
  */
 export interface DiscordAvatarImageRequest {
   kind: DiscordAvatarKind;
@@ -20,22 +19,19 @@ export interface DiscordAvatarImageRequest {
   upstreamUrl: string;
 }
 
-/** `image/webp` bytes, or null when the image is unavailable (→ 404). */
+/**
+ * `ok` → 200 webp; `not_found` (Discord 404, negative-cached) → 404;
+ * `upstream_error` (timeout, > 1 MiB, bad type/bytes, Discord 5xx) → 502.
+ */
+export type DiscordAvatarImageResult =
+  | { status: 'ok'; bytes: Buffer }
+  | { status: 'not_found' }
+  | { status: 'upstream_error' };
+
 export interface DiscordAvatarImageLoader {
-  load(req: DiscordAvatarImageRequest): Promise<Buffer | null>;
+  load(req: DiscordAvatarImageRequest): Promise<DiscordAvatarImageResult>;
 }
 
 export const DISCORD_AVATAR_IMAGE_LOADER = Symbol(
   'DISCORD_AVATAR_IMAGE_LOADER',
 );
-
-/**
- * Placeholder until the cache/fetch pipeline lands (S1 lane 2): every image
- * is unavailable, so the route answers 404. Nothing mints these URLs yet.
- */
-@Injectable()
-export class UnavailableDiscordAvatarImageLoader implements DiscordAvatarImageLoader {
-  load(): Promise<Buffer | null> {
-    return Promise.resolve(null);
-  }
-}

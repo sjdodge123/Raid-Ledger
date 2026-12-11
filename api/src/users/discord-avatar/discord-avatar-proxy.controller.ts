@@ -45,7 +45,7 @@ function parseScope(
 }
 
 /** Errors carry no body (Nest's JSON would echo `message`) and are never cached. */
-function refuse(res: Response, status: 400 | 404): void {
+function refuse(res: Response, status: 400 | 404 | 502): void {
   res.status(status).set('Cache-Control', 'no-store').end();
 }
 
@@ -102,14 +102,15 @@ export class DiscordAvatarProxyController {
     }
     const source = await this.sources.resolve(scope.kind, scope.key);
     if (!source) return refuse(res, 404);
-    const bytes = await this.images.load({
+    const image = await this.images.load({
       kind: scope.kind,
       key: scope.key,
       ver: source.ver,
       size,
       upstreamUrl: discordCdnAvatarUrl(source, size),
     });
-    if (!bytes) return refuse(res, 404);
-    serve(res, bytes, source.ver === scope.ver);
+    if (image.status === 'upstream_error') return refuse(res, 502);
+    if (image.status !== 'ok') return refuse(res, 404);
+    serve(res, image.bytes, source.ver === scope.ver);
   }
 }

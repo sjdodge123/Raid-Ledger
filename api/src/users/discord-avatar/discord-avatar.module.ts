@@ -2,10 +2,12 @@ import { Module } from '@nestjs/common';
 import { DiscordAvatarProxyController } from './discord-avatar-proxy.controller';
 import { DiscordAvatarRefStore } from './discord-avatar-ref.store';
 import { DiscordAvatarSourceService } from './discord-avatar-source.service';
+import { DISCORD_AVATAR_IMAGE_LOADER } from './discord-avatar-image.loader';
+import { CachedDiscordAvatarImageLoader } from './discord-avatar-image.cache-loader';
 import {
-  DISCORD_AVATAR_IMAGE_LOADER,
-  UnavailableDiscordAvatarImageLoader,
-} from './discord-avatar-image.loader';
+  DISCORD_AVATAR_HTTP,
+  platformDiscordAvatarHttp,
+} from './discord-avatar-fetch';
 
 /**
  * ROK-2420 S1 — Discord avatar proxy. Exports the ref store so producers
@@ -19,8 +21,9 @@ import {
     DiscordAvatarSourceService,
     {
       provide: DISCORD_AVATAR_IMAGE_LOADER,
-      useClass: UnavailableDiscordAvatarImageLoader,
+      useClass: CachedDiscordAvatarImageLoader,
     },
+    { provide: DISCORD_AVATAR_HTTP, useValue: platformDiscordAvatarHttp },
   ],
   exports: [DiscordAvatarRefStore],
 })
