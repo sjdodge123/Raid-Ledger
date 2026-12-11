@@ -393,3 +393,5 @@ export * from './stream-links.schema.js';
 export * from './twitch-link.schema.js';
 // Go-live announcement opt-in (ROK-2412).
 export * from './stream-announce.schema.js';
+// Signed Discord avatar proxy fragment for member DTOs (ROK-2420).
+export * from './member-identity.schema.js';

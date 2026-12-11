@@ -70,6 +70,13 @@ const SHAPED_SCRUB_RULES: ShapedScrubRule[] = [
     pattern: /([?&]code=)(?!\[REDACTED\])[^\s"'&#,}\])]+/gi,
     replacement: '$1[REDACTED]',
   },
+  // ROK-2420: the Discord avatar proxy's `?sig=` URL signature (a
+  // capability for one avatar image until it expires). Parity with the api
+  // Sentry scrubber is pinned in `sentry-scrub.helpers.spec.ts`.
+  {
+    pattern: /([?&]sig=)(?!\[REDACTED\])[^\s"'&#,}\])]+/gi,
+    replacement: '$1[REDACTED]',
+  },
   // ROK-2341: the event invite code on `/auth/success?invite=` and
   // `/auth/first-time?invite=` — the same code `/i/<code>` carries.
   {
@@ -99,6 +106,14 @@ const SHAPED_SCRUB_RULES: ShapedScrubRule[] = [
     pattern:
       /(^|[\s"'(=,:]|https?:\/\/[^\s/"'?#]+)((?:\/api)?\/(?:p\/poll|i|h|invite|hubs\/invites|scheduling-polls\/share|cal\/u)\/)[A-Za-z0-9._~%-]+/g,
     replacement: '$1$2[REDACTED]',
+  },
+  // ROK-2420: a Discord CDN avatar URL names the member's Discord id
+  // (snowflake) in its PATH — the avatar proxy's upstream fetch. Parity with
+  // the api Sentry scrubber is pinned in `sentry-scrub.helpers.spec.ts`. The
+  // host is optional: a host-less `/avatars/<id>/…` path carries it too.
+  {
+    pattern: /((?:cdn\.discordapp\.com)?\/avatars\/)\d{15,22}(?=[/?#\s"']|$)/gi,
+    replacement: '$1[REDACTED]',
   },
 ];
 
