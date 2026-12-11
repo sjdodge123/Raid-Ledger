@@ -233,6 +233,8 @@ export function variantToNamespacePrefix(variant: string): string | null {
  * Build Blizzard API namespace prefixes from a game's stored prefix.
  * Null means retail (no prefix). Non-null is appended with a hyphen.
  * The Forever alias is first resolved to the admin-set prefix (ROK-1717).
+ * Sync: a caller must first await `foreverNamespacePrefixReady()` — the
+ * BlizzardService fetchers do it in `readyToken` (ROK-2450).
  * @param apiNamespacePrefix - The game's stored namespace prefix (e.g., 'classic1x', 'classicann', null for retail)
  */
 export function getNamespacePrefixes(apiNamespacePrefix: string | null): {

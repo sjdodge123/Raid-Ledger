@@ -197,6 +197,28 @@ describe('ChannelBindingsService', () => {
       expect(mocks.mockInsert).toHaveBeenCalled();
     });
 
+    // ROK-2450 (Codex P1): a refused bind must not run the series cleanup
+    // first, or the series' existing binding is deleted and the series unbound.
+    it('refuses a series Quick Play bind before deleting any series binding', async () => {
+      mocks.mockDeleteReturning.mockResolvedValue([]); // old order got this far
+      const err: unknown = await service
+        .bind(
+          GUILD,
+          CHANNEL,
+          'text',
+          'quick-play-announcements',
+          1,
+          undefined,
+          'series-1',
+        )
+        .catch((e: unknown) => e);
+
+      expect(err).toMatchObject({
+        response: { code: 'BINDING_QUICK_PLAY_FORBIDS_SERIES' },
+      });
+      expect(mocks.mockDelete).not.toHaveBeenCalled();
+    });
+
     // ROK-1462 (AC2): unbind() reports the REMOVED purposes so `/unbind` can
     // title its reply `#channel -> Purpose` like `/bind` does.
     it('should return the removed purposes when a binding was removed', async () => {

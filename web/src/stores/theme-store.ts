@@ -12,6 +12,7 @@ export type { ThemeMode, ThemeDefinition } from './theme-registry';
 export { THEME_REGISTRY, getLightThemes, getDarkThemes } from './theme-registry';
 
 export type { ThemeModePreference } from './theme-helpers';
+import { snapThemeSwitch } from './theme-snap';
 import type { ThemeModePreference } from './theme-helpers';
 import type { ThemeDefinition } from './theme-registry';
 import {
@@ -99,7 +100,7 @@ function handleSystemThemeChange(
     const state = get();
     if (state.themeMode !== 'auto') return;
     const newResolved = resolveTheme('auto', state.lightTheme, state.darkTheme);
-    applyTheme(newResolved, state._appliedTokenKeys);
+    snapThemeSwitch(() => applyTheme(newResolved, state._appliedTokenKeys));
     persistToLocalStorage('auto', state.lightTheme, state.darkTheme, newResolved.id);
     set({ resolved: newResolved, _appliedTokenKeys: Object.keys(newResolved.tokens) });
 }
@@ -111,7 +112,7 @@ function doApplyTheme(
 ): void {
     const state = get();
     const resolved = resolveTheme(mode, lt, dt);
-    applyTheme(resolved, state._appliedTokenKeys);
+    snapThemeSwitch(() => applyTheme(resolved, state._appliedTokenKeys));
     persistToLocalStorage(mode, lt, dt, resolved.id);
     set({ themeMode: mode, lightTheme: lt, darkTheme: dt, resolved, themeId: modeToLegacyId(mode), _appliedTokenKeys: Object.keys(resolved.tokens) });
 }
