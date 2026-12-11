@@ -224,6 +224,8 @@ export class HubForumDiscordService {
    * row before the 503, so a retry cannot stack unbound channels. Discord
    * drops the channel's webhooks with it, a late one included. An existing
    * or adopted forum is never touched. Best-effort: the 503 always surfaces.
+   * ROK-2454: a refused channel delete keeps the row, which marks the surviving
+   * channel as bot-made.
    */
   private async ensureWebhookOrDiscard(
     forum: { id: number; webhookId: string | null },
@@ -234,12 +236,13 @@ export class HubForumDiscordService {
       await this.ensureWebhook(forum, channelId);
     } catch (err) {
       if (createdHere && err instanceof WebhookCreateTimeoutError) {
-        await this.gateway.discardCreatedForum(channelId);
-        await deleteForumRow(this.db, forum.id).catch((e: unknown) =>
-          this.logger.warn(
-            `Could not drop forum row ${forum.id}: ${e instanceof Error ? e.message : String(e)}`,
-          ),
-        );
+        if (await this.gateway.discardCreatedForum(channelId)) {
+          await deleteForumRow(this.db, forum.id).catch((e: unknown) =>
+            this.logger.warn(
+              `Could not drop forum row ${forum.id}: ${e instanceof Error ? e.message : String(e)}`,
+            ),
+          );
+        }
       }
       throw err;
     }

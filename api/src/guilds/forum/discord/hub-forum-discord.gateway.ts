@@ -243,17 +243,21 @@ export class HubForumDiscordGateway {
    * ROK-2337 — drop a forum THIS bind just created once its webhook create
    * timed out: Discord deletes the channel's webhooks with it (a late one
    * included), and the channel's pending-create entry goes too, so a retry
-   * starts clean. Best-effort; never throws.
+   * starts clean. Best-effort; never throws. Resolves `true` only when the
+   * channel delete succeeded (ROK-2454: the caller keeps the forum row, the
+   * only record that the bot made the channel, when it did not).
    */
-  async discardCreatedForum(channelId: string): Promise<void> {
+  async discardCreatedForum(channelId: string): Promise<boolean> {
     this.pendingCreates.delete(channelId);
     try {
       const forum = await this.requireForum(channelId);
       await forum.delete(REASON);
+      return true;
     } catch (err) {
       this.logger.warn(
         `Could not delete new forum ${channelId}: ${describe(err)}`,
       );
+      return false;
     }
   }
 

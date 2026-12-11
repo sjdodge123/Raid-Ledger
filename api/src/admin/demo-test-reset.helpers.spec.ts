@@ -31,6 +31,15 @@ describe('wipeAllTestData', () => {
     );
   });
 
+  it('truncates event_planning_posts so a reused event or poll id is not seen as already posted (ROK-2454)', async () => {
+    const { db, statements } = buildDb();
+    await wipeAllTestData(db);
+    const truncates = statements.filter((s) => s.includes('TRUNCATE'));
+    expect(truncates.join('\n')).toMatch(
+      /TRUNCATE TABLE[^;]*\bevent_planning_posts\b[^;]*RESTART IDENTITY/,
+    );
+  });
+
   it('skips every TRUNCATE when the snapshot counts are all zero', async () => {
     const statements: string[] = [];
     const execute = jest.fn((q: SQL) => {
@@ -39,5 +48,20 @@ describe('wipeAllTestData', () => {
     });
     await wipeAllTestData({ execute } as never);
     expect(statements.filter((s) => s.includes('TRUNCATE'))).toEqual([]);
+  });
+
+  it('still wipes when stale event_planning_posts are the only rows left (ROK-2454)', async () => {
+    const statements: string[] = [];
+    const execute = jest.fn((q: SQL) => {
+      const text = dialect.sqlToQuery(q).sql;
+      statements.push(text);
+      const stale = text.includes('"event_planning_posts"');
+      return Promise.resolve([{ count: stale ? '1' : '0' }]);
+    });
+    await wipeAllTestData({ execute } as never);
+    const truncates = statements.filter((s) => s.includes('TRUNCATE'));
+    expect(truncates.join('\n')).toMatch(
+      /TRUNCATE TABLE[^;]*\bevent_planning_posts\b[^;]*RESTART IDENTITY/,
+    );
   });
 });

@@ -86,7 +86,9 @@ export async function fetchWithAuth(
     endpoint: string,
     options: RequestInit = {},
 ): Promise<Response> {
-    if (getAuthMethod() && isTokenStale(getAuthToken())) {
+    // A keepalive (unload) flush must go out at once: awaiting a refresh first
+    // would outlive the page. It leans on the reactive 401 backstop instead.
+    if (!options.keepalive && getAuthMethod() && isTokenStale(getAuthToken())) {
         await ensureFreshToken();
     }
     const response = await sendRequest(endpoint, options);

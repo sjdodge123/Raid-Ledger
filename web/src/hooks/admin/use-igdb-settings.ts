@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getAuthToken } from '../use-auth';
 import { adminFetch } from './admin-fetch';
+import { scrubSecrets } from '../scrub-secret-variables';
 import type {
     IgdbStatusResponse,
     IgdbSyncStatus,
@@ -22,11 +23,14 @@ function useIgdbCoreMutations() {
     });
 
     const updateIgdb = useMutation<ApiResponse, Error, IgdbConfigDto>({
+        gcTime: 0, // backlog 3380: never keep the client secret in the MutationCache
         mutationFn: (config) =>
             adminFetch('/admin/settings/igdb', {
                 method: 'PUT', body: JSON.stringify(config),
             }, 'Failed to update IGDB configuration'),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: [...IGDB_KEY] }),
+        // Backlog 3380: the form stays mounted after a save, so blank the secret now.
+        onSettled: scrubSecrets('clientSecret'),
     });
 
     const testIgdb = useMutation<OAuthTestResponse, Error>({
