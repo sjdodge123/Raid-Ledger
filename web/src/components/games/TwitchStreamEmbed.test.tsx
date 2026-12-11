@@ -24,8 +24,12 @@ describe('TwitchStreamEmbed player iframe (backlog 3386)', () => {
         expect(player().getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
     });
 
-    it('allows only autoplay, fullscreen and picture-in-picture', () => {
-        expect(player().getAttribute('allow')).toBe('autoplay; fullscreen; picture-in-picture');
+    it('allows only fullscreen and picture-in-picture', () => {
+        expect(player().getAttribute('allow')).toBe('fullscreen; picture-in-picture');
+    });
+
+    it('does not delegate autoplay, so the stream cannot start with sound on page load', () => {
+        expect(player().getAttribute('allow') ?? '').not.toMatch(/autoplay/);
     });
 
     it('is not sandboxed, so the player keeps working', () => {
