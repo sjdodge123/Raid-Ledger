@@ -3,7 +3,13 @@
  * the signed state round trip and the validate parser.
  */
 import { JwtService } from '@nestjs/jwt';
+import {
+  TWITCH_LINK_CANCELLED_MESSAGE,
+  TWITCH_LINK_FAILED_MESSAGE,
+  TWITCH_LINK_TAKEN_MESSAGE,
+} from '@raid-ledger/contract';
 import { signPurposeJwt } from '../../../auth/purpose-jwt.helpers';
+import { LINK_REQUEST_EXPIRED_MESSAGE } from '../../../auth/link-nonce.service';
 import {
   TWITCH_LINK_SCOPE,
   buildTwitchAuthorizeUrl,
@@ -184,7 +190,19 @@ describe('landing URLs', () => {
       'http://localhost:5173/profile/integrations?linked=success&provider=twitch#streaming-links',
     );
     expect(twitchLinkResultUrl('http://localhost:5173', 'a b&c')).toBe(
-      'http://localhost:5173/profile/integrations?linked=error&provider=twitch&message=a%20b%26c#streaming-links',
+      'http://localhost:5173/profile/integrations?linked=error&provider=twitch&code=link_failed#streaming-links',
     );
+  });
+
+  // ROK-2448: the landing carries a code, never the refusal text.
+  it.each([
+    [TWITCH_LINK_TAKEN_MESSAGE, 'twitch_taken'],
+    [TWITCH_LINK_CANCELLED_MESSAGE, 'twitch_cancelled'],
+    [TWITCH_LINK_FAILED_MESSAGE, 'link_failed'],
+    [LINK_REQUEST_EXPIRED_MESSAGE, 'link_expired'],
+  ])('maps %s to code=%s', (message, code) => {
+    const url = new URL(twitchLinkResultUrl('http://localhost:5173', message));
+    expect(url.searchParams.get('code')).toBe(code);
+    expect(url.searchParams.get('message')).toBeNull();
   });
 });
