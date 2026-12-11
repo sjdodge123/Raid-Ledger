@@ -142,6 +142,9 @@ export function neutraliseMaskedLinks(text: string): string {
  * A user-chosen name (display name, character name) for DM text (ROK-2409):
  * Discord markdown escaped so `**bold**` stays literal, then every masked link
  * broken so `[x](https://evil.example)` cannot pose as a bot link.
+ * Leaves `@`, headings and list markers alone on purpose, unlike the embed's
+ * `escapeHubName`: a DM resolves no mentions, and a heading or list marker in
+ * a name is cosmetic, not a spoof.
  */
 export function escapeDmName(name: string): string {
   return neutraliseMaskedLinks(escapeMarkdown(name));
