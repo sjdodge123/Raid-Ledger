@@ -3,6 +3,7 @@ import { fetchApi } from '../lib/api-client';
 import { toast } from '../lib/toast';
 import { setAccessToken } from '../lib/api/access-token-store';
 import { installSessionExclusively } from '../lib/api/refresh-client';
+import { scrubSecrets } from './scrub-secret-variables';
 import type {
   OnboardingStatusDto,
   DataSourceStatusDto,
@@ -31,8 +32,9 @@ function useOnboardingCoreMutations() {
   const queryClient = useQueryClient();
 
   const changePassword = useMutation({
-    // Backlog 3380: drop the settled mutation (and the passwords in its variables) at once.
-    gcTime: 0,
+    // Backlog 3380: drop the settled mutation at once, and blank its passwords even while
+    // the form stays mounted (gcTime alone waits for the last observer to unmount).
+    gcTime: 0, onSettled: scrubSecrets('currentPassword', 'newPassword'),
     // ROK-1820: fenced from the refresh client, so a refresh POSTed under the
     // pre-change session can't overwrite the re-issued token or cookie.
     mutationFn: (data: { currentPassword: string; newPassword: string }) => installSessionExclusively(() =>
@@ -96,6 +98,7 @@ function useOnboardingDataSourceMutations() {
       fetchApi<{ success: boolean; message: string }>('/admin/settings/igdb', { method: 'PUT', body: JSON.stringify(data) }),
     onSuccess: () => { toast.success('IGDB/Twitch credentials saved'); void queryClient.invalidateQueries({ queryKey: OB_DATA_KEY }); },
     onError: (err: Error) => { toast.error(err.message || 'Failed to save IGDB config'); },
+    onSettled: scrubSecrets('clientSecret'),
   });
 
   const testIgdbConfig = useMutation({
