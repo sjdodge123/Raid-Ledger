@@ -27,6 +27,10 @@ import { SettingsService } from '../../settings/settings.service';
 import { REDIS_CLIENT } from '../../redis/redis.module';
 import { RefreshTokenService } from '../../auth/refresh/refresh-token.service';
 import { LinkNonceService } from '../../auth/link-nonce.service';
+import {
+  DISCORD_LINK_TAKEN_GOOGLE_ACCOUNT_MESSAGE,
+  DISCORD_LINK_TAKEN_MESSAGE,
+} from './discord-link-conflict.helpers';
 
 const SECRET = 'test-secret';
 const CLIENT_URL = 'https://raid.test';
@@ -197,5 +201,58 @@ describe('DiscordAuthController — link callback is bound to the hop browser (R
       STATE_COOKIE,
       expect.objectContaining({ httpOnly: true, sameSite: 'lax', path: '/' }),
     );
+  });
+});
+
+describe('DiscordAuthController — link refusals land with a fixed code (ROK-2448)', () => {
+  let ctrl: DiscordAuthController;
+  let m: Mocks;
+
+  beforeEach(async () => {
+    ({ ctrl, m } = await buildWithProviderMocks());
+  });
+
+  /** Hop, then run the callback from the hop browser. */
+  async function landed(): Promise<string[]> {
+    const { state, set } = await hop(ctrl);
+    const res = mockRes();
+    await ctrl.discordLinkCallback(
+      'code',
+      state,
+      reqWith({ [STATE_COOKIE]: set![1] }),
+      res,
+    );
+    return onlyRedirect(res);
+  }
+
+  it('a snowflake already on another user lands as discord_taken', async () => {
+    m.findByDiscordIdIncludingUnlinked.mockResolvedValue({ id: 99 });
+
+    expect(await landed()).toEqual([
+      `${CLIENT_URL}/profile/integrations?linked=error&code=discord_taken`,
+    ]);
+    expect(m.linkDiscord).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [DISCORD_LINK_TAKEN_MESSAGE, 'discord_taken'],
+    [DISCORD_LINK_TAKEN_GOOGLE_ACCOUNT_MESSAGE, 'discord_taken_google'],
+  ])('the refusal "%s" lands as %s', async (message, code) => {
+    m.linkDiscord.mockRejectedValueOnce(new Error(message));
+
+    expect(await landed()).toEqual([
+      `${CLIENT_URL}/profile/integrations?linked=error&code=${code}`,
+    ]);
+  });
+
+  it('an unverifiable state lands as link_invalid_state before any exchange', async () => {
+    const res = mockRes();
+
+    await ctrl.discordLinkCallback('code', 'not-a-state', reqWith({}), res);
+
+    expect(onlyRedirect(res)).toEqual([
+      `${CLIENT_URL}/profile/integrations?linked=error&code=link_invalid_state`,
+    ]);
+    expect(exchangeMock).not.toHaveBeenCalled();
   });
 });

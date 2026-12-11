@@ -183,6 +183,7 @@ describe('Google link from Profile (ROK-2371 §3, AC 6)', () => {
     stubFor(g.oidcNonce, { email_verified: false });
     const out = await land({ code: 'c1', state: g.state }, g.cookie);
     expect(out.linked).toBe('error');
+    expect(out.code).toBe('google_unverified');
     expect(await googleSubsOf(me.id)).toEqual([]);
   });
 });
