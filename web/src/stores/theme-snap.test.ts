@@ -57,6 +57,15 @@ describe('snapThemeSwitch', () => {
         runFrame();
         expect(html().hasAttribute(THEME_SWITCHING_ATTR)).toBe(false);
     });
+
+    it('a throwing apply still clears the marker after two frames and rethrows', () => {
+        expect(() => snapThemeSwitch(() => { throw new Error('boom'); })).toThrow('boom');
+        expect(html().hasAttribute(THEME_SWITCHING_ATTR)).toBe(true);
+        runFrame();
+        expect(html().hasAttribute(THEME_SWITCHING_ATTR)).toBe(true);
+        runFrame();
+        expect(html().hasAttribute(THEME_SWITCHING_ATTR)).toBe(false);
+    });
 });
 
 describe('theme store — OS light/dark change (ROK-2451)', () => {
@@ -90,6 +99,24 @@ describe('theme store — OS light/dark change (ROK-2451)', () => {
 
         osDark = false;
         for (const cb of listeners) cb();
+
+        expect(html().getAttribute('data-scheme')).toBe('light');
+        expect(html().hasAttribute(THEME_SWITCHING_ATTR)).toBe(true);
+        runFrame();
+        runFrame();
+        expect(html().hasAttribute(THEME_SWITCHING_ATTR)).toBe(false);
+    });
+
+    it('a manual pick through setMode marks <html> while it applies, then clears the marker', async () => {
+        localStorage.setItem('raid_ledger_theme_mode', 'dark');
+        vi.resetModules();
+        const { useThemeStore } = await import('./theme-store');
+        runFrame();
+        runFrame();
+        expect(html().getAttribute('data-scheme')).toBe('dark');
+        expect(html().hasAttribute(THEME_SWITCHING_ATTR)).toBe(false);
+
+        useThemeStore.getState().setMode('light');
 
         expect(html().getAttribute('data-scheme')).toBe('light');
         expect(html().hasAttribute(THEME_SWITCHING_ATTR)).toBe(true);

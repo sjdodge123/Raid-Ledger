@@ -1131,7 +1131,8 @@ body {
 html[data-theme-switching],
 html[data-theme-switching] *,
 html[data-theme-switching] *::before,
-html[data-theme-switching] *::after {
+html[data-theme-switching] *::after,
+html[data-theme-switching] [role="button"]:active {
     transition: none !important;
 }
 

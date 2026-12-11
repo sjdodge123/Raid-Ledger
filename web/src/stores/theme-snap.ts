@@ -20,7 +20,15 @@ let pendingFrame: number | null = null;
 export function snapThemeSwitch(apply: () => void): void {
     const html = document.documentElement;
     html.setAttribute(THEME_SWITCHING_ATTR, '');
-    apply();
+    try {
+        apply();
+    } finally {
+        // Even if `apply` throws, the marker must clear or every transition stays off.
+        scheduleClear(html);
+    }
+}
+
+function scheduleClear(html: HTMLElement): void {
     if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
     pendingFrame = requestAnimationFrame(() => {
         pendingFrame = requestAnimationFrame(() => {
