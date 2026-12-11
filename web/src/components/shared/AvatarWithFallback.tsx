@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { resolveAvatar, type AvatarUser } from '../../lib/avatar';
+import { resolveApiImageUrl } from '../../lib/api-image-url';
 
 interface AvatarWithFallbackProps {
     /** Avatar URL to display, or null/undefined for initials fallback */
@@ -45,7 +46,8 @@ export function AvatarWithFallback({
     // ROK-1714: tracked per URL, so a recycled row with a new src gets a fresh load attempt.
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-    const effectiveUrl = user ? resolveAvatar(user, gameId).url : (avatarUrl ?? null);
+    // ROK-2420: an API-relative proxy path (`/discord-avatars/...`) is prefixed with the API origin.
+    const effectiveUrl = user ? resolveAvatar(user, gameId).url : resolveApiImageUrl(avatarUrl);
 
     if (!effectiveUrl || failedUrl === effectiveUrl) {
         return <InitialsFallback username={username} sizeClassName={sizeClassName} />;

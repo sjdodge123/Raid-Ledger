@@ -19,7 +19,7 @@
 import type { JSX, ReactNode } from 'react';
 import type { ScheduleSlotWithVotesDto } from '@raid-ledger/contract';
 import { API_BASE_URL } from '../../../constants/api';
-import { MemberAvatarGroup } from '../decided/MemberAvatarGroup';
+import { MemberAvatarGroup, toAvatarGroupMember } from '../decided/MemberAvatarGroup';
 import { SchedulingVoteControls } from './SchedulingVoteControls';
 import { formatSlotTime } from './scheduling-slot-time';
 
@@ -97,13 +97,7 @@ function VoteSummary({ slot }: { slot: ScheduleSlotWithVotesDto }): JSX.Element 
     <div className="flex items-center gap-2">
       {count > 0 && (
         <MemberAvatarGroup
-          members={slot.votes.map((v) => ({
-            userId: v.userId,
-            displayName: v.displayName,
-            avatar: v.avatar,
-            discordId: v.discordId,
-            customAvatarUrl: v.customAvatarUrl,
-          }))}
+          members={slot.votes.map(toAvatarGroupMember)}
           max={4}
         />
       )}

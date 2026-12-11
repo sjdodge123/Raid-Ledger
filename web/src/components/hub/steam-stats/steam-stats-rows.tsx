@@ -9,7 +9,7 @@ import type { JSX } from 'react';
 import { LockClosedIcon } from '@heroicons/react/24/outline';
 import type { SteamHubMemberStats, SteamHubUnlock } from '@raid-ledger/contract';
 import { AvatarWithFallback } from '../../shared/AvatarWithFallback';
-import { toAvatarUser } from '../../../lib/avatar';
+import { toAvatarUser, discordAvatarFields } from '../../../lib/avatar';
 import { StatusChip } from '../../ui/status-chip';
 import { GuildMeter } from '../events/guild-meter';
 import { achievementA11y, achievementName, isRare, pctLabel, type SteamStatsRow } from './steam-stats.helpers';
@@ -31,6 +31,7 @@ function Avatar({ member }: { member: SteamHubMemberStats | undefined }): JSX.El
             avatar: member.avatar ?? member.avatarUrl,
             discordId: member.discordId,
             customAvatarUrl: member.customAvatarUrl,
+            ...discordAvatarFields(member),
         })
         : null;
     return <AvatarWithFallback user={user} username={member?.displayName ?? '?'} sizeClassName="h-6 w-6" alt="" />;

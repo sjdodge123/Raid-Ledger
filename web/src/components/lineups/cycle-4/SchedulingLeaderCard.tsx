@@ -16,7 +16,7 @@ import type { JSX, ReactNode } from 'react';
 import type { ScheduleSlotWithVotesDto } from '@raid-ledger/contract';
 import { SLOT_TIE_RULE } from '@raid-ledger/contract';
 import { PollDeadlineBanner } from '../../../pages/scheduling/PollDeadlineBanner';
-import { MemberAvatarGroup } from '../decided/MemberAvatarGroup';
+import { MemberAvatarGroup, toAvatarGroupMember } from '../decided/MemberAvatarGroup';
 import {
     resolveCardLeader,
     type SchedulingLeader,
@@ -100,13 +100,7 @@ function LeaderVoters({
     if (slot.votes.length === 0) return null;
     return (
         <MemberAvatarGroup
-            members={slot.votes.map((v) => ({
-                userId: v.userId,
-                displayName: v.displayName,
-                avatar: v.avatar,
-                discordId: v.discordId,
-                customAvatarUrl: v.customAvatarUrl,
-            }))}
+            members={slot.votes.map(toAvatarGroupMember)}
             max={4}
         />
     );

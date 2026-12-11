@@ -7,7 +7,7 @@
  * does the chasing). Renders nothing once everyone has answered.
  */
 import type { JSX } from 'react';
-import { MemberAvatarGroup } from '../decided/MemberAvatarGroup';
+import { MemberAvatarGroup, toAvatarGroupMember } from '../decided/MemberAvatarGroup';
 import {
   pendingVoters,
   type SchedulingPollMember,
@@ -17,16 +17,8 @@ export interface SchedulingPendingVotersProps {
   members: readonly SchedulingPollMember[];
 }
 
-/** The avatar-group shape of a poll member. */
-function toAvatarMember(m: SchedulingPollMember) {
-  return {
-    userId: m.userId,
-    displayName: m.displayName,
-    avatar: m.avatar,
-    discordId: m.discordId,
-    customAvatarUrl: m.customAvatarUrl,
-  };
-}
+/** The avatar-group shape of a poll member (forwards the signed-avatar fields, ROK-2420). */
+const toAvatarMember = (m: SchedulingPollMember) => toAvatarGroupMember(m);
 
 /** Outstanding-voter panel — see file-level docstring. */
 export function SchedulingPendingVoters(

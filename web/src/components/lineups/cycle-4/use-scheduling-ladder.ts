@@ -12,6 +12,7 @@
  * flight is ignored (two overlapping toggles snapshot each other's optimistic
  * state), and the live region is announced on SUCCESS only.
  */
+import { discordAvatarFields } from '../../../lib/avatar';
 import { useMemo, useState } from 'react';
 import type {
     SchedulePollPageResponseDto,
@@ -59,6 +60,7 @@ function useViewer(
             avatar: member.avatar,
             discordId: member.discordId,
             customAvatarUrl: member.customAvatarUrl,
+            ...discordAvatarFields(member),
         };
     }, [poll.match.members, me]);
 }

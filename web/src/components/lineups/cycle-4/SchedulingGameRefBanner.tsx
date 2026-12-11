@@ -10,7 +10,7 @@
 import type { JSX } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MatchDetailResponseDto } from '@raid-ledger/contract';
-import { MemberAvatarGroup } from '../decided/MemberAvatarGroup';
+import { MemberAvatarGroup, toAvatarGroupMember } from '../decided/MemberAvatarGroup';
 import type { SchedulingMode } from './scheduling-hero';
 import { coverSrcSetProps } from '../../../lib/igdb-image';
 
@@ -74,13 +74,7 @@ export function SchedulingGameRefBanner(
         </p>
         <div className="mt-1">
           <MemberAvatarGroup
-            members={match.members.map((m) => ({
-              userId: m.userId,
-              displayName: m.displayName,
-              avatar: m.avatar,
-              discordId: m.discordId,
-              customAvatarUrl: m.customAvatarUrl,
-            }))}
+            members={match.members.map(toAvatarGroupMember)}
             max={6}
           />
         </div>

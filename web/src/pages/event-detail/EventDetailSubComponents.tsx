@@ -2,6 +2,7 @@
  * Sub-components for the Event Detail page.
  * Extracted from event-detail-page.tsx for file size compliance (ROK-719).
  */
+import { discordAvatarFields, type DiscordAvatarFields } from '../../lib/avatar';
 import type { JSX } from 'react';
 import { CalendarDaysIcon, EllipsisVerticalIcon, NoSymbolIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useNavigate, Link } from 'react-router-dom';
@@ -35,13 +36,14 @@ function withCharacters(chars: RawAttendeeCharacter[] | undefined): { characters
     return chars ? { characters: chars.map(toAttendeeCharacter) } : {};
 }
 
-function mapGameTimeAttendees(roster: ViewerEventRosterDto | undefined) {
+export function mapGameTimeAttendees(roster: ViewerEventRosterDto | undefined) {
     return roster?.signups.slice(0, 6).map(s => ({
         id: s.user.id,
         username: s.user.username,
         avatar: s.user.avatar ?? null,
         discordId: s.user.discordId ?? null,
         customAvatarUrl: s.user.customAvatarUrl ?? null,
+        ...discordAvatarFields(s.user),
         ...withCharacters(s.user.characters as RawAttendeeCharacter[] | undefined),
     }));
 }
@@ -266,7 +268,7 @@ export function PostEventSections({ event, eventId, isCancelled, isAdHoc, canMan
 /** Mobile quick info bar */
 export function MobileQuickInfo({ event, roster, isSignedUp, alphabetical: sortFn }: {
     event: { startTime: string; game?: { id?: number } | null };
-    roster: { count: number; signups: Array<{ id: number; user: { id: number; username: string; avatar?: string | null | undefined; discordId?: string | null | undefined; customAvatarUrl?: string | null | undefined; characters?: unknown[] | undefined } }> } | undefined;
+    roster: { count: number; signups: Array<{ id: number; user: { id: number; username: string; avatar?: string | null | undefined; discordId?: string | null | undefined; customAvatarUrl?: string | null | undefined; characters?: unknown[] | undefined } & DiscordAvatarFields }> } | undefined;
     isSignedUp: boolean;
     alphabetical: (a: { user: { username: string } }, b: { user: { username: string } }) => number;
 }): JSX.Element {
@@ -276,6 +278,7 @@ export function MobileQuickInfo({ event, roster, isSignedUp, alphabetical: sortF
         ? [...roster!.signups].sort(sortFn).slice(0, 5).map(s => ({
             id: s.user.id, username: s.user.username, avatar: s.user.avatar ?? null,
             discordId: s.user.discordId ?? null, customAvatarUrl: s.user.customAvatarUrl ?? null,
+            ...discordAvatarFields(s.user),
             ...withCharacters(s.user.characters as RawAttendeeCharacter[] | undefined),
         })) : null;
 

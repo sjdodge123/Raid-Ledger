@@ -3,7 +3,7 @@ import type { JSX, ReactNode } from 'react';
 import type { ValheimCharacterDetail, ValheimCharacterSummary } from '@raid-ledger/contract';
 import { StatusChip } from '../../../components/ui/status-chip';
 import { AvatarWithFallback } from '../../../components/shared/AvatarWithFallback';
-import { buildDiscordAvatarUrl } from '../../../lib/avatar';
+import { discordAvatarFor } from '../../../lib/avatar';
 import { ownerChip, updatedAgo } from '../lib/valheim-owner.helpers';
 
 /** ROK-1931 Q2 = A: the summary plus the detail read's lifetime death stat, when it has one. */
@@ -22,7 +22,7 @@ function OwnerLine({ character }: { character: ValheimCharacterSummary }) {
                     <span>Owned by</span>
                     <span className="inline-flex items-center gap-1.5">
                         <AvatarWithFallback
-                            avatarUrl={buildDiscordAvatarUrl(owner.discordId, owner.avatar)}
+                            avatarUrl={discordAvatarFor(owner)}
                             username={owner.username}
                             sizeClassName="h-5 w-5"
                             alt=""
