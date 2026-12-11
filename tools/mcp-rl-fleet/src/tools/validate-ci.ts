@@ -153,6 +153,11 @@ export interface ValidateCiAsyncResult {
   message?: string | undefined;
 }
 
+/** Set when the runner's `.git` re-scaffold failed or fell back to main (backlog 4954). */
+export interface RunnerGitNote {
+  runner_git_warning?: string | undefined;
+}
+
 const FLEET_DOMAIN = process.env.RL_FLEET_DOMAIN ?? 'fleet.gamernight.net';
 
 /** 12-char task_id matching `[a-z0-9]{8,32}`. */
@@ -162,7 +167,7 @@ function newTaskId(): string {
 
 export async function execute(
   params: ValidateCiParams,
-): Promise<ValidateCiAsyncResult | task.ExecuteWaitResult | task.StillRunningResult> {
+): Promise<(ValidateCiAsyncResult | task.ExecuteWaitResult | task.StillRunningResult) & RunnerGitNote> {
   const { user: sshUser, host: sshHost } = await getSshTarget();
   const agentId = deriveAgentId(params.worktree_path);
   const wait = params.wait ?? false;
