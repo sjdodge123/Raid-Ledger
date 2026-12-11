@@ -85,7 +85,8 @@ async function seedMatch(lineupId: number): Promise<number> {
 
 type ThreadSubject = { lineupId: number } | { matchId: number };
 
-const snow = (n: number): string => `4772245400000000${String(n).padStart(2, '0')}`;
+const snow = (n: number): string =>
+  `4772245400000000${String(n).padStart(2, '0')}`;
 
 async function seedPlanningPost(
   forumId: number,
