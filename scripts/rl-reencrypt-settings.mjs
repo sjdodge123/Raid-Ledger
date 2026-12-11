@@ -41,6 +41,15 @@
 //     --dst-secret <env-jwt-secret> \
 //     [--substitute <key>=<plaintext>]... \
 //     [--no-truncate]
+//   node rl-reencrypt-settings.mjs --table calendar_connections
+//
+// --table calendar_connections (TDB 2026-12-11, batch M): rotates
+//   calendar_connections.credentials_encrypted (ROK-1592) with the same key
+//   pair. Stdin TSV "<id>\t<credentials_encrypted>"; stdout one
+//   `UPDATE calendar_connections SET credentials_encrypted = ... WHERE id = N;`
+//   per row — never a TRUNCATE (the rows arrive with the full-mode dump). A row
+//   that does not decrypt is skipped by id (the TS script's skip rule); stderr
+//   ends with `calendar_skipped_undecryptable: [ids]`. No --substitute.
 //
 // Exit codes:
 //   0   success
@@ -66,6 +75,7 @@ import { stdin } from 'node:process';
 import { SHARED_KEYS } from './rl-settings-shared-keys.mjs';
 
 const ALGORITHM = 'aes-256-gcm';
+const CALENDAR_TABLE = 'calendar_connections';
 const IV_LENGTH = 16;
 const SALT_LENGTH = 32;
 const KEY_LENGTH = 32;
@@ -82,6 +92,7 @@ function parseArgs(argv) {
     dst: process.env.RL_REENCRYPT_DST_SECRET || null,
     substitutes: new Map(),
     truncate: true,
+    table: 'app_settings',
   };
   for (let i = 2; i < argv.length; i++) {
     const flag = argv[i];
@@ -99,6 +110,13 @@ function parseArgs(argv) {
       case '--no-truncate':
         args.truncate = false;
         break;
+      case '--table':
+        args.table = argv[++i];
+        if (args.table !== 'app_settings' && args.table !== CALENDAR_TABLE) {
+          console.error(`--table expects app_settings or ${CALENDAR_TABLE}, got: ${args.table}`);
+          process.exit(2);
+        }
+        break;
       case '-h':
       case '--help':
         printUsageAndExit(0);
@@ -107,6 +125,10 @@ function parseArgs(argv) {
         console.error(`unknown arg: ${flag}`);
         printUsageAndExit(2);
     }
+  }
+  if (args.table === CALENDAR_TABLE && args.substitutes.size > 0) {
+    console.error(`--substitute applies to app_settings only, not ${CALENDAR_TABLE}`);
+    process.exit(2);
   }
   if (!args.src || !args.dst) {
     console.error(
@@ -120,7 +142,8 @@ function parseArgs(argv) {
 function printUsageAndExit(code) {
   console.error(
     'usage: RL_REENCRYPT_SRC_SECRET=<src> RL_REENCRYPT_DST_SECRET=<dst> ' +
-      'rl-reencrypt-settings.mjs [--substitute key=value]... [--no-truncate]',
+      'rl-reencrypt-settings.mjs [--substitute key=value]... [--no-truncate] ' +
+      '[--table app_settings|calendar_connections]',
   );
   process.exit(code);
 }
@@ -214,6 +237,39 @@ function decryptRow(key, encrypted, srcKey, isShared) {
   return plaintext;
 }
 
+/**
+ * TDB 2026-12-11: re-key calendar_connections.credentials_encrypted. UPDATE by
+ * id (the rows already landed with the dump), never TRUNCATE; an undecryptable
+ * row is skipped by id. Logs ids only — never a credential.
+ */
+function reencryptCalendar(lines, srcKey, dstKey) {
+  const out = [];
+  const skipped = [];
+  for (const line of lines) {
+    const tab = line.indexOf('\t');
+    const id = tab < 0 ? '' : line.slice(0, tab);
+    if (!/^\d+$/.test(id)) {
+      console.error(`malformed ${CALENDAR_TABLE} input (expected <id>\\t<credentials>): ${line.slice(0, 20)}`);
+      process.exit(3);
+    }
+    let plaintext;
+    try {
+      plaintext = decryptWithKey(line.slice(tab + 1), srcKey);
+    } catch {
+      console.error(`${CALENDAR_TABLE} id=${id} did not decrypt with the source secret — skipped`);
+      skipped.push(Number(id));
+      continue;
+    }
+    out.push(
+      `UPDATE ${CALENDAR_TABLE} SET credentials_encrypted = ` +
+        `${sqlDollarQuote(encryptWithKey(plaintext, dstKey))}, updated_at = now() WHERE id = ${id};`,
+    );
+  }
+  process.stdout.write(out.length ? out.join('\n') + '\n' : '');
+  console.error(`re-encrypted ${out.length} ${CALENDAR_TABLE} row(s)`);
+  console.error(`calendar_skipped_undecryptable: [${skipped.sort((a, b) => a - b).join(', ')}]`);
+}
+
 async function readStdin() {
   let buf = '';
   for await (const chunk of stdin) buf += chunk;
@@ -227,6 +283,7 @@ async function main() {
 
   const input = await readStdin();
   const lines = input.split(/\r?\n/).filter((l) => l.length > 0);
+  if (args.table === CALENDAR_TABLE) return reencryptCalendar(lines, srcKey, dstKey);
   const seenKeys = new Set();
   const out = [];
   let substitutedFromSource = 0;

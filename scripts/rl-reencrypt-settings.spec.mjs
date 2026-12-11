@@ -9,7 +9,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createCipheriv, randomBytes, scryptSync } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -29,9 +29,9 @@ function encryptFor(secret, text) {
   return `${iv.toString('hex')}:${c.getAuthTag().toString('hex')}:${enc.toString('hex')}`;
 }
 
-function run(rows) {
+function run(rows, extraArgs = []) {
   const input = rows.map(([k, v]) => `${k}\t${v}`).join('\n') + '\n';
-  const res = spawnSync(process.execPath, [HELPER], {
+  const res = spawnSync(process.execPath, [HELPER, ...extraArgs], {
     input,
     encoding: 'utf8',
     env: { ...process.env, RL_REENCRYPT_SRC_SECRET: SRC, RL_REENCRYPT_DST_SECRET: DST },
@@ -77,4 +77,34 @@ test('a good laptop value for a shared key still wins, and nothing is reported s
 test('a NON-shared key that does not decrypt still aborts the sync (exit 3)', () => {
   const r = run([['discord_bot_token', encryptFor(OTHER, 'x')]]);
   assert.equal(r.rc, 3, `expected exit 3, got ${r.rc}; stderr: ${r.err}`);
+});
+
+/** Test-only decrypt mirror, to prove an emitted value opens under DST. */
+function decryptFor(secret, text) {
+  const salt = Buffer.from(secret.slice(0, 32).padEnd(32, '0'));
+  const [iv, tag, enc] = text.split(':').map((h) => Buffer.from(h, 'hex'));
+  const d = createDecipheriv('aes-256-gcm', scryptSync(secret, salt, 32), iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(enc), d.final()]).toString('utf8');
+}
+
+// TDB 2026-12-11 (batch M): the helper rotated app_settings only, so a synced
+// env with another JWT_SECRET held calendar_connections rows it could not read.
+test('--table calendar_connections re-keys credentials_encrypted by id with UPDATEs, never a TRUNCATE', () => {
+  const creds = JSON.stringify({ accessToken: 'cal-token-not-real', refreshToken: 'cal-refresh-not-real' });
+  const r = run([['7', encryptFor(SRC, creds)], ['12', encryptFor(OTHER, creds)]], ['--table', 'calendar_connections']);
+  assert.equal(r.rc, 0, `stderr: ${r.err}`);
+  assert.ok(!/TRUNCATE|INSERT/i.test(r.sql), `calendar mode must only UPDATE; got: ${r.sql}`);
+  const updates = r.sql.trim().split('\n');
+  assert.equal(updates.length, 1, `one UPDATE for the decryptable row; got: ${r.sql}`);
+  const m = /^UPDATE calendar_connections SET credentials_encrypted = \$rl\$([0-9a-f:]+)\$rl\$, updated_at = now\(\) WHERE id = 7;$/.exec(updates[0]);
+  assert.ok(m, `unexpected UPDATE shape: ${updates[0]}`);
+  assert.equal(decryptFor(DST, m[1]), creds, 'the new value must decrypt with the destination secret');
+  assert.ok(r.err.includes('calendar_skipped_undecryptable: [12]'), `stderr: ${r.err}`);
+  assert.ok(!r.err.includes('not-real') && !r.sql.includes('not-real'), 'a credential leaked in plaintext');
+});
+
+test('--table calendar_connections rejects a non-numeric id and a --substitute', () => {
+  assert.equal(run([['7; DROP TABLE x', encryptFor(SRC, '{}')]], ['--table', 'calendar_connections']).rc, 3);
+  assert.equal(run([['7', encryptFor(SRC, '{}')]], ['--table', 'calendar_connections', '--substitute', 'a=b']).rc, 2);
 });
