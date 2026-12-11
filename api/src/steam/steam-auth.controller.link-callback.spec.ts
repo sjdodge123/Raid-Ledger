@@ -10,6 +10,7 @@
  */
 import * as crypto from 'crypto';
 import { Test } from '@nestjs/testing';
+import { ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 
@@ -33,14 +34,14 @@ import { LinkNonceService } from '../auth/link-nonce.service';
 import { STEAM_OPENID_URL } from './steam-http.util';
 import { STEAM_OPENID_NS } from './steam-openid-assertion.helpers';
 import { SteamOpenIdNonceStore } from './steam-openid-nonce.store';
+import { STEAM_LINK_TAKEN_MESSAGE } from './steam-link-error.helpers';
 
 const SECRET = 'test-secret';
 const CLIENT_URL = 'https://raid.test';
 const STATE_COOKIE = 'rl_link_state_steam';
-const EXPIRED_MSG = encodeURIComponent(
-  'Link request expired. Please try again.',
-);
-const FAILED_MSG = encodeURIComponent('Steam verification failed');
+// ROK-2448: landings carry a code, never the refusal text.
+const EXPIRED_MSG = 'link_expired';
+const FAILED_MSG = 'link_failed';
 const CLAIMED = 'https://steamcommunity.com/openid/id/76561190000000001';
 const SIGNED =
   'signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle';
@@ -205,7 +206,7 @@ describe('SteamAuthController — link callback is bound to the hop browser (ROK
     await ctrl.steamLinkCallback(query, reqWith(cookies), res);
 
     expect(onlyRedirect(res)).toEqual([
-      `${CLIENT_URL}/profile?steam=error&message=${EXPIRED_MSG}`,
+      `${CLIENT_URL}/profile?steam=error&code=${EXPIRED_MSG}`,
     ]);
     expect(verifyOpenIdMock).not.toHaveBeenCalled();
     expect(m.linkSteam).not.toHaveBeenCalled();
@@ -261,7 +262,7 @@ describe('SteamAuthController — relink announces unlinked then linked (ROK-183
 describe('SteamAuthController — OpenID assertion hardening (ROK-1731)', () => {
   let ctrl: SteamAuthController;
   let m: Mocks;
-  const failed = `${CLIENT_URL}/profile?steam=error&message=${FAILED_MSG}`;
+  const failed = `${CLIENT_URL}/profile?steam=error&code=${FAILED_MSG}`;
 
   beforeEach(async () => {
     ({ ctrl, m } = await build());
@@ -316,6 +317,52 @@ describe('SteamAuthController — OpenID assertion hardening (ROK-1731)', () => 
   });
 });
 
+describe('SteamAuthController — link refusals land with a fixed code (ROK-2448)', () => {
+  let ctrl: SteamAuthController;
+  let m: Mocks;
+
+  beforeEach(async () => {
+    ({ ctrl, m } = await build());
+    verifyOpenIdMock.mockReset().mockResolvedValue('76561190000000001');
+  });
+
+  it('a SteamID already on another user lands as steam_taken, not link_failed', async () => {
+    m.linkSteam.mockRejectedValueOnce(
+      new ConflictException(STEAM_LINK_TAKEN_MESSAGE),
+    );
+
+    const res = await callback(ctrl);
+
+    expect(onlyRedirect(res)).toEqual([
+      `${CLIENT_URL}/profile?steam=error&code=steam_taken`,
+    ]);
+    expect(m.emitAsync).not.toHaveBeenCalled();
+  });
+
+  it('an unverifiable state lands as link_invalid_state before OpenID or link', async () => {
+    const res = mockRes();
+
+    await ctrl.steamLinkCallback({ state: 'not-a-state' }, reqWith({}), res);
+
+    expect(onlyRedirect(res)).toEqual([
+      `${CLIENT_URL}/profile?steam=error&code=link_invalid_state`,
+    ]);
+    expect(verifyOpenIdMock).not.toHaveBeenCalled();
+    expect(m.linkSteam).not.toHaveBeenCalled();
+  });
+
+  it('Steam not configured lands as steam_not_configured', async () => {
+    m.isSteamConfigured.mockResolvedValue(false);
+    const res = mockRes();
+
+    await ctrl.steamLink('n', reqWith({ rl_link_steam: sha256('n') }), res);
+
+    expect(onlyRedirect(res)).toEqual([
+      `${CLIENT_URL}/profile?steam=error&code=steam_not_configured`,
+    ]);
+  });
+});
+
 describe('SteamAuthController — link hops are no-store (ROK-1731 AC2)', () => {
   let ctrl: SteamAuthController;
   let m: Mocks;
@@ -342,7 +389,7 @@ describe('SteamAuthController — link hops are no-store (ROK-1731 AC2)', () => 
 
     expectNoStore(ok);
     expect(onlyRedirect(expired)).toEqual([
-      `${CLIENT_URL}/profile/integrations?steam=error&message=${EXPIRED_MSG}`,
+      `${CLIENT_URL}/profile/integrations?steam=error&code=${EXPIRED_MSG}`,
     ]);
     expectNoStore(expired);
   });

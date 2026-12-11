@@ -14,9 +14,6 @@ import {
   stubGoogle,
 } from '../../calendar-sync/calendar-oauth.integration.spec-helpers';
 import { GOOGLE_TOKEN_URL } from '../../calendar-sync/providers/google/google-oauth.helpers';
-import { LINK_REQUEST_EXPIRED_MESSAGE } from '../link-nonce.service';
-import { GOOGLE_SUB_TAKEN_MESSAGE } from './google-signin.service';
-import { UNLINK_CURRENT_GOOGLE_MESSAGE } from './google-link.service';
 import {
   configureGoogleSignin,
   identitiesOf,
@@ -104,7 +101,7 @@ async function land(query: Record<string, string>, cookie?: string) {
     path: loc.pathname,
     linked: loc.searchParams.get('linked'),
     provider: loc.searchParams.get('provider'),
-    message: loc.searchParams.get('message'),
+    code: loc.searchParams.get('code'),
   };
 }
 
@@ -136,7 +133,7 @@ describe('Google link from Profile (ROK-2371 §3, AC 6)', () => {
       path: '/profile/integrations',
       linked: 'success',
       provider: 'google',
-      message: null,
+      code: null,
     });
     expect(await googleSubsOf(me.id)).toEqual([SUB]);
     const forms = formsSentTo(spy, GOOGLE_TOKEN_URL);
@@ -154,7 +151,7 @@ describe('Google link from Profile (ROK-2371 §3, AC 6)', () => {
     stubFor(g.oidcNonce);
     const out = await land({ code: 'c1', state: g.state }, g.cookie);
     expect(out.linked).toBe('error');
-    expect(out.message).toBe(GOOGLE_SUB_TAKEN_MESSAGE);
+    expect(out.code).toBe('google_taken');
     expect(await googleSubsOf(me.id)).toEqual([]);
     expect(await googleSubsOf(other.id)).toEqual([SUB]);
   });
@@ -166,7 +163,7 @@ describe('Google link from Profile (ROK-2371 §3, AC 6)', () => {
     stubFor(g.oidcNonce);
     const out = await land({ code: 'c1', state: g.state }, g.cookie);
     expect(out.linked).toBe('error');
-    expect(out.message).toBe(UNLINK_CURRENT_GOOGLE_MESSAGE);
+    expect(out.code).toBe('google_unlink_first');
     expect(await googleSubsOf(me.id)).toEqual(['sub-old']);
   });
 
@@ -186,6 +183,7 @@ describe('Google link from Profile (ROK-2371 §3, AC 6)', () => {
     stubFor(g.oidcNonce, { email_verified: false });
     const out = await land({ code: 'c1', state: g.state }, g.cookie);
     expect(out.linked).toBe('error');
+    expect(out.code).toBe('google_unverified');
     expect(await googleSubsOf(me.id)).toEqual([]);
   });
 });
@@ -200,7 +198,7 @@ describe('Google link — rejected before the code exchange (AC 6)', () => {
     const flip = body?.[mid] === 'A' ? 'B' : 'A';
     const tampered = `${head}.${body?.slice(0, mid)}${flip}${body?.slice(mid + 1)}.${sig}`;
     const out = await land({ code: 'c1', state: tampered }, g.cookie);
-    expect(out.message).toBe(LINK_REQUEST_EXPIRED_MESSAGE);
+    expect(out.code).toBe('link_expired');
     expect(spy).not.toHaveBeenCalled();
     expect(await googleSubsOf(me.id)).toEqual([]);
   });
@@ -210,7 +208,7 @@ describe('Google link — rejected before the code exchange (AC 6)', () => {
     const g = await toGoogle(me.token);
     const spy = stubFor(g.oidcNonce);
     const out = await land({ code: 'c1', state: g.state });
-    expect(out.message).toBe(LINK_REQUEST_EXPIRED_MESSAGE);
+    expect(out.code).toBe('link_expired');
     expect(spy).not.toHaveBeenCalled();
     expect(await googleSubsOf(me.id)).toEqual([]);
   });
@@ -221,7 +219,7 @@ describe('Google link — rejected before the code exchange (AC 6)', () => {
     const spy = stubFor(g.oidcNonce);
     await land({ code: 'c1', state: g.state }, g.cookie);
     const again = await land({ code: 'c2', state: g.state }, g.cookie);
-    expect(again.message).toBe(LINK_REQUEST_EXPIRED_MESSAGE);
+    expect(again.code).toBe('link_expired');
     expect(formsSentTo(spy, GOOGLE_TOKEN_URL)).toHaveLength(1);
   });
 });
@@ -243,7 +241,7 @@ describe('Google link — account re-checked at consume time (spec §8)', () => 
         .where(eq(schema.users.id, me.id));
       const out = await land({ code: 'c1', state: g.state }, g.cookie);
       expect(out.linked).toBe('error');
-      expect(out.message).toEqual(expect.any(String));
+      expect(out.code).toEqual(expect.any(String));
       expect(spy).not.toHaveBeenCalled();
       expect(await googleSubsOf(me.id)).toEqual([]);
     },
@@ -258,7 +256,7 @@ describe('Google link — start nonce and toggle', () => {
     const second = await hop(started.nonce, started.cookie);
     const loc = new URL(String(second.headers.location));
     expect(loc.host).not.toBe('accounts.google.com');
-    expect(loc.searchParams.get('message')).toBe(LINK_REQUEST_EXPIRED_MESSAGE);
+    expect(loc.searchParams.get('code')).toBe('link_expired');
   });
 
   it('the nonce is refused without the minting browser cookie', async () => {

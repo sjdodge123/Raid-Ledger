@@ -12,7 +12,6 @@ import { getTestApp, type TestApp } from '../../../common/testing/test-app';
 import { truncateAllTables } from '../../../common/testing/integration-helpers';
 import { defined } from '../../../common/testing/narrow';
 import { REDIS_CLIENT } from '../../../redis/redis.module';
-import { LINK_REQUEST_EXPIRED_MESSAGE } from '../../../auth/link-nonce.service';
 import {
   errorLanding,
   makeMember,
@@ -70,8 +69,7 @@ export function useTwitchLinkHarness(prefix: string): LinkHarness {
 }
 
 /** The landing of a refused / stale link request. */
-export const expiredLanding = (): string =>
-  errorLanding(LINK_REQUEST_EXPIRED_MESSAGE);
+export const expiredLanding = (): string => errorLanding('link_expired');
 
 const LEVELS = ['log', 'warn', 'error', 'debug', 'verbose', 'fatal'] as const;
 

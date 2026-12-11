@@ -40,7 +40,7 @@ type Provider = 'discord' | 'steam';
 const PROVIDERS: Provider[] = ['discord', 'steam'];
 
 /** OQ4 copy, URL-encoded exactly as both GET hops emit it. */
-const EXPIRED_COPY = 'Link%20request%20expired.%20Please%20try%20again.';
+const EXPIRED_CODE = 'code=link_expired'; // ROK-2448: a code, never copy
 
 const DISCORD_OAUTH = {
   clientId: 'link-start-client-id',
@@ -79,7 +79,7 @@ function clientUrl(): string {
 /** The one Location every GET-hop miss must produce. */
 function errorLanding(provider: Provider): string {
   const flag = provider === 'discord' ? 'linked' : 'steam';
-  return `${clientUrl()}/profile/integrations?${flag}=error&message=${EXPIRED_COPY}`;
+  return `${clientUrl()}/profile/integrations?${flag}=error&${EXPIRED_CODE}`;
 }
 
 function start(provider: Provider, bearer?: string, body?: object) {
@@ -430,9 +430,9 @@ function callback(p: Provider, state: string, cookie?: string) {
  */
 function callbackExpired(p: Provider): string {
   if (p === 'discord') {
-    return `${clientUrl()}/profile/integrations?linked=error&message=${EXPIRED_COPY}`;
+    return `${clientUrl()}/profile/integrations?linked=error&${EXPIRED_CODE}`;
   }
-  return `${clientUrl()}/profile?steam=error&message=${EXPIRED_COPY}`;
+  return `${clientUrl()}/profile?steam=error&${EXPIRED_CODE}`;
 }
 
 describe.each(PROVIDERS)('%s link callback state binding', (p) => {
