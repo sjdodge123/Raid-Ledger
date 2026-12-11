@@ -165,7 +165,6 @@ const CHILD_TABLES = [
   'notification_dedup',
   'notifications',
   'activity_log',
-  'event_planning_posts',
 ] as const;
 
 /**
