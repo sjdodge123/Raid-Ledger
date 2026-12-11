@@ -1,4 +1,6 @@
 import { Logger, ConflictException, BadRequestException } from '@nestjs/common';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import {
   createDrizzleMock,
   type MockDb,
@@ -561,6 +563,16 @@ describe('LineupPhaseProcessor — ROK-1374 tie hold', () => {
       cancels: queue.cancelGraceAdvance.mock.calls,
       sets: mockDb.set.mock.calls,
     }).toEqual({ cancels: [], sets: [] });
+  });
+
+  // ROK-2454 (review M1): the no-quorum clear is compare-and-clear on the claim.
+  it('grace path: quorum gone clears only the claim this worker judged', async () => {
+    (checkVotingQuorum as jest.Mock).mockResolvedValue({ ready: false });
+    await processor.process(graceJob as never);
+    const cond = mockDb.where.mock.calls.at(-1)?.[0] as SQL;
+    expect(new PgDialect().sqlToQuery(cond).sql).toMatch(
+      /"pending_advance_at" = \$\d/,
+    );
   });
 });
 

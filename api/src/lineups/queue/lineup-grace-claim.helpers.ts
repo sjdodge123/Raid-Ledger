@@ -61,9 +61,21 @@ export async function releaseGraceClaim(
     .limit(1);
   if (row?.pendingAdvanceAt?.getTime() !== claim.getTime()) return false;
   await queue.cancelGraceAdvance(lineupId);
+  await clearHeldClaim(db, lineupId, claim);
+  return true;
+}
+
+/**
+ * Compare-and-clear `pending_advance_at` (no job cancel): a no-op when a newer
+ * claim replaced `claim` while the caller was judging it.
+ */
+export async function clearHeldClaim(
+  db: Db,
+  lineupId: number,
+  claim: Date,
+): Promise<void> {
   await db
     .update(lineups)
     .set({ pendingAdvanceAt: null, updatedAt: new Date() })
     .where(and(eq(lineups.id, lineupId), eq(lineups.pendingAdvanceAt, claim)));
-  return true;
 }
