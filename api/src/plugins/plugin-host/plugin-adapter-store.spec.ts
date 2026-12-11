@@ -232,4 +232,26 @@ describe('PluginAdapterStore — inactive owner vs a live single slot (ROK-2662 
     store.restoreActiveOwners();
     expect(store.getAdapter(SLOT_POINT, 'wow')).toBe(parked);
   });
+
+  it('keeps a parked adapter parked while the slot is held, then hands it the freed slot', () => {
+    const active = new Set(['live-plugin']);
+    store = new PluginAdapterStore((id) => active.has(id));
+    const live = { id: 'live' };
+    const parked = { id: 'parked' };
+    store.registerAdapter(SLOT_POINT, 'wow', live, {
+      ownerPluginId: 'live-plugin',
+    });
+    store.registerAdapter(SLOT_POINT, 'wow', parked, {
+      ownerPluginId: 'off-plugin',
+    });
+    active.add('off-plugin');
+    store.restoreAdaptersOwnedBy('off-plugin');
+    const whileHeld = store.getAdapter(SLOT_POINT, 'wow');
+    active.delete('live-plugin');
+    store.suspendAdaptersOwnedBy('live-plugin');
+    expect({
+      whileHeld,
+      afterLiveSuspended: store.getAdapter(SLOT_POINT, 'wow'),
+    }).toEqual({ whileHeld: live, afterLiveSuspended: parked });
+  });
 });
