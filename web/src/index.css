@@ -1124,18 +1124,6 @@ body {
     transition-timing-function: ease-out;
 }
 
-/* Theme snap (ROK-2451): while a theme switch is applied (OS light/dark change or
-   a picker choice), theme-snap.ts puts data-theme-switching on <html> for one
-   painted frame. Every transition is off then, so the whole page repaints at once
-   instead of the header/tab bar snapping while everything else crossfades. */
-html[data-theme-switching],
-html[data-theme-switching] *,
-html[data-theme-switching] *::before,
-html[data-theme-switching] *::after,
-html[data-theme-switching] [role="button"]:active {
-    transition: none !important;
-}
-
 /* ============================================
    Space Theme — Neon Border Effects (ROK-228)
    Sci-fi inspired cyan/purple/magenta glow on
