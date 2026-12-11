@@ -2,7 +2,6 @@
  * Pure adapter: LedgerLink talent snapshot → `ForeverTalentsDto` (ROK-1744).
  * No DB / Nest. Grid rule shared with the addon (LedgerLink TalentGrid.lua, PR #25).
  */
-import { Logger } from '@nestjs/common';
 import {
   ForeverTalentNodeSchema,
   ForeverTalentsSchema,
@@ -22,8 +21,8 @@ const TREE_COUNT = 3;
 const MAX_COL = 3;
 /** Hardened rule (vanilla 7-row shape): a row outside 0–6 bails to list. The wire bound stays 9. */
 const MAX_ROW = 6;
-
-const logger = new Logger('ForeverTalentsAdapter');
+/** The wire cap on a node name; a longer (cosmetic) name is truncated, not dropped. */
+const NAME_MAX = ForeverTalentNodeSchema.shape.name.unwrap().maxLength ?? 64;
 
 /** One snapshot node as the adapter consumes it (1742's schema maps onto this). */
 export interface ForeverTalentNodeInput {
@@ -58,7 +57,7 @@ interface Slot {
 function copyNode(n: ForeverTalentNodeInput): ForeverTalentNodeDto {
   const out: ForeverTalentNodeDto = { nodeId: n.nodeId, rank: n.rank };
   if (n.maxRanks !== undefined) out.maxRanks = n.maxRanks;
-  if (n.name !== undefined) out.name = n.name;
+  if (n.name !== undefined) out.name = n.name.slice(0, NAME_MAX);
   if (n.spellId !== undefined) out.spellId = n.spellId;
   return out;
 }
@@ -136,10 +135,14 @@ function treeSpend(nodes: ForeverTalentNodeDto[]): ForeverTalentsDto['trees'] {
 }
 
 /**
- * Drop the nodes that fail the wire schema (e.g. a name over 64 chars) so one
- * bad node no longer blanks the whole Talents section; warn once per parse.
+ * Drop the nodes that still fail the wire schema (bad nodeId/rank/position) so
+ * one bad node no longer blanks the whole Talents section. Reports the dropped
+ * ids once per parse (the caller logs them with the character id).
  */
-function keepValidNodes(nodes: ForeverTalentNodeDto[]): ForeverTalentNodeDto[] {
+function keepValidNodes(
+  nodes: ForeverTalentNodeDto[],
+  onDropped?: (nodeIds: number[]) => void,
+): ForeverTalentNodeDto[] {
   const kept: ForeverTalentNodeDto[] = [];
   const dropped: number[] = [];
   for (const node of nodes) {
@@ -147,16 +150,14 @@ function keepValidNodes(nodes: ForeverTalentNodeDto[]): ForeverTalentNodeDto[] {
     if (parsed.success) kept.push(parsed.data);
     else dropped.push(node.nodeId);
   }
-  if (dropped.length > 0)
-    logger.warn(
-      `Dropped ${dropped.length} invalid talent node(s): ${dropped.join(', ')}`,
-    );
+  if (dropped.length > 0) onDropped?.(dropped);
   return kept;
 }
 
 /** Map a talent snapshot onto the `format:'forever'` DTO; grid when resolvable, else list. */
 export function snapshotToForeverTalents(
   snapshot: ForeverTalentSnapshotInput,
+  onDropped?: (nodeIds: number[]) => void,
 ): ForeverTalentsDto {
   const slots = pickSlots(snapshot.nodes);
   const nodes = keepValidNodes(
@@ -164,6 +165,7 @@ export function snapshotToForeverTalents(
       ...copyNode(n),
       ...(slots ? slots[i] : {}),
     })),
+    onDropped,
   );
   const trees = slots ? treeSpend(nodes) : [];
   const dto: ForeverTalentsDto = {

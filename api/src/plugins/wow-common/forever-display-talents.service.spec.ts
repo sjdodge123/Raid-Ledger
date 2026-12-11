@@ -187,6 +187,32 @@ describe('ForeverDisplayTalentsService origin sanity check (Druid ruling)', () =
   });
 });
 
+describe('ForeverDisplayTalentsService dropped talent nodes (ROK-2551 review)', () => {
+  const db = {} as PostgresJsDatabase<typeof schema>;
+  let warn: jest.SpyInstance;
+
+  beforeEach(() => {
+    loadMock.mockReset();
+    warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => warn.mockRestore());
+
+  it('warns once per character with the count and ids, not on every view', async () => {
+    const service = new ForeverDisplayTalentsService(db);
+    loadMock.mockResolvedValue(
+      snapshot([
+        { nodeId: 1, rank: 1 },
+        { nodeId: 2, rank: -1 },
+      ]),
+    );
+    await service.resolve(row());
+    await service.resolve(row());
+    expect(warn.mock.calls).toEqual([
+      ['Dropped 1 invalid talent node(s) for character char-1: 2'],
+    ]);
+  });
+});
+
 describe('ForeverDisplayTalentsService Blizzard talents (ROK-2110)', () => {
   const db = {} as PostgresJsDatabase<typeof schema>;
   let service: ForeverDisplayTalentsService;

@@ -3,7 +3,6 @@
  * Grid rule: LedgerLink TalentGrid.lua (PR #25) — gap > 2000 splits sub-trees,
  * col = round((posX − cluster min) / 600), row = round((posY − 2130) / 600).
  */
-import { Logger } from '@nestjs/common';
 import {
   snapshotToForeverTalents,
   type ForeverTalentNodeInput,
@@ -288,28 +287,48 @@ describe('snapshotToForeverTalents — grid sanity bails', () => {
 describe('snapshotToForeverTalents — one invalid node (ROK-2551 backlog)', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  /** The kept node ids, or 'threw' when the whole parse failed. */
-  function keptIds(snapshot: ForeverTalentSnapshotInput): number[] | 'threw' {
-    try {
-      return snapshotToForeverTalents(snapshot).nodes.map((n) => n.nodeId);
-    } catch {
-      return 'threw';
-    }
-  }
+  it('keeps an over-long name truncated to 64 chars, so its rank still counts in spent', () => {
+    const onDropped = jest.fn();
+    const dto = snapshotToForeverTalents(
+      {
+        capturedAt: CAPTURED_AT,
+        nodes: [
+          { nodeId: 1, rank: 3, name: 'x'.repeat(65), tree: 0, row: 0, col: 0 },
+          { nodeId: 2, rank: 2, tree: 0, row: 0, col: 1 },
+          { nodeId: 3, rank: 1, tree: 1, row: 0, col: 0 },
+        ],
+      },
+      onDropped,
+    );
+    expect({
+      ids: dto.nodes.map((n) => n.nodeId),
+      nameLength: dto.nodes[0]?.name?.length,
+      spent: dto.trees.map((t) => t.spent),
+      dropped: onDropped.mock.calls,
+    }).toEqual({
+      ids: [1, 2, 3],
+      nameLength: 64,
+      spent: [5, 1, 0],
+      dropped: [],
+    });
+  });
 
-  it('drops only the node whose name breaks the 64-char cap and warns once', () => {
-    const warn = jest
-      .spyOn(Logger.prototype, 'warn')
-      .mockImplementation(() => undefined);
+  it('drops only a structurally invalid node and reports its id once', () => {
+    const onDropped = jest.fn();
     const snapshot: ForeverTalentSnapshotInput = {
       capturedAt: CAPTURED_AT,
       nodes: [
         { nodeId: 1, rank: 2, name: 'Improved Heroic Strike' },
-        { nodeId: 2, rank: 1, name: 'x'.repeat(65) },
+        { nodeId: 2, rank: -1, name: 'Broken' },
         { nodeId: 3, rank: 0, name: 'Deflection' },
       ],
     };
-    expect(keptIds(snapshot)).toEqual([1, 3]);
-    expect(warn.mock.calls).toEqual([['Dropped 1 invalid talent node(s): 2']]);
+    const ids = snapshotToForeverTalents(snapshot, onDropped).nodes.map(
+      (n) => n.nodeId,
+    );
+    expect({ ids, dropped: onDropped.mock.calls }).toEqual({
+      ids: [1, 3],
+      dropped: [[[2]]],
+    });
   });
 });

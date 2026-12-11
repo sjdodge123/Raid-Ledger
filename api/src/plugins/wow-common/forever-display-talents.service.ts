@@ -31,6 +31,8 @@ export class ForeverDisplayTalentsService {
   private readonly logger = new Logger(ForeverDisplayTalentsService.name);
   /** Origin sets already warned about (one warning per set per process). */
   private readonly warnedOrigins = new Set<string>();
+  /** `characterId:nodeIds` drop sets already warned about (resolve runs per page view). */
+  private readonly warnedDrops = new Set<string>();
 
   constructor(
     @Inject(DrizzleAsyncProvider)
@@ -53,14 +55,29 @@ export class ForeverDisplayTalentsService {
     const nodes = toNodeInputs(talents?.nodes);
     if (nodes.length === 0) return undefined;
     this.warnOnOriginDeviation(row.id, nodes);
-    return snapshotToForeverTalents({
-      capturedAt: capturedAt.toISOString(),
-      ...(talents.configId !== undefined ? { configId: talents.configId } : {}),
-      ...(talents.importString !== undefined
-        ? { importString: talents.importString }
-        : {}),
-      nodes,
-    });
+    return snapshotToForeverTalents(
+      {
+        capturedAt: capturedAt.toISOString(),
+        ...(talents.configId !== undefined
+          ? { configId: talents.configId }
+          : {}),
+        ...(talents.importString !== undefined
+          ? { importString: talents.importString }
+          : {}),
+        nodes,
+      },
+      (dropped) => this.warnOnDroppedNodes(row.id, dropped),
+    );
+  }
+
+  /** One warning per character and drop set per process, not per page view. */
+  private warnOnDroppedNodes(characterId: string, nodeIds: number[]): void {
+    const key = `${characterId}:${nodeIds.join(',')}`;
+    if (this.warnedDrops.has(key)) return;
+    this.warnedDrops.add(key);
+    this.logger.warn(
+      `Dropped ${nodeIds.length} invalid talent node(s) for character ${characterId}: ${nodeIds.join(', ')}`,
+    );
   }
 
   /** Druid ruling: warn (never bail) when a class's origins deviate. */
