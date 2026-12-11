@@ -13,7 +13,7 @@ import { type JSX } from 'react';
 import type { LineupParticipantDto } from '@raid-ledger/contract';
 import { Modal } from '../ui/modal';
 import { AvatarWithFallback } from '../shared/AvatarWithFallback';
-import { toAvatarUser } from '../../lib/avatar';
+import { toAvatarUser, discordAvatarFields } from '../../lib/avatar';
 
 interface LineupParticipantsModalProps {
   isOpen: boolean;
@@ -59,6 +59,7 @@ function ParticipantRow({
           avatar: participant.avatar,
           discordId: participant.discordId,
           customAvatarUrl: participant.customAvatarUrl,
+          ...discordAvatarFields(participant),
         })}
         username={participant.displayName}
         sizeClassName="w-8 h-8"

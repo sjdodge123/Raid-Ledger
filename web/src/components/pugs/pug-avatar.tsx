@@ -4,6 +4,7 @@
  * generated avatar with consistent color from username hash.
  */
 import { useState } from 'react';
+import { resolveApiImageUrl } from '../../lib/api-image-url';
 
 interface PugAvatarProps {
     /** Discord username to derive initials and color from (null for anonymous invite slots) */
@@ -12,6 +13,8 @@ interface PugAvatarProps {
     discordUserId?: string | null | undefined;
     /** Discord avatar hash for CDN avatar URL */
     discordAvatarHash?: string | null | undefined;
+    /** Signed proxy path (ROK-2420); preferred over the id + hash CDN URL */
+    discordAvatarUrl?: string | null | undefined;
     /** Tailwind size class (default: 'h-10 w-10') */
     sizeClassName?: string;
 }
@@ -72,13 +75,14 @@ function InitialsAvatar({ username, sizeClassName }: { username: string; sizeCla
     );
 }
 
-export function PugAvatar({ username, discordUserId, discordAvatarHash, sizeClassName = 'h-10 w-10' }: PugAvatarProps) {
+export function PugAvatar({ username, discordUserId, discordAvatarHash, discordAvatarUrl, sizeClassName = 'h-10 w-10' }: PugAvatarProps) {
     const [imgError, setImgError] = useState(false);
-    const hasDiscordAvatar = discordUserId && discordAvatarHash && !imgError;
+    const cdnUrl = discordUserId && discordAvatarHash ? getDiscordAvatarUrl(discordUserId, discordAvatarHash) : null;
+    const src = resolveApiImageUrl(discordAvatarUrl) ?? cdnUrl;
 
-    if (hasDiscordAvatar) {
+    if (src && !imgError) {
         return (
-            <img src={getDiscordAvatarUrl(discordUserId, discordAvatarHash)} alt={username ?? 'Invite'}
+            <img src={src} alt={username ?? 'Invite'}
                 title={username ?? 'Awaiting player'} className={`${sizeClassName} rounded-full shrink-0 object-cover`}
                 onError={() => setImgError(true)} />
         );

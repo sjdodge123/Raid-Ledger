@@ -41,7 +41,7 @@ vi.mock('../../../../hooks/use-auth', () => ({
     useAuth: () => ({ user: mockUser() }),
 }));
 
-const { useSchedulingLadder } = await import('../use-scheduling-ladder');
+const { useSchedulingLadder, viewerAsVoter } = await import('../use-scheduling-ladder');
 
 const announceVote = vi.fn();
 const requestLock = vi.fn();
@@ -195,5 +195,17 @@ describe('useSchedulingLadder', () => {
         });
 
         expect(announceVote).toHaveBeenCalledWith(expect.any(String), expected);
+    });
+});
+
+describe('viewerAsVoter — the optimistic viewer voter (ROK-2420)', () => {
+    it('forwards discordAvatarUrl + discordLinked from the viewer\'s match member', () => {
+        const signed = { discordAvatarUrl: '/discord-avatars/u/99/3?sig=abc', discordLinked: true };
+        const members = buildPoll().match.members.map((m) => ({ ...m, ...signed }));
+        expect(viewerAsVoter(members, ME)).toMatchObject({ userId: ME, ...signed });
+    });
+
+    it('is undefined when the viewer is not a member', () => {
+        expect(viewerAsVoter(buildPoll().match.members, 12345)).toBeUndefined();
     });
 });

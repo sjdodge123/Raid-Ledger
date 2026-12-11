@@ -21,7 +21,7 @@ import type {
 import { Modal } from '../../ui/modal';
 import { Button } from '../../ui/button';
 import { AvatarWithFallback } from '../../shared/AvatarWithFallback';
-import { toAvatarUser } from '../../../lib/avatar';
+import { toAvatarUser, discordAvatarFields } from '../../../lib/avatar';
 import { useAuth } from '../../../hooks/use-auth';
 import { useLineupParticipants } from '../../../hooks/use-lineups';
 import { useRemovePollMember } from '../../../hooks/use-remove-poll-member';
@@ -141,7 +141,7 @@ function PickRow({
   onPick: (p: LineupParticipantDto) => void;
 }): JSX.Element {
   const { userId: id, avatar, discordId, customAvatarUrl } = p;
-  const user = toAvatarUser({ id, avatar, discordId, customAvatarUrl });
+  const user = toAvatarUser({ id, avatar, discordId, customAvatarUrl, ...discordAvatarFields(p) });
   return (
     <li className="flex items-center gap-3 px-2 py-2 rounded border border-edge bg-panel">
       <AvatarWithFallback user={user} username={p.displayName} sizeClassName="w-8 h-8" />

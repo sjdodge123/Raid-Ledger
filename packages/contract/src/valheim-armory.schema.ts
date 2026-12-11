@@ -43,6 +43,9 @@ export const ValheimCharacterOwnerSchema = z
     avatar: z.string().nullable().optional(),
     /** ROK-1836 follow-up (additive): needed with `avatar` to build the Discord CDN URL (`buildDiscordAvatarUrl`). */
     discordId: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
   })
   .strict();
 export type ValheimCharacterOwner = z.infer<typeof ValheimCharacterOwnerSchema>;

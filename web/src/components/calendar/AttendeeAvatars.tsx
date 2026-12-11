@@ -7,9 +7,12 @@ interface SignupPreview {
     username: string;
     avatar: string | null;
     /** Custom uploaded avatar URL (ROK-220) */
-    customAvatarUrl?: string | null;
+    customAvatarUrl?: string | null | undefined;
     /** Discord user ID for avatar URL resolution (ROK-222) */
-    discordId?: string | null;
+    discordId?: string | null | undefined;
+    /** Signed avatar proxy path + link flag (ROK-2420) */
+    discordAvatarUrl?: string | null | undefined;
+    discordLinked?: boolean | undefined;
     /** Optional characters for avatar resolution (ROK-194) */
     characters?: Array<{ gameId: number | string; name?: string; avatarUrl: string | null }> | undefined;
 }

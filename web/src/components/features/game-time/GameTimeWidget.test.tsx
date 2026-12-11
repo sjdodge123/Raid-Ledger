@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { GameTimeWidget } from './GameTimeWidget';
 import { stubGridLayout } from '../../../test/stub-grid-layout';
+import { API_BASE_URL } from '../../../lib/config';
 
 // jsdom has no layout; GameTimeGrid now refuses zero-sized measurements.
 stubGridLayout();
@@ -50,6 +51,8 @@ function renderWidget(props: {
         avatar: string | null;
         customAvatarUrl?: string | null;
         discordId?: string | null;
+        discordAvatarUrl?: string | null;
+        discordLinked?: boolean;
         characters?: Array<{ gameId: number | string; name?: string; avatarUrl: string | null }>;
     }>;
     attendeeCount?: number;
@@ -261,4 +264,21 @@ describe('GameTimeWidget — part 2', () => {
         expect(screen.getByTestId('cell-2-18')).toHaveClass('h-4');
     });
 
+});
+
+describe('GameTimeWidget — signed Discord avatar (ROK-2420)', () => {
+    it('the event card attendee stack draws the signed proxy URL for a member with no discordId', () => {
+        mockEditorData();
+        const proxy = '/discord-avatars/u/42/3?size=64&sig=abc';
+        renderWidget({
+            eventStart: '2026-02-09T19:00:00',
+            eventEnd: '2026-02-09T22:00:00',
+            eventTitle: 'Raid Night',
+            attendees: [{ id: 42, username: 'Astra', avatar: null, discordId: null, discordAvatarUrl: proxy, discordLinked: true }],
+            attendeeCount: 1,
+        });
+        fireEvent.click(screen.getByTestId('game-time-widget'));
+        const group = screen.getByTestId('member-avatar-group');
+        expect(group.querySelector('img')?.getAttribute('src') ?? null).toBe(`${API_BASE_URL}${proxy}`);
+    });
 });

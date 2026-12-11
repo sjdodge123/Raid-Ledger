@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PugCard } from './pug-card';
 import type { PugSlotResponseDto } from '@raid-ledger/contract';
+import { API_BASE_URL } from '../../lib/config';
 
 // ROK-1378: copy now goes through copyToClipboard, which only uses the async
 // Clipboard API in a secure context. jsdom defaults isSecureContext to
@@ -398,5 +399,13 @@ describe('PugCard — overflow menu on the shared primitive (ROK-2344)', () => {
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
         await waitFor(() => expect(trigger).toHaveFocus());
         expect(parentClick).not.toHaveBeenCalled();
+    });
+});
+
+describe('PugCard — signed Discord avatar (ROK-2420)', () => {
+    it('forwards discordAvatarUrl to the avatar', () => {
+        const PROXY = '/discord-avatars/pug/p1/abc?size=64&sig=x';
+        render(<PugCard pug={createMockPug({ discordAvatarUrl: PROXY })} />);
+        expect(screen.getByRole('img', { name: 'testplayer' })).toHaveAttribute('src', `${API_BASE_URL}${PROXY}`);
     });
 });

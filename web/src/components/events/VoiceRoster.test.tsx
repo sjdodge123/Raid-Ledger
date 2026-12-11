@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ServerGuestRoster, VoiceRoster } from './VoiceRoster';
 import type { AdHocParticipantDto } from '@raid-ledger/contract';
+import { API_BASE_URL } from '../../lib/config';
 
 function createParticipant(
   overrides: Partial<AdHocParticipantDto> = {},
@@ -327,5 +328,23 @@ describe('ServerGuestRoster — Steam-only participant (ROK-1800, ROK-1821)', ()
     expect(screen.queryByText('R'), 'initial fallback without a Discord id').not.toBeNull();
     expect(container.querySelector('img'), 'no avatar img without a Discord id').toBeNull();
     expect(container.innerHTML, 'no Discord CDN url for a null id').not.toContain('cdn.discordapp.com');
+  });
+});
+
+describe('VoiceRoster — signed Discord avatar (ROK-2420)', () => {
+  const PROXY = '/discord-avatars/u/1/abc?size=32&sig=x';
+
+  it('renders the signed proxy path when the participant carries discordAvatarUrl', () => {
+    const { container } = render(
+      <VoiceRoster participants={[createParticipant({ discordAvatarUrl: PROXY, discordAvatarHash: null })]} />,
+    );
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(`${API_BASE_URL}${PROXY}`);
+  });
+
+  it('prefers the proxy path over the id + hash CDN URL', () => {
+    const { container } = render(
+      <VoiceRoster participants={[createParticipant({ discordAvatarUrl: PROXY, discordAvatarHash: 'h1' })]} />,
+    );
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(`${API_BASE_URL}${PROXY}`);
   });
 });

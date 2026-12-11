@@ -22,6 +22,7 @@ import {
     type RemoveMemberOutcome,
 } from '../../../../test/mocks/poll-member-handlers';
 import { toast } from '../../../../lib/toast';
+import { API_BASE_URL } from '../../../../lib/config';
 import { SchedulingRemoveMemberAction } from '../SchedulingRemoveMemberAction';
 
 vi.mock('../../../../lib/toast', () => ({
@@ -160,5 +161,20 @@ describe('SchedulingRemoveMemberAction (ROK-2020)', () => {
         expect(toast.success).not.toHaveBeenCalled();
         await waitFor(() => expect(cachedIds(qc)).toEqual([10, 2, 3]));
         expect(await screen.findByTestId('remove-poll-member-2')).toBeInTheDocument();
+    });
+});
+
+describe('SchedulingRemoveMemberAction — signed Discord avatar (ROK-2420)', () => {
+    it('a picker row draws the signed proxy URL', async () => {
+        const proxy = '/discord-avatars/u/2/3?size=64&sig=abc';
+        viewer = { id: 10, role: 'member' };
+        server.use(pollParticipantsHandler(
+            [createMockPollParticipant({ userId: 2, displayName: 'Bob', discordAvatarUrl: proxy, discordLinked: true })],
+            [],
+        ));
+        renderAction();
+        await userEvent.click(screen.getByRole('button', { name: 'Remove Participant' }));
+        const list = await screen.findByTestId('remove-poll-member-list');
+        expect(list.querySelector(`img[src="${API_BASE_URL}${proxy}"]`), `no <img> with the signed proxy src ${API_BASE_URL}${proxy}`).not.toBeNull();
     });
 });

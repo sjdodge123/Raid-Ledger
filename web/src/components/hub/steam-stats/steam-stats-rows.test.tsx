@@ -37,3 +37,11 @@ describe('SteamMemberRows — member avatar (ROK-2069)', () => {
         expect(screen.getByTestId('steam-race-row').textContent).toBe('RRuth5 / 6');
     });
 });
+
+describe('SteamMemberRows — signed Discord avatar (ROK-2420)', () => {
+    it('draws the signed proxy URL for a member with no discordId or hash', () => {
+        const proxy = '/discord-avatars/u/7/3?size=64&sig=abc';
+        renderRow(steamMember(7, { avatar: null, customAvatarUrl: null, discordAvatarUrl: proxy, discordLinked: true }));
+        expect(avatarSrc()).toBe(`${API_BASE_URL}${proxy}`);
+    });
+});

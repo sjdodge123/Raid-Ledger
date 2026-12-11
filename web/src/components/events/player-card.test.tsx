@@ -8,6 +8,7 @@ import { at } from '../../test/defined';
 import { renderWithProviders } from '../../test/render-helpers';
 import { activateWowPlugin } from '../../test/activate-wow-plugin';
 import { usePluginStore } from '../../stores/plugin-store';
+import { API_BASE_URL } from '../../lib/config';
 
 // ROK-2407: ids 3 (retail WoW) and 9 (BG3) feed the class-icon slot's "is this a WoW game" check.
 vi.mock('../../hooks/use-game-registry', () => ({
@@ -405,5 +406,13 @@ describe('PlayerCard — class icon only for a WoW game (ROK-2407)', () => {
     it('a character with no gameId shows no icon', () => {
         const { container } = renderWithProviders(<PlayerCard player={createMockPlayer({ character: paladin })} />);
         expect(container.querySelector('img[src$="classicon_paladin.jpg"]'), 'missing game renders nothing').toBeNull();
+    });
+});
+
+describe('PlayerCard — signed Discord avatar (ROK-2420)', () => {
+    it('draws the signed proxy URL for a player with no Discord avatar hash', () => {
+        const proxy = '/discord-avatars/u/10/3?size=64&sig=abc';
+        const { container } = renderCard({ player: createMockPlayer({ avatar: null, discordAvatarUrl: proxy, discordLinked: true }) });
+        expect(container.querySelector(`img[src="${API_BASE_URL}${proxy}"]`), `no <img> with the signed proxy src ${API_BASE_URL}${proxy}`).not.toBeNull();
     });
 });

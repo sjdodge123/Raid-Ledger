@@ -153,6 +153,9 @@ export const MatchDetailResponseSchema = LineupMatchSchema.extend({
             displayName: z.string(),
             avatar: z.string().nullable(),
             discordId: z.string().nullable(),
+            // ROK-2420 S2: the proxy fields readers prefer. discordId stays required here: it relaxes in S3b (Lead option b).
+            discordAvatarUrl: z.string().nullable().optional(),
+            discordLinked: z.boolean().optional(),
             customAvatarUrl: z.string().nullable(),
             /**
              * Per-(match, member) scheduling submission timestamp
@@ -187,6 +190,9 @@ export const SchedulePollResponseSchema = z.object({
                     displayName: z.string(),
                     avatar: z.string().nullable(),
                     discordId: z.string().nullable(),
+                    // ROK-2420 S2: the proxy fields readers prefer. discordId stays required here: it relaxes in S3b (Lead option b).
+                    discordAvatarUrl: z.string().nullable().optional(),
+                    discordLinked: z.boolean().optional(),
                     customAvatarUrl: z.string().nullable(),
                 }),
             ),

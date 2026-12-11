@@ -6,7 +6,7 @@ import { useOwnerFor } from '../../../components/hub/character-owner-name.helper
 import { STRETCHED_ACTION_CLASS } from '../../../components/ui/stretched-action';
 import { StatusChip } from '../../../components/ui/status-chip';
 import { AvatarWithFallback } from '../../../components/shared/AvatarWithFallback';
-import { buildDiscordAvatarUrl } from '../../../lib/avatar';
+import { discordAvatarFor } from '../../../lib/avatar';
 import { ownerChip, updatedAgo } from '../lib/valheim-owner.helpers';
 import { valheimCharacterHref } from '../lib/valheim-routes';
 
@@ -23,7 +23,7 @@ function Owner({ character }: { character: ValheimCharacterSummary }) {
     return (
         <span className="inline-flex items-center gap-1.5 text-secondary">
             <AvatarWithFallback
-                avatarUrl={buildDiscordAvatarUrl(owner.discordId, owner.avatar)}
+                avatarUrl={discordAvatarFor(owner)}
                 username={owner.username}
                 sizeClassName="h-5 w-5"
                 alt=""

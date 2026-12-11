@@ -28,6 +28,9 @@ export const AdHocParticipantSchema = z.object({
      * (`userId` set — that id is already public to members), else omitted.
      */
     discordUserId: z.string().nullable().optional(),
+    // ROK-2420 S2: the proxy fields readers prefer; legacy Discord fields above are optional (relaxing).
+    discordAvatarUrl: z.string().nullable().optional(),
+    discordLinked: z.boolean().optional(),
     /**
      * True when the row carries a Discord identity (ROK-2323). Sent to every
      * viewer so the web can tell a voice row from a server row without the
@@ -57,7 +60,7 @@ export const AdHocParticipantSchema = z.object({
      * server player is sent as `Server player` (ROK-2323).
      */
     discordUsername: z.string(),
-    discordAvatarHash: z.string().nullable(),
+    discordAvatarHash: z.string().nullable().optional(),
     joinedAt: z.string().datetime(),
     leftAt: z.string().datetime().nullable(),
     totalDurationSeconds: z.number().nullable(),
