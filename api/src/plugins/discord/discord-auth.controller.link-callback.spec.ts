@@ -31,7 +31,7 @@ import { LinkNonceService } from '../../auth/link-nonce.service';
 const SECRET = 'test-secret';
 const CLIENT_URL = 'https://raid.test';
 const STATE_COOKIE = 'rl_link_state_discord';
-const EXPIRED_LANDING = `${CLIENT_URL}/profile/integrations?linked=error&message=${encodeURIComponent('Link request expired. Please try again.')}`;
+const EXPIRED_LANDING = `${CLIENT_URL}/profile/integrations?linked=error&code=link_expired`;
 const sha256 = (v: string) =>
   crypto.createHash('sha256').update(v).digest('hex');
 
