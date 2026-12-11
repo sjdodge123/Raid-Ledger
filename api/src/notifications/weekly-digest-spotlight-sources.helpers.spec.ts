@@ -234,6 +234,21 @@ describe('buildDuoCandidate', () => {
     });
   });
 
+  // The early stop breaks only BELOW the bar: a pair at exactly 120 min
+  // still qualifies.
+  it('still finds a pair exactly at the 120-minute bar', () => {
+    const c = buildDuoCandidate([
+      session(1, 1, 0, 300),
+      session(1, 2, 0, 300),
+      session(2, 3, 0, 60),
+      session(2, 4, 0, 60),
+      session(3, 3, 0, 60),
+      session(3, 4, 0, 60),
+    ]);
+    expect(c?.members.map((m) => m.userId)).toEqual([3, 4]);
+    expect(c?.minutesTogether).toBe(120);
+  });
+
   it('returns the top pair when no pair clears the bars', () => {
     const c = buildDuoCandidate([session(1, 1, 0, 300), session(1, 2, 0, 300)]);
     expect(c?.members.map((m) => m.userId)).toEqual([1, 2]);

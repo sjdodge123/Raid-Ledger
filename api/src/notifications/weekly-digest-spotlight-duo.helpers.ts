@@ -22,6 +22,7 @@ import { GUILD_MEMBER_SEEN } from './weekly-digest-milestones-sql.helpers';
 import { SHOWS_ACTIVITY_SQL } from './weekly-digest-recap.helpers';
 import {
   isSpotlightEligible,
+  SPOTLIGHT_BARS,
   type DuoCandidate,
   type SpotlightMember,
 } from './weekly-digest-spotlight.helpers';
@@ -147,7 +148,13 @@ export function buildDuoCandidate(
   const ranked = rankPairs(
     aggregateCoPlay(groupSessionsByEvent(rows), new Map()),
   );
+  const bar = SPOTLIGHT_BARS.duo;
   for (const pair of ranked) {
+    // Ranked by minutes desc: the first pair under the bar ends the scan.
+    if (pair.totalMinutes < bar.minMinutes) break;
+    // sessionCount ≥ shared-event count, so it rules a pair out cheaply
+    // before `toCandidate` rescans the rows.
+    if (pair.sessionCount < bar.minEvents) continue;
     const candidate = toCandidate(rows, pair);
     if (isSpotlightEligible(candidate)) return candidate;
   }
