@@ -139,6 +139,35 @@ function countsFromArray([
   };
 }
 
+/** Child tables wiped (in one TRUNCATE) before their parents. */
+const CHILD_TABLES = [
+  'community_lineup_votes',
+  'community_lineup_entries',
+  'community_lineup_invitees',
+  'community_lineup_matches',
+  'community_lineup_match_members',
+  'community_lineup_tiebreakers',
+  'community_lineup_tiebreaker_bracket_matchups',
+  'community_lineup_tiebreaker_bracket_votes',
+  'community_lineup_tiebreaker_vetoes',
+  'lineup_ai_suggestions',
+  'event_signups',
+  'roster_assignments',
+  'event_voice_sessions',
+  'event_reminders_sent',
+  'post_event_reminders_sent',
+  'pug_slots',
+  'ad_hoc_participants',
+  'discord_event_messages',
+  'availability',
+  'event_plans',
+  'wow_classic_quest_progress',
+  'notification_dedup',
+  'notifications',
+  'activity_log',
+  'event_planning_posts',
+] as const;
+
 /**
  * Wipe child tables that reference events / lineups / characters /
  * users. Listed explicitly (rather than relying solely on the parent
@@ -166,38 +195,16 @@ function countsFromArray([
  *
  * `event_planning_posts` likewise: its `subject_id` (an event / poll / lineup
  * id) has no FK, so a kept row made a rerun's reused event or poll id look
- * already posted and the bot never posted it (ROK-2454).
+ * already posted and the bot never posted it (ROK-2454). Only the rows go:
+ * the Discord threads those posts opened in the test guild's event-planning
+ * forum are NOT locked or deleted, so they accumulate there.
  */
 async function wipeChildren(db: Db): Promise<void> {
-  await db.execute(sql`
-    TRUNCATE TABLE
-      community_lineup_votes,
-      community_lineup_entries,
-      community_lineup_invitees,
-      community_lineup_matches,
-      community_lineup_match_members,
-      community_lineup_tiebreakers,
-      community_lineup_tiebreaker_bracket_matchups,
-      community_lineup_tiebreaker_bracket_votes,
-      community_lineup_tiebreaker_vetoes,
-      lineup_ai_suggestions,
-      event_signups,
-      roster_assignments,
-      event_voice_sessions,
-      event_reminders_sent,
-      post_event_reminders_sent,
-      pug_slots,
-      ad_hoc_participants,
-      discord_event_messages,
-      availability,
-      event_plans,
-      wow_classic_quest_progress,
-      notification_dedup,
-      notifications,
-      activity_log,
-      event_planning_posts
-    RESTART IDENTITY CASCADE
-  `);
+  const tables = sql.join(
+    CHILD_TABLES.map((t) => sql.identifier(t)),
+    sql`, `,
+  );
+  await db.execute(sql`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
 }
 
 /** Wipe parent tables (events, characters, community_lineups). */
