@@ -19,7 +19,6 @@ export interface SchedulingPendingVotersProps {
 }
 
 /** The avatar-group shape of a poll member (forwards the signed-avatar fields, ROK-2420). */
-const toAvatarMember = (m: SchedulingPollMember) => toAvatarGroupMember(m);
 
 /** Outstanding-voter panel — see file-level docstring. */
 export function SchedulingPendingVoters(
@@ -37,7 +36,7 @@ export function SchedulingPendingVoters(
       className="flex items-center gap-2 rounded-lg border border-edge bg-panel/40 px-3 py-2"
     >
       <div aria-hidden={namesInCopy ? true : undefined}>
-        <MemberAvatarGroup members={pending.map(toAvatarMember)} max={5} />
+        <MemberAvatarGroup members={pending.map((m) => toAvatarGroupMember(m))} max={5} />
       </div>
       <span
         data-testid="scheduling-pending-voters-summary"
