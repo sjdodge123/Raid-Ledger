@@ -14,9 +14,12 @@ function http(...answers: Array<Response | Error>): {
   request: jest.Mock;
 } {
   const request = jest.fn();
+  // Reject anything that is not a Response: a host-realm DOMException fails
+  // `instanceof Error` inside the jest sandbox, so branching on Error would
+  // RESOLVE the timeout below as if it were a Response (ROK-2420 fix round 3).
   for (const a of answers) {
-    if (a instanceof Error) request.mockRejectedValueOnce(a);
-    else request.mockResolvedValueOnce(a);
+    if (a instanceof Response) request.mockResolvedValueOnce(a);
+    else request.mockRejectedValueOnce(a);
   }
   return { stub: { request }, request };
 }
@@ -86,6 +89,17 @@ describe('fetchDiscordAvatar (ROK-2420 D1)', () => {
       'The operation timed out.',
       'TimeoutError',
     );
+    // Same shape the integration spec rejects with: a host-realm DOMException
+    // that fails `instanceof Error` here, exactly as it does through the app.
+    const { stub, request } = http(timeout, png());
+    expect(await fetchDiscordAvatar(stub, URL_OK)).toEqual({ kind: 'failed' });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a plain Error named TimeoutError either', async () => {
+    const timeout = Object.assign(new Error('timed out'), {
+      name: 'TimeoutError',
+    });
     const { stub, request } = http(timeout, png());
     expect(await fetchDiscordAvatar(stub, URL_OK)).toEqual({ kind: 'failed' });
     expect(request).toHaveBeenCalledTimes(1);
