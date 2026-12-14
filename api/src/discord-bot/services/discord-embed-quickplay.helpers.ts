@@ -38,16 +38,17 @@ import {
 } from './discord-embed-event-chrome.helpers';
 import { JOIN_POST_LOGIN_PATH } from '../join-post/join-post.constants';
 import { absoluteEmbedImageUrl } from './embed-thumbnail.helpers';
+import { ENDED_MARK, LIVE_MARK, MARK_SEP } from '../embeds/embed-live-marks';
+import { clockRangeBetween } from '../utils/clock-range';
 import type {
   EmbedContext,
   EmbedEventData,
   EmbedResult,
 } from './discord-embed.factory';
 
-const OPEN = '▸'; // ▸
-const SQUARE = '■'; // ■
-const SEP = '·'; // ·
-const EN_DASH = '–'; // –
+const OPEN = LIVE_MARK;
+const SQUARE = ENDED_MARK;
+const SEP = MARK_SEP;
 /** ROK-1888 OQ4 (operator copy ruling 2026-10-21): the masked join link, then the benefit. */
 export const JOIN_HINT_BENEFIT =
   'to get event reminders and track your sessions';
@@ -86,31 +87,9 @@ function resolveClientUrl(context: EmbedContext): string | undefined {
   return context.clientUrl || process.env.CLIENT_URL;
 }
 
-/**
- * A wall-clock time in the community's timezone, e.g. `6:00 PM`.
- *
- * Plain text on purpose: Discord does NOT render `<t:…>` markdown inside an
- * embed FOOTER (it does in a description), so a footer built from timestamp
- * tokens ships the literal `<t:1788372000:t>` to every reader. The start time
- * still gets native, per-reader localisation — via `setTimestamp`, which
- * Discord renders after the footer text.
- */
-function clockTime(iso: string, timezone?: string | null): string {
-  return new Date(iso).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    ...(timezone ? { timeZone: timezone } : {}),
-  });
-}
-
-/** `6:00–8:45 PM` — the shared meridiem is written once. */
+/** `6:00–8:45 PM` for the session window. */
 function clockRange(event: EmbedEventData, timezone?: string | null): string {
-  const start = clockTime(event.startTime, timezone);
-  const end = clockTime(event.endTime, timezone);
-  const [startClock, startMeridiem] = start.split(' ');
-  const trimmed = end.endsWith(` ${startMeridiem}`) ? startClock : start;
-  return `${trimmed}${EN_DASH}${end}`;
+  return clockRangeBetween(event.startTime, event.endTime, timezone);
 }
 
 /**

@@ -26,6 +26,7 @@ function stream(id: string, login: string) {
     user_id: id,
     user_login: login,
     user_name: login.toUpperCase(),
+    game_id: '1',
     game_name: 'Game',
     title: 'Title',
     type: 'live',

@@ -39,6 +39,8 @@ export interface TwitchWentLive {
   startedAt: string;
   title: string;
   gameName: string;
+  /** ROK-2462: the Twitch category id (a library game's cover is matched on it). */
+  gameId?: string;
 }
 
 /** Emit went-live; answers after the announcer has finished (`emitAsync`). */
@@ -47,4 +49,20 @@ export function emitTwitchWentLive(
   live: TwitchWentLive,
 ): Promise<{ emitted: true }> {
   return api.post<{ emitted: true }>("/admin/test/twitch/went-live", live);
+}
+
+/** `POST /admin/test/twitch/went-offline` body (ROK-2462). */
+export type TwitchWentOffline = Pick<
+  TwitchWentLive,
+  "userId" | "twitchUserId" | "login" | "displayName" | "streamId" | "startedAt"
+>;
+
+/** Emit went-offline; answers after the go-live card was edited to ENDED. */
+export function emitTwitchWentOffline(
+  api: ApiClient,
+  live: TwitchWentLive,
+): Promise<{ emitted: true }> {
+  const { userId, twitchUserId, login, displayName, streamId, startedAt } = live;
+  const body: TwitchWentOffline = { userId, twitchUserId, login, displayName, streamId, startedAt };
+  return api.post<{ emitted: true }>("/admin/test/twitch/went-offline", body);
 }

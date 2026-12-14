@@ -15,6 +15,7 @@ function stream(userId: string, login: string): HelixStream {
     user_id: userId,
     user_login: login,
     user_name: login.toUpperCase(),
+    game_id: '512710',
     game_name: 'Valheim',
     title: 'Raid night',
     type: 'live',
