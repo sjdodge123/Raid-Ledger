@@ -22,6 +22,8 @@ export interface IngameTextRow {
   motd: string | null;
   motdUpdatedAt: string | null;
   motdEditor: string | null;
+  /** ROK-2458 — `ingame_motd_composed`: the composer wrote the MOTD. */
+  motdComposed: boolean;
   info: string | null;
   infoUpdatedAt: string | null;
   infoEditor: string | null;
@@ -46,7 +48,9 @@ export type IngameTextPlan =
 export interface IngameTextPatch {
   ingameMotd?: string | null;
   ingameMotdUpdatedAt?: Date;
-  ingameMotdUpdatedBy?: number;
+  /** null = written by the ROK-2458 events composer (no person). */
+  ingameMotdUpdatedBy?: number | null;
+  ingameMotdComposed?: boolean;
   ingameInfo?: string | null;
   ingameInfoUpdatedAt?: Date;
   ingameInfoUpdatedBy?: number;
@@ -78,9 +82,12 @@ export function toIngameTextDto(
   row: IngameTextRow | null,
   canEdit: boolean,
 ): GuildIngameText {
+  const motd = row
+    ? toField(row.motd, row.motdUpdatedAt, row.motdEditor)
+    : null;
   return {
     guildId,
-    motd: row ? toField(row.motd, row.motdUpdatedAt, row.motdEditor) : null,
+    motd: motd && row?.motdComposed ? { ...motd, composed: true } : motd,
     info: row ? toField(row.info, row.infoUpdatedAt, row.infoEditor) : null,
     viewer: { canEdit },
   };
@@ -135,6 +142,7 @@ export function buildIngameTextPatch(
     patch.ingameMotd = changes.motd;
     patch.ingameMotdUpdatedAt = now;
     patch.ingameMotdUpdatedBy = actorId;
+    patch.ingameMotdComposed = false;
   }
   if (changes.info !== undefined) {
     patch.ingameInfo = changes.info;

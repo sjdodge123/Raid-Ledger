@@ -22,6 +22,7 @@ const row = (over: Partial<IngameTextRow> = {}): IngameTextRow => ({
   motd: null,
   motdUpdatedAt: null,
   motdEditor: null,
+  motdComposed: false,
   info: null,
   infoUpdatedAt: null,
   infoEditor: null,
@@ -87,6 +88,35 @@ describe('toIngameTextDto', () => {
       false,
     );
     expect(dto.info).toBeNull();
+  });
+
+  it('ROK-2458: emits composed: true on motd only when the column is true', () => {
+    const composed = toIngameTextDto(
+      7,
+      row({ motd: 'Raids need you!', motdUpdatedAt: T1, motdComposed: true }),
+      false,
+    );
+    expect(composed.motd).toEqual({
+      text: 'Raids need you!',
+      updatedAt: T1,
+      updatedBy: null,
+      composed: true,
+    });
+    const manual = toIngameTextDto(
+      7,
+      row({ motd: 'Raid tonight', motdUpdatedAt: T1, motdEditor: 'Thrall' }),
+      false,
+    );
+    expect(manual.motd).not.toHaveProperty('composed');
+  });
+
+  it('ROK-2458: a composed flag on a cleared MOTD still reads as null', () => {
+    const dto = toIngameTextDto(
+      7,
+      row({ motd: null, motdUpdatedAt: T1, motdComposed: true }),
+      false,
+    );
+    expect(dto.motd).toBeNull();
   });
 });
 
@@ -198,6 +228,21 @@ describe('buildIngameTextPatch', () => {
       ingameInfoUpdatedAt: now,
       ingameInfoUpdatedBy: 3,
     });
+  });
+
+  it('ROK-2458: a manual MOTD change clears the composed flag', () => {
+    expect(buildIngameTextPatch({ motd: 'Raid at 9' }, 3, now)).toEqual({
+      ingameMotd: 'Raid at 9',
+      ingameMotdUpdatedAt: now,
+      ingameMotdUpdatedBy: 3,
+      ingameMotdComposed: false,
+    });
+  });
+
+  it('ROK-2458: an Info-only change leaves the composed flag untouched', () => {
+    expect(
+      buildIngameTextPatch({ info: 'Be nice.' }, 3, now),
+    ).not.toHaveProperty('ingameMotdComposed');
   });
 });
 
