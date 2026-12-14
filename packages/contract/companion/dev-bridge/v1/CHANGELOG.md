@@ -7,6 +7,16 @@ the safety net and needs an explicit operator ruling. Anything else is
 breaking and gets a new `vN/` folder; rl-companion accepts the current and
 previous version during the transition.
 
+## v1 — 2026-12-14 (optional `LedgerLinkDB.dev.motdSetTest` written down — ROK-2459, additive, docs only)
+
+No schema, allowlist or fixture changed.
+
+- `LedgerLinkDB.dev` may hold `motdSetTest`, the latest `/rl dev motdtest`
+  outcome (a plain Lua table; verdict, counters and lengths only, never the
+  MOTD text or any name or GUID). Read it from `sv-raw`; nothing parses it.
+- Probes are unchanged and stay read-only: the test runs only from the
+  operator's own button click inside LedgerLink.
+
 ## v1 — 2026-11-15 (settled probe-queue behaviour written down — docs only, no wire change)
 
 Documents behaviour the companion and LedgerLink already settled; no schema,

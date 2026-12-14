@@ -406,6 +406,22 @@ Each value is ONE JSON string that validates against `$defs/ledgerlink-snapshot`
 (input mode — the companion receives it). `/rl dev off` (and the default)
 leaves no `dev` key at all (so no `probes` either). At most 10 characters are held.
 
+**Dev test results (`motdSetTest`) — ROK-2459, additive.** `LedgerLinkDB.dev`
+may also hold `motdSetTest`: ONE plain Lua table (not a JSON string), the
+latest `/rl dev motdtest` run, written only when the operator clicks that
+test's button: `{ v = 1, at = <unix s>, build = "<version>.<build>", verdict =
+"allowed"|"blocked"|"skipped"|"pending", reason?, setter, modernPresent,
+legacyPresent, canEdit, restrictions = { <names> }, textLength, ok, error?,
+blockedBefore, blockedAfter, blockedLater, setterBlocked, otherBlocked,
+motdEvent, readBackMatches, readBackBlocked?, settleSeconds, settledAt,
+noTimer? }`. It answers one question (may addon code call
+`C_GuildInfo.SetMOTD` from a button click) by re-saving the text the game
+already has. It never holds the MOTD text, a name, realm, guild name or GUID
+(the text's length only; `error` has the MOTD and GUID-shaped text removed and
+is cut to 256 bytes). No endpoint parses it and no schema `$defs` covers it:
+an agent reads it from `sv-raw` (`GET /dev/v1/ledgerlink/sv`). `/rl dev off`
+removes it with the rest of `dev`. It is not a probe: probes stay read-only.
+
 **Privacy (D3/D4).** The snapshot itself carries no name, realm, guild or
 GUID: `character` is `{ class, level, faction, inGuild }` only, and
 name-bearing calls (`UnitGUID`, `GetUnitName`, `UnitFullName`, `UnitName`,
