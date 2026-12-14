@@ -120,4 +120,15 @@ describe('GuildMotdEventsListener', () => {
     await flush();
     expect(recompose).not.toHaveBeenCalled();
   });
+
+  it('onModuleDestroy clears every pending timer: nothing fires afterwards', async () => {
+    await listener.onUpdated();
+    listener.schedule(9);
+    expect(jest.getTimerCount()).toBe(3);
+    listener.onModuleDestroy();
+    expect(jest.getTimerCount()).toBe(0);
+    jest.advanceTimersByTime(MOTD_RECOMPOSE_MAX_WAIT_MS);
+    await flush();
+    expect(recompose).not.toHaveBeenCalled();
+  });
 });
