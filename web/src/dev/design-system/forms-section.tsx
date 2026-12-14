@@ -137,6 +137,12 @@ function SelectTextareaStates(): JSX.Element {
                     <Textarea rows={3} showCount maxLength={200} defaultValue="Running late — 15 minutes." />
                 </Field>
             </StateFrame>
+            <StateFrame label="Textarea — locked" note="locked: read-only text written elsewhere; dashed border, no fill, no resize handle, grows to fit (ROK-2458).">
+                <Field label="Message of the Day" hint="Written from your events." className="w-full">
+                    <Textarea rows={2} locked showCount maxLength={255}
+                        value="Raids need you! Open spots this week (times EST): Tue 8pm Molten Core (tank, healer), Sat 7pm Karazhan (any role)." />
+                </Field>
+            </StateFrame>
         </>
     );
 }
