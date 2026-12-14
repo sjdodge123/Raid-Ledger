@@ -1,0 +1,25 @@
+{
+  "inboxVersion": 1,
+  "guilds": [
+    {
+      "hubGuildId": 5,
+      "region": "us",
+      "guildName": "Lantern Wardens 5",
+      "guildNameKey": "lantern wardens 5",
+      "realm": null,
+      "motd": "Raid night Thursday at 8. Bring flasks. (5)",
+      "motdSha256": "76f1d6769aa78e76749906175b67f1795e35a78a88a953767001d919d15bcf7a",
+      "hubUpdatedAt": "2026-12-01T18:30:00.000Z"
+    },
+    {
+      "hubGuildId": 3,
+      "region": "us",
+      "guildName": "Lantern Wardens 3",
+      "guildNameKey": "lantern wardens 3",
+      "realm": null,
+      "motd": "Raid night Thursday at 8. Bring flasks. (3)",
+      "motdSha256": "be7476c8ce1077287c6c0dd33d4510119bad31b39c07853c7bb0550666c875a5",
+      "hubUpdatedAt": "2026-12-01T18:30:00.000Z"
+    }
+  ]
+}

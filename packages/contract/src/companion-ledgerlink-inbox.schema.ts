@@ -52,7 +52,7 @@ export const LedgerlinkInboxEntrySchema = z
             .max(WOW_GUILD_MOTD_MAX)
             .refine((text) => !hasIngameControlChars(text), { message: 'motd holds a control character' }),
         motdSha256: z.string().regex(/^[0-9a-f]{64}$/, 'motdSha256 must be 64 lower-case hex characters'),
-        hubUpdatedAt: z.iso.datetime(),
+        hubUpdatedAt: z.iso.datetime({ precision: 3 }),
     })
     .strict()
     .superRefine((entry, ctx) => {

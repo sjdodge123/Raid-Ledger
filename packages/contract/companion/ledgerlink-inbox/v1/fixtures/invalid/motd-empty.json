@@ -1,0 +1,15 @@
+{
+  "inboxVersion": 1,
+  "guilds": [
+    {
+      "hubGuildId": 7,
+      "region": "us",
+      "guildName": "Lantern Wardens 7",
+      "guildNameKey": "lantern wardens 7",
+      "realm": null,
+      "motd": "",
+      "motdSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hubUpdatedAt": "2026-12-01T18:30:00.000Z"
+    }
+  ]
+}

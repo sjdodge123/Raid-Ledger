@@ -1,0 +1,1 @@
+RaidLedgerInbox = [=[{"inboxVersion":1,"guilds":[{"hubGuildId":7,"region":"us","guildName":"Lantern Wardens 7","guildNameKey":"lantern wardens 7","realm":null,"motd":"Raid night Thursday at 8. Bring flasks. (7)","motdSha256":"bed91afc9ed485b0239134f5b35876453551c2b2eebc7d7481f4a50881e0f9b2","hubUpdatedAt":"2026-12-01T18:30:00.000Z"}]}]=]

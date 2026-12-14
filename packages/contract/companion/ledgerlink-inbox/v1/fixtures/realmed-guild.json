@@ -1,0 +1,15 @@
+{
+  "inboxVersion": 1,
+  "guilds": [
+    {
+      "hubGuildId": 12,
+      "region": "eu",
+      "guildName": "Kettle and Crow",
+      "guildNameKey": "kettle and crow",
+      "realm": "Mossreach",
+      "motd": "Welcome back! Onyxia reset is Tuesday.",
+      "motdSha256": "7c69eb753277285a8e753b29d11f16b946871095d82eea1ae8f8cb73e43f270c",
+      "hubUpdatedAt": "2026-12-01T18:30:00.000Z"
+    }
+  ]
+}

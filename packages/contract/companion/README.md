@@ -1,8 +1,10 @@
 # Raid Ledger Companion wire contracts
 
 **Owner: Raid Ledger.** The Raid Ledger Companion desktop app (Tauri) and its
-Rust collectors (`rl-collectors`) **push** JSON messages to Raid Ledger. Raid
-Ledger owns every format in this folder, exactly like LedgerLink and RL
+Rust collectors (`rl-collectors`) **push** JSON messages to Raid Ledger. The one
+exception is [`ledgerlink-inbox/v1/`](./ledgerlink-inbox/v1/CONTRACT.md), the only
+server to Companion data contract: Raid Ledger answers it and the Companion writes
+it into LedgerLink's `Inbox.lua`. Raid Ledger owns every format in this folder, exactly like LedgerLink and RL
 Valheim Link (`CLAUDE.md` → "LedgerLink addon contract"): only a Raid Ledger PR
 touching this folder changes a format. The app and the collectors pin a copy
 of the `vN/` folders they speak and validate against it in their own CI.
@@ -30,6 +32,7 @@ whose `contract` + `contractVersion` select an entry in the registry
 | `wow-addon-errors` | `1` | `current` | [`wow-addon-errors/v1/`](./wow-addon-errors/v1/CONTRACT.md) | `src/companion-wow-addon-errors.schema.ts` (scrubbed BugGrabber error records; guard `src/__tests__/companion-wow-addon-errors-contract.spec.ts`) |
 | *(device-link — HTTP link/poll bodies, not a registry entry)* | `1` | current | [`device-link/v1/`](./device-link/v1/CONTRACT.md) | `src/companion-devices.schema.ts` |
 | *(dev-bridge — LAN developer `/dev/v1/*` bodies + probe grammar, not a registry entry; ROK-2055)* | `1` | current | [`dev-bridge/v1/`](./dev-bridge/v1/CONTRACT.md) | `src/companion-dev-bridge*.ts` (+ generated `allowlist.json`; guard `src/__tests__/companion-dev-bridge-contract.spec.ts`) |
+| *(ledgerlink-inbox: server to Companion wanted guild MOTDs, written to LedgerLink `Inbox.lua`; not a registry entry; ROK-2460)* | `1` | current | [`ledgerlink-inbox/v1/`](./ledgerlink-inbox/v1/CONTRACT.md) | `src/companion-ledgerlink-inbox*.ts` (+ golden `fixtures/inbox-lua/`; guard `src/__tests__/companion-ledgerlink-inbox-contract.spec.ts`) |
 
 Each `vN/` folder holds `CONTRACT.md` (normative prose), `schema.json`
 (generated JSON Schema, draft 2020-12), `CHANGELOG.md` and `fixtures/` (valid

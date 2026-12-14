@@ -1,0 +1,1 @@
+RaidLedgerInbox = [===[{"inboxVersion":1,"guilds":[{"hubGuildId":3,"region":"us","guildName":"Bracket Testers","guildNameKey":"bracket testers","realm":null,"motd":"Close ]] and ]=] and ]==] here: \"quoted\" back\\slash\nsecond line","motdSha256":"c68b37b29f5d5f346d4cfcb9b79cf5368fc8c22314eb8177132405d9917b5b29","hubUpdatedAt":"2026-12-01T18:30:00.000Z"}]}]===]
