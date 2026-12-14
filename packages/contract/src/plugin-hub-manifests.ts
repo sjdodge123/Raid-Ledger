@@ -203,6 +203,9 @@ const blizzard = {
     { id: 'wow-levels', kind: 'gg-card', label: 'GG <year>: levels your WoW characters dinged' },
     // ROK-2352 — registered once per WoW slug under this one id.
     { id: 'wow-instance-lfg', kind: 'lfg-grouping', label: 'One LFG group per WoW dungeon or raid, with roles and a character per hand' },
+    // ROK-2458 — the guild Message of the Day follows this week's events.
+    { id: 'guild-motd-events', kind: 'event-tagger', label: 'Keeps the guild Message of the Day in step with the guild\'s events' },
+    { id: 'wow-guild-motd-events-sweep', kind: 'scheduled-job', label: 'Refreshes event-following guild messages every 15 minutes' },
   ],
   // Hub-widget game scope only (web guard W4) — the api manifest's own
   // `gameSlugs` (every WoW variant) is separate and unchanged.
