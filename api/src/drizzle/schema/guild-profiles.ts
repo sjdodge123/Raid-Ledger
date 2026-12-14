@@ -46,6 +46,16 @@ function ingameTextConstraints(table: {
   ];
 }
 
+/** ROK-2458: the opener cap mirrors WOW_GUILD_MOTD_OPENER_MAX. */
+function motdEventsConstraints(table: { motdEventsOpener: AnyPgColumn }) {
+  return [
+    check(
+      'guild_profiles_motd_events_opener_length',
+      sql`char_length(${table.motdEventsOpener}) <= 60`,
+    ),
+  ];
+}
+
 /** ROK-2137: the text reported from the game obeys the same in-game caps. */
 function gameTextConstraints(table: {
   gameMotd: AnyPgColumn;
@@ -230,10 +240,6 @@ export const guildProfiles = pgTable(
       sql`char_length(${table.gmPost}) <= 4000`,
     ),
     check(
-      'guild_profiles_motd_events_opener_length',
-      sql`char_length(${table.motdEventsOpener}) <= 60`,
-    ),
-    check(
       'guild_profiles_discord_channel_source_check',
       sql`${table.discordChannelSource} IN ('auto', 'manual')`,
     ),
@@ -258,6 +264,7 @@ export const guildProfiles = pgTable(
       .where(sql`${table.publicCardSlug} IS NOT NULL`),
     ...ingameTextConstraints(table),
     ...gameTextConstraints(table),
+    ...motdEventsConstraints(table),
   ],
 );
 
