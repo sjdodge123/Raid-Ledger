@@ -6,6 +6,7 @@
 import { Logger } from '@nestjs/common';
 import type { SettingsService } from '../../../settings/settings.service';
 import type { Db } from './guild-ingame-text.queries';
+import { MOTD_HOST_MAX } from './guild-motd-compose.helpers';
 import {
   GuildMotdEventsService,
   type MotdEventsSettings,
@@ -41,6 +42,10 @@ beforeEach(() => {
   fallback.mockReset().mockResolvedValue('http://localhost:5173');
 });
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 describe('GuildMotdEventsService — the "Sign up" address', () => {
   it('no configured address: no "Sign up" and no localhost, warned once', async () => {
     trusted.mockResolvedValue(null);
@@ -51,7 +56,24 @@ describe('GuildMotdEventsService — the "Sign up" address', () => {
     expect(first).toBe('Raids need you!');
     expect(first).not.toMatch(/Sign up|localhost/);
     expect(warn).toHaveBeenCalledTimes(1);
-    warn.mockRestore();
+  });
+
+  it('each cause (none configured, too long) is warned once', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    const service = build();
+    trusted.mockResolvedValue(null);
+    await service.previewWith(7, SETTINGS);
+    await service.previewWith(7, SETTINGS);
+    trusted.mockResolvedValue(
+      `https://${'a'.repeat(MOTD_HOST_MAX + 1)}.example`,
+    );
+    const text = await service.previewWith(7, SETTINGS);
+    await service.previewWith(7, SETTINGS);
+    expect(text).not.toMatch(/Sign up/);
+    expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringContaining('no public site address'),
+      expect.stringContaining('too long'),
+    ]);
   });
 
   it('a configured address is advertised without its scheme', async () => {

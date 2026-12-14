@@ -51,7 +51,8 @@ const validTz = (tz: string | null | undefined): tz is string =>
 @Injectable()
 export class GuildMotdEventsService {
   private readonly logger = new Logger(GuildMotdEventsService.name);
-  private warnedHost = false;
+  /** Each cause of a dropped "Sign up" is warned once (no address / too long). */
+  private readonly warnedHost = new Set<'unconfigured' | 'tooLong'>();
 
   constructor(
     @Inject(DrizzleAsyncProvider) private readonly db: Db,
@@ -189,8 +190,9 @@ export class GuildMotdEventsService {
   }
 
   private warnHostOnce(unconfigured: boolean): void {
-    if (this.warnedHost) return;
-    this.warnedHost = true;
+    const cause = unconfigured ? 'unconfigured' : 'tooLong';
+    if (this.warnedHost.has(cause)) return;
+    this.warnedHost.add(cause);
     this.logger.warn(
       unconfigured
         ? 'MOTD events: no public site address configured; omitting "Sign up"'
