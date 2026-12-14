@@ -50,6 +50,8 @@ export interface TwitchWentLiveEvent {
   /** From this tick's Helix response, in memory only. */
   title: string;
   gameName: string;
+  /** Helix `game_id` (the Twitch category); empty when the stream has none. */
+  gameId: string;
   /** The link row had a `twitch_user_id` (ROK-2411 verified it). */
   verified: boolean;
 }

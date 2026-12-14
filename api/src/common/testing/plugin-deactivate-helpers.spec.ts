@@ -203,7 +203,13 @@ describe('ROK-2369 deactivate inventory', () => {
       ['ValheimSteamLinkListener', { handleLinked: () => undefined }],
       ['ValheimClaimSuggestListener', { onBotConnected: () => undefined }],
       ['ServerHubMembershipService', { onPresenceChanged: () => undefined }],
-      ['StreamAnnounceListener', { handleWentLive: () => undefined }],
+      [
+        'StreamAnnounceListener',
+        {
+          handleWentLive: () => undefined,
+          handleWentOffline: () => undefined,
+        },
+      ],
       [
         'ForeverConfigService',
         {
@@ -250,6 +256,11 @@ describe('ROK-2369 deactivate inventory', () => {
       ],
       [
         'plugins/twitch/announce/stream-announce.listener.ts#handleWentLive',
+        'direct',
+      ],
+      // ROK-2462: the ENDED edit of a go-live card is gated the same way.
+      [
+        'plugins/twitch/announce/stream-announce.listener.ts#handleWentOffline',
         'direct',
       ],
       [`${dir}/valheim-claim-suggest.listener.ts#onBotConnected`, 'callback'],

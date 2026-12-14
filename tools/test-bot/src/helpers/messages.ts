@@ -29,6 +29,8 @@ export interface SimpleEmbed {
   fields: { name: string; value: string; inline: boolean }[];
   footer: string | null;
   thumbnail: string | null;
+  /** The large image (ROK-2462). Optional so hand-built fixtures stay valid. */
+  image?: string | null;
   timestamp: string | null;
   /** The title link (ROK-2412). Optional so hand-built fixtures stay valid. */
   url?: string | null;
@@ -73,6 +75,7 @@ export function toSimpleMessage(msg: Message): SimpleMessage {
       })),
       footer: e.footer?.text ?? null,
       thumbnail: e.thumbnail?.url ?? null,
+      image: e.image?.url ?? null,
       timestamp: e.timestamp,
       url: e.url,
     })),

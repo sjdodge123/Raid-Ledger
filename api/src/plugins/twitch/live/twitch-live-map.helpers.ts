@@ -20,6 +20,7 @@ export interface TwitchLinkRow {
 export interface LiveEntryMeta {
   title: string;
   gameName: string;
+  gameId: string;
   verified: boolean;
 }
 
@@ -93,6 +94,7 @@ export function mapStreamsToEntries(
     out.meta.set(row.userId, {
       title: stream.title,
       gameName: stream.game_name,
+      gameId: stream.game_id,
       verified: row.twitchUserId !== null,
     });
     if (row.twitchUserId && entry.login !== row.handle) {

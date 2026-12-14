@@ -170,6 +170,7 @@ export class TwitchLivePollService {
       ...entry,
       title: meta?.title ?? '',
       gameName: meta?.gameName ?? '',
+      gameId: meta?.gameId ?? '',
       verified: meta?.verified ?? false,
     };
     this.safeEmit(TWITCH_STREAM_EVENTS.WENT_LIVE, payload);
