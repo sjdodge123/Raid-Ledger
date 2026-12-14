@@ -9,7 +9,9 @@ import {
   MOTD_EVENTS_DEFAULT_OPENER,
   isValidIanaTimezone,
 } from '@raid-ledger/contract';
+import { and, eq } from 'drizzle-orm';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
+import * as schema from '../../../drizzle/schema';
 import { SettingsService } from '../../../settings/settings.service';
 import {
   lockIngameText,
@@ -39,6 +41,8 @@ export interface MotdEventsSettings {
   timezone: string | null;
   /** Guild timezone, else the instance default, else `UTC`. */
   effectiveTimezone: string;
+  /** The community default: the instance default timezone, else `UTC`. */
+  defaultTimezone: string;
 }
 
 const validTz = (tz: string | null | undefined): tz is string =>
@@ -62,16 +66,13 @@ export class GuildMotdEventsService {
     const row = await findMotdSettings(db, guildId);
     if (!row || row.kind !== 'wow_guild') return null;
     const fallback = await this.settings.getDefaultTimezone();
-    const effectiveTimezone = validTz(row.timezone)
-      ? row.timezone
-      : validTz(fallback)
-        ? fallback
-        : 'UTC';
+    const defaultTimezone = validTz(fallback) ? fallback : 'UTC';
     return {
       enabled: row.followsEvents,
       opener: row.opener ?? MOTD_EVENTS_DEFAULT_OPENER,
       timezone: row.timezone,
-      effectiveTimezone,
+      effectiveTimezone: validTz(row.timezone) ? row.timezone : defaultTimezone,
+      defaultTimezone,
     };
   }
 
@@ -104,7 +105,10 @@ export class GuildMotdEventsService {
     const settings = await this.loadSettings(tx, guildId);
     if (!settings?.enabled) return false;
     const text = await this.compose(tx, guildId, settings, now);
-    if (text === stored.motd.text) return false;
+    if (text === stored.motd.text) {
+      await this.markComposed(tx, guildId);
+      return false;
+    }
     await writeIngameText(tx, guildId, {
       ingameMotd: text,
       ingameMotdUpdatedAt: now,
@@ -112,6 +116,22 @@ export class GuildMotdEventsService {
       ingameMotdComposed: true,
     });
     return true;
+  }
+
+  /**
+   * The switch was turned on over a text that already equals the composed
+   * one: flag it composed (and nothing else — no timestamp, no author).
+   */
+  private async markComposed(tx: Tx, guildId: number): Promise<void> {
+    await tx
+      .update(schema.guildProfiles)
+      .set({ ingameMotdComposed: true })
+      .where(
+        and(
+          eq(schema.guildProfiles.guildId, guildId),
+          eq(schema.guildProfiles.ingameMotdComposed, false),
+        ),
+      );
   }
 
   private async compose(

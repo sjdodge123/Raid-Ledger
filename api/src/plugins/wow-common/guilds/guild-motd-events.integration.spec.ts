@@ -217,6 +217,35 @@ describe('recompose (L2)', () => {
       first?.updatedAt?.toISOString(),
     );
     expect(second?.motd).toBe(first?.motd);
+    expect(second?.composed).toBe(true);
+  });
+
+  it('switch on over an equal manual text: only the composed flag flips (updated_at/by untouched)', async () => {
+    await insertEvent({ title: 'Equal Raid', startInH: 50, guild: guildId });
+    await setSwitch(true);
+    const composedText = (await service.preview(guildId)) ?? '';
+    const manualAt = new Date('2026-01-02T03:04:05.000Z');
+    await testApp.db
+      .update(schema.guildProfiles)
+      .set({
+        ingameMotd: composedText,
+        ingameMotdUpdatedAt: manualAt,
+        ingameMotdUpdatedBy: testApp.seed.adminUser.id,
+        ingameMotdComposed: false,
+      })
+      .where(eq(schema.guildProfiles.guildId, guildId));
+    expect(await service.recompose(guildId)).toBe(false);
+    const row = await storedMotd();
+    expect(row).toEqual({
+      motd: composedText,
+      updatedAt: manualAt,
+      updatedBy: testApp.seed.adminUser.id,
+      composed: true,
+    });
+    expect(await service.recompose(guildId)).toBe(false);
+    expect((await storedMotd())?.updatedAt?.toISOString()).toBe(
+      manualAt.toISOString(),
+    );
   });
 
   it('switch off: recompose writes nothing (no profile row is created either)', async () => {
@@ -348,6 +377,7 @@ describe('PUT ingame-text motdEvents (L3)', () => {
         timezone: 'UTC',
         effectiveTimezone: 'UTC',
         timezoneAbbr: 'UTC',
+        defaultTimezoneAbbr: expect.any(String),
         inGameBehind: false,
       });
       expect(res.body.motdEvents.preview).toMatch(/^Come raid Sign up: /);
