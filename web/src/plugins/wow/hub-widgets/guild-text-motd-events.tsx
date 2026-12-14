@@ -17,7 +17,9 @@ import { Textarea } from '../../../components/ui/textarea';
 import { TIMEZONE_GROUPS, TIMEZONE_OPTIONS } from '../../../constants/timezones';
 import { getTimezoneAbbr } from '../../../lib/timezone-utils';
 import { FIELD_LABELS } from './guild-text.helpers';
-import { MOTD_EVENTS_COPY as COPY, communityDefaultLabel, livePreview, type MotdEventsDraft } from './guild-text-motd-events.copy';
+import {
+    MOTD_EVENTS_COPY as COPY, communityDefaultLabel, livePreview, timezonePendingHint, type MotdEventsDraft,
+} from './guild-text-motd-events.copy';
 
 const UTC_OPTION_LABEL = 'Coordinated Universal Time (UTC)';
 const SHARED_LIST_HAS_UTC = TIMEZONE_OPTIONS.some((o) => o.id === 'UTC');
@@ -59,8 +61,11 @@ function OpenerField({ value, error, onChange }: { value: string; error: string 
 function TimezoneField({ value, stored, onChange }: { value: string | null; stored: GuildMotdEvents; onChange: SetEvents }): JSX.Element {
     const current = value ?? '';
     const listed = current === '' || current === 'UTC' || TIMEZONE_OPTIONS.some((o) => o.id === current);
+    // The preview is composed by the server for the saved zone, so an unsaved pick is called out here.
+    const pickedAbbr = value === null ? stored.defaultTimezoneAbbr : getTimezoneAbbr(value);
+    const pending = value !== stored.timezone && pickedAbbr !== stored.timezoneAbbr;
     return (
-        <Field label={COPY.timezoneLabel} hint={COPY.timezoneHint}>
+        <Field label={COPY.timezoneLabel} hint={pending ? timezonePendingHint(stored.timezoneAbbr, pickedAbbr) : COPY.timezoneHint}>
             <Select data-testid="guild-text-timezone" value={current}
                 onChange={(e) => onChange({ timezone: e.target.value === '' ? null : e.target.value })}>
                 <option value="">{communityDefaultLabel(stored.defaultTimezoneAbbr)}</option>

@@ -99,6 +99,18 @@ describe('Follow this week\'s events — the switch (ROK-2458 §5b)', () => {
         expect(select.options[0]?.textContent).toBe('Community default (EST)');
     });
 
+    it('an unsaved timezone pick says the preview times change on save, and the preview keeps the saved zone', async () => {
+        await renderDialog(textWith({ enabled: true }));
+        const select = screen.getByTestId('guild-text-timezone');
+        expect(screen.getByText(COPY.timezoneHint)).toBeInTheDocument();
+        fireEvent.change(select, { target: { value: 'UTC' } });
+        expect(screen.getByText('The preview still shows EST times. They change to UTC when you save.')).toBeInTheDocument();
+        expect(screen.queryByText(COPY.timezoneHint)).toBeNull();
+        expect(preview().value).toBe(COMPOSED);
+        fireEvent.change(select, { target: { value: '' } });
+        expect(screen.getByText(COPY.timezoneHint)).toBeInTheDocument();
+    });
+
     it('applies an opener edit to the live preview by prefix replacement', async () => {
         await renderDialog(textWith({ enabled: true }));
         fireEvent.change(opener(), { target: { value: 'Come raid!' } });

@@ -22,6 +22,15 @@ export const MOTD_EVENTS_COPY = {
     settingsError: 'Couldn\'t save the event settings. Try again.',
 } as const;
 
+/**
+ * The preview is the server's text for the SAVED timezone. While another zone is
+ * picked, the timezone hint says the times change on save (the server writes them).
+ */
+export function timezonePendingHint(shownAbbr: string, pickedAbbr: string | null): string {
+    const to = pickedAbbr === null || pickedAbbr === '' ? '' : ` to ${pickedAbbr}`;
+    return `The preview still shows ${shownAbbr} times. They change${to} when you save.`;
+}
+
 /** `Community default (EST)`; the bare label when the abbreviation is unknown. */
 export function communityDefaultLabel(abbr: string | null): string {
     return abbr === null || abbr === '' ? 'Community default' : `Community default (${abbr})`;
