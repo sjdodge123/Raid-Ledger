@@ -84,6 +84,7 @@ function helixStream(userId: string, login: string, id: string) {
     user_id: userId,
     user_login: login,
     user_name: login.toUpperCase(),
+    game_id: '512710',
     game_name: 'Valheim',
     title: 'Raid night',
     type: 'live',
@@ -275,6 +276,7 @@ describe('ROK-2410 TwitchLivePollService.runTick', () => {
       startedAt: '2026-12-05T10:00:00Z',
       title: 'Raid night',
       gameName: 'Valheim',
+      gameId: '512710',
       verified: true,
     });
     const stored = await t.svc.getLiveSnapshot();

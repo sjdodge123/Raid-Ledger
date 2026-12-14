@@ -14,6 +14,12 @@
  * a new channel, ROK-1623) and restores the prior value afterwards. Every title carries a per-run token and the channel is snapshotted
  * before acting, so another run's posts in the shared guild cannot satisfy an
  * assertion. Deterministic polling only — no fixed-delay waits.
+ *
+ * ROK-2462: the card is `▸ LIVE · Twitch` with one sentence, the stream
+ * preview and a `Watch on Twitch ↗` link; went-offline (the DEMO fixture
+ * `POST /admin/test/twitch/went-offline`) edits the SAME message to
+ * `■ ENDED · Twitch · …`, and a new stream id inside the re-open window flips
+ * it back to LIVE instead of posting a second card.
  */
 import { pollForEmbed, snapshotMessageIds } from '../../helpers/polling.js';
 import { readLastMessages, type SimpleMessage } from '../../helpers/messages.js';
@@ -22,6 +28,7 @@ import { assertConditionNeverMet } from '../fixtures.js';
 import { seedFixtureUser } from '../fixtures-lfg.js';
 import {
   emitTwitchWentLive,
+  emitTwitchWentOffline,
   setTwitchVerifiedLink,
   type TwitchWentLive,
 } from '../fixtures-twitch.js';
@@ -77,13 +84,17 @@ async function postsTitled(
   );
 }
 
-/** (b) exactly one embed: title, Twitch URL, Game field, display name. */
+const LIVE_AUTHOR = '▸ LIVE · Twitch';
+const ENDED_AUTHOR = '■ ENDED · Twitch';
+const WATCH_LABEL = 'Watch on Twitch ↗';
+
+/** (b) exactly one LIVE card: title, Twitch URL, sentence, preview, Watch link. */
 async function assertAnnounced(
   ctx: TestContext,
   channel: DiscordChannel,
   before: Set<string>,
   live: TwitchWentLive,
-): Promise<void> {
+): Promise<SimpleMessage> {
   const msg = await pollForEmbed(
     channel.id,
     (m) => m.embeds.some((e) => e.title === live.title),
@@ -92,17 +103,63 @@ async function assertAnnounced(
   );
   const embed = msg.embeds.find((e) => e.title === live.title);
   const url = `https://www.twitch.tv/${live.login}`;
+  const watch = msg.components.find((c) => c.label === WATCH_LABEL);
   const problems = [
     embed?.url === url ? null : `url ${String(embed?.url)} !== ${url}`,
-    embed?.fields.some((f) => f.name === 'Game') ? null : 'no "Game" field',
-    embed?.description?.includes(live.displayName) ? null : 'description lacks the display name',
+    embed?.author === LIVE_AUTHOR ? null : `author ${String(embed?.author)} !== ${LIVE_AUTHOR}`,
+    embed?.description?.includes(`is streaming **${live.gameName}**`) ? null : 'sentence lacks "is streaming <game>"',
+    embed?.fields.length === 0 ? null : 'card still has fields (the Game field is gone)',
+    embed?.image?.includes(`live_user_${live.login}-`) ? null : `no stream preview: ${String(embed?.image)}`,
+    watch?.url === url ? null : `no "${WATCH_LABEL}" link to ${url}`,
     msg.content === '' ? null : `message has content (could ping): ${JSON.stringify(msg.content)}`,
   ].filter((p): p is string => p !== null);
   const count = (await postsTitled(channel.id, before, live.title)).length;
   if (count !== 1) problems.push(`expected ONE announcement, found ${String(count)}`);
   if (problems.length > 0) {
     throw new SmokeAssertionError(
-      `(b) go-live embed in #${channel.name}: ${problems.join('; ')} — ${JSON.stringify(embed)}`,
+      `(b) go-live card in #${channel.name}: ${problems.join('; ')} — ${JSON.stringify(embed)}`,
+    );
+  }
+  return msg;
+}
+
+/** (f) went-offline edits message `id` to ENDED: no preview, no button. */
+async function assertEnded(ctx: TestContext, channel: DiscordChannel, id: string): Promise<void> {
+  const msg = await pollForEmbed(
+    channel.id,
+    (m) => m.id === id && m.embeds.some((e) => e.author?.startsWith(ENDED_AUTHOR) === true),
+    ctx.config.timeoutMs,
+  );
+  const embed = msg.embeds[0];
+  const problems = [
+    embed?.description?.includes('was streaming') ? null : 'sentence is not past tense',
+    embed?.image ? `preview still shown: ${embed.image}` : null,
+    msg.components.length === 0 ? null : 'the Watch button is still there',
+  ].filter((p): p is string => p !== null);
+  if (problems.length > 0) {
+    throw new SmokeAssertionError(
+      `(f) ENDED card in #${channel.name}: ${problems.join('; ')} — ${JSON.stringify(embed)}`,
+    );
+  }
+}
+
+/** (g) a new stream id inside the window re-opens message `id`: LIVE again, no second post. */
+async function assertReopened(
+  ctx: TestContext,
+  channel: DiscordChannel,
+  before: Set<string>,
+  id: string,
+  restart: TwitchWentLive,
+): Promise<void> {
+  await pollForEmbed(
+    channel.id,
+    (m) => m.id === id && m.embeds.some((e) => e.author === LIVE_AUTHOR && e.title === restart.title),
+    ctx.config.timeoutMs,
+  );
+  const posts = await postsTitled(channel.id, before, restart.title);
+  if (posts.length !== 1 || posts[0]?.id !== id) {
+    throw new SmokeAssertionError(
+      `(g) restart must reuse message ${id} in #${channel.name}; found ${JSON.stringify(posts.map((p) => p.id))}`,
     );
   }
 }
@@ -169,7 +226,7 @@ async function withStreamChannel(
   }
 }
 
-/** Steps (b)–(d): announce once, dedupe the same stream, refuse after opt-out. */
+/** Steps (b)–(d), (f), (g): announce once, dedupe, end, re-open, refuse after opt-out. */
 async function announceThenRefuse(
   ctx: TestContext,
   channel: DiscordChannel,
@@ -186,10 +243,16 @@ async function announceThenRefuse(
   };
   const before = await snapshotMessageIds(channel.id);
   await emitTwitchWentLive(ctx.api, live);
-  await assertAnnounced(ctx, channel, before, live);
+  const card = await assertAnnounced(ctx, channel, before, live);
 
   await emitTwitchWentLive(ctx.api, live);
   await assertNoMore(channel, before, live.title, 1, '(c) same stream id announced twice');
+
+  await emitTwitchWentOffline(ctx.api, live);
+  await assertEnded(ctx, channel, card.id);
+  const restart = { ...live, streamId: randomDigits(14), title: `ROK-2462 smoke restart ${run}` };
+  await emitTwitchWentLive(ctx.api, restart);
+  await assertReopened(ctx, channel, before, card.id, restart);
 
   await setTwitchVerifiedLink(ctx.api, { ...link, announceOptIn: false });
   const optedOut = { ...live, streamId: randomDigits(14), title: `ROK-2412 smoke opted-out ${run}` };
@@ -219,7 +282,7 @@ async function clearedChannelPostsNothing(
 }
 
 const streamAnnounce: SmokeTest = {
-  name: 'ROK-2415: go-live announcement posts once in the Stream Announcements Channel',
+  name: 'ROK-2415/ROK-2462: go-live card posts once, ends and re-opens in the Stream Announcements Channel',
   category: 'embed',
   // Serial: it posts into a shared non-pool text channel that parallel tests
   // may watch, and it changes the instance-wide Stream Announcements Channel.

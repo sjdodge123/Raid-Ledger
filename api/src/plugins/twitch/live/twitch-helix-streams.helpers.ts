@@ -24,6 +24,7 @@ const HelixStreamSchema = z.object({
   user_id: z.string(),
   user_login: z.string(),
   user_name: z.string(),
+  game_id: z.string().catch(''),
   game_name: z.string().catch(''),
   title: z.string().catch(''),
   type: z.string(),

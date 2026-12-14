@@ -46,6 +46,8 @@ export interface EmbedChromeOptions {
   /** Overrides the author name, e.g. `▸ LIVE · 3 playing`. */
   authorLine?: string;
   authorUrl?: string;
+  /** Small round icon beside the author line; absolute http(s) only. */
+  authorIconUrl?: string;
   /** Footer becomes `${community} · ${label}` when supplied. */
   footerLabel?: string;
   /** Defaults to true. */
@@ -144,6 +146,9 @@ export function applyEmbedChrome(
   embed.setAuthor({
     name: opts.authorLine || community,
     ...(opts.authorUrl === undefined ? {} : { url: opts.authorUrl }),
+    ...(opts.authorIconUrl === undefined
+      ? {}
+      : { iconURL: opts.authorIconUrl }),
   });
   embed.setFooter({
     text: opts.footerLabel ? `${community} · ${opts.footerLabel}` : community,

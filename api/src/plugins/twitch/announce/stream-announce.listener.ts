@@ -1,5 +1,6 @@
 /**
- * ROK-2412 — `twitch.stream.went-live` → `StreamAnnounceService`. The poll
+ * ROK-2412 — `twitch.stream.went-live` → `StreamAnnounceService`; ROK-2462:
+ * `twitch.stream.went-offline` turns the card into its ENDED half. The poll
  * emits synchronously and never awaits an async listener, so this handler
  * catches everything and never throws. The DEMO fixture's `emitAsync` awaits
  * the returned promise. A `twitch` behaviour (`stream-announcer`).
@@ -9,6 +10,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import {
   TWITCH_STREAM_EVENTS,
   type TwitchWentLiveEvent,
+  type TwitchWentOfflineEvent,
 } from '../live/twitch-live.types';
 import { PluginRegistryService } from '../../plugin-host/plugin-registry.service';
 import { TWITCH_PLUGIN_ID } from '../twitch.constants';
@@ -35,6 +37,18 @@ export class StreamAnnounceListener {
     } catch (err: unknown) {
       this.logger.warn(
         `stream announce for user ${event.userId} failed: ${String(err)}`,
+      );
+    }
+  }
+
+  @OnEvent(TWITCH_STREAM_EVENTS.WENT_OFFLINE)
+  async handleWentOffline(event: TwitchWentOfflineEvent): Promise<void> {
+    try {
+      if (!this.registry.isActive(TWITCH_PLUGIN_ID)) return;
+      await this.announcer.ended(event);
+    } catch (err: unknown) {
+      this.logger.warn(
+        `stream ended edit for user ${event.userId} failed: ${String(err)}`,
       );
     }
   }

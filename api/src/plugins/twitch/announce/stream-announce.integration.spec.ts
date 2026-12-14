@@ -39,6 +39,7 @@ import { PluginRegistryService } from '../../plugin-host/plugin-registry.service
 import { setStreamAnnounceChannel } from './stream-announce-channel.helpers';
 
 const FIXTURE = '/admin/test/twitch/went-live';
+const OFFLINE_FIXTURE = '/admin/test/twitch/went-offline';
 const GUILD = 'rok2412-announce-guild';
 const CH_A = 'rok2412-stream-a';
 const CH_B = 'rok2412-stream-b';
@@ -52,6 +53,7 @@ let redis: Redis;
 let adminToken: string;
 let client: DiscordBotClientService;
 let sendSpy: jest.SpiedFunction<DiscordBotClientService['sendEmbed']>;
+let editSpy: jest.SpiedFunction<DiscordBotClientService['editEmbed']>;
 let connectedSpy: jest.SpiedFunction<DiscordBotClientService['isConnected']>;
 let streamer: { id: number; username: string };
 
@@ -112,6 +114,7 @@ interface WentLive {
   startedAt: string;
   title: string;
   gameName: string;
+  gameId?: string;
 }
 
 function payload(streamId: string, over: Partial<WentLive> = {}): WentLive {
@@ -134,6 +137,20 @@ async function wentLive(body: WentLive): Promise<void> {
     .post(FIXTURE)
     .set(auth(adminToken))
     .send(body);
+  expect({ status: res.status, body: res.body as unknown }).toEqual({
+    status: 200,
+    body: { emitted: true },
+  });
+}
+
+/** ROK-2462: fire went-offline for a stream the fixture announced. */
+async function wentOffline(body: WentLive): Promise<void> {
+  const { userId, twitchUserId, login, displayName, streamId, startedAt } =
+    body;
+  const res = await testApp.request
+    .post(OFFLINE_FIXTURE)
+    .set(auth(adminToken))
+    .send({ userId, twitchUserId, login, displayName, streamId, startedAt });
   expect({ status: res.status, body: res.body as unknown }).toEqual({
     status: 200,
     body: { emitted: true },
@@ -165,7 +182,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   testApp.seed = await truncateAllTables(testApp.db);
-  const stale = await redis.keys('twitch:announce:*');
+  const stale = await redis.keys('twitch:announce*');
   if (stale.length > 0) await redis.del(...stale);
   const registry = testApp.app.get(PluginRegistryService);
   await registry.ensureInstalled('twitch');
@@ -179,6 +196,9 @@ beforeEach(async () => {
   // discord.js Message cannot be built outside a live client.
   sendSpy = jest
     .spyOn(client, 'sendEmbed')
+    .mockResolvedValue({ id: 'mock-stream-msg' } as never);
+  editSpy = jest
+    .spyOn(client, 'editEmbed')
     .mockResolvedValue({ id: 'mock-stream-msg' } as never);
   streamer = await makeUser('stream-announce-alice');
 });
@@ -203,11 +223,12 @@ describe('went-live → one embed in the chosen channel (AC2, AC4)', () => {
       expect(JSON.stringify(json)).toContain(streamer.username);
       expect(json.title).toBe('Raid night: Molten Core');
       expect(json.url).toBe(`https://www.twitch.tv/${LOGIN}`);
-      expect(json.fields).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ name: 'Game', value: 'World of Warcraft' }),
-        ]),
+      expect(json.author?.name).toBe('▸ LIVE · Twitch');
+      expect(json.description).toBe(
+        `**${streamer.username}** is streaming **World of Warcraft**`,
       );
+      expect(json.fields).toBeUndefined();
+      expect(json.image?.url).toContain(`live_user_${LOGIN}-640x360.jpg`);
     }
   });
 
@@ -396,5 +417,78 @@ describe('ROK-2415 — channel from the setting (AC3, AC4)', () => {
     } finally {
       await putChannel(null);
     }
+  });
+});
+
+describe('ROK-2462 — the card ends, re-opens, and shows the library cover', () => {
+  it('went-offline edits the same message to ENDED; a restart flips it back to LIVE with no second post', async () => {
+    await seedLink(streamer.id);
+    await setChannel(CH_A);
+    const first = payload('s-900');
+
+    await wentLive(first);
+    await wentOffline(first);
+
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+    expect(editSpy).toHaveBeenCalledTimes(1);
+    const [channel, messageId, endedEmbed, endedRow] = nonEmpty(
+      editSpy.mock.calls,
+      'ended edit',
+    )[0];
+    expect([channel, messageId]).toEqual([CH_A, 'mock-stream-msg']);
+    expect(endedRow).toBeUndefined();
+    const ended = endedEmbed.toJSON();
+    expect(ended.author?.name).toMatch(/^■ ENDED · Twitch · /);
+    expect(ended.description).toBe(
+      `**${streamer.username}** was streaming **World of Warcraft**`,
+    );
+    expect(ended.image).toBeUndefined();
+    const ttl = await redis.ttl(`twitch:announce-post:${streamer.id}`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(1800);
+
+    await wentLive(payload('s-901', { title: 'Back again' }));
+
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+    expect(editSpy).toHaveBeenCalledTimes(2);
+    const reopened = nonEmpty(editSpy.mock.calls, 're-open edit')[1];
+    expect(reopened?.[1]).toBe('mock-stream-msg');
+    expect(reopened?.[2].toJSON().author?.name).toBe('▸ LIVE · Twitch');
+    expect(reopened?.[2].toJSON().title).toBe('Back again');
+    expect(reopened?.[3]).toBeDefined();
+  });
+
+  it('a went-offline for a stream that was never announced edits nothing', async () => {
+    await seedLink(streamer.id);
+    await setChannel(CH_A);
+
+    await wentOffline(payload('s-910'));
+    expect(editSpy).not.toHaveBeenCalled();
+
+    await wentLive(payload('s-911'));
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('a category that matches a library game by twitch_game_id shows its cover; no match shows none', async () => {
+    await seedLink(streamer.id);
+    await setChannel(CH_A);
+    await testApp.db.insert(schema.games).values({
+      name: 'ROK-2462 Cover Game',
+      slug: 'rok-2462-cover-game',
+      coverUrl: 'https://images.example/rok-2462-cover.jpg',
+      twitchGameId: '246200',
+    });
+
+    await wentLive(payload('s-920', { gameId: '246200' }));
+    await wentOffline(payload('s-920'));
+    await wentLive(payload('s-921', { gameId: '999999' }));
+
+    const thumbs = sendSpy.mock.calls.map(
+      ([, embed]) => embed.toJSON().thumbnail?.url ?? null,
+    );
+    // s-921 re-opens the s-920 post (inside the window), so it is an edit.
+    expect(thumbs).toEqual(['https://images.example/rok-2462-cover.jpg']);
+    const reopened = nonEmpty(editSpy.mock.calls, 'edits')[1];
+    expect(reopened?.[2].toJSON().thumbnail).toBeUndefined();
   });
 });
