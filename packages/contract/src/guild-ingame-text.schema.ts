@@ -167,9 +167,10 @@ const openerSchema = z
   .pipe(z.string().min(1).max(WOW_GUILD_MOTD_OPENER_MAX));
 
 /**
- * ROK-2458 — `PUT /plugins/wow/guilds/:id/ingame-text/motd-events`. The opener
- * is normalised and trimmed (output is the stored text); `timezone` null =
- * the community default.
+ * ROK-2458 (D1 revised) — the optional `motdEvents` block of the existing
+ * `PUT /plugins/wow/guilds/:id/ingame-text`. The opener is normalised and
+ * trimmed (output is the stored text); `timezone` null = the community
+ * default.
  */
 export const PutGuildMotdEventsSchema = z
   .object({
@@ -207,6 +208,12 @@ export type GuildIngameText = z.infer<typeof GuildIngameTextSchema>;
  * whose base mismatches is a 409 (D6). `''` (after `normaliseIngameText`)
  * clears the field. A body carrying only base tokens (no `motd`/`info`) is a
  * 200 no-op: nothing is checked, stamped or written.
+ *
+ * ROK-2458 — `motdEvents` (optional) saves the "Follow this week's events"
+ * settings in the same request; a body may carry only that block. While
+ * following events the MOTD is composed: a changed `motd` is a 400 together
+ * with `motdEvents.enabled: true`, and a 409 `MOTD_FOLLOWS_EVENTS` while the
+ * stored switch is on.
  */
 export const PutGuildIngameTextSchema = z
   .object({
@@ -214,6 +221,7 @@ export const PutGuildIngameTextSchema = z
     info: putText(WOW_GUILD_INFO_MAX).optional(),
     baseMotdUpdatedAt: isoDate.nullable().optional(),
     baseInfoUpdatedAt: isoDate.nullable().optional(),
+    motdEvents: PutGuildMotdEventsSchema.optional(),
   })
   .strict()
   .superRefine((body, ctx) => {
