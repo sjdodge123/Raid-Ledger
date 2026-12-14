@@ -76,11 +76,14 @@ export class GuildMotdSettingsService {
     gameRow: GameTextRow | null,
     now: Date = new Date(),
   ): Promise<GuildIngameText> {
-    const [settings, preview] = await Promise.all([
-      this.motdEvents.loadSettings(this.db, dto.guildId),
-      this.motdEvents.preview(dto.guildId, now),
-    ]);
-    if (settings === null || preview === null) return dto;
+    const settings = await this.motdEvents.loadSettings(this.db, dto.guildId);
+    if (settings === null) return dto;
+    // Switch on or off: the dialog shows the preview before it is turned on.
+    const preview = await this.motdEvents.previewWith(
+      dto.guildId,
+      settings,
+      now,
+    );
     const state = motdSyncState({
       followsEvents: settings.enabled,
       hubText: row?.motd ?? null,

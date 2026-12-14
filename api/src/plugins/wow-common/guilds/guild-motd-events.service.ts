@@ -83,6 +83,15 @@ export class GuildMotdEventsService {
   ): Promise<string | null> {
     const settings = await this.loadSettings(this.db, guildId);
     if (!settings) return null;
+    return this.previewWith(guildId, settings, now);
+  }
+
+  /** `preview` with settings the caller already loaded (one settings load per editor GET). */
+  previewWith(
+    guildId: number,
+    settings: MotdEventsSettings,
+    now: Date = new Date(),
+  ): Promise<string> {
     return this.compose(this.db, guildId, settings, now);
   }
 
