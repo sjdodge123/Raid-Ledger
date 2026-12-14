@@ -91,6 +91,13 @@ describe('Follow this week\'s events — the switch (ROK-2458 §5b)', () => {
         expect(within(select).getByRole('option', { name: 'Coordinated Universal Time (UTC)' })).toBeInTheDocument();
     });
 
+    it('keeps "Community default (EST)" while a guild zone is stored', async () => {
+        await renderDialog(textWith({ enabled: true, timezone: 'Europe/London', effectiveTimezone: 'Europe/London', timezoneAbbr: 'GMT' }));
+        const select = screen.getByTestId('guild-text-timezone') as HTMLSelectElement;
+        expect(select.value).toBe('Europe/London');
+        expect(select.options[0]?.textContent).toBe('Community default (EST)');
+    });
+
     it('applies an opener edit to the live preview by prefix replacement', async () => {
         await renderDialog(textWith({ enabled: true }));
         fireEvent.change(opener(), { target: { value: 'Come raid!' } });

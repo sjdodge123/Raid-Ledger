@@ -87,9 +87,11 @@ export class GuildMotdSettingsService {
       hubUpdatedAt: row?.motdUpdatedAt ?? null,
       report: gameFieldOf(gameRow, 'motd'),
     });
+    const { defaultTimezone, ...shown } = settings;
     const block = {
-      ...settings,
+      ...shown,
       timezoneAbbr: timeZoneLabel(settings.effectiveTimezone, now),
+      defaultTimezoneAbbr: timeZoneLabel(defaultTimezone, now),
       preview,
     };
     return withMotdEvents(dto, block, state);

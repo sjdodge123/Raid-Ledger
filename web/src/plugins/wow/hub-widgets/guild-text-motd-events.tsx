@@ -59,13 +59,11 @@ function OpenerField({ value, error, onChange }: { value: string; error: string 
 function TimezoneField({ value, stored, onChange }: { value: string | null; stored: GuildMotdEvents; onChange: SetEvents }): JSX.Element {
     const current = value ?? '';
     const listed = current === '' || current === 'UTC' || TIMEZONE_OPTIONS.some((o) => o.id === current);
-    // The stored abbreviation is the community default's only while no guild zone is stored.
-    const defaultAbbr = stored.timezone === null ? stored.timezoneAbbr : null;
     return (
         <Field label={COPY.timezoneLabel} hint={COPY.timezoneHint}>
             <Select data-testid="guild-text-timezone" value={current}
                 onChange={(e) => onChange({ timezone: e.target.value === '' ? null : e.target.value })}>
-                <option value="">{communityDefaultLabel(defaultAbbr)}</option>
+                <option value="">{communityDefaultLabel(stored.defaultTimezoneAbbr)}</option>
                 {!listed && <option value={current}>{current}</option>}
                 {!SHARED_LIST_HAS_UTC && <option value="UTC">{UTC_OPTION_LABEL}</option>}
                 {TIMEZONE_GROUPS.map((group) => (

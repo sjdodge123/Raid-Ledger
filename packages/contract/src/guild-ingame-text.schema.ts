@@ -131,7 +131,9 @@ export const MOTD_FOLLOWS_EVENTS = 'MOTD_FOLLOWS_EVENTS';
 /**
  * ROK-2458 — the "Follow this week's events" settings block of the hub DTO.
  * `timezone` = the stored guild timezone (null = community default);
- * `effectiveTimezone` = the zone actually used; `preview` = what the composer
+ * `effectiveTimezone` = the zone actually used; `timezoneAbbr` its short label;
+ * `defaultTimezoneAbbr` = the community default zone's short label (always,
+ * even while a guild zone is stored); `preview` = what the composer
  * produces now; `inGameBehind` = the hub text is newer than the game's.
  */
 export const GuildMotdEventsSchema = z
@@ -141,6 +143,7 @@ export const GuildMotdEventsSchema = z
     timezone: z.string().nullable(),
     effectiveTimezone: z.string().min(1),
     timezoneAbbr: z.string(),
+    defaultTimezoneAbbr: z.string(),
     preview: z.string().max(WOW_GUILD_MOTD_MAX),
     inGameBehind: z.boolean(),
   })

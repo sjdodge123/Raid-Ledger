@@ -86,6 +86,7 @@ describe('withMotdEvents', () => {
     timezone: null,
     effectiveTimezone: 'UTC',
     timezoneAbbr: 'UTC',
+    defaultTimezoneAbbr: 'UTC',
     preview: 'Raids need you!',
   };
   const report = {

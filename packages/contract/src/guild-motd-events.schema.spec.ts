@@ -25,6 +25,7 @@ const block = (over: Record<string, unknown> = {}) => ({
   timezone: null,
   effectiveTimezone: "UTC",
   timezoneAbbr: "UTC",
+  defaultTimezoneAbbr: "UTC",
   preview: "Raids need you!",
   inGameBehind: false,
   ...over,
