@@ -3,9 +3,13 @@
  * L2: `GuildMotdEventsService.recompose` (switch on composes; only events
  * tagged to THIS guild are listed — never another guild's nor an untagged
  * one; a full event is absent; an unchanged result writes nothing; switch off
- * writes nothing). L3 adds the PUT `motdEvents` block / DTO cases below.
+ * writes nothing). L3: the PUT `motdEvents` block (guards, 400/409 gates,
+ * switch on composes in the request, off keeps the text) and the editor-only
+ * `motdEvents` DTO block incl. `inGameBehind`.
  */
+import * as bcrypt from 'bcrypt';
 import { eq, inArray } from 'drizzle-orm';
+import { loginAsAdmin } from '../../../common/testing/integration-helpers';
 import { getTestApp, type TestApp } from '../../../common/testing/test-app';
 import { nonEmpty } from '../../../common/testing/narrow';
 import * as schema from '../../../drizzle/schema';
@@ -20,13 +24,16 @@ let service: GuildMotdEventsService;
 let guildId: number;
 let otherGuildId: number;
 
-async function insertGuild(name: string): Promise<number> {
+async function insertGuild(
+  name: string,
+  kind: 'wow_guild' | 'game_community' = 'wow_guild',
+): Promise<number> {
   const [g] = nonEmpty(
     await testApp.db
       .insert(schema.guilds)
       .values({
         gameId: testApp.seed.game.id,
-        kind: 'wow_guild',
+        kind,
         region: 'us',
         name,
         nameKey: name.toLowerCase(),
@@ -228,8 +235,297 @@ describe('recompose (L2)', () => {
   });
 });
 
-// L3 (next layer): PUT `motdEvents` block — editor 200, member 403, non-wow
-// 404, bad timezone / `|` opener 400, `enabled: true` with a changed `motd`
-// 400, 409 MOTD_FOLLOWS_EVENTS on manual MOTD save / Adopt while on, and the
-// `motdEvents` DTO (editors only) incl. `inGameBehind` — add a
-// `describe('PUT ingame-text motdEvents (L3)', …)` here.
+describe('PUT ingame-text motdEvents (L3)', () => {
+  const BASE = '/plugins/wow/guilds';
+  type Actor = 'editor' | 'plain' | 'admin';
+  const tokens = {} as Record<Actor, string>;
+  let communityId: number;
+
+  const DEFAULT_OPENER = 'Raids need you!';
+  const block = (over: Record<string, unknown> = {}) => ({
+    enabled: true,
+    opener: DEFAULT_OPENER,
+    timezone: 'UTC',
+    ...over,
+  });
+
+  /** A local-login guild member (with a character); returns the member id. */
+  async function seedMember(who: 'editor' | 'plain'): Promise<number> {
+    const email = `motd-${who}@guild-motd-events.test`;
+    const [user] = nonEmpty(
+      await testApp.db
+        .insert(schema.users)
+        .values({
+          discordId: `local:${email}`,
+          username: `motd-${who}`,
+          role: 'member',
+        })
+        .returning(),
+      'user',
+    );
+    await testApp.db.insert(schema.localCredentials).values({
+      email,
+      passwordHash: await bcrypt.hash('TestPassword123!', 4),
+      userId: user.id,
+    });
+    const guid = `Player-1-motdevents-${who}`;
+    await testApp.db.insert(schema.characters).values({
+      userId: user.id,
+      gameId: testApp.seed.game.id,
+      name: `motdevents${who}`,
+      addonGuid: guid,
+      role: 'dps',
+      isMain: true,
+    });
+    const res = await testApp.request
+      .post('/auth/local')
+      .send({ email, password: 'TestPassword123!' });
+    tokens[who] = res.body.access_token as string;
+    const [member] = nonEmpty(
+      await testApp.db
+        .insert(schema.guildMembers)
+        .values({
+          guildId,
+          guid,
+          characterName: `motdevents${who}`,
+          rankIndex: 3,
+          rankName: 'Rank 3',
+          source: 'addon_import',
+          lastSeenAt: SNAP,
+          ledgerlinkSeenAt: SNAP,
+        })
+        .returning(),
+      'member',
+    );
+    return member.id;
+  }
+
+  const url = (id: number, suffix = '') => `${BASE}/${id}/ingame-text${suffix}`;
+  const auth = (who: Actor) => `Bearer ${tokens[who]}`;
+  const get = (who: Actor) =>
+    testApp.request.get(url(guildId)).set('Authorization', auth(who));
+  const put = (who: Actor, body: object, id = guildId) =>
+    testApp.request.put(url(id)).set('Authorization', auth(who)).send(body);
+
+  /** A MOTD report as `applyGuildGameText` stores it. */
+  async function reportMotd(text: string | null, at: Date): Promise<void> {
+    const values = { gameMotd: text, gameMotdReportedAt: at };
+    await testApp.db
+      .insert(schema.guildProfiles)
+      .values({ guildId, ...values })
+      .onConflictDoUpdate({
+        target: schema.guildProfiles.guildId,
+        set: values,
+      });
+  }
+
+  /** A hand-written MOTD saved through the endpoint (switch off). */
+  async function manualMotd(text: string): Promise<string> {
+    const res = await put('editor', { motd: text, baseMotdUpdatedAt: null });
+    expect(res.status).toBe(200);
+    return res.body.motd.updatedAt as string;
+  }
+
+  beforeAll(async () => {
+    communityId = await insertGuild('Motd Community', 'game_community');
+    const editorMember = await seedMember('editor');
+    await seedMember('plain');
+    await testApp.db
+      .insert(schema.guildEditors)
+      .values({ guildId, kind: 'member', guildMemberId: editorMember });
+    tokens.admin = await loginAsAdmin(testApp.request, testApp.seed);
+  });
+
+  describe('guards and validation', () => {
+    it('editor: a body with only the block is a 200 that saves the settings', async () => {
+      const res = await put('editor', {
+        motdEvents: block({ enabled: false, opener: 'Come raid' }),
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.motdEvents).toMatchObject({
+        enabled: false,
+        opener: 'Come raid',
+        timezone: 'UTC',
+        effectiveTimezone: 'UTC',
+        timezoneAbbr: 'UTC',
+        inGameBehind: false,
+      });
+      expect(res.body.motdEvents.preview).toMatch(/^Come raid Sign up: /);
+      const [row] = await testApp.db
+        .select({
+          follows: schema.guildProfiles.motdFollowsEvents,
+          opener: schema.guildProfiles.motdEventsOpener,
+        })
+        .from(schema.guildProfiles)
+        .where(eq(schema.guildProfiles.guildId, guildId));
+      expect(row).toEqual({ follows: false, opener: 'Come raid' });
+    });
+
+    it('the default opener is stored as NULL', async () => {
+      await put('editor', { motdEvents: block({ enabled: false }) });
+      const [row] = await testApp.db
+        .select({ opener: schema.guildProfiles.motdEventsOpener })
+        .from(schema.guildProfiles)
+        .where(eq(schema.guildProfiles.guildId, guildId));
+      expect(row?.opener).toBeNull();
+    });
+
+    it('a plain member is a 403', async () => {
+      const res = await put('plain', { motdEvents: block() });
+      expect(res.status).toBe(403);
+    });
+
+    it('a non-wow hub is a 404', async () => {
+      const res = await put('admin', { motdEvents: block() }, communityId);
+      expect(res.status).toBe(404);
+    });
+
+    it('a bad timezone or a | in the opener is a 400 keyed on motdEvents', async () => {
+      const tz = await put('editor', {
+        motdEvents: block({ timezone: 'Mars/Olympus' }),
+      });
+      expect(tz.status).toBe(400);
+      expect(tz.body.motdEvents).toBeDefined();
+      const pipe = await put('editor', {
+        motdEvents: block({ opener: 'Raid |cffnow' }),
+      });
+      expect(pipe.status).toBe(400);
+      expect(pipe.body.motdEvents).toBeDefined();
+    });
+
+    it('enabled: true with a changed motd is a 400 keyed on motd, nothing saved', async () => {
+      const res = await put('editor', {
+        motd: 'Hand written',
+        baseMotdUpdatedAt: null,
+        motdEvents: block(),
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.motd).toBeDefined();
+      expect(await storedMotd()).toBeNull();
+    });
+
+    it('a body without the block behaves as today', async () => {
+      const res = await put('editor', {
+        motd: 'Raid at 8',
+        baseMotdUpdatedAt: null,
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.motd).toMatchObject({ text: 'Raid at 8' });
+      expect('composed' in res.body.motd).toBe(false);
+      expect(res.body.motdEvents).toMatchObject({
+        enabled: false,
+        inGameBehind: false,
+      });
+      expect((await storedMotd())?.composed).toBe(false);
+    });
+  });
+
+  describe('switch on / off', () => {
+    it('turning it on composes the MOTD in the same request (composed, no person)', async () => {
+      await insertEvent({ title: 'Switch Raid', startInH: 30, guild: guildId });
+      await manualMotd('Old hand-written text');
+      const res = await put('editor', { motdEvents: block() });
+      expect(res.status).toBe(200);
+      expect(res.body.motd.composed).toBe(true);
+      expect(res.body.motd.updatedBy).toBeNull();
+      expect(res.body.motd.text).toContain('Switch Raid (any role)');
+      expect(res.body.motdEvents.enabled).toBe(true);
+      expect(res.body.motdEvents.preview).toBe(res.body.motd.text);
+    });
+
+    it('changing only the opener while on recomposes', async () => {
+      await put('editor', { motdEvents: block() });
+      const res = await put('editor', {
+        motdEvents: block({ opener: 'Come raid with us' }),
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.motd.text).toMatch(/^Come raid with us /);
+    });
+
+    it('while on: a manual motd save is a 409 MOTD_FOLLOWS_EVENTS; info still saves', async () => {
+      const on = await put('editor', { motdEvents: block() });
+      const res = await put('editor', {
+        motd: 'Hand written',
+        baseMotdUpdatedAt: on.body.motd.updatedAt as string,
+      });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('MOTD_FOLLOWS_EVENTS');
+      expect((await storedMotd())?.motd).toBe(on.body.motd.text);
+      const info = await put('editor', {
+        info: 'Guild info',
+        baseInfoUpdatedAt: null,
+      });
+      expect(info.status).toBe(200);
+      expect(info.body.info.text).toBe('Guild info');
+    });
+
+    it('while on: Adopt on motd is a 409 MOTD_FOLLOWS_EVENTS', async () => {
+      const on = await put('editor', { motdEvents: block() });
+      const reportedAt = new Date(Date.now() + 60_000);
+      await reportMotd('In-game text', reportedAt);
+      const seen = await get('editor');
+      const res = await testApp.request
+        .post(url(guildId, '/motd/adopt'))
+        .set('Authorization', auth('editor'))
+        .send({
+          baseUpdatedAt: on.body.motd.updatedAt as string,
+          gameReportedAt: seen.body.game.motd.gameReportedAt as string,
+        });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('MOTD_FOLLOWS_EVENTS');
+      expect((await storedMotd())?.motd).toBe(on.body.motd.text);
+    });
+
+    it('turning it off keeps the text; a manual save then works and clears composed', async () => {
+      const on = await put('editor', { motdEvents: block() });
+      const offRes = await put('editor', {
+        motdEvents: block({ enabled: false }),
+      });
+      expect(offRes.status).toBe(200);
+      expect(offRes.body.motd.text).toBe(on.body.motd.text);
+      expect(offRes.body.motd.updatedAt).toBe(on.body.motd.updatedAt);
+      const res = await put('editor', {
+        motd: 'Back to hand-written',
+        baseMotdUpdatedAt: offRes.body.motd.updatedAt as string,
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.motd.text).toBe('Back to hand-written');
+      expect('composed' in res.body.motd).toBe(false);
+      expect((await storedMotd())?.composed).toBe(false);
+    });
+  });
+
+  describe('the motdEvents DTO block', () => {
+    it('an editor gets motdEvents + inGameBehind; a member gets neither motdEvents nor game', async () => {
+      await put('editor', { motdEvents: block() });
+      const editor = await get('editor');
+      expect(editor.body.motdEvents).toMatchObject({
+        enabled: true,
+        inGameBehind: true,
+      });
+      const member = await get('plain');
+      expect(member.status).toBe(200);
+      expect('motdEvents' in member.body).toBe(false);
+      expect('game' in member.body).toBe(false);
+      expect(member.body.motd.composed).toBe(true);
+    });
+
+    it('a game report equal to the hub text clears inGameBehind', async () => {
+      const on = await put('editor', { motdEvents: block() });
+      await reportMotd('Something else', new Date(Date.now() - 60_000));
+      expect((await get('editor')).body.motdEvents.inGameBehind).toBe(true);
+      await reportMotd(on.body.motd.text as string, new Date());
+      const res = await get('editor');
+      expect(res.body.motdEvents.inGameBehind).toBe(false);
+      expect(res.body.game.motd.changedInGame).toBe(false);
+    });
+
+    it('while on, a newer differing report is changedInGame (not behind)', async () => {
+      await put('editor', { motdEvents: block() });
+      await reportMotd('Typed in game', new Date(Date.now() + 60_000));
+      const res = await get('editor');
+      expect(res.body.game.motd.changedInGame).toBe(true);
+      expect(res.body.motdEvents.inGameBehind).toBe(false);
+    });
+  });
+});
