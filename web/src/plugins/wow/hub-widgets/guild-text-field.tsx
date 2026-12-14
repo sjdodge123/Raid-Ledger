@@ -23,14 +23,16 @@ interface GuildTextFieldProps {
     field: IngameTextFieldKey;
     value: string;
     onChange: (value: string) => void;
+    /** ROK-2458 — the server's 400 message for this field, shown when there is no local error. */
+    serverError?: string | null | undefined;
 }
 
-export function GuildTextField({ field, value, onChange }: GuildTextFieldProps): JSX.Element {
+export function GuildTextField({ field, value, onChange, serverError }: GuildTextFieldProps): JSX.Element {
     const warnings = findIngameTextWarnings(value, field);
     const invalid = hasIngameControlChars(value);
     return (
         <div data-testid={`guild-text-field-${field}`}>
-            <Field label={FIELD_LABELS[field]} error={invalid ? CONTROL_CHAR_COPY : undefined}>
+            <Field label={FIELD_LABELS[field]} error={invalid ? CONTROL_CHAR_COPY : serverError ?? undefined}>
                 <Textarea data-testid={`guild-text-input-${field}`} value={value} rows={ROWS[field]}
                     maxLength={MAX[field]} showCount onChange={(e) => onChange(e.target.value)} />
             </Field>

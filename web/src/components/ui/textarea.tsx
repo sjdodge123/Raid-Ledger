@@ -22,7 +22,7 @@
  *   never clips or scrolls.
  */
 import {
-    forwardRef, useCallback, useId, useLayoutEffect, useRef, useState,
+    forwardRef, useCallback, useId, useImperativeHandle, useLayoutEffect, useRef, useState,
     type ChangeEvent, type ForwardedRef, type TextareaHTMLAttributes,
 } from 'react';
 import { FIELD_FRAME_BASE, FIELD_PAD, type FieldSize } from './form-classes';
@@ -47,6 +47,8 @@ const LOCKED_FIT = 'resize-none overflow-hidden [field-sizing:content]';
 /** Locked only: sets the height to the content (browsers without `field-sizing`), again on width changes. */
 function useFitToContent(locked: boolean, value: unknown, ref: ForwardedRef<HTMLTextAreaElement>) {
     const node = useRef<HTMLTextAreaElement | null>(null);
+    // The checkbox.tsx idiom: the forwarded ref sees the same element the local ref holds.
+    useImperativeHandle(ref, () => node.current as HTMLTextAreaElement, []);
     const fit = useCallback((): void => {
         const el = node.current;
         if (!locked || el === null || el.scrollHeight === 0) return;
@@ -61,11 +63,7 @@ function useFitToContent(locked: boolean, value: unknown, ref: ForwardedRef<HTML
         observer.observe(el);
         return () => observer.disconnect();
     }, [locked, fit]);
-    return useCallback((el: HTMLTextAreaElement | null): void => {
-        node.current = el;
-        if (typeof ref === 'function') ref(el);
-        else if (ref !== null) ref.current = el;
-    }, [ref]);
+    return node;
 }
 
 /** Current length: the controlled value when there is one, else what the user typed. */

@@ -5,11 +5,14 @@
  * edited fields, each with its loaded `updatedAt` verbatim. A 409 (per field, D6) never
  * overwrites: the draft stays and a §4.7 `warning` banner offers "Load their
  * version". Opening refetches; a clean draft rebases on the fresh text.
+ * ROK-2458: "Follow this week's events" sits above the MOTD; its settings ride
+ * in the same single PUT, and while the draft follows events the MOTD is a
+ * locked preview. While saving, the fields sit in a disabled fieldset.
  * Default export for `React.lazy`.
  */
 import { useState, type JSX, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { GuildIngameText, IngameTextFieldKey } from '@raid-ledger/contract';
+import type { GuildIngameText, IngameTextFieldKey, PutGuildIngameText } from '@raid-ledger/contract';
 import { Modal } from '../../../components/ui/modal';
 import { BottomSheet } from '../../../components/ui/bottom-sheet';
 import { Button } from '../../../components/ui/button';
@@ -18,9 +21,14 @@ import { DiscardChangesConfirm, type DiscardCopy } from '../../../components/ui/
 import { useMediaQuery } from '../../../hooks/use-media-query';
 import { useDirtyCloseGuard, type DirtyCloseGuard } from '../../../hooks/use-dirty-close-guard';
 import { DESKTOP_MQ } from '../../../lib/breakpoints';
+import { toast } from '../../../lib/toast';
 import { guildIngameTextKey, useGuildIngameText, useSaveGuildIngameText } from '../hooks/use-guild-ingame-text';
 import { GuildTextField } from './guild-text-field';
-import { baseStamp, conflictTextOf, draftError, draftOf, isDirty, toPutBody, type GuildTextBase } from './guild-text.helpers';
+import { MotdEventsSettings, MotdEventsSwitchRow } from './guild-text-motd-events';
+import { MOTD_EVENTS_COPY, fieldErrorOf, type MotdEventsDraft } from './guild-text-motd-events.copy';
+import {
+    baseStamp, conflictTextOf, draftError, draftOf, followsEvents, isDirty, toPutBody, type GuildTextBase,
+} from './guild-text.helpers';
 
 export const DIALOG_TITLE = 'Guild message';
 export const CONFLICT_COPY = 'Someone else changed this text.';
@@ -56,7 +64,9 @@ function useTextEditor(guildId: number, initial: GuildIngameText) {
         if (!dirty) { setBase(initial); setDraft(draftOf(initial)); }
     }
     const setField = (field: IngameTextFieldKey) => (value: string): void => setDraft((d) => ({ ...d, [field]: value }));
-    return { base, draft, setField, save, loadTheirs, dirty, conflict: conflictTextOf(save.error) };
+    const setEvents = (patch: Partial<MotdEventsDraft>): void =>
+        setDraft((d) => (d.events === null ? d : { ...d, events: { ...d.events, ...patch } }));
+    return { base, draft, setField, setEvents, save, loadTheirs, dirty, conflict: conflictTextOf(save.error) };
 }
 
 type Editor = ReturnType<typeof useTextEditor>;
@@ -71,16 +81,61 @@ function DialogFooter({ editor, onCancel, onSave }: { editor: Editor; onCancel: 
     );
 }
 
+/** The MOTD slot: the events switch (when the server sent settings), then the preview or today's field. */
+function MotdSection({ editor }: { editor: Editor }): JSX.Element {
+    const { draft, base, save } = editor;
+    const stored = base.motdEvents;
+    const motd = <GuildTextField field="motd" value={draft.motd} onChange={editor.setField('motd')} serverError={fieldErrorOf(save.error, 'motd')} />;
+    if (draft.events === null || stored === undefined) return motd;
+    return (
+        <>
+            <MotdEventsSwitchRow draft={draft.events} stored={stored} onChange={editor.setEvents} />
+            {followsEvents(draft)
+                ? <MotdEventsSettings draft={draft.events} stored={stored} openerError={fieldErrorOf(save.error, 'motdEvents')} onChange={editor.setEvents} />
+                : motd}
+        </>
+    );
+}
+
 function EditorFields({ editor }: { editor: Editor }): JSX.Element {
     return (
-        <div className="flex flex-col gap-4">
-            <GuildTextField field="motd" value={editor.draft.motd} onChange={editor.setField('motd')} />
-            <GuildTextField field="info" value={editor.draft.info} onChange={editor.setField('info')} />
-            <div data-testid="guild-text-paste-hint" className="bg-overlay/30 border border-edge rounded-lg p-4 text-sm text-muted">
-                {PASTE_HINT}
+        <fieldset disabled={editor.save.isPending} className="min-w-0">
+            <div className="flex flex-col gap-4">
+                <MotdSection editor={editor} />
+                <GuildTextField field="info" value={editor.draft.info} onChange={editor.setField('info')} />
+                <div data-testid="guild-text-paste-hint" className="bg-overlay/30 border border-edge rounded-lg p-4 text-sm text-muted">
+                    {PASTE_HINT}
+                </div>
             </div>
-        </div>
+        </fieldset>
     );
+}
+
+/** A 400 the fields show inline (`{ motdEvents: [...] }` / `{ motd: [...] }`). */
+function hasFieldError(error: unknown): boolean {
+    return fieldErrorOf(error, 'motdEvents') !== null || fieldErrorOf(error, 'motd') !== null;
+}
+
+/** A failed save that carried the settings block: the settings toast (§5c) instead of the text banner. */
+function isSettingsFailure(body: PutGuildIngameText | undefined, error: unknown): boolean {
+    return body?.motdEvents !== undefined && conflictTextOf(error) === null && !hasFieldError(error);
+}
+
+/** Save the one PUT; a failed settings save toasts (§5c). */
+function saveWith(editor: Editor, onClose: () => void): () => void {
+    return () => {
+        const body = toPutBody(editor.draft, editor.base);
+        editor.save.mutate(body, {
+            onSuccess: onClose,
+            onError: (error) => { if (isSettingsFailure(body, error)) toast.error(MOTD_EVENTS_COPY.settingsError); },
+        });
+    };
+}
+
+/** The generic text-save banner: not for a conflict, an inline field error or a toasted settings failure. */
+function textSaveFailed(editor: Editor): boolean {
+    const { error, variables, isError } = editor.save;
+    return isError && editor.conflict === null && !hasFieldError(error) && !isSettingsFailure(variables, error);
 }
 
 interface EditorProps { guildId: number; data: GuildIngameText; onClose: () => void }
@@ -90,10 +145,10 @@ function GuildTextEditor({ guildId, data, onClose }: EditorProps): JSX.Element {
     const guard = useDirtyCloseGuard(editor.dirty, onClose);
     const [confirmLoad, setConfirmLoad] = useState(false);
     const { conflict } = editor;
-    const save = (): void => editor.save.mutate(toPutBody(editor.draft, editor.base), { onSuccess: onClose });
+    const save = saveWith(editor, onClose);
     const loadNow = (): void => { setConfirmLoad(false); if (conflict !== null) editor.loadTheirs(conflict); };
     const load = (): void => { if (editor.dirty) setConfirmLoad(true); else loadNow(); };
-    const failed = editor.save.isError && conflict === null;
+    const failed = textSaveFailed(editor);
     return (
         <TextOverlay guard={guard} onClose={onClose}
             footer={<DialogFooter editor={editor} onCancel={guard.requestClose} onSave={save} />}>
