@@ -183,15 +183,15 @@ describe('Follow this week\'s events — a refetch with a fresh preview (no save
         await waitFor(() => expect(preview().value).toBe(FRESH));
     });
 
-    it('a dirty draft keeps its typed opener through the refetch', async () => {
+    it('a dirty draft keeps its typed opener and shows the refetched preview', async () => {
         const cached = textWith({ enabled: true, preview: COMPOSED });
         const fresh = { ...cached, motdEvents: buildMotdEvents({ enabled: true, preview: FRESH }) };
         const { release, landed } = await renderFromCache(cached, fresh);
         fireEvent.change(opener(), { target: { value: 'Come raid!' } });
         release();
         await landed();
+        await waitFor(() => expect(preview().value).toBe(`Come raid!${FRESH.slice('Raids need you!'.length)}`));
         expect(opener().value).toBe('Come raid!');
-        expect(preview().value.startsWith('Come raid!')).toBe(true);
     });
 });
 

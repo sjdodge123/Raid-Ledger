@@ -56,12 +56,14 @@ function useTextEditor(guildId: number, initial: GuildIngameText) {
         void client.invalidateQueries({ queryKey: guildIngameTextKey(guildId) });
     };
     const dirty = isDirty(draft, base);
-    // A clean editor rebases on a fresher text; a dirty one keeps its base, so a real concurrent change still 409s.
+    // A clean editor rebases on a fresher text. A dirty one adopts only the fresh event settings and preview
+    // (the draft keeps its typed values); its text fields keep their base, so a real concurrent change still 409s.
     const fresh = baseStamp(initial);
     const [seen, setSeen] = useState(fresh);
     if (fresh !== seen) {
         setSeen(fresh);
         if (!dirty) { setBase(initial); setDraft(draftOf(initial)); }
+        else setBase((b) => ({ ...b, motdEvents: initial.motdEvents }));
     }
     const setField = (field: IngameTextFieldKey) => (value: string): void => setDraft((d) => ({ ...d, [field]: value }));
     const setEvents = (patch: Partial<MotdEventsDraft>): void =>
