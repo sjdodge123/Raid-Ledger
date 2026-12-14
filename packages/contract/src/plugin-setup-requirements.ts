@@ -205,7 +205,7 @@ export const BLIZZARD_SETUP = {
       kind: 'companion_app',
       title: 'Raid Ledger Companion (optional auto-upload)',
       instructions:
-        '1. Install the Raid Ledger Companion on the PC you play WoW on and link it to your account.\n2. Turn on LedgerLink in the Companion and point it at your World of Warcraft folder.\n3. LedgerLink saves an export when you log out; the Companion uploads it and Raid Ledger applies it. Pasting still works.',
+        '1. Install the Raid Ledger Companion on the PC you play WoW on and link it to your account.\n2. Turn on LedgerLink in the Companion and point it at your World of Warcraft folder.\n3. LedgerLink saves an export when you log out; the Companion uploads it and Raid Ledger applies it. Pasting still works.\n4. Officers: when the game\'s Message of the Day is behind the hub\'s, the Companion drops the hub text into LedgerLink for your next login.',
       required: false,
       appliesTo: ['wow_guild'],
       rlCompanion: { collector: 'wow-ledgerlink' },

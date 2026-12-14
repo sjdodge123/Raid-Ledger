@@ -96,6 +96,9 @@ const CONTROLLER_ALLOWLIST: ScopeAllowlist = {
     'own-guard: ValheimLinkBearerGuard',
   'plugins/valheim/link/ingest/valheim-link-ingest.controller.ts#ValheimLinkIngestController':
     'own-guard: ValheimLinkBearerGuard',
+  // ROK-2460 D6: device bearer route answers the empty inbox while off — ledgerlink-inbox.service.ts build().
+  'plugins/wow-common/companion/ledgerlink-inbox.controller.ts#LedgerlinkInboxController':
+    'service-checks-active',
   // Signed-out visitor card: 404s (not a leaking 403) — guild-public-card.service.ts:69.
   'plugins/wow-common/guilds/public-card/public-guild-card.controller.ts#PublicGuildCardController':
     'service-checks-active',

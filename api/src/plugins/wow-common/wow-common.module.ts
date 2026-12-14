@@ -81,6 +81,7 @@ import { NotificationModule } from '../../notifications/notification.module';
 import { WowGgCardRegistration } from './gg/wow-gg.registration';
 import * as wowLfg from './lfg/wow-lfg.registration';
 import { registerOwnedSlugAdapters } from './wow-common.owned-adapters';
+import { LedgerlinkInboxModule } from './companion/ledgerlink-inbox.module';
 
 @Module({
   imports: [
@@ -95,6 +96,8 @@ import { registerOwnedSlugAdapters } from './wow-common.owned-adapters';
     SuggestedGroupsModule,
     // ROK-2099 D7: the addon-error retention cron's tracked run.
     CronJobModule,
+    // ROK-2460: GET companion/v1/ledgerlink-inbox (device bearer).
+    LedgerlinkInboxModule,
   ],
   controllers: [
     BlizzardController,
