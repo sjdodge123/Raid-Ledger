@@ -14,7 +14,8 @@ import { MOTD_WINDOW_DAYS } from './guild-motd-compose.helpers';
 /** A db or a transaction — only `select` is used. */
 export type MotdReader = Pick<Db, 'select'>;
 
-const { events, eventSignups, rosterAssignments, guilds, guildProfiles } = schema;
+const { events, eventSignups, rosterAssignments, guilds, guildProfiles } =
+  schema;
 
 /** Upper bound on events read per guild (spec §1). */
 export const MOTD_EVENTS_LIMIT = 100;
@@ -115,12 +116,19 @@ export async function findMotdSettings(
 }
 
 /** Every `wow_guild` with the switch on. */
-export async function findMotdFollowingGuildIds(db: MotdReader): Promise<number[]> {
+export async function findMotdFollowingGuildIds(
+  db: MotdReader,
+): Promise<number[]> {
   const rows = await db
     .select({ guildId: guildProfiles.guildId })
     .from(guildProfiles)
     .innerJoin(guilds, eq(guilds.id, guildProfiles.guildId))
-    .where(and(eq(guildProfiles.motdFollowsEvents, true), eq(guilds.kind, 'wow_guild')));
+    .where(
+      and(
+        eq(guildProfiles.motdFollowsEvents, true),
+        eq(guilds.kind, 'wow_guild'),
+      ),
+    );
   return rows.map((r) => r.guildId);
 }
 

@@ -25,7 +25,10 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 /** A configured slot count, else the MMO default (same `??` rule as `computeSlotCapacity`). */
-function slotsOf(cfg: Record<string, unknown>, role: OpenRole | 'flex'): number {
+function slotsOf(
+  cfg: Record<string, unknown>,
+  role: OpenRole | 'flex',
+): number {
   const v = cfg[role];
   return typeof v === 'number' ? v : MMO_SLOT_DEFAULTS[role];
 }
@@ -36,7 +39,10 @@ function occupied(counts: RoleCounts): number {
   return n;
 }
 
-function mmoOpenRoles(cfg: Record<string, unknown>, counts: RoleCounts): OpenRoles | null {
+function mmoOpenRoles(
+  cfg: Record<string, unknown>,
+  counts: RoleCounts,
+): OpenRoles | null {
   if ((counts.get('flex') ?? 0) < slotsOf(cfg, 'flex')) return 'any';
   const open = MMO_ROLES.filter((r) => (counts.get(r) ?? 0) < slotsOf(cfg, r));
   return open.length > 0 ? open : null;
@@ -47,7 +53,10 @@ function mmoOpenRoles(cfg: Record<string, unknown>, counts: RoleCounts): OpenRol
  * Unlimited → `any`; MMO → each role with room (`any` when a flex slot has
  * room, Q1); generic / `maxAttendees` only → `any` while not full.
  */
-export function openRolesFor(event: OpenRolesEvent, counts: RoleCounts): OpenRoles | null {
+export function openRolesFor(
+  event: OpenRolesEvent,
+  counts: RoleCounts,
+): OpenRoles | null {
   const slotConfig = isRecord(event.slotConfig) ? event.slotConfig : null;
   const capacity = resolveEventCapacity({
     slotConfig,

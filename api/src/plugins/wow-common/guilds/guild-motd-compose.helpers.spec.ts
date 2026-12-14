@@ -30,7 +30,13 @@ const ev = (start: Date, title: string, roles: OpenRoles): MotdEventInput => ({
   roles,
 });
 const compose = (events: MotdEventInput[], over: object = {}) =>
-  composeGuildMotd({ opener: OPENER, timeZone: NY, host: HOST, events, ...over });
+  composeGuildMotd({
+    opener: OPENER,
+    timeZone: NY,
+    host: HOST,
+    events,
+    ...over,
+  });
 
 describe('composeGuildMotd — worked examples', () => {
   it('example 1: three events, roles in fixed order, generic = any role', () => {
@@ -66,19 +72,31 @@ describe('composeGuildMotd — worked examples', () => {
     const out = compose([
       ev(est(15, 20), '|cffff0000MC|r \u{1F525} run\tnight', ['dps']),
     ]);
-    expect(out).toContain(': Tue 8pm MC run night (dps). Sign up: raid.gamernight.net');
+    expect(out).toContain(
+      ': Tue 8pm MC run night (dps). Sign up: raid.gamernight.net',
+    );
   });
 
   it('example 5: a long title is cut to 37 characters plus ...', () => {
     const out = compose([
-      ev(est(15, 20), 'Molten Core full clear plus Onyxia and a bonus Ragnaros attempt', ['tank']),
+      ev(
+        est(15, 20),
+        'Molten Core full clear plus Onyxia and a bonus Ragnaros attempt',
+        ['tank'],
+      ),
     ]);
-    expect(out).toContain('Tue 8pm Molten Core full clear plus Onyxia an... (tank).');
+    expect(out).toContain(
+      'Tue 8pm Molten Core full clear plus Onyxia an... (tank).',
+    );
   });
 
   it('example 6: drops the farthest entries and says +N more', () => {
     const events = [14, 15, 16, 17, 18, 19, 20].map((d, i) =>
-      ev(est(d, 20), `Raid number ${d}`, i % 2 === 0 ? ['tank', 'healer', 'dps'] : ['dps']),
+      ev(
+        est(d, 20),
+        `Raid number ${d}`,
+        i % 2 === 0 ? ['tank', 'healer', 'dps'] : ['dps'],
+      ),
     );
     const out = compose(events);
     expect(out.length).toBeLessThanOrEqual(WOW_GUILD_MOTD_MAX);
@@ -95,9 +113,12 @@ describe('composeGuildMotd — worked examples', () => {
   });
 
   it('examples 7 and 8: Berlin wall clock with GMT+1; New York in July is EDT', () => {
-    const berlin = compose([ev(new Date('2026-12-15T19:00:00Z'), 'MC', 'any')], {
-      timeZone: 'Europe/Berlin',
-    });
+    const berlin = compose(
+      [ev(new Date('2026-12-15T19:00:00Z'), 'MC', 'any')],
+      {
+        timeZone: 'Europe/Berlin',
+      },
+    );
     expect(berlin).toContain('(times GMT+1): Tue 8pm MC');
     const july = compose([ev(new Date('2026-07-14T00:00:00Z'), 'MC', 'any')]);
     expect(july).toContain('(times EDT): Mon 8pm MC');
@@ -126,14 +147,18 @@ describe('formats', () => {
   });
 
   it('host: scheme and trailing slash stripped; over 60 → null; null stays null', () => {
-    expect(motdHost('https://raid.gamernight.net/')).toBe('raid.gamernight.net');
+    expect(motdHost('https://raid.gamernight.net/')).toBe(
+      'raid.gamernight.net',
+    );
     expect(motdHost('http://localhost:5173')).toBe('localhost:5173');
     expect(motdHost(`https://${'a'.repeat(61)}`)).toBeNull();
     expect(motdHost(null)).toBeNull();
   });
 
   it('a host over 60 ends the list with a plain full stop', () => {
-    const out = compose([ev(est(15, 20), 'MC', 'any')], { host: `https://${'a'.repeat(61)}` });
+    const out = compose([ev(est(15, 20), 'MC', 'any')], {
+      host: `https://${'a'.repeat(61)}`,
+    });
     expect(out.endsWith('Tue 8pm MC (any role).')).toBe(true);
   });
 });
@@ -156,25 +181,54 @@ describe('sanitiseMotdPart', () => {
   it('cuts at 40: first 37 characters, trailing space trimmed, then ...', () => {
     expect(sanitiseMotdPart('x'.repeat(40))).toBe('x'.repeat(40));
     expect(sanitiseMotdPart('y'.repeat(41))).toBe(`${'y'.repeat(37)}...`);
-    expect(sanitiseMotdPart(`${'z'.repeat(36)} tail end`)).toBe(`${'z'.repeat(36)}...`);
+    expect(sanitiseMotdPart(`${'z'.repeat(36)} tail end`)).toBe(
+      `${'z'.repeat(36)}...`,
+    );
   });
 });
 
 describe('output invariants (property loop)', () => {
-  const ALPHABET = ['a', 'Z', ' ', '|', '\n', '\t', '\u0007', '\u0090', '\u{1F600}', 'é', '|cffffffff', '|r', '7'];
+  const ALPHABET = [
+    'a',
+    'Z',
+    ' ',
+    '|',
+    '\n',
+    '\t',
+    '\u0007',
+    '\u0090',
+    '\u{1F600}',
+    'é',
+    '|cffffffff',
+    '|r',
+    '7',
+  ];
   let seed = 2458;
   const rand = (n: number) => {
     seed = (seed * 1103515245 + 12345) % 2147483648;
     return seed % n;
   };
   const randText = (max: number) =>
-    Array.from({ length: rand(max) }, () => ALPHABET[rand(ALPHABET.length)] ?? '').join('');
-  const zones = [NY, 'Europe/Berlin', 'Asia/Kathmandu', 'UTC', 'Pacific/Chatham'];
+    Array.from(
+      { length: rand(max) },
+      () => ALPHABET[rand(ALPHABET.length)] ?? '',
+    ).join('');
+  const zones = [
+    NY,
+    'Europe/Berlin',
+    'Asia/Kathmandu',
+    'UTC',
+    'Pacific/Chatham',
+  ];
 
   it('every composition is ≤ 255 with no |, control, newline or astral character', () => {
     for (let i = 0; i < 300; i++) {
       const events = Array.from({ length: rand(40) }, (_, k) =>
-        ev(est(14 + (k % 7), rand(24), rand(60)), randText(90), rand(2) ? 'any' : ['dps']),
+        ev(
+          est(14 + (k % 7), rand(24), rand(60)),
+          randText(90),
+          rand(2) ? 'any' : ['dps'],
+        ),
       );
       const out = composeGuildMotd({
         opener: randText(60),

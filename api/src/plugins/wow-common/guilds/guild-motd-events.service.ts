@@ -75,7 +75,10 @@ export class GuildMotdEventsService {
   }
 
   /** What the composer would write now (switch on or off); null for a non-`wow_guild`. No write. */
-  async preview(guildId: number, now: Date = new Date()): Promise<string | null> {
+  async preview(
+    guildId: number,
+    now: Date = new Date(),
+  ): Promise<string | null> {
     const settings = await this.loadSettings(this.db, guildId);
     if (!settings) return null;
     return this.compose(this.db, guildId, settings, now);
@@ -121,7 +124,10 @@ export class GuildMotdEventsService {
     now: Date,
   ): Promise<MotdEventInput[]> {
     const rows = await findMotdEvents(db, guildId, now);
-    const counts = await countOccupiedRoles(db, rows.map((r) => r.id));
+    const counts = await countOccupiedRoles(
+      db,
+      rows.map((r) => r.id),
+    );
     return rows.flatMap((r) => {
       const roles = openRolesFor(r, counts.get(r.id) ?? new Map());
       return roles === null
@@ -136,7 +142,9 @@ export class GuildMotdEventsService {
     const host = motdHost(url);
     if (host === null && !this.warnedHost) {
       this.warnedHost = true;
-      this.logger.warn('MOTD events: site address too long; omitting "Sign up"');
+      this.logger.warn(
+        'MOTD events: site address too long; omitting "Sign up"',
+      );
     }
     return host;
   }

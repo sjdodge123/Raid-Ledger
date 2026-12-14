@@ -115,15 +115,29 @@ function entryText(e: MotdEventInput, timeZone: string): string {
   return `${motdDayTime(e.start, timeZone)} ${title} (${rolesText(e.roles)})`;
 }
 
-function build(head: string, entries: string[], dropped: number, tail: string): string {
+function build(
+  head: string,
+  entries: string[],
+  dropped: number,
+  tail: string,
+): string {
   const more = dropped > 0 ? ` +${dropped} more` : '';
   return `${head}${entries.join(', ')}${more}${tail}`;
 }
 
 /** Drop the farthest entry until the text fits; null when even one does not. */
-function fitEntries(head: string, entries: string[], tail: string): string | null {
+function fitEntries(
+  head: string,
+  entries: string[],
+  tail: string,
+): string | null {
   for (let listed = entries.length; listed >= 1; listed--) {
-    const text = build(head, entries.slice(0, listed), entries.length - listed, tail);
+    const text = build(
+      head,
+      entries.slice(0, listed),
+      entries.length - listed,
+      tail,
+    );
     if (text.length <= WOW_GUILD_MOTD_MAX) return text;
   }
   return null;

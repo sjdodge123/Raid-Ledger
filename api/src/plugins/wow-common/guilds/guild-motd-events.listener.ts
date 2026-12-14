@@ -4,7 +4,12 @@
  * first trigger of a burst). Owned by `blizzard`: every handler and every
  * timer returns at once while the plugin is inactive.
  */
-import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+} from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
   APP_EVENT_EVENTS,
@@ -54,32 +59,53 @@ export class GuildMotdEventsListener implements OnModuleDestroy {
   }
 
   @OnEvent(APP_EVENT_EVENTS.CREATED)
-  onCreated(): Promise<void> { return this.onLifecycle(); }
+  onCreated(): Promise<void> {
+    return this.onLifecycle();
+  }
   @OnEvent(APP_EVENT_EVENTS.UPDATED)
-  onUpdated(): Promise<void> { return this.onLifecycle(); }
+  onUpdated(): Promise<void> {
+    return this.onLifecycle();
+  }
   @OnEvent(APP_EVENT_EVENTS.CANCELLED)
-  onCancelled(): Promise<void> { return this.onLifecycle(); }
+  onCancelled(): Promise<void> {
+    return this.onLifecycle();
+  }
   @OnEvent(APP_EVENT_EVENTS.DELETED)
-  onDeleted(): Promise<void> { return this.onLifecycle(); }
+  onDeleted(): Promise<void> {
+    return this.onLifecycle();
+  }
   @OnEvent(APP_EVENT_EVENTS.RESCHEDULING)
-  onRescheduling(): Promise<void> { return this.onLifecycle(); }
+  onRescheduling(): Promise<void> {
+    return this.onLifecycle();
+  }
   @OnEvent(APP_EVENT_EVENTS.RESCHEDULE_CLEARED)
-  onRescheduleCleared(): Promise<void> { return this.onLifecycle(); }
+  onRescheduleCleared(): Promise<void> {
+    return this.onLifecycle();
+  }
 
   @OnEvent(SIGNUP_EVENTS.CREATED)
-  onSignupCreated(p: unknown): Promise<void> { return this.onSignup(p); }
+  onSignupCreated(p: unknown): Promise<void> {
+    return this.onSignup(p);
+  }
   @OnEvent(SIGNUP_EVENTS.UPDATED)
-  onSignupUpdated(p: unknown): Promise<void> { return this.onSignup(p); }
+  onSignupUpdated(p: unknown): Promise<void> {
+    return this.onSignup(p);
+  }
   @OnEvent(SIGNUP_EVENTS.DELETED)
-  onSignupDeleted(p: unknown): Promise<void> { return this.onSignup(p); }
+  onSignupDeleted(p: unknown): Promise<void> {
+    return this.onSignup(p);
+  }
   @OnEvent(SIGNUP_CONFIRMATIONS_RESET)
-  onConfirmationsReset(p: unknown): Promise<void> { return this.onSignup(p); }
+  onConfirmationsReset(p: unknown): Promise<void> {
+    return this.onSignup(p);
+  }
 
   /** Any lifecycle change → every enabled guild (a retag A → B only reports B). */
   async onLifecycle(): Promise<void> {
     if (!this.active()) return;
     try {
-      for (const id of await findMotdFollowingGuildIds(this.db)) this.schedule(id);
+      for (const id of await findMotdFollowingGuildIds(this.db))
+        this.schedule(id);
     } catch (err) {
       this.logger.error('MOTD events: lifecycle scheduling failed', err);
     }
@@ -108,7 +134,10 @@ export class GuildMotdEventsListener implements OnModuleDestroy {
     const firstAt = prev?.firstAt ?? now;
     const delay = Math.max(
       0,
-      Math.min(MOTD_RECOMPOSE_QUIET_MS, firstAt + MOTD_RECOMPOSE_MAX_WAIT_MS - now),
+      Math.min(
+        MOTD_RECOMPOSE_QUIET_MS,
+        firstAt + MOTD_RECOMPOSE_MAX_WAIT_MS - now,
+      ),
     );
     const timer = setTimeout(() => void this.fire(guildId), delay);
     this.pending.set(guildId, { timer, firstAt });
@@ -120,7 +149,10 @@ export class GuildMotdEventsListener implements OnModuleDestroy {
     try {
       await this.motd.recompose(guildId);
     } catch (err) {
-      this.logger.error(`MOTD events: recompose failed for guild ${guildId}`, err);
+      this.logger.error(
+        `MOTD events: recompose failed for guild ${guildId}`,
+        err,
+      );
     }
   }
 
