@@ -177,16 +177,24 @@ export class GuildMotdEventsService {
     });
   }
 
-  /** The public site address; a too-long one is dropped (warned once). */
+  /**
+   * The deployer-configured site address (never the localhost fallback); none
+   * configured or a too-long one drops "Sign up" (warned once, never per compose).
+   */
   private async host(): Promise<string | null> {
-    const url = await this.settings.getClientUrl();
+    const url = await this.settings.getTrustedClientUrl();
     const host = motdHost(url);
-    if (host === null && !this.warnedHost) {
-      this.warnedHost = true;
-      this.logger.warn(
-        'MOTD events: site address too long; omitting "Sign up"',
-      );
-    }
+    if (host === null) this.warnHostOnce(url === null);
     return host;
+  }
+
+  private warnHostOnce(unconfigured: boolean): void {
+    if (this.warnedHost) return;
+    this.warnedHost = true;
+    this.logger.warn(
+      unconfigured
+        ? 'MOTD events: no public site address configured; omitting "Sign up"'
+        : 'MOTD events: site address too long; omitting "Sign up"',
+    );
   }
 }

@@ -25,7 +25,7 @@ export interface MotdEventInput {
 export interface ComposeMotdInput {
   opener: string;
   timeZone: string;
-  /** `getClientUrl()` as stored (scheme and trailing `/` are stripped here). */
+  /** `getTrustedClientUrl()` as stored, null when unconfigured (scheme and trailing `/` are stripped here). */
   host: string | null;
   events: readonly MotdEventInput[];
 }
