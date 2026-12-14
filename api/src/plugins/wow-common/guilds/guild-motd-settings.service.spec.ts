@@ -59,6 +59,23 @@ describe('GuildMotdSettingsService.decorate', () => {
     );
   });
 
+  it('switch on: the preview from those settings, enabled true', async () => {
+    const settingsOn: MotdEventsSettings = { ...settingsOff, enabled: true };
+    loadSettings.mockResolvedValue(settingsOn);
+    previewWith.mockResolvedValue('Raids need you! Fri 20:00 MC');
+    const out = await service.decorate(dto, null, null, NOW);
+    expect(loadSettings).toHaveBeenCalledTimes(1);
+    expect(preview).not.toHaveBeenCalled();
+    expect(previewWith).toHaveBeenCalledTimes(1);
+    expect(previewWith).toHaveBeenCalledWith(7, settingsOn, NOW);
+    expect(out.motdEvents).toEqual(
+      expect.objectContaining({
+        enabled: true,
+        preview: 'Raids need you! Fri 20:00 MC',
+      }),
+    );
+  });
+
   it('a non-wow_guild (null settings) returns the dto unchanged and composes nothing', async () => {
     loadSettings.mockResolvedValue(null);
     const out = await service.decorate(dto, null, null, NOW);
