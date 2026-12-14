@@ -106,6 +106,15 @@ describe('declared setup (§3.5)', () => {
     ]);
   });
 
+  it('ROK-2458 site-address is a server environment variable (CLIENT_URL), not an admin setting', () => {
+    const item = must(
+      HUB_PLUGIN_MANIFESTS.blizzard.setup.requirements.find((r) => r.id === 'site-address'),
+      'site-address',
+    );
+    expect(item.kind).toBe('other');
+    expect(item.instructions).toContain('CLIENT_URL');
+  });
+
   it('never ships a secret value: every server secret points at a place, not a value', () => {
     const all = Object.values(HUB_PLUGIN_MANIFESTS).flatMap(
       (m): readonly PluginSetupRequirement[] => m.setup.requirements,
