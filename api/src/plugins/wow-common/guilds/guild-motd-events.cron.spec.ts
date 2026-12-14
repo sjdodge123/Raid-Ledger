@@ -31,7 +31,9 @@ beforeEach(() => {
   enabledIds.mockReset().mockResolvedValue([1, 2, 3]);
   recompose.mockReset().mockResolvedValue(true);
   executeWithTracking.mockClear();
-  const registry = { isActive: () => active } as unknown as PluginRegistryService;
+  const registry = {
+    isActive: () => active,
+  } as unknown as PluginRegistryService;
   const tracker = { executeWithTracking } as unknown as CronJobService;
   const motd = { recompose } as unknown as GuildMotdEventsService;
   cron = new GuildMotdEventsCron({} as Db, tracker, registry, motd);
@@ -56,10 +58,9 @@ describe('GuildMotdEventsCron', () => {
   });
 
   it('one failing guild does not stop the sweep; the count is the others written', async () => {
-    recompose.mockImplementation(async (id) => {
-      if (id === 2) throw new Error('boom');
-      return id === 3;
-    });
+    recompose.mockImplementation((id) =>
+      id === 2 ? Promise.reject(new Error('boom')) : Promise.resolve(id === 3),
+    );
     const written = await cron.runOnce(new Date('2026-12-14T12:00:00Z'));
     expect(recompose.mock.calls.map(([id]) => id)).toEqual([1, 2, 3]);
     expect(written).toBe(1);
