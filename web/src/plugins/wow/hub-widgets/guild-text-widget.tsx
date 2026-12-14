@@ -8,7 +8,7 @@
  */
 import { Suspense, lazy, useEffect, type JSX } from 'react';
 import type {
-    GuildIngameGameReport, GuildIngameText, GuildIngameTextField, IngameTextFieldKey,
+    GuildIngameGameReport, GuildIngameText, GuildIngameTextField, GuildMotdEvents, IngameTextFieldKey,
 } from '@raid-ledger/contract';
 import { Button } from '../../../components/ui/button';
 import { CopyButton } from '../../../components/ui/CopyButton';
@@ -17,6 +17,7 @@ import { useGuildIngameText } from '../hooks/use-guild-ingame-text';
 import { useGuildTextDialog } from './guild-text-dialog-store';
 import { FIELD_LABELS, updatedLine } from './guild-text.helpers';
 import { GameTextChange } from './guild-text-game-notice';
+import { MotdBehindBanner } from './guild-text-motd-behind';
 
 const LazyGuildTextDialog = lazy(() => import('./guild-text-dialog'));
 
@@ -31,9 +32,22 @@ interface BlockProps {
     canEdit: boolean;
     /** ROK-2137 — editors only: what the game last reported for this field. */
     report: GuildIngameGameReport | null | undefined;
+    /** ROK-2458 — editors of a wow guild, MOTD only: the "Follow this week's events" settings. */
+    events?: GuildMotdEvents | undefined;
 }
 
-function TextBlock({ guildId, field, value, canEdit, report }: BlockProps): JSX.Element | null {
+/** Editors only: the "Changed in game" notice, and (MOTD) the "In game is behind" banner. */
+function EditorNotices({ guildId, field, value, report, events }: Omit<BlockProps, 'canEdit'>): JSX.Element {
+    return (
+        <>
+            <GameTextChange guildId={guildId} field={field} report={report} baseUpdatedAt={value?.updatedAt ?? null}
+                followsEvents={events?.enabled === true} />
+            {field === 'motd' && <MotdBehindBanner events={events} report={report} />}
+        </>
+    );
+}
+
+function TextBlock({ guildId, field, value, canEdit, report, events }: BlockProps): JSX.Element | null {
     if (value === null && !canEdit) return null;
     return (
         <div data-testid={`guild-text-${field}`} className="flex flex-col gap-1.5">
@@ -41,7 +55,7 @@ function TextBlock({ guildId, field, value, canEdit, report }: BlockProps): JSX.
                 <p className="text-xs text-muted">{FIELD_LABELS[field]}</p>
                 {value !== null && <CopyButton text={value.text} label={COPY_LABEL} />}
             </div>
-            {canEdit && <GameTextChange guildId={guildId} field={field} report={report} baseUpdatedAt={value?.updatedAt ?? null} />}
+            {canEdit && <EditorNotices guildId={guildId} field={field} value={value} report={report} events={events} />}
             {value === null ? (
                 <p className="text-sm text-muted">{NOT_SET_COPY}</p>
             ) : (
@@ -83,10 +97,10 @@ function useCloseDialogOnUnmount(guildId: number): void {
 }
 
 function CardBody({ data }: { data: GuildIngameText }): JSX.Element {
-    const { guildId, motd, info, viewer, game } = data;
+    const { guildId, motd, info, viewer, game, motdEvents } = data;
     return (
         <div className="flex flex-col gap-4" data-testid="guild-text-card">
-            <TextBlock guildId={guildId} field="motd" value={motd} canEdit={viewer.canEdit} report={game?.motd} />
+            <TextBlock guildId={guildId} field="motd" value={motd} canEdit={viewer.canEdit} report={game?.motd} events={motdEvents} />
             <TextBlock guildId={guildId} field="info" value={info} canEdit={viewer.canEdit} report={game?.info} />
         </div>
     );
