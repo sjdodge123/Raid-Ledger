@@ -22,6 +22,12 @@ import {
 } from './ledgerlink-inbox.helpers';
 import { findInboxCandidates, findUserRole } from './ledgerlink-inbox.queries';
 
+/** A fresh object each time: the shared constant is never handed out. */
+const emptyInbox = (): LedgerlinkInbox => ({
+  ...LEDGERLINK_INBOX_EMPTY,
+  guilds: [],
+});
+
 @Injectable()
 export class LedgerlinkInboxService {
   private readonly logger = new Logger(LedgerlinkInboxService.name);
@@ -35,10 +41,10 @@ export class LedgerlinkInboxService {
   /** The `LedgerlinkInboxSchema`-parsed answer for the device's owner. */
   async build(userId: number): Promise<LedgerlinkInbox> {
     if (!this.registry.isActive(WOW_COMMON_MANIFEST.id)) {
-      return LEDGERLINK_INBOX_EMPTY;
+      return emptyInbox();
     }
     const editable = await this.editableMemberHubIds(userId);
-    if (editable.length === 0) return LEDGERLINK_INBOX_EMPTY;
+    if (editable.length === 0) return emptyInbox();
     const rows = await findInboxCandidates(this.db, editable);
     const selection = selectInboxEntries(rows);
     this.logDrops(userId, selection);

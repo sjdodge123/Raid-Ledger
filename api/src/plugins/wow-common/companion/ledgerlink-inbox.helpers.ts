@@ -61,8 +61,10 @@ export function toIsoMillis(utc: string | null): string | null {
 }
 
 /** The raw entry object, before the contract checks it. */
-export function toEntryInput(row: InboxCandidateRow): Record<string, unknown> {
-  const motd = row.motd ?? '';
+export function toEntryInput(
+  row: InboxCandidateRow,
+  motd: string,
+): Record<string, unknown> {
   return {
     hubGuildId: row.id,
     region: row.region,
@@ -99,7 +101,10 @@ export function selectInboxEntries(
   const valid: LedgerlinkInboxEntry[] = [];
   const invalid: InboxDrop[] = [];
   for (const row of rows.filter(isWanted)) {
-    const parsed = LedgerlinkInboxEntrySchema.safeParse(toEntryInput(row));
+    if (row.motd === null) continue;
+    const parsed = LedgerlinkInboxEntrySchema.safeParse(
+      toEntryInput(row, row.motd),
+    );
     if (parsed.success) {
       valid.push(parsed.data);
       continue;

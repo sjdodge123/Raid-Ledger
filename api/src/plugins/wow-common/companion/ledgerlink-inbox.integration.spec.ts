@@ -11,7 +11,7 @@ import { inArray } from 'drizzle-orm';
 import { LedgerlinkInboxSchema } from '@raid-ledger/contract';
 import { loginAsAdmin } from '../../../common/testing/integration-helpers';
 import { getTestApp, type TestApp } from '../../../common/testing/test-app';
-import { nonEmpty } from '../../../common/testing/narrow';
+import { must, nonEmpty } from '../../../common/testing/narrow';
 import * as schema from '../../../drizzle/schema';
 import {
   bearer,
@@ -33,8 +33,10 @@ type Who = 'officer' | 'plain' | 'admin';
 let testApp: TestApp;
 let guildA: number;
 let guildB: number;
-const jwt = {} as Record<Who, string>;
-const device = {} as Record<Who, { token: string; deviceId: number }>;
+const jwts = new Map<Who, string>();
+const devices = new Map<Who, { token: string; deviceId: number }>();
+const jwtOf = (who: Who) => must(jwts.get(who), `jwt of ${who}`);
+const deviceOf = (who: Who) => must(devices.get(who), `device of ${who}`);
 
 async function insertGuild(name: string): Promise<number> {
   const [g] = nonEmpty(
@@ -58,7 +60,7 @@ async function insertGuild(name: string): Promise<number> {
 /** A user with a GUID-linked character and a member row in each guild. */
 async function seedMember(who: Who, guildIds: number[]): Promise<number[]> {
   const user = await makeUser(testApp, `inbox-${who}`);
-  jwt[who] = user.token;
+  jwts.set(who, user.token);
   const guid = `Player-1-inbox-${who}`;
   await testApp.db.insert(schema.characters).values({
     userId: user.id,
@@ -115,7 +117,7 @@ const call = (token?: string) => {
 
 /** 200, `no-store`, schema-valid; returns the parsed body. */
 async function inboxOf(who: Who) {
-  const res = await call(device[who].token);
+  const res = await call(deviceOf(who).token);
   expect(res.status).toBe(200);
   expect(res.headers['cache-control']).toBe('no-store');
   return LedgerlinkInboxSchema.parse(res.body);
@@ -139,11 +141,16 @@ beforeAll(async () => {
   await testApp.db
     .insert(schema.guildEditors)
     .values({ guildId: guildA, kind: 'member', guildMemberId: officerInA });
-  jwt.admin = await loginAsAdmin(testApp.request, testApp.seed);
+  jwts.set('admin', await loginAsAdmin(testApp.request, testApp.seed));
   for (const who of ['officer', 'plain', 'admin'] as const) {
     expireLimiterWindows(testApp);
-    device[who] = await linkDevice(testApp, jwt[who]);
+    devices.set(who, await linkDevice(testApp, jwtOf(who)));
   }
+});
+
+/** The plugin-off case may run last: leave `blizzard` on for the next file. */
+afterAll(async () => {
+  await testApp.app.get(PluginRegistryService).activate('blizzard');
 });
 
 /** Randomized order: plugin on, no profile rows for either guild. */
@@ -235,13 +242,13 @@ describe('GET ledgerlink-inbox — who gets it (2c 5-6)', () => {
 describe('GET ledgerlink-inbox — auth and plugin (2c 7-8)', () => {
   it('no header, a session JWT and a revoked device token are 401 unauthorized', async () => {
     expect((await call()).status).toBe(401);
-    const session = await call(jwt.officer);
+    const session = await call(jwtOf('officer'));
     expect([session.status, session.body.code]).toEqual([401, 'unauthorized']);
     expireLimiterWindows(testApp);
-    const spare = await linkDevice(testApp, jwt.plain);
+    const spare = await linkDevice(testApp, jwtOf('plain'));
     const revoke = await testApp.request
       .delete(`/companion/v1/devices/${spare.deviceId}`)
-      .set(bearer(jwt.plain));
+      .set(bearer(jwtOf('plain')));
     expect(revoke.status).toBe(204);
     const revoked = await call(spare.token);
     expect([revoked.status, revoked.body.code]).toEqual([401, 'unauthorized']);
@@ -258,8 +265,8 @@ describe('GET ledgerlink-inbox — auth and plugin (2c 7-8)', () => {
 describe('GET ledgerlink-inbox — stable bytes (2c 9)', () => {
   it('two calls with no change return identical bytes', async () => {
     await setProfile(guildA);
-    const first = await call(device.officer.token);
-    const second = await call(device.officer.token);
+    const first = await call(deviceOf('officer').token);
+    const second = await call(deviceOf('officer').token);
     expect(first.status).toBe(200);
     expect(second.text).toBe(first.text);
     expect(
