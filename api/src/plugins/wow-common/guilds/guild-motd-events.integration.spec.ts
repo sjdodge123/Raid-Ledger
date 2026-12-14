@@ -220,6 +220,40 @@ describe('recompose (L2)', () => {
     expect(second?.composed).toBe(true);
   });
 
+  it('a role filling drops the event from a composed MOTD; the slot opening again brings it back', async () => {
+    const t0 = Date.now();
+    const at = (min: number) => new Date(t0 + min * 60_000);
+    const raid = await insertEvent({
+      title: 'Last Slot Raid',
+      startInH: 30,
+      guild: guildId,
+      maxAttendees: 1,
+    });
+    await setSwitch(true);
+    expect(await service.recompose(guildId, at(0))).toBe(true);
+    const open = await storedMotd();
+    expect(open?.motd).toContain('Last Slot Raid (any role)');
+
+    await fillOneSlot(raid);
+    expect(await service.recompose(guildId, at(1))).toBe(true);
+    const filled = await storedMotd();
+    expect(filled?.motd).not.toContain('Last Slot Raid');
+    expect(filled?.updatedAt?.toISOString()).toBe(at(1).toISOString());
+    expect(filled?.updatedBy).toBeNull();
+    expect(filled?.composed).toBe(true);
+
+    await testApp.db
+      .delete(schema.rosterAssignments)
+      .where(eq(schema.rosterAssignments.eventId, raid));
+    await testApp.db
+      .delete(schema.eventSignups)
+      .where(eq(schema.eventSignups.eventId, raid));
+    expect(await service.recompose(guildId, at(2))).toBe(true);
+    const reopened = await storedMotd();
+    expect(reopened?.motd).toContain('Last Slot Raid (any role)');
+    expect(reopened?.updatedAt?.toISOString()).toBe(at(2).toISOString());
+  });
+
   it('switch on over an equal manual text: only the composed flag flips (updated_at/by untouched)', async () => {
     await insertEvent({ title: 'Equal Raid', startInH: 50, guild: guildId });
     await setSwitch(true);
