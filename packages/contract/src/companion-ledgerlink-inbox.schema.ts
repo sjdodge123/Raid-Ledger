@@ -36,7 +36,28 @@ export const LEDGERLINK_INBOX_REGIONS = ['us', 'kr', 'eu', 'tw', 'cn'] as const;
 /** Longest guild name, name key and realm. */
 export const LEDGERLINK_INBOX_NAME_MAX = 64;
 
-const name = z.string().min(1).max(LEDGERLINK_INBOX_NAME_MAX);
+// eslint-disable-next-line no-control-regex
+const NAME_CONTROL_RE = /[\u0000-\u001F\u007F-\u009F]/;
+const LONE_SURROGATE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/** True when `text` holds a C0/C1 control character or DEL, `\n` and `\r` included (a name is one line). */
+export function hasLedgerlinkInboxNameControlChars(text: string): boolean {
+    return NAME_CONTROL_RE.test(text);
+}
+
+/** True when `text` holds a UTF-16 surrogate without its pair (the Companion's JSON parser refuses it). */
+export function hasLoneSurrogate(text: string): boolean {
+    return LONE_SURROGATE_RE.test(text);
+}
+
+const noLoneSurrogate = { message: 'holds a lone UTF-16 surrogate' } as const;
+
+const name = z
+    .string()
+    .min(1)
+    .max(LEDGERLINK_INBOX_NAME_MAX)
+    .refine((text) => !hasLedgerlinkInboxNameControlChars(text), { message: 'holds a control character' })
+    .refine((text) => !hasLoneSurrogate(text), noLoneSurrogate);
 
 /** One guild whose hub MOTD the game does not show yet. */
 export const LedgerlinkInboxEntrySchema = z
@@ -50,7 +71,8 @@ export const LedgerlinkInboxEntrySchema = z
             .string()
             .min(1)
             .max(WOW_GUILD_MOTD_MAX)
-            .refine((text) => !hasIngameControlChars(text), { message: 'motd holds a control character' }),
+            .refine((text) => !hasIngameControlChars(text), { message: 'motd holds a control character' })
+            .refine((text) => !hasLoneSurrogate(text), noLoneSurrogate),
         motdSha256: z.string().regex(/^[0-9a-f]{64}$/, 'motdSha256 must be 64 lower-case hex characters'),
         hubUpdatedAt: z.iso.datetime({ precision: 3 }),
     })

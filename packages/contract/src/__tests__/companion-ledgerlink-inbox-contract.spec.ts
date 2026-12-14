@@ -155,10 +155,15 @@ describe('ledgerlink-inbox v1 bracket level', () => {
 });
 
 describe('ledgerlink-inbox v1 worst-case size', () => {
-    /** Every text at its cap, every name character needing a `\u00XX` escape, motd at the longest JSON form. */
+    /**
+     * Every text at its cap, every character at its longest JSON form. Control characters
+     * (escaped `\u00XX`) and lone surrogates are rejected, `\n`, `"` and `\` escape to 2 bytes,
+     * and a surrogate pair is 4 bytes for 2 code units, so the longest is a BMP character
+     * from U+0800 up: 3 UTF-8 bytes per code unit, unescaped.
+     */
     function worstCase(): LedgerlinkInbox {
-        const name = '\u0001'.repeat(LEDGERLINK_INBOX_NAME_MAX);
-        const motd = '\ud800'.repeat(WOW_GUILD_MOTD_MAX);
+        const name = '\u20ac'.repeat(LEDGERLINK_INBOX_NAME_MAX);
+        const motd = '\u20ac'.repeat(WOW_GUILD_MOTD_MAX);
         return LedgerlinkInboxSchema.parse({
             inboxVersion: 1,
             guilds: Array.from({ length: LEDGERLINK_INBOX_MAX_GUILDS }, (_, i) => ({
@@ -176,7 +181,7 @@ describe('ledgerlink-inbox v1 worst-case size', () => {
 
     it('20 worst-case entries fit in LEDGERLINK_INBOX_FILE_MAX_BYTES', () => {
         const bytes = Buffer.byteLength(renderLedgerlinkInboxLua(worstCase()), 'utf8');
-        expect({ bytes, fits: bytes <= LEDGERLINK_INBOX_FILE_MAX_BYTES }).toEqual({ bytes, fits: true });
+        expect({ bytes, fits: bytes <= LEDGERLINK_INBOX_FILE_MAX_BYTES }).toEqual({ bytes: 31314, fits: true });
     });
 });
 

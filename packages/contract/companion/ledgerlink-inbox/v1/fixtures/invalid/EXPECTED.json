@@ -50,5 +50,25 @@
   "realm-empty": {
     "path": "guilds.0.realm",
     "code": "too_small"
+  },
+  "name-control-char": {
+    "path": "guilds.0.guildName",
+    "code": "custom"
+  },
+  "name-key-control-char": {
+    "path": "guilds.0.guildNameKey",
+    "code": "custom"
+  },
+  "realm-control-char": {
+    "path": "guilds.0.realm",
+    "code": "custom"
+  },
+  "motd-lone-surrogate": {
+    "path": "guilds.0.motd",
+    "code": "custom"
+  },
+  "name-lone-surrogate": {
+    "path": "guilds.0.guildName",
+    "code": "custom"
   }
 }

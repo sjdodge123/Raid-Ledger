@@ -44,12 +44,26 @@ Each entry, in this key order:
 |---|---|---|
 | `hubGuildId` | integer > 0 | the hub guild id; for diagnostics only |
 | `region` | `us`, `kr`, `eu`, `tw` or `cn` | same names as LedgerLink `Identity.REGIONS`; a closed enum |
-| `guildName` | string, 1 to 64 | the in-game guild name |
-| `guildNameKey` | string, 1 to 64 | the lower-cased in-game name, the identity key |
-| `realm` | string, 1 to 64, or `null` | `null` for realm-less (Forever) guilds, meaning "do not compare realm" |
-| `motd` | string, 1 to 255 UTF-16 code units | no C0/C1 control character or DEL, except `\n` and `\r` (the hub MOTD rule) |
+| `guildName` | string, 1 to 64 | the in-game guild name; one line (see Text rules) |
+| `guildNameKey` | string, 1 to 64 | the lower-cased in-game name, the identity key; one line (see Text rules) |
+| `realm` | string, 1 to 64, or `null` | `null` for realm-less (Forever) guilds, meaning "do not compare realm"; one line (see Text rules) |
+| `motd` | string, 1 to 255 UTF-16 code units | no C0/C1 control character or DEL, except `\n` and `\r` (the hub MOTD rule); no lone surrogate |
 | `motdSha256` | 64 lower-case hex | SHA-256 of `motd` encoded as UTF-8; must match `motd` |
 | `hubUpdatedAt` | ISO-8601 UTC, millisecond precision | when the hub MOTD last changed, for example `2026-12-01T18:30:00.000Z` |
+
+Text rules:
+
+- `guildName`, `guildNameKey` and `realm` hold no control character at all:
+  nothing from U+0000 to U+001F (so no tab, `\n` or `\r`) and nothing from
+  U+007F to U+009F. A guild or realm name is one line.
+- `motd` follows the hub MOTD rule: the same characters are refused, except
+  `\n` and `\r`.
+- No string field (`guildName`, `guildNameKey`, `realm`, `motd`) holds a lone
+  UTF-16 surrogate (a high surrogate U+D800 to U+DBFF not followed by a low one,
+  or a low surrogate U+DC00 to U+DFFF not preceded by a high one). The
+  Companion's JSON parser refuses them. A proper surrogate pair (an emoji, for
+  example) is fine.
+- Lengths count UTF-16 code units, as JavaScript `length` does.
 
 `motdSha256` lets the addon remember "already announced this text" without
 storing the text. The package exports `ledgerlinkInboxSha256Hex(text)`, a

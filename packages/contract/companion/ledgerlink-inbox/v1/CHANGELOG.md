@@ -13,3 +13,7 @@ Initial version, additive (a new contract folder; nothing existing changes).
 - The Companion writes the same JSON into
   `<flavor>/Interface/AddOns/LedgerLink/Inbox.lua` as
   `RaidLedgerInbox = [=[<JSON>]=]`, with golden files in `fixtures/inbox-lua/`.
+- `guildName`, `guildNameKey` and `realm` refuse every control character
+  (U+0000 to U+001F, U+007F to U+009F, `\n` and `\r` included), and every
+  string field refuses a lone UTF-16 surrogate. Settled before v1 shipped, so
+  still v1.
