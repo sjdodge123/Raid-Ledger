@@ -19,7 +19,9 @@ export class LedgerlinkInboxController {
   /** 200 with a `LedgerlinkInboxSchema`-parsed body. */
   @Get()
   @Header('Cache-Control', 'no-store')
-  get(@Req() req: AuthenticatedCompanionDeviceRequest): Promise<LedgerlinkInbox> {
+  get(
+    @Req() req: AuthenticatedCompanionDeviceRequest,
+  ): Promise<LedgerlinkInbox> {
     return this.inbox.build(req.companionDevice.userId);
   }
 }

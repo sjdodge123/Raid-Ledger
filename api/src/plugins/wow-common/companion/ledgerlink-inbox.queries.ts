@@ -25,6 +25,25 @@ export async function findUserRole(
   return row?.role ?? null;
 }
 
+/** Identity, hub MOTD + stamp, switch, and the game's last MOTD report. */
+const CANDIDATE_COLUMNS = {
+  id: guilds.id,
+  region: guilds.region,
+  name: guilds.name,
+  sourceName: guilds.sourceName,
+  nameKey: guilds.nameKey,
+  rawRealm: guilds.rawRealm,
+  motd: profiles.ingameMotd,
+  motdUpdatedAt: utcText(profiles.ingameMotdUpdatedAt),
+  followsEvents: sql<boolean>`coalesce(${profiles.motdFollowsEvents}, false)`,
+  gameMotd: profiles.gameMotd,
+  gameReportedAt: utcText(profiles.gameMotdReportedAt),
+  gameAcked: acked(
+    profiles.gameMotdReportedAt,
+    profiles.gameMotdAcknowledgedAt,
+  ),
+};
+
 /** `wow_guild` hubs among `ids` that have a profile row, with their MOTD state. */
 export async function findInboxCandidates(
   db: Db,
@@ -32,23 +51,7 @@ export async function findInboxCandidates(
 ): Promise<InboxCandidateRow[]> {
   if (ids.length === 0) return [];
   const rows = await db
-    .select({
-      id: guilds.id,
-      region: guilds.region,
-      name: guilds.name,
-      sourceName: guilds.sourceName,
-      nameKey: guilds.nameKey,
-      rawRealm: guilds.rawRealm,
-      motd: profiles.ingameMotd,
-      motdUpdatedAt: utcText(profiles.ingameMotdUpdatedAt),
-      followsEvents: sql<boolean>`coalesce(${profiles.motdFollowsEvents}, false)`,
-      gameMotd: profiles.gameMotd,
-      gameReportedAt: utcText(profiles.gameMotdReportedAt),
-      gameAcked: acked(
-        profiles.gameMotdReportedAt,
-        profiles.gameMotdAcknowledgedAt,
-      ),
-    })
+    .select(CANDIDATE_COLUMNS)
     .from(guilds)
     .innerJoin(profiles, eq(profiles.guildId, guilds.id))
     .where(and(inArray(guilds.id, [...ids]), eq(guilds.kind, 'wow_guild')));

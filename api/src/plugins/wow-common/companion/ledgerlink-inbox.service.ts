@@ -20,10 +20,7 @@ import {
   selectInboxEntries,
   type InboxSelection,
 } from './ledgerlink-inbox.helpers';
-import {
-  findInboxCandidates,
-  findUserRole,
-} from './ledgerlink-inbox.queries';
+import { findInboxCandidates, findUserRole } from './ledgerlink-inbox.queries';
 
 @Injectable()
 export class LedgerlinkInboxService {
