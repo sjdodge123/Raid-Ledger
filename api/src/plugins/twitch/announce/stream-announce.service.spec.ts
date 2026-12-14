@@ -413,6 +413,52 @@ describe('StreamAnnounceService restart that posts anew (ROK-2462)', () => {
   });
 });
 
+describe('StreamAnnounceService same stream returns (ROK-2462)', () => {
+  it('a stream that drops for a tick and returns under the same id flips its card back to LIVE', async () => {
+    const t = setup();
+    await t.svc.announce(event);
+    await t.svc.ended(offline);
+    await t.svc.announce({ ...event, title: 'Still going' });
+    expect(t.client.sendEmbed).toHaveBeenCalledTimes(1);
+    expect(t.client.editEmbed).toHaveBeenCalledTimes(2);
+    const json = embedOf(t.client.editEmbed, 1, 2);
+    expect(json.author?.name).toBe('▸ LIVE · Twitch');
+    expect(json.title).toBe('Still going');
+    expect(t.post()).toMatchObject({ messageId: 'm-1', endedAt: null });
+  });
+
+  it('the same id again while its card is live → no edit, no post', async () => {
+    const t = setup();
+    await t.svc.announce(event);
+    await t.svc.announce(event);
+    expect(t.client.sendEmbed).toHaveBeenCalledTimes(1);
+    expect(t.client.editEmbed).not.toHaveBeenCalled();
+  });
+
+  it('a failing resume edit never throws and never posts', async () => {
+    const t = setup();
+    await t.svc.announce(event);
+    await t.svc.ended(offline);
+    t.client.editEmbed.mockRejectedValueOnce(new Error('gone'));
+    await expect(t.svc.announce(event)).resolves.toBeUndefined();
+    expect(t.client.sendEmbed).toHaveBeenCalledTimes(1);
+  });
+
+  it('the post went out but remembering it failed → the claim is kept (no duplicate later)', async () => {
+    const t = setup();
+    t.redis.set.mockImplementationOnce((key: string, value: string) => {
+      t.redis.store.set(key, value);
+      return Promise.resolve('OK');
+    });
+    t.redis.set.mockRejectedValueOnce(new Error('redis down'));
+    await expect(t.svc.announce(event)).resolves.toBeUndefined();
+    expect(t.client.sendEmbed).toHaveBeenCalledTimes(1);
+    expect(t.redis.del).not.toHaveBeenCalled();
+    await t.svc.announce(event);
+    expect(t.client.sendEmbed).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('StreamAnnounceService ordering (ROK-2462)', () => {
   it('offline then live emitted back to back run in order (one tick, new id)', async () => {
     const t = setup();

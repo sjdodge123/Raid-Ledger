@@ -8,8 +8,9 @@
  *
  * ROK-2462: the card is edited to ENDED when the stream stops, and a new
  * broadcast within the re-open window flips that same post back to LIVE
- * instead of posting again. One player's events run in order (an id change
- * emits offline then live in one tick).
+ * instead of posting again; a stream that returns under the same id re-opens
+ * its card whatever the window. One player's events run in order (an id
+ * change emits offline then live in one tick).
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type Redis from 'ioredis';
@@ -108,12 +109,35 @@ export class StreamAnnounceService {
       this.logger.debug('stream announce skipped: no channel set');
       return;
     }
-    if (!(await claimAnnounce(this.redis, event.streamId, channelId))) return;
+    if (!(await claimAnnounce(this.redis, event.streamId, channelId))) {
+      await this.resume(event, channelId);
+      return;
+    }
     try {
       const input = await this.embedInput(event, row, authorName);
       await this.postOrReopen(event.userId, channelId, input);
     } catch (err: unknown) {
       await this.sendFailed(event.streamId, channelId, err);
+    }
+  }
+
+  /**
+   * An already-announced stream came back (Helix dropped it for a tick, so
+   * its card was edited to ENDED): flip that card back to LIVE. Never posts.
+   */
+  private async resume(
+    event: TwitchWentLiveEvent,
+    channelId: string,
+  ): Promise<void> {
+    try {
+      const prior = await readStreamPost(this.redis, event.userId);
+      if (prior === null || prior.endedAt === null) return;
+      if (prior.input.streamId !== event.streamId) return;
+      const next = { ...prior.input, title: event.title };
+      const chrome = await this.chrome();
+      await this.reopen(event.userId, prior, channelId, next, chrome, true);
+    } catch (err: unknown) {
+      this.logger.warn(`stream resume failed: ${String(err)}`);
     }
   }
 
@@ -191,9 +215,11 @@ export class StreamAnnounceService {
     channelId: string,
     next: StreamAnnounceEmbedInput,
     chrome: StreamAnnounceChrome,
+    sameStream = false,
   ): Promise<boolean> {
     if (prior.channelId !== channelId) return false;
-    if (!withinReopenWindow(prior.endedAt, Date.now())) return false;
+    const open = sameStream || withinReopenWindow(prior.endedAt, Date.now());
+    if (!open) return false;
     const input = { ...next, startedAt: prior.input.startedAt };
     const embed = buildStreamAnnounceEmbed(input, { kind: 'live' }, chrome);
     const row = buildStreamWatchRow(input.login) ?? undefined;
@@ -208,10 +234,21 @@ export class StreamAnnounceService {
     return true;
   }
 
-  /** Keep a live post for as long as its stream's claim lives (20 h). */
-  private remember(userId: number, record: StreamPostRecord): Promise<void> {
+  /**
+   * Keep a live post for as long as its stream's claim lives (20 h). The card
+   * is already in Discord, so a failed write is logged and never thrown: a
+   * throw would release the claim and let the same stream post twice.
+   */
+  private async remember(
+    userId: number,
+    record: StreamPostRecord,
+  ): Promise<void> {
     const ttl = ANNOUNCE_CLAIM_TTL_SECONDS;
-    return writeStreamPost(this.redis, userId, record, ttl);
+    try {
+      await writeStreamPost(this.redis, userId, record, ttl);
+    } catch (err: unknown) {
+      this.logger.warn(`remembering the stream post failed: ${String(err)}`);
+    }
   }
 
   private async endedNow(event: TwitchWentOfflineEvent): Promise<void> {
