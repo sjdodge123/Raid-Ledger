@@ -151,3 +151,26 @@ describe('GuildTextDialog conflict + close (AC15)', () => {
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     });
 });
+
+describe('GuildTextDialog without event settings (ROK-2458)', () => {
+    it('renders today\'s MOTD field exactly: no switch, editable, no locked look', async () => {
+        await renderDialog();
+        expect(screen.queryByTestId('guild-text-motd-events-switch')).toBeNull();
+        expect(input('motd')).not.toHaveAttribute('readonly');
+        expect(input('motd')).not.toHaveAttribute('data-locked');
+    });
+
+    it('disables the fields while the save is pending, keeping the action row outside the fieldset', async () => {
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        server.use(http.put(GUILD_INGAME_TEXT_URL, async () => { await gate; return HttpResponse.json(MINE); }));
+        const onClose = await renderDialog();
+        type('motd', 'Raid moved');
+        fireEvent.click(screen.getByTestId('guild-text-save'));
+        await waitFor(() => expect(input('motd').closest('fieldset')).toBeDisabled());
+        expect(screen.getByTestId('guild-text-save').closest('fieldset')).toBeNull();
+        release();
+        await waitFor(() => expect(onClose).toHaveBeenCalled());
+    });
+});
+
