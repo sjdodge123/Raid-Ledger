@@ -67,6 +67,8 @@ interface IngameText {
     viewer: { canEdit: boolean };
     /** ROK-2137 — editors only. */
     game?: { motd: GameReport | null; info: GameReport | null };
+    /** ROK-2458 — editors of a wow guild only; asserted separately. */
+    motdEvents?: { enabled: boolean; inGameBehind: boolean };
 }
 
 type Field = 'motd' | 'info';
@@ -217,9 +219,11 @@ test.describe('WoW: Forever hub "Guild message" card (ROK-2136)', () => {
         try {
             await installCopyRecorder(page);
             const jwt = await signInOnboardedMember(page, guild.users.officer.userId);
-            const before = await textOf(jwt, guild.guildId);
+            const { motdEvents, ...before } = await textOf(jwt, guild.guildId);
             expect(before, 'a fresh guild has no in-game text, no in-game report (ROK-2137 editor-only game block), and the officer (delegated editor rank) can edit')
                 .toEqual({ guildId: guild.guildId, motd: null, info: null, viewer: { canEdit: true }, game: { motd: null, info: null } });
+            expect(motdEvents, 'an editor gets the ROK-2458 motdEvents block, switch off and not behind')
+                .toEqual(expect.objectContaining({ enabled: false, inGameBehind: false }));
 
             await openOverview(page, guild.guildId);
             const motdInput = await openEditorFromHint(page);
