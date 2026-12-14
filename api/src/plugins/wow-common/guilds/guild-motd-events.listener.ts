@@ -54,55 +54,56 @@ export class GuildMotdEventsListener implements OnModuleDestroy {
     private readonly motd: GuildMotdEventsService,
   ) {}
 
-  private active(): boolean {
+  /** Every handler asks this itself (plugin-scope guard, ROK-2365). */
+  private isActive(): boolean {
     return this.registry.isActive(WOW_COMMON_MANIFEST.id);
   }
 
   @OnEvent(APP_EVENT_EVENTS.CREATED)
   onCreated(): Promise<void> {
-    return this.onLifecycle();
+    return this.isActive() ? this.onLifecycle() : Promise.resolve();
   }
   @OnEvent(APP_EVENT_EVENTS.UPDATED)
   onUpdated(): Promise<void> {
-    return this.onLifecycle();
+    return this.isActive() ? this.onLifecycle() : Promise.resolve();
   }
   @OnEvent(APP_EVENT_EVENTS.CANCELLED)
   onCancelled(): Promise<void> {
-    return this.onLifecycle();
+    return this.isActive() ? this.onLifecycle() : Promise.resolve();
   }
   @OnEvent(APP_EVENT_EVENTS.DELETED)
   onDeleted(): Promise<void> {
-    return this.onLifecycle();
+    return this.isActive() ? this.onLifecycle() : Promise.resolve();
   }
   @OnEvent(APP_EVENT_EVENTS.RESCHEDULING)
   onRescheduling(): Promise<void> {
-    return this.onLifecycle();
+    return this.isActive() ? this.onLifecycle() : Promise.resolve();
   }
   @OnEvent(APP_EVENT_EVENTS.RESCHEDULE_CLEARED)
   onRescheduleCleared(): Promise<void> {
-    return this.onLifecycle();
+    return this.isActive() ? this.onLifecycle() : Promise.resolve();
   }
 
   @OnEvent(SIGNUP_EVENTS.CREATED)
   onSignupCreated(p: unknown): Promise<void> {
-    return this.onSignup(p);
+    return this.isActive() ? this.onSignup(p) : Promise.resolve();
   }
   @OnEvent(SIGNUP_EVENTS.UPDATED)
   onSignupUpdated(p: unknown): Promise<void> {
-    return this.onSignup(p);
+    return this.isActive() ? this.onSignup(p) : Promise.resolve();
   }
   @OnEvent(SIGNUP_EVENTS.DELETED)
   onSignupDeleted(p: unknown): Promise<void> {
-    return this.onSignup(p);
+    return this.isActive() ? this.onSignup(p) : Promise.resolve();
   }
   @OnEvent(SIGNUP_CONFIRMATIONS_RESET)
   onConfirmationsReset(p: unknown): Promise<void> {
-    return this.onSignup(p);
+    return this.isActive() ? this.onSignup(p) : Promise.resolve();
   }
 
   /** Any lifecycle change → every enabled guild (a retag A → B only reports B). */
   async onLifecycle(): Promise<void> {
-    if (!this.active()) return;
+    if (!this.isActive()) return;
     try {
       for (const id of await findMotdFollowingGuildIds(this.db))
         this.schedule(id);
@@ -113,7 +114,7 @@ export class GuildMotdEventsListener implements OnModuleDestroy {
 
   /** A signup change → the event's current guild, only when its switch is on. */
   async onSignup(payload: unknown): Promise<void> {
-    if (!this.active()) return;
+    if (!this.isActive()) return;
     const eventId = eventIdOf(payload);
     if (eventId === null) return;
     try {
@@ -145,7 +146,7 @@ export class GuildMotdEventsListener implements OnModuleDestroy {
 
   private async fire(guildId: number): Promise<void> {
     this.pending.delete(guildId);
-    if (!this.active()) return;
+    if (!this.isActive()) return;
     try {
       await this.motd.recompose(guildId);
     } catch (err) {
