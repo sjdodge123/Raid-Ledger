@@ -47,6 +47,8 @@ export class GuildMotdEventsListener implements OnModuleDestroy {
   readonly hubBehaviour = 'guild-motd-events';
   readonly ownerPluginId = WOW_COMMON_MANIFEST.id;
   private readonly pending = new Map<number, Pending>();
+  /** Set on shutdown: a handler still awaiting its query must not re-arm. */
+  private destroyed = false;
 
   constructor(
     @Inject(DrizzleAsyncProvider) private readonly db: Db,
@@ -129,6 +131,7 @@ export class GuildMotdEventsListener implements OnModuleDestroy {
 
   /** Debounce: 30 s after the last trigger, at most 2 min after the first. */
   schedule(guildId: number): void {
+    if (this.destroyed) return;
     const now = Date.now();
     const prev = this.pending.get(guildId);
     if (prev) clearTimeout(prev.timer);
@@ -158,6 +161,7 @@ export class GuildMotdEventsListener implements OnModuleDestroy {
   }
 
   onModuleDestroy(): void {
+    this.destroyed = true;
     for (const p of this.pending.values()) clearTimeout(p.timer);
     this.pending.clear();
   }

@@ -131,4 +131,14 @@ describe('GuildMotdEventsListener', () => {
     await flush();
     expect(recompose).not.toHaveBeenCalled();
   });
+
+  it('a handler still awaiting its query when the app closes arms no timer', async () => {
+    const inFlight = listener.onUpdated();
+    listener.onModuleDestroy();
+    await inFlight;
+    expect(jest.getTimerCount()).toBe(0);
+    jest.advanceTimersByTime(MOTD_RECOMPOSE_MAX_WAIT_MS);
+    await flush();
+    expect(recompose).not.toHaveBeenCalled();
+  });
 });
