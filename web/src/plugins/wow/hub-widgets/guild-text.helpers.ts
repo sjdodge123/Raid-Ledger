@@ -106,11 +106,13 @@ export function draftError(draft: GuildTextDraft): IngameTextFieldKey | null {
     return keys.find((key) => hasIngameControlChars(draft[key])) ?? null;
 }
 
-/** A stamp that moves whenever either stored field changes — the clean-draft rebase trigger. */
+/**
+ * A stamp that moves whenever either stored field changes — the clean-draft rebase trigger. ROK-2458: it
+ * covers the whole `motdEvents` block, so a server-side change with no save (preview, behind state, zone
+ * abbreviations) still reaches a clean editor.
+ */
 export function baseStamp(base: GuildTextBase): string {
-    const events = base.motdEvents;
-    const settings = events === undefined ? '' : `${events.enabled}|${events.opener}|${events.timezone ?? ''}`;
-    return `${base.motd?.updatedAt ?? ''}|${base.info?.updatedAt ?? ''}|${settings}`;
+    return `${base.motd?.updatedAt ?? ''}|${base.info?.updatedAt ?? ''}|${JSON.stringify(base.motdEvents ?? null)}`;
 }
 
 /**

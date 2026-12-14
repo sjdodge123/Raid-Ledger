@@ -4,7 +4,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { GuildIngameText, GuildMotdEvents, PutGuildIngameText } from '@raid-ledger/contract';
 import { server } from '../../../test/mocks/server';
-import { renderWithProviders } from '../../../test/render-helpers';
+import { createTestQueryClient, renderWithProviders } from '../../../test/render-helpers';
+import { guildIngameTextKey } from '../hooks/use-guild-ingame-text';
 import {
     GUILD_INGAME_TEXT_URL, INFO_UPDATED_AT, MOTD_UPDATED_AT, buildGuildIngameText, buildIngameField, buildMotdEvents,
     guildIngameTextGetHandler,
@@ -151,6 +152,46 @@ describe('Follow this week\'s events — the one PUT (D1 revised)', () => {
             motdEvents: { enabled: false, opener: 'Raids need you!', timezone: null },
             motd: 'Raid tonight 8pm', baseMotdUpdatedAt: MOTD_UPDATED_AT,
         }]);
+    });
+});
+
+const FRESH = 'Raids need you! Open spots this week (times EST): Thu 8pm Blackwing Lair (dps). Sign up: raid.gamernight.net';
+
+/** Mounts from cached `cached` while the forced refetch answers `fresh` once `gate` resolves. */
+async function renderFromCache(cached: GuildIngameText, fresh: GuildIngameText) {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.use(http.get(GUILD_INGAME_TEXT_URL, async () => { await gate; return HttpResponse.json(fresh); }));
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(guildIngameTextKey(5), cached);
+    const cachedAt = queryClient.getQueryState(guildIngameTextKey(5))?.dataUpdatedAt ?? 0;
+    renderWithProviders(<GuildTextDialog guildId={5} onClose={vi.fn()} />, { queryClient });
+    await screen.findByTestId('guild-text-motd-events-switch');
+    const landed = () => waitFor(() =>
+        expect(queryClient.getQueryState(guildIngameTextKey(5))?.dataUpdatedAt).toBeGreaterThan(cachedAt));
+    return { release, landed };
+}
+
+describe('Follow this week\'s events — a refetch with a fresh preview (no save)', () => {
+    it('a clean editor adopts the refetched preview and behind state', async () => {
+        const cached = textWith({ enabled: true, preview: COMPOSED });
+        const fresh = { ...cached, motdEvents: buildMotdEvents({ enabled: true, preview: FRESH, inGameBehind: true }) };
+        const { release, landed } = await renderFromCache(cached, fresh);
+        expect(preview().value).toBe(COMPOSED);
+        release();
+        await landed();
+        await waitFor(() => expect(preview().value).toBe(FRESH));
+    });
+
+    it('a dirty draft keeps its typed opener through the refetch', async () => {
+        const cached = textWith({ enabled: true, preview: COMPOSED });
+        const fresh = { ...cached, motdEvents: buildMotdEvents({ enabled: true, preview: FRESH }) };
+        const { release, landed } = await renderFromCache(cached, fresh);
+        fireEvent.change(opener(), { target: { value: 'Come raid!' } });
+        release();
+        await landed();
+        expect(opener().value).toBe('Come raid!');
+        expect(preview().value.startsWith('Come raid!')).toBe(true);
     });
 });
 
