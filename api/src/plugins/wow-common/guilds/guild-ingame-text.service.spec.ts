@@ -16,6 +16,8 @@ import {
   type Db,
 } from './guild-ingame-text.queries';
 import { GuildIngameTextService } from './guild-ingame-text.service';
+import type { GuildMotdSettingsService } from './guild-motd-settings.service';
+import { motdFollowsEventsConflict } from './guild-motd-settings.helpers';
 
 jest.mock('../../../guilds/guild-core.queries');
 jest.mock('./guild-ingame-game-text.queries');
@@ -48,9 +50,25 @@ function gameRow(motdReportedAt: string | null): GameTextRow {
   };
 }
 
+/** ROK-2458 — the switch is off unless a test says otherwise. */
+const motdSettings = {
+  saveWith: jest.fn(
+    (
+      _tx: unknown,
+      _guildId: number,
+      _motd: string | null,
+      _input: unknown,
+      write: () => Promise<unknown>,
+    ) => write(),
+  ),
+  assertAdoptAllowed: jest.fn(() => Promise.resolve()),
+  decorate: jest.fn((dto: unknown) => Promise.resolve(dto)),
+};
+
 const service = new GuildIngameTextService(
   db as unknown as Db,
   access as unknown as GuildAccessService,
+  motdSettings as unknown as GuildMotdSettingsService,
 );
 const adopt = (gameReportedAt: string) =>
   service.adopt(actor, 1, 'motd', { baseUpdatedAt: null, gameReportedAt });
@@ -94,5 +112,28 @@ describe('GuildIngameTextService.adopt — review r2', () => {
       response: { code: 'NO_GAME_REPORT' },
     });
     expect(writeIngameText).not.toHaveBeenCalled();
+  });
+});
+
+describe('GuildIngameTextService.adopt — ROK-2458 D7', () => {
+  it('Adopt on motd while following events is a 409 and writes nothing', async () => {
+    motdSettings.assertAdoptAllowed.mockRejectedValueOnce(
+      motdFollowsEventsConflict(),
+    );
+    await expect(adopt(REPORTED)).rejects.toMatchObject({
+      response: { code: 'MOTD_FOLLOWS_EVENTS' },
+    });
+    expect(motdSettings.assertAdoptAllowed).toHaveBeenCalledWith(tx, 1);
+    expect(writeIngameText).not.toHaveBeenCalled();
+  });
+
+  it('Adopt on info never asks the MOTD gate', async () => {
+    await service
+      .adopt(actor, 1, 'info', {
+        baseUpdatedAt: null,
+        gameReportedAt: REPORTED,
+      })
+      .catch(() => undefined);
+    expect(motdSettings.assertAdoptAllowed).not.toHaveBeenCalled();
   });
 });

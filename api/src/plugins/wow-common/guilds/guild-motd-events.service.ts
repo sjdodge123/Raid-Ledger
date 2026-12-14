@@ -15,6 +15,7 @@ import {
   lockIngameText,
   writeIngameText,
   type Db,
+  type Tx,
 } from './guild-ingame-text.queries';
 import {
   composeGuildMotd,
@@ -86,20 +87,31 @@ export class GuildMotdEventsService {
 
   /** §2 — recompose and write when the text changed; true when written. */
   async recompose(guildId: number, now: Date = new Date()): Promise<boolean> {
-    return this.db.transaction(async (tx) => {
-      const stored = await lockIngameText(tx, guildId);
-      const settings = await this.loadSettings(tx, guildId);
-      if (!settings?.enabled) return false;
-      const text = await this.compose(tx, guildId, settings, now);
-      if (text === stored.motd.text) return false;
-      await writeIngameText(tx, guildId, {
-        ingameMotd: text,
-        ingameMotdUpdatedAt: now,
-        ingameMotdUpdatedBy: null,
-        ingameMotdComposed: true,
-      });
-      return true;
+    return this.db.transaction((tx) => this.recomposeIn(tx, guildId, now));
+  }
+
+  /**
+   * `recompose` inside the caller's transaction (D8: the hub text save). The
+   * advisory lock is re-entrant in the same transaction, so a caller already
+   * holding `lockIngameText` keeps one lock and sees its own writes.
+   */
+  async recomposeIn(
+    tx: Tx,
+    guildId: number,
+    now: Date = new Date(),
+  ): Promise<boolean> {
+    const stored = await lockIngameText(tx, guildId);
+    const settings = await this.loadSettings(tx, guildId);
+    if (!settings?.enabled) return false;
+    const text = await this.compose(tx, guildId, settings, now);
+    if (text === stored.motd.text) return false;
+    await writeIngameText(tx, guildId, {
+      ingameMotd: text,
+      ingameMotdUpdatedAt: now,
+      ingameMotdUpdatedBy: null,
+      ingameMotdComposed: true,
     });
+    return true;
   }
 
   private async compose(
