@@ -148,11 +148,6 @@ beforeAll(async () => {
   }
 });
 
-/** The plugin-off case may run last: leave `blizzard` on for the next file. */
-afterAll(async () => {
-  await testApp.app.get(PluginRegistryService).activate('blizzard');
-});
-
 /** Randomized order: plugin on, no profile rows for either guild. */
 beforeEach(async () => {
   await testApp.app.get(PluginRegistryService).activate('blizzard');
@@ -257,8 +252,15 @@ describe('GET ledgerlink-inbox — auth and plugin (2c 7-8)', () => {
   it('plugin blizzard inactive → 200 with the empty inbox', async () => {
     await setProfile(guildA);
     expect(await hubIds('officer')).toEqual([guildA]);
-    await testApp.app.get(PluginRegistryService).deactivate('blizzard');
-    expect(await inboxOf('officer')).toEqual({ inboxVersion: 1, guilds: [] });
+    const registry = testApp.app.get(PluginRegistryService);
+    await registry.deactivate('blizzard');
+    try {
+      expect(await inboxOf('officer')).toEqual({ inboxVersion: 1, guilds: [] });
+    } finally {
+      // The shared teardown closes the DB before a file-level afterAll runs,
+      // so the plugin is switched back on here.
+      await registry.activate('blizzard');
+    }
   });
 });
 
