@@ -14,9 +14,16 @@
  *   It counts `value` when controlled, and tracks input itself when not.
  * - `resize`: `'y'` (default) or `'none'`.
  * - Inside a `Field` it takes the id / describedby / invalid / required wiring.
+ * - `locked` (ROK-2458, the `Input` `locked` look of ROK-2411) is text the user
+ *   cannot edit here because something else writes it (a preview): native
+ *   `readOnly`, a dashed border and no fill via `data-locked` +
+ *   `data-[locked=true]:` variants, no resize handle, and the box grows to fit
+ *   its text (`field-sizing: content`, plus a scrollHeight fallback) so it
+ *   never clips or scrolls.
  */
 import {
-    forwardRef, useId, useState, type ChangeEvent, type TextareaHTMLAttributes,
+    forwardRef, useCallback, useId, useImperativeHandle, useLayoutEffect, useRef, useState,
+    type ChangeEvent, type ForwardedRef, type TextareaHTMLAttributes,
 } from 'react';
 import { FIELD_FRAME_BASE, FIELD_PAD, type FieldSize } from './form-classes';
 import { useFieldControlProps } from './field-context';
@@ -28,6 +35,35 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
     showCount?: boolean;
     resize?: 'none' | 'y';
     fieldSize?: FieldSize;
+    /** Read-only text written elsewhere: dashed border, no fill, no resize, grows to fit. */
+    locked?: boolean | undefined;
+}
+
+/** Always emitted; only paints when the textarea carries `data-locked="true"`. */
+const LOCKED_FRAME = 'data-[locked=true]:bg-transparent data-[locked=true]:border-dashed';
+/** A locked box sizes to its content; never a scrollbar. */
+const LOCKED_FIT = 'resize-none overflow-hidden [field-sizing:content]';
+
+/** Locked only: sets the height to the content (browsers without `field-sizing`), again on width changes. */
+function useFitToContent(locked: boolean, value: unknown, ref: ForwardedRef<HTMLTextAreaElement>) {
+    const node = useRef<HTMLTextAreaElement | null>(null);
+    // The checkbox.tsx idiom: the forwarded ref sees the same element the local ref holds.
+    useImperativeHandle(ref, () => node.current as HTMLTextAreaElement, []);
+    const fit = useCallback((): void => {
+        const el = node.current;
+        if (!locked || el === null || el.scrollHeight === 0) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    }, [locked]);
+    useLayoutEffect(fit, [fit, value]);
+    useLayoutEffect(() => {
+        const el = node.current;
+        if (!locked || el === null || typeof ResizeObserver === 'undefined') return undefined;
+        const observer = new ResizeObserver(() => fit());
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [locked, fit]);
+    return node;
 }
 
 /** Current length: the controlled value when there is one, else what the user typed. */
@@ -43,7 +79,7 @@ function useLength(p: Pick<TextareaProps, 'value' | 'defaultValue' | 'onChange'>
 
 /** The shared textarea. See the file header for the contract. */
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function Textarea(props, ref) {
-    const { invalid, showCount, resize, fieldSize, className, id, onChange, maxLength,
+    const { invalid, showCount, resize, fieldSize, locked, className, id, onChange, maxLength, readOnly,
         'aria-describedby': describedBy, 'aria-invalid': ariaInvalid, 'aria-required': ariaRequired, ...rest } = props;
     const countId = `${useId()}-count`;
     const counted = !!showCount && maxLength !== undefined;
@@ -52,8 +88,13 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
         id, invalid, 'aria-invalid': ariaInvalid, 'aria-required': ariaRequired,
         'aria-describedby': [counted ? countId : '', describedBy ?? ''].filter(Boolean).join(' ') || undefined,
     });
-    const cls = [FIELD_FRAME_BASE, FIELD_PAD[fieldSize ?? 'md'], resize === 'none' ? 'resize-none' : 'resize-y', className ?? ''].filter(Boolean).join(' ');
-    const box = <textarea ref={ref} {...rest} {...a11y} maxLength={maxLength} onChange={handleChange} className={cls} />;
+    const setRef = useFitToContent(!!locked, rest.value, ref);
+    const sizing = locked ? LOCKED_FIT : resize === 'none' ? 'resize-none' : 'resize-y';
+    const cls = [FIELD_FRAME_BASE, FIELD_PAD[fieldSize ?? 'md'], sizing, LOCKED_FRAME, className ?? ''].filter(Boolean).join(' ');
+    const box = (
+        <textarea ref={setRef} {...rest} {...a11y} maxLength={maxLength} onChange={handleChange} className={cls}
+            readOnly={locked || readOnly} data-locked={locked ? 'true' : undefined} />
+    );
     if (!counted) return box;
     return (
         <div className="w-full">

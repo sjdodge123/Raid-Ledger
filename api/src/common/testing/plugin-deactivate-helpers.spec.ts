@@ -160,6 +160,20 @@ describe('ROK-2369 deactivate probe', () => {
   });
 });
 
+/** ROK-2458 — `GuildMotdEventsListener`'s checked handlers, in source order. */
+const MOTD_HANDLERS = [
+  'onCreated',
+  'onUpdated',
+  'onCancelled',
+  'onDeleted',
+  'onRescheduling',
+  'onRescheduleCleared',
+  'onSignupCreated',
+  'onSignupUpdated',
+  'onSignupDeleted',
+  'onConfirmationsReset',
+];
+
 describe('ROK-2369 deactivate inventory', () => {
   it('a @Cron inside a comment does not mint a cron target', () => {
     const text = [
@@ -212,6 +226,10 @@ describe('ROK-2369 deactivate inventory', () => {
         'ForeverQuestImportService',
         { onPluginActivated: noop, onPluginInstalled: noop },
       ],
+      [
+        'GuildMotdEventsListener',
+        Object.fromEntries(MOTD_HANDLERS.map((m) => [m, noop])),
+      ],
     ]);
     const inv = checkedHandlerTargets(raw, index);
     const dir = 'plugins/valheim/armory/identity';
@@ -222,6 +240,7 @@ describe('ROK-2369 deactivate inventory', () => {
       'plugins/wow-common/forever-quest-import/forever-quest-auto-import.service.ts';
     const questImport =
       'plugins/wow-common/forever-quest-import/forever-quest-import.service.ts';
+    const motd = 'plugins/wow-common/guilds/guild-motd-events.listener.ts';
     expect(inv.unresolved).toEqual([]);
     expect(inv.targets.map((t) => [t.key, t.gate])).toEqual([
       [`${ai}/ai-chat/ai-chat.listener.ts#onBotConnected`, 'callback'],
@@ -265,6 +284,8 @@ describe('ROK-2369 deactivate inventory', () => {
       // ROK-2450: an interrupted run is settled on activation, not at boot while off.
       [`${questImport}#onPluginActivated`, 'direct'],
       [`${questImport}#onPluginInstalled`, 'direct'],
+      // ROK-2458: each MOTD handler asks isActive('blizzard') itself.
+      ...MOTD_HANDLERS.map((m) => [`${motd}#${m}`, 'direct']),
     ]);
   });
 

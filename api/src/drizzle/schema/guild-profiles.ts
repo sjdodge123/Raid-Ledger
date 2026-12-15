@@ -46,6 +46,16 @@ function ingameTextConstraints(table: {
   ];
 }
 
+/** ROK-2458: the opener cap mirrors WOW_GUILD_MOTD_OPENER_MAX. */
+function motdEventsConstraints(table: { motdEventsOpener: AnyPgColumn }) {
+  return [
+    check(
+      'guild_profiles_motd_events_opener_length',
+      sql`char_length(${table.motdEventsOpener}) <= 60`,
+    ),
+  ];
+}
+
 /** ROK-2137: the text reported from the game obeys the same in-game caps. */
 function gameTextConstraints(table: {
   gameMotd: AnyPgColumn;
@@ -147,6 +157,13 @@ export const guildProfiles = pgTable(
       () => users.id,
       { onDelete: 'set null' },
     ),
+    /**
+     * ROK-2458 (D2): true when the stored MOTD was written by the events
+     * composer; a manual save or Adopt of the MOTD sets it false.
+     */
+    ingameMotdComposed: boolean('ingame_motd_composed')
+      .notNull()
+      .default(false),
     ingameInfo: text('ingame_info'),
     ingameInfoUpdatedAt: timestamp('ingame_info_updated_at', {
       withTimezone: true,
@@ -194,6 +211,15 @@ export const guildProfiles = pgTable(
       () => users.id,
       { onDelete: 'set null' },
     ),
+    /**
+     * ROK-2458: the hub MOTD follows this week's events. No row ⇒ off.
+     * `motdEventsOpener` NULL = MOTD_EVENTS_DEFAULT_OPENER (cap mirrors
+     * WOW_GUILD_MOTD_OPENER_MAX). `timezone` = the guild's timezone; NULL =
+     * the instance default timezone setting, else UTC.
+     */
+    motdFollowsEvents: boolean('motd_follows_events').notNull().default(false),
+    motdEventsOpener: text('motd_events_opener'),
+    timezone: text('timezone'),
     /** ROK-1813 (AC1): opt-in public visitor card. No row ⇒ off. */
     publicCardEnabled: boolean('public_card_enabled').notNull().default(false),
     /**
@@ -238,6 +264,7 @@ export const guildProfiles = pgTable(
       .where(sql`${table.publicCardSlug} IS NOT NULL`),
     ...ingameTextConstraints(table),
     ...gameTextConstraints(table),
+    ...motdEventsConstraints(table),
   ],
 );
 

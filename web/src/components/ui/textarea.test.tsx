@@ -90,3 +90,27 @@ describe('Textarea — near-limit announcement and size', () => {
         expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveClass('lg:py-1', 'lg:px-2');
     });
 });
+
+describe('Textarea — locked (ROK-2458)', () => {
+    it('is read-only with the dashed, unfilled, non-resizable frame', () => {
+        render(<Textarea aria-label="Preview" locked value="Composed text" />);
+        const box = screen.getByRole('textbox', { name: 'Preview' });
+        expect(box).toHaveAttribute('readonly');
+        expect(box).toHaveAttribute('data-locked', 'true');
+        expect(box).toHaveClass('data-[locked=true]:border-dashed', 'data-[locked=true]:bg-transparent', 'resize-none', 'overflow-hidden');
+        expect(box).not.toHaveClass('resize-y');
+    });
+
+    it('an unlocked textarea carries no data-locked and stays editable', () => {
+        render(<Textarea aria-label="Notes" />);
+        const box = screen.getByRole('textbox', { name: 'Notes' });
+        expect(box).not.toHaveAttribute('data-locked');
+        expect(box).not.toHaveAttribute('readonly');
+    });
+
+    it('still forwards the ref when locked', () => {
+        const ref = createRef<HTMLTextAreaElement>();
+        render(<Textarea aria-label="Preview" locked value="x" ref={ref} />);
+        expect(ref.current).toBe(screen.getByRole('textbox', { name: 'Preview' }));
+    });
+});

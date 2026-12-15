@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidIanaTimezone } from './pelican.schema.js';
 
 /**
  * ROK-2136 — guild text sync P0: the WoW: Forever guild Message of the Day and
@@ -58,6 +59,11 @@ export const GuildIngameTextFieldSchema = z
     text: z.string().min(1),
     updatedAt: isoDate,
     updatedBy: z.string().nullable(),
+    /**
+     * ROK-2458 — present (true) only on `motd` when the stored MOTD was
+     * written by the events composer, not by a person. Omitted otherwise.
+     */
+    composed: z.literal(true).optional(),
   })
   .strict();
 export type GuildIngameTextField = z.infer<typeof GuildIngameTextFieldSchema>;
@@ -115,6 +121,72 @@ export const GuildIngameGameActionSchema = z
   .strict();
 export type GuildIngameGameAction = z.infer<typeof GuildIngameGameActionSchema>;
 
+/** ROK-2458 — the MOTD-follows-events opener cap (UTF-16 code units). */
+export const WOW_GUILD_MOTD_OPENER_MAX = 60;
+/** ROK-2458 — the opener used while the stored opener is NULL. */
+export const MOTD_EVENTS_DEFAULT_OPENER = 'Raids need you!';
+/** ROK-2458 (D7) — 409 code: a manual MOTD write while the switch is on. */
+export const MOTD_FOLLOWS_EVENTS = 'MOTD_FOLLOWS_EVENTS';
+
+/**
+ * ROK-2458 — the "Follow this week's events" settings block of the hub DTO.
+ * `timezone` = the stored guild timezone (null = community default);
+ * `effectiveTimezone` = the zone actually used; `timezoneAbbr` its short label;
+ * `defaultTimezoneAbbr` = the community default zone's short label (always,
+ * even while a guild zone is stored); `preview` = what the composer
+ * produces now; `inGameBehind` = the hub text is newer than the game's.
+ */
+export const GuildMotdEventsSchema = z
+  .object({
+    enabled: z.boolean(),
+    opener: z.string().min(1).max(WOW_GUILD_MOTD_OPENER_MAX),
+    timezone: z.string().nullable(),
+    effectiveTimezone: z.string().min(1),
+    timezoneAbbr: z.string(),
+    defaultTimezoneAbbr: z.string(),
+    preview: z.string().max(WOW_GUILD_MOTD_MAX),
+    inGameBehind: z.boolean(),
+  })
+  .strict();
+export type GuildMotdEvents = z.infer<typeof GuildMotdEventsSchema>;
+
+/** C0/C1 controls, DEL, `\n`, `\r` — none may appear in the opener. */
+// eslint-disable-next-line no-control-regex
+const OPENER_CONTROL_RE = /[\u0000-\u001F\u007F-\u009F]/;
+const ASTRAL_RE = /[\u{10000}-\u{10FFFF}]/u;
+
+const openerSchema = z
+  .string()
+  .refine((text) => !OPENER_CONTROL_RE.test(text), {
+    message: 'Remove line breaks and other invisible characters',
+  })
+  .refine((text) => !text.includes('|'), {
+    message: 'The | character cannot be used in game',
+  })
+  .refine((text) => !ASTRAL_RE.test(text), {
+    message: 'Emoji and other special symbols cannot be shown in game',
+  })
+  .transform((text) => normaliseIngameText(text).trim())
+  .pipe(z.string().min(1).max(WOW_GUILD_MOTD_OPENER_MAX));
+
+/**
+ * ROK-2458 (D1 revised) — the optional `motdEvents` block of the existing
+ * `PUT /plugins/wow/guilds/:id/ingame-text`. The opener is normalised and
+ * trimmed (output is the stored text); `timezone` null = the community
+ * default.
+ */
+export const PutGuildMotdEventsSchema = z
+  .object({
+    enabled: z.boolean(),
+    opener: openerSchema,
+    timezone: z
+      .string()
+      .refine(isValidIanaTimezone, { message: 'Unknown timezone' })
+      .nullable(),
+  })
+  .strict();
+export type PutGuildMotdEvents = z.infer<typeof PutGuildMotdEventsSchema>;
+
 /** `GET /plugins/wow/guilds/:id/ingame-text` (and the PUT/409 response body). */
 export const GuildIngameTextSchema = z
   .object({
@@ -125,6 +197,8 @@ export const GuildIngameTextSchema = z
     viewer: z.object({ canEdit: z.boolean() }).strict(),
     /** ROK-2137 — editors only (`viewer.canEdit`); omitted for everyone else. */
     game: GuildIngameGameTextSchema.optional(),
+    /** ROK-2458 — editors only, `wow_guild` only; omitted for everyone else. */
+    motdEvents: GuildMotdEventsSchema.optional(),
   })
   .strict();
 export type GuildIngameText = z.infer<typeof GuildIngameTextSchema>;
@@ -137,6 +211,12 @@ export type GuildIngameText = z.infer<typeof GuildIngameTextSchema>;
  * whose base mismatches is a 409 (D6). `''` (after `normaliseIngameText`)
  * clears the field. A body carrying only base tokens (no `motd`/`info`) is a
  * 200 no-op: nothing is checked, stamped or written.
+ *
+ * ROK-2458 — `motdEvents` (optional) saves the "Follow this week's events"
+ * settings in the same request; a body may carry only that block. While
+ * following events the MOTD is composed: a changed `motd` is a 400 together
+ * with `motdEvents.enabled: true`, and a 409 `MOTD_FOLLOWS_EVENTS` while the
+ * stored switch is on.
  */
 export const PutGuildIngameTextSchema = z
   .object({
@@ -144,6 +224,7 @@ export const PutGuildIngameTextSchema = z
     info: putText(WOW_GUILD_INFO_MAX).optional(),
     baseMotdUpdatedAt: isoDate.nullable().optional(),
     baseInfoUpdatedAt: isoDate.nullable().optional(),
+    motdEvents: PutGuildMotdEventsSchema.optional(),
   })
   .strict()
   .superRefine((body, ctx) => {

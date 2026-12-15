@@ -6,7 +6,7 @@
  */
 import { http, HttpResponse } from 'msw';
 import type {
-    GuildIngameGameReport, GuildIngameText, GuildIngameTextField, IngameTextFieldKey,
+    GuildIngameGameReport, GuildIngameText, GuildIngameTextField, GuildMotdEvents, IngameTextFieldKey,
 } from '@raid-ledger/contract';
 
 export const GUILD_INGAME_TEXT_URL = 'http://localhost:3000/plugins/wow/guilds/:id/ingame-text';
@@ -25,6 +25,15 @@ export function buildGuildIngameText(
     canEdit = false,
 ): GuildIngameText {
     return { guildId: 5, motd, info, viewer: { canEdit } };
+}
+
+/** ROK-2458 — the editor's "Follow this week's events" settings block; off, default opener, community zone by default. */
+export function buildMotdEvents(over: Partial<GuildMotdEvents> = {}): GuildMotdEvents {
+    return {
+        enabled: false, opener: 'Raids need you!', timezone: null, effectiveTimezone: 'America/New_York', timezoneAbbr: 'EST', defaultTimezoneAbbr: 'EST',
+        preview: 'Raids need you! Open spots this week (times EST): Tue 8pm Molten Core (tank). Sign up: raid.gamernight.net',
+        inGameBehind: false, ...over,
+    };
 }
 
 /** ROK-2137 — one field's in-game report (editors only); `changedInGame` true by default. */

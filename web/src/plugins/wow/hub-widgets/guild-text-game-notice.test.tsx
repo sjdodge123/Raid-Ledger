@@ -5,13 +5,14 @@ import type { GuildIngameGameText, GuildIngameText, GuildPage } from '@raid-ledg
 import { server } from '../../../test/mocks/server';
 import { renderWithProviders } from '../../../test/render-helpers';
 import {
-    buildGameReport, buildGuildIngameText, buildIngameField, guildIngameGameActionHandler, guildIngameTextGetHandler,
+    buildGameReport, buildGuildIngameText, buildIngameField, buildMotdEvents, guildIngameGameActionHandler, guildIngameTextGetHandler,
 } from '../../../test/mocks/guild-ingame-text-handlers';
 import type { HubWidgetCtx } from '../../hub-game-widgets';
 import { WOW_FOREVER_GAME_SLUG } from '../lib/forever-identity';
 import GuildTextWidget from './guild-text-widget';
 import { GAME_NOTICE_COPY } from './guild-text.helpers';
 import { useGuildTextDialog } from './guild-text-dialog-store';
+import { MOTD_EVENTS_COPY } from './guild-text-motd-events.copy';
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/toast', () => ({ toast: { error: toastError, success: vi.fn() } }));
@@ -144,6 +145,50 @@ describe('Changed in game — review r1', () => {
         const box = await screen.findByTestId('guild-text-motd-game');
         expect(box).toHaveAttribute('role', 'status');
         expect(box).toHaveTextContent(/Changed in game · .+ · via Thrall/);
+    });
+});
+
+describe('MOTD follows this week\'s events on the card (ROK-2458 §5a)', () => {
+    const composed = buildIngameField({ text: 'Raids need you! Open spots this week', composed: true, updatedAt: '2026-11-08T10:00:00.000000Z' });
+    const following = (game: GuildIngameGameText | undefined, behind: boolean, canEdit = true): GuildIngameText => {
+        const base = { ...buildGuildIngameText(composed, buildIngameField({ text: 'Loot: EPGP' }), canEdit) };
+        const withGame = game === undefined ? base : { ...base, game };
+        return canEdit ? { ...withGame, motdEvents: buildMotdEvents({ enabled: true, inGameBehind: behind }) } : withGame;
+    };
+    const behind = () => screen.queryByTestId('guild-text-motd-behind');
+
+    it('shows an editor "In game is behind" with the reported body and no button', async () => {
+        await renderCard(following({ motd: buildGameReport({ changedInGame: false }), info: null }, true));
+        const banner = behind();
+        expect(banner).toHaveTextContent(MOTD_EVENTS_COPY.behindHeading);
+        expect(banner).toHaveTextContent(MOTD_EVENTS_COPY.behindBody);
+        expect(banner).toHaveAttribute('role', 'status');
+        expect(within(banner as HTMLElement).queryByRole('button')).toBeNull();
+    });
+
+    it('says the game never reported when there is no MOTD report', async () => {
+        await renderCard(following({ motd: null, info: null }, true));
+        expect(behind()).toHaveTextContent(MOTD_EVENTS_COPY.behindNeverReported);
+    });
+
+    it('shows no behind banner when the game is up to date', async () => {
+        await renderCard(following({ motd: buildGameReport({ changedInGame: false }), info: null }, false));
+        expect(behind()).toBeNull();
+    });
+
+    it('a member sees only the composed Updated line: no banner, no notice', async () => {
+        await renderCard(following(undefined, true, false));
+        expect(behind()).toBeNull();
+        expect(screen.getByTestId('guild-text-motd-updated')).toHaveTextContent(/^Updated .+ from this week's events$/);
+    });
+
+    it('changed in game while following: no "Use in-game text" for the MOTD, "Keep hub text" and the hint stay', async () => {
+        await renderCard(following({ motd: buildGameReport({ gameText: GAME_MOTD }), info: null }, false));
+        expect(notice('motd')).toBeInTheDocument();
+        expect(screen.queryByTestId('guild-text-motd-adopt')).toBeNull();
+        expect(screen.getByTestId('guild-text-motd-keep')).toHaveTextContent(GAME_NOTICE_COPY.keep);
+        expect(screen.getByTestId('guild-text-motd-follows-events')).toHaveTextContent(MOTD_EVENTS_COPY.adoptBlockedHint);
+        expect(behind()).toBeNull();
     });
 });
 

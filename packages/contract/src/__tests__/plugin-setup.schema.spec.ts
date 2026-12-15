@@ -102,8 +102,17 @@ describe('declared setup (§3.5)', () => {
     expect(setupIds('ai')).toEqual(['cloud-provider-key', 'local-ollama']);
     expect(HUB_PLUGIN_MANIFESTS.ai.setup.requirements.every((r) => !r.required)).toBe(true);
     expect(setupIds('blizzard')).toEqual([
-      'battle-net-api', 'ledgerlink-addon', 'ledgerlink-companion', 'mailworthy-addon', 'addon-errors-companion',
+      'battle-net-api', 'ledgerlink-addon', 'ledgerlink-companion', 'mailworthy-addon', 'site-address', 'addon-errors-companion',
     ]);
+  });
+
+  it('ROK-2458 site-address is a server environment variable (CLIENT_URL), not an admin setting', () => {
+    const item = must(
+      HUB_PLUGIN_MANIFESTS.blizzard.setup.requirements.find((r) => r.id === 'site-address'),
+      'site-address',
+    );
+    expect(item.kind).toBe('other');
+    expect(item.instructions).toContain('CLIENT_URL');
   });
 
   it('never ships a secret value: every server secret points at a place, not a value', () => {

@@ -41,6 +41,7 @@ import {
   type Db,
   type Tx,
 } from './guild-ingame-text.queries';
+import { GuildMotdSettingsService } from './guild-motd-settings.service';
 
 type WriteOutcome = 'ok' | 'conflict';
 
@@ -55,6 +56,7 @@ export class GuildIngameTextService {
   constructor(
     @Inject(DrizzleAsyncProvider) private readonly db: Db,
     private readonly access: GuildAccessService,
+    private readonly motdSettings: GuildMotdSettingsService,
   ) {}
 
   async get(actor: GuildActor, guildId: number): Promise<GuildIngameText> {
@@ -68,7 +70,8 @@ export class GuildIngameTextService {
   /**
    * D6: writes only the changed fields; 409 carrying the current text when a
    * changed field moved since the editor loaded it. An unchanged save is a
-   * 200 no-op (nothing is stamped).
+   * 200 no-op (nothing is stamped). ROK-2458: the optional `motdEvents`
+   * settings save in the same locked transaction (`GuildMotdSettingsService`).
    */
   async save(
     actor: GuildActor,
@@ -77,15 +80,16 @@ export class GuildIngameTextService {
   ): Promise<GuildIngameText> {
     const input = parseIngameTextPut(body);
     await this.assertWowGuild(guildId);
-    const outcome = await this.db.transaction(async (tx) =>
-      writeLocked(
+    const outcome = await this.db.transaction(async (tx) => {
+      const stored = await lockIngameText(tx, guildId);
+      return this.motdSettings.saveWith(
         tx,
-        actor.id,
         guildId,
-        await lockIngameText(tx, guildId),
+        stored.motd.text,
         input,
-      ),
-    );
+        () => writeLocked(tx, actor.id, guildId, stored, input),
+      );
+    });
     return this.finish(actor, guildId, outcome);
   }
 
@@ -124,6 +128,9 @@ export class GuildIngameTextService {
     await this.assertWowGuild(guildId);
     const outcome = await this.db.transaction(async (tx) => {
       const stored = await lockIngameText(tx, guildId);
+      if (field === 'motd') {
+        await this.motdSettings.assertAdoptAllowed(tx, guildId); // ROK-2458 D7
+      }
       const report = gameFieldOf(await findGameText(tx, guildId), field);
       if (report.reportedAt === null) return 'no-report' as const;
       if (!isSameReport(report.reportedAt, seen.gameReportedAt)) {
@@ -171,7 +178,10 @@ export class GuildIngameTextService {
     });
   }
 
-  /** The DTO; editors also get the `game` block (ROK-2137), others never. */
+  /**
+   * The DTO; editors also get the `game` block (ROK-2137) and the
+   * `motdEvents` block (ROK-2458), others never.
+   */
   private async respond(
     actor: GuildActor,
     guildId: number,
@@ -183,8 +193,9 @@ export class GuildIngameTextService {
     const dto = toIngameTextDto(guildId, row, canEdit);
     if (!canEdit) return dto;
     const hub = { motd: row?.motd ?? null, info: row?.info ?? null };
-    const game = toGameTextDto(await findGameText(this.db, guildId), hub);
-    return { ...dto, game };
+    const gameRow = await findGameText(this.db, guildId);
+    const game = toGameTextDto(gameRow, hub);
+    return this.motdSettings.decorate({ ...dto, game }, row, gameRow);
   }
 
   private async assertWowGuild(guildId: number): Promise<void> {

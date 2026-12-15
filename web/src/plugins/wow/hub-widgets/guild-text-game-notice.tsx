@@ -6,6 +6,8 @@
  * updates without a refetch. After a Push the notice gives way to a one-line
  * hint: the officer's next step is the field's existing "Copy for in-game".
  * Reuses the §4.7 `DialogBanner` (`warning` tint) — token colours only.
+ * ROK-2458 (D7): while the MOTD follows this week's events, "Use in-game
+ * text" is gone for it ("Keep hub text" stays) and a hint line says why.
  */
 import { useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -16,6 +18,7 @@ import { toast } from '../../../lib/toast';
 import type { GuildGameTextAction } from '../api-client';
 import { guildIngameTextKey, useGuildIngameGameAction } from '../hooks/use-guild-ingame-text';
 import { GAME_NOTICE_COPY, conflictTextOf, noticeHeading } from './guild-text.helpers';
+import { MOTD_EVENTS_COPY } from './guild-text-motd-events.copy';
 
 const CLAMP_CHARS = 140;
 const CLAMP_LINES = 3;
@@ -62,10 +65,12 @@ function useGameAction(guildId: number, field: IngameTextFieldKey, onKept: () =>
 
 interface NoticeProps {
     field: IngameTextFieldKey; report: GuildIngameGameReport; baseUpdatedAt: string | null; act: ReturnType<typeof useGameAction>;
+    /** ROK-2458 — the field follows events: no Adopt, plus the hint line. */
+    noAdopt: boolean;
 }
 
 
-function Notice({ field, report, baseUpdatedAt, act: { run, pending, action } }: NoticeProps): JSX.Element {
+function Notice({ field, report, baseUpdatedAt, noAdopt, act: { run, pending, action } }: NoticeProps): JSX.Element {
     const seen = { baseUpdatedAt, gameReportedAt: report.gameReportedAt };
     return (
         <DialogBanner tone="warning" role="status" spacing="" testId={`guild-text-${field}-game`}>
@@ -74,15 +79,18 @@ function Notice({ field, report, baseUpdatedAt, act: { run, pending, action } }:
                 <GameText field={field} text={report.gameText} />
             </div>
             <div className="flex flex-wrap gap-2">
-                <Button variant="warning-soft" size="sm" data-testid={`guild-text-${field}-adopt`}
-                    disabled={pending} loading={pending && action === 'adopt'} onClick={() => run('adopt', seen)}>
-                    {GAME_NOTICE_COPY.adopt}
-                </Button>
+                {!noAdopt && (
+                    <Button variant="warning-soft" size="sm" data-testid={`guild-text-${field}-adopt`}
+                        disabled={pending} loading={pending && action === 'adopt'} onClick={() => run('adopt', seen)}>
+                        {GAME_NOTICE_COPY.adopt}
+                    </Button>
+                )}
                 <Button variant="secondary" size="sm" data-testid={`guild-text-${field}-keep`}
                     disabled={pending} loading={pending && action === 'push'} onClick={() => run('push', seen)}>
                     {GAME_NOTICE_COPY.keep}
                 </Button>
             </div>
+            {noAdopt && <p data-testid={`guild-text-${field}-follows-events`} className="basis-full text-xs">{MOTD_EVENTS_COPY.adoptBlockedHint}</p>}
         </DialogBanner>
     );
 }
@@ -91,6 +99,8 @@ interface ChangeProps {
     guildId: number; field: IngameTextFieldKey; report: GuildIngameGameReport | null | undefined;
     /** The hub field's `updatedAt` the editor sees (null = unset) — Adopt's conflict token. */
     baseUpdatedAt: string | null;
+    /** ROK-2458 — the MOTD follows this week's events (editor's stored switch). */
+    followsEvents?: boolean | undefined;
 }
 
 /**
@@ -98,10 +108,12 @@ interface ChangeProps {
  * post-Push hint, or nothing. Owns the mutation, so its callbacks still run
  * after a success unmounts the notice.
  */
-export function GameTextChange({ guildId, field, report, baseUpdatedAt }: ChangeProps): JSX.Element | null {
+export function GameTextChange({ guildId, field, report, baseUpdatedAt, followsEvents = false }: ChangeProps): JSX.Element | null {
     const [kept, setKept] = useState(false);
     const act = useGameAction(guildId, field, () => setKept(true));
-    if (report?.changedInGame === true) return <Notice field={field} report={report} baseUpdatedAt={baseUpdatedAt} act={act} />;
+    if (report?.changedInGame === true) {
+        return <Notice field={field} report={report} baseUpdatedAt={baseUpdatedAt} act={act} noAdopt={followsEvents && field === 'motd'} />;
+    }
     if (!kept) return null;
     return <p data-testid={`guild-text-${field}-kept`} className="text-xs text-muted">{GAME_NOTICE_COPY.keptHint}</p>;
 }

@@ -54,6 +54,12 @@ export const PLUGIN_JOB_METADATA: Record<string, CoreJobMetadata> = {
       'Deletes WoW addon errors uploaded by the Companion that have not been seen for 90 days, nightly at 05:45',
     category: 'Maintenance',
   },
+  // ROK-2458: the Blizzard plugin's MOTD-follows-events sweep.
+  'wow-guild-motd-events-sweep': {
+    description:
+      'Rewrites the Message of the Day of every WoW guild that follows its events, so it tracks open spots as time passes, every 15 minutes',
+    category: 'Data Sync',
+  },
   // ROK-1959 D-3: the BG3 plugin's save-picture copy into hub Galleries.
   Bg3GalleryCron_sync: {
     description:

@@ -12,6 +12,10 @@ import { GuildContributionsController } from './guild-contributions.controller';
 import { GuildContributionsService } from './guild-contributions.service';
 import { GuildIngameTextController } from './guild-ingame-text.controller';
 import { GuildIngameTextService } from './guild-ingame-text.service';
+import { GuildMotdEventsCron } from './guild-motd-events.cron';
+import { GuildMotdEventsListener } from './guild-motd-events.listener';
+import { GuildMotdEventsService } from './guild-motd-events.service';
+import { GuildMotdSettingsService } from './guild-motd-settings.service';
 import { GuildPageService } from './guild-page.service';
 import { GuildRecruitmentController } from './guild-recruitment.controller';
 import { GuildRecruitmentService } from './guild-recruitment.service';
@@ -57,6 +61,11 @@ export const PROVIDERS = [
   GuildRaidsService,
   GuildAddonsService,
   GuildIngameTextService,
+  // ROK-2458: the MOTD follows this week's events (composer, triggers, sweep).
+  GuildMotdEventsService,
+  GuildMotdSettingsService,
+  GuildMotdEventsListener,
+  GuildMotdEventsCron,
   GuildRecruitmentService,
   GuildPublicCardService,
   GuildProgressionService,

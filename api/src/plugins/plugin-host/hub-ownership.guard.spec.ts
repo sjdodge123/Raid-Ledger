@@ -174,6 +174,8 @@ describe('ROK-1969 A3 — declared ↔ registered, exact (source scan)', () => {
         'valheim/scheduled-job/ValheimClaimSuggestCron_scan',
         'pelican/hub-kind/game_server',
         'blizzard/hub-kind/wow_guild',
+        'blizzard/event-tagger/guild-motd-events',
+        'blizzard/scheduled-job/wow-guild-motd-events-sweep',
         'core/ingest-source/hub-media.upload',
         'core/ingest-source/event.roster-ping',
         'bg3/ingest-source/bg3-save',

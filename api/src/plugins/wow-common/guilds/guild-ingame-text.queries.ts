@@ -45,6 +45,7 @@ export async function findIngameText(
       motdEditor: sql<
         string | null
       >`coalesce(${motdEditor.displayName}, ${motdEditor.username})`,
+      motdComposed: profiles.ingameMotdComposed,
       info: profiles.ingameInfo,
       infoUpdatedAt,
       infoEditor: sql<

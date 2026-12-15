@@ -2304,6 +2304,13 @@
       "when": 1796494478895,
       "tag": "0329_user_stream_links",
       "breakpoints": true
+    },
+    {
+      "idx": 330,
+      "version": "7",
+      "when": 1797269896806,
+      "tag": "0330_guild_motd_follows_events",
+      "breakpoints": true
     }
   ]
 }

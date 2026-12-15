@@ -221,6 +221,17 @@ export const BLIZZARD_SETUP = {
       appliesTo: ['wow_guild'],
     },
     {
+      // ROK-2458: the event-following Message of the Day ends with this address.
+      // A server environment variable, not an admin-UI setting (none exists).
+      id: 'site-address',
+      kind: 'other',
+      title: 'Site address (for the guild Message of the Day)',
+      instructions:
+        '1. Set CLIENT_URL in the server environment to the public address members use to reach Raid Ledger (otherwise the Discord sign-in address is used).\n2. A guild whose Message of the Day follows its events ends it with "Sign up: <that address>".',
+      required: false,
+      appliesTo: ['wow_guild'],
+    },
+    {
       // ROK-2099: optional; admins read the uploaded errors, nobody else.
       id: 'addon-errors-companion',
       kind: 'companion_app',
