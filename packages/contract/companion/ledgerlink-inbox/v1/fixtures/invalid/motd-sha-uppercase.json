@@ -1,0 +1,15 @@
+{
+  "inboxVersion": 1,
+  "guilds": [
+    {
+      "hubGuildId": 7,
+      "region": "us",
+      "guildName": "Lantern Wardens 7",
+      "guildNameKey": "lantern wardens 7",
+      "realm": null,
+      "motd": "Raid night Thursday at 8. Bring flasks. (7)",
+      "motdSha256": "BED91AFC9ED485B0239134F5B35876453551C2B2EEBC7D7481F4A50881E0F9B2",
+      "hubUpdatedAt": "2026-12-01T18:30:00.000Z"
+    }
+  ]
+}

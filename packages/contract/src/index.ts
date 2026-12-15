@@ -295,6 +295,10 @@ export * from './companion-dev-bridge-bg3-catalogue-report.schema.js';
 export * from './companion-dev-bridge-bg3-catalogue.schema.js';
 export * from './companion-dev-bridge-bg3-redaction.js';
 export * from './companion-dev-bridge-json-schema.js';
+export * from './companion-ledgerlink-inbox.schema.js';
+export * from './companion-ledgerlink-inbox-sha256.js';
+export * from './companion-ledgerlink-inbox-lua.js';
+export * from './companion-ledgerlink-inbox-json-schema.js';
 // BG3 plugin hub shapes — campaigns, snapshot, sessions, claims (ROK-1957).
 export * from './bg3-hub.schema.js';
 // BG3 display labels for raw save ids — shared by web + api (ROK-1958 D-7, moved ROK-2153 S6).

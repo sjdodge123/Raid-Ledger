@@ -2,12 +2,14 @@
 // companion/bg3-save/v1/schema.json, companion/bg3-screenshot/v1/schema.json,
 // companion/wow-ledgerlink/v1/schema.json, companion/wow-addon-errors/v1/schema.json and
 // companion/device-link/v1/schema.json, companion/dev-bridge/v1/schema.json and
-// companion/dev-bridge/v1/allowlist.json from the Zod source of truth (ROK-1954,
-// ROK-1955, ROK-1964, ROK-2055, ROK-2099).
+// companion/dev-bridge/v1/allowlist.json and companion/ledgerlink-inbox/v1/schema.json
+// from the Zod source of truth (ROK-1954, ROK-1955, ROK-1964, ROK-2055, ROK-2099,
+// ROK-2460).
 // Build dist first:
 //   npm run build -w packages/contract && node packages/contract/scripts/gen-companion-schemas.mjs
 // The api jest drift guard (api/src/companion/companion-contract.spec.ts) and,
-// for dev-bridge, src/__tests__/companion-dev-bridge-contract.spec.ts fail on
+// for dev-bridge and ledgerlink-inbox, src/__tests__/companion-dev-bridge-contract.spec.ts
+// and src/__tests__/companion-ledgerlink-inbox-contract.spec.ts fail on
 // any difference.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -18,6 +20,9 @@ import {
     COMPANION_DEVICE_LINK_CONTRACT_VERSION,
     COMPANION_ENVELOPE_VERSION,
     DEV_BRIDGE_CONTRACT_VERSION,
+    LEDGERLINK_INBOX_CONTRACT_ID,
+    LEDGERLINK_INBOX_CONTRACT_VERSION,
+    serializeLedgerlinkInboxJsonSchema,
     serializeDevBridgeAllowlist,
     serializeDevBridgeJsonSchema,
     serializeBg3SaveJsonSchema,
@@ -43,6 +48,10 @@ const outputs = [
     ],
     [join(root, 'dev-bridge', `v${DEV_BRIDGE_CONTRACT_VERSION}`, 'schema.json'), serializeDevBridgeJsonSchema()],
     [join(root, 'dev-bridge', `v${DEV_BRIDGE_CONTRACT_VERSION}`, 'allowlist.json'), serializeDevBridgeAllowlist()],
+    [
+        join(root, LEDGERLINK_INBOX_CONTRACT_ID, `v${LEDGERLINK_INBOX_CONTRACT_VERSION}`, 'schema.json'),
+        serializeLedgerlinkInboxJsonSchema(),
+    ],
 ];
 for (const [out, body] of outputs) {
     mkdirSync(dirname(out), { recursive: true });

@@ -12,7 +12,7 @@ import { utcText, type Db, type Tx } from './guild-ingame-text.queries';
 const { guildProfiles: profiles } = schema;
 
 /** True when the report was pushed over: `ack IS NOT NULL AND reported <= ack`. */
-const acked = (reported: AnyColumn, ack: AnyColumn) =>
+export const acked = (reported: AnyColumn, ack: AnyColumn) =>
   sql<boolean>`coalesce(${reported} <= ${ack}, false)`;
 
 /**

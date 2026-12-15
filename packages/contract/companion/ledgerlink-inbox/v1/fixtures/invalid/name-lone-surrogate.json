@@ -1,0 +1,15 @@
+{
+  "inboxVersion": 1,
+  "guilds": [
+    {
+      "hubGuildId": 7,
+      "region": "us",
+      "guildName": "Lantern \udc00 Wardens 7",
+      "guildNameKey": "lantern wardens 7",
+      "realm": null,
+      "motd": "Raid night is Thursday",
+      "motdSha256": "1043feaa463c3240a2063a17a7b21dbc8dae7c6a8b0a5eeae5fd8198e074a766",
+      "hubUpdatedAt": "2026-12-01T18:30:00.000Z"
+    }
+  ]
+}

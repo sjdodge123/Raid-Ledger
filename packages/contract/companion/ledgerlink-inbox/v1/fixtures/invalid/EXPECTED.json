@@ -1,0 +1,74 @@
+{
+  "unknown-top-key": {
+    "path": "",
+    "code": "unrecognized_keys"
+  },
+  "unknown-entry-key": {
+    "path": "guilds.0",
+    "code": "unrecognized_keys"
+  },
+  "inbox-version-2": {
+    "path": "inboxVersion",
+    "code": "invalid_value"
+  },
+  "too-many-guilds": {
+    "path": "guilds",
+    "code": "too_big"
+  },
+  "unsorted-guilds": {
+    "path": "guilds.1.hubGuildId",
+    "code": "custom"
+  },
+  "duplicate-guild": {
+    "path": "guilds.1.hubGuildId",
+    "code": "custom"
+  },
+  "motd-too-long": {
+    "path": "guilds.0.motd",
+    "code": "too_big"
+  },
+  "motd-empty": {
+    "path": "guilds.0.motd",
+    "code": "too_small"
+  },
+  "motd-control-char": {
+    "path": "guilds.0.motd",
+    "code": "custom"
+  },
+  "motd-sha-mismatch": {
+    "path": "guilds.0.motdSha256",
+    "code": "custom"
+  },
+  "motd-sha-uppercase": {
+    "path": "guilds.0.motdSha256",
+    "code": "invalid_format"
+  },
+  "region-na": {
+    "path": "guilds.0.region",
+    "code": "invalid_value"
+  },
+  "realm-empty": {
+    "path": "guilds.0.realm",
+    "code": "too_small"
+  },
+  "name-control-char": {
+    "path": "guilds.0.guildName",
+    "code": "custom"
+  },
+  "name-key-control-char": {
+    "path": "guilds.0.guildNameKey",
+    "code": "custom"
+  },
+  "realm-control-char": {
+    "path": "guilds.0.realm",
+    "code": "custom"
+  },
+  "motd-lone-surrogate": {
+    "path": "guilds.0.motd",
+    "code": "custom"
+  },
+  "name-lone-surrogate": {
+    "path": "guilds.0.guildName",
+    "code": "custom"
+  }
+}

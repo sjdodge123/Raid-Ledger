@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raid.gamernight.net/contracts/companion/ledgerlink-inbox/v1/schema.json",
+  "title": "LedgerLink inbox v1",
+  "description": "GENERATED from packages/contract/src/companion-ledgerlink-inbox.schema.ts. Do not edit by hand. $defs/inbox is the body of GET /companion/v1/ledgerlink-inbox and the JSON inside <flavor>/Interface/AddOns/LedgerLink/Inbox.lua, written as RaidLedgerInbox = [=[<JSON>]=] (smallest long-bracket level >= 1 the JSON does not close). Refinements enforced by the Zod schema but not expressible here: guilds sorted by hubGuildId ascending with no duplicate; motdSha256 equals the SHA-256 of motd encoded as UTF-8; motd holds no C0/C1 control character or DEL except \\n and \\r; motd length is counted in UTF-16 code units; the rendered Inbox.lua is at most 65536 bytes. See CONTRACT.md.",
+  "$defs": {
+    "inbox": {
+      "type": "object",
+      "properties": {
+        "inboxVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "guilds": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "hubGuildId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "region": {
+                "type": "string",
+                "enum": [
+                  "us",
+                  "kr",
+                  "eu",
+                  "tw",
+                  "cn"
+                ]
+              },
+              "guildName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "guildNameKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "realm": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "motd": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "motdSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "hubUpdatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+              }
+            },
+            "required": [
+              "hubGuildId",
+              "region",
+              "guildName",
+              "guildNameKey",
+              "realm",
+              "motd",
+              "motdSha256",
+              "hubUpdatedAt"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "inboxVersion",
+        "guilds"
+      ],
+      "additionalProperties": false
+    },
+    "inbox-entry": {
+      "type": "object",
+      "properties": {
+        "hubGuildId": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "us",
+            "kr",
+            "eu",
+            "tw",
+            "cn"
+          ]
+        },
+        "guildName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "guildNameKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "realm": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "motd": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "motdSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "hubUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+        }
+      },
+      "required": [
+        "hubGuildId",
+        "region",
+        "guildName",
+        "guildNameKey",
+        "realm",
+        "motd",
+        "motdSha256",
+        "hubUpdatedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "not": {}
+}

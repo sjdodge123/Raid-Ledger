@@ -48,6 +48,7 @@ import {
   WowLedgerlinkMessageSchema,
   WowAddonErrorsMessageSchema,
   serializeWowAddonErrorsJsonSchema,
+  serializeLedgerlinkInboxJsonSchema,
   type Bg3SaveMessage,
 } from '@raid-ledger/contract';
 
@@ -59,6 +60,7 @@ const WOW_V1 = join(ROOT, 'wow-ledgerlink', 'v1');
 const WOW_FIX = join(WOW_V1, 'fixtures');
 const AERR_V1 = join(ROOT, 'wow-addon-errors', 'v1');
 const AERR_FIX = join(AERR_V1, 'fixtures');
+const INBOX_V1 = join(ROOT, 'ledgerlink-inbox', 'v1');
 const LEDGERLINK_FIX = join(ROOT, '..', 'ledgerlink', 'v1', 'fixtures');
 const LINK_FIX = join(LINK_V1, 'fixtures');
 const ENV_FIX = join(ENV_V1, 'fixtures');
@@ -480,6 +482,12 @@ describe('Companion v1 schema.json drift guards (C7)', () => {
   it('device-link schema.json matches a fresh generation', () => {
     expect(read(LINK_V1, 'schema.json')).toBe(
       serializeCompanionDeviceLinkJsonSchema(),
+    );
+  });
+
+  it('ledgerlink-inbox schema.json matches a fresh generation', () => {
+    expect(read(INBOX_V1, 'schema.json')).toBe(
+      serializeLedgerlinkInboxJsonSchema(),
     );
   });
 });
