@@ -344,3 +344,28 @@ export async function countActiveEventSignups(
     );
   return row?.count ?? 0;
 }
+
+/**
+ * User ids of an event's active roster — the members a reschedule poll enrols
+ * at creation (ROK-2463), so the people already signed up are asked to vote
+ * on the new time. Same audience as `countActiveEventSignups` (signed_up /
+ * tentative, bench included, anonymous Discord signups excluded), minus
+ * deactivated accounts, which can't vote.
+ */
+export async function findActiveEventSignupUserIds(
+  db: Db,
+  eventId: number,
+): Promise<number[]> {
+  const rows = await db
+    .select({ userId: schema.users.id })
+    .from(schema.eventSignups)
+    .innerJoin(schema.users, eq(schema.users.id, schema.eventSignups.userId))
+    .where(
+      and(
+        eq(schema.eventSignups.eventId, eventId),
+        inArray(schema.eventSignups.status, ['signed_up', 'tentative']),
+        activeUsersFilter(),
+      ),
+    );
+  return rows.map((r) => r.userId);
+}

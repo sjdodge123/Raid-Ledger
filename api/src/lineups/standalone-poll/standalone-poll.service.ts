@@ -31,6 +31,7 @@ import {
   insertMatchMembers,
   countMatchMembers,
   countActiveEventSignups,
+  findActiveEventSignupUserIds,
   findActiveStandalonePolls,
   completeStandalonePoll,
   stampReschedulingPollId,
@@ -204,11 +205,7 @@ export class StandalonePollService {
     if (input.linkedEventId) {
       await this.linkEventToPoll(input.linkedEventId, match.id);
     }
-    const pickedIds = await this.addMembers(
-      match.id,
-      userId,
-      input.memberUserIds,
-    );
+    const pickedIds = await this.addMembers(match.id, userId, input);
     if (share.visibility === 'private') {
       // ROK-1750 (D4): picked members are invitees too, so the private
       // lineup's view / vote guards admit them.
@@ -266,16 +263,24 @@ export class StandalonePollService {
     return new Date(Date.now() + hours * 60 * 60 * 1000);
   }
 
-  /** Add creator + provided members to the match; returns the valid picks. */
+  /**
+   * Add the creator, the provided members and — on a reschedule poll — the
+   * linked event's active roster (ROK-2463) to the match. Returns only the
+   * valid PICKS: the roster already has its own reschedule DM, so it must not
+   * ride the picked-members DM as well.
+   */
   private async addMembers(
     matchId: number,
     creatorId: number,
-    memberUserIds?: number[],
+    input: Pick<CreatePollInput, 'memberUserIds' | 'linkedEventId'>,
   ): Promise<number[]> {
-    const validIds = memberUserIds?.length
-      ? await filterValidUserIds(this.db, memberUserIds)
+    const validIds = input.memberUserIds?.length
+      ? await filterValidUserIds(this.db, input.memberUserIds)
       : [];
-    const allIds = [creatorId, ...validIds];
+    const rosterIds = input.linkedEventId
+      ? await findActiveEventSignupUserIds(this.db, input.linkedEventId)
+      : [];
+    const allIds = [creatorId, ...validIds, ...rosterIds];
     await insertMatchMembers(this.db, matchId, allIds);
     return validIds;
   }
