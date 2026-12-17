@@ -122,21 +122,23 @@ describe('POST /scheduling-polls — reschedule poll roster (ROK-2463)', () => {
   it('enrols a creator who is on the roster only once, next to picked members', async () => {
     const eventId = await createEvent('Roster Overlap');
     const creator = testApp.seed.adminUser.id;
-    const onRoster = await createUser('overlap-roster');
+    const pickedAndOnRoster = await createUser('overlap-both');
+    const rosterOnly = await createUser('overlap-roster-only');
     const picked = await createUser('overlap-picked');
     await addSignup(eventId, creator, 'signed_up');
-    await addSignup(eventId, onRoster, 'signed_up');
+    await addSignup(eventId, pickedAndOnRoster, 'signed_up');
+    await addSignup(eventId, rosterOnly, 'tentative');
 
     const res = await postSchedulingPoll({
       gameId: testApp.seed.game.id,
       linkedEventId: eventId,
-      // `onRoster` is both picked and signed up — still one row.
-      memberUserIds: [picked, onRoster],
+      // `pickedAndOnRoster` is picked AND signed up — still one row.
+      memberUserIds: [picked, pickedAndOnRoster],
     });
 
     expect(res.status).toBe(201);
     expect(await memberIds(res.body.id as number)).toEqual(
-      ascending([creator, onRoster, picked]),
+      ascending([creator, pickedAndOnRoster, rosterOnly, picked]),
     );
   });
 
