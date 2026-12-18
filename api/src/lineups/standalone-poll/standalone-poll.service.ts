@@ -31,11 +31,15 @@ import {
   insertMatchMembers,
   countMatchMembers,
   countActiveEventSignups,
+  findActiveEventSignupUserIds,
   findActiveStandalonePolls,
   completeStandalonePoll,
-  stampReschedulingPollId,
+  stampOrDiscardPoll,
 } from './standalone-poll-query.helpers';
-import { assertCanRescheduleEvent } from './standalone-poll-auth.helpers';
+import {
+  assertCanRescheduleEvent,
+  RESCHEDULE_CONFLICT_MESSAGE,
+} from './standalone-poll-auth.helpers';
 import { EventsService } from '../../events/events.service';
 import { APP_EVENT_EVENTS } from '../../discord-bot/discord-bot.constants';
 import {
@@ -202,13 +206,9 @@ export class StandalonePollService {
       await this.resolveMinVoteThreshold(input),
     );
     if (input.linkedEventId) {
-      await this.linkEventToPoll(input.linkedEventId, match.id);
+      await this.linkEventToPoll(input.linkedEventId, match.id, lineup.id);
     }
-    const pickedIds = await this.addMembers(
-      match.id,
-      userId,
-      input.memberUserIds,
-    );
+    const pickedIds = await this.addMembers(match.id, userId, input);
     if (share.visibility === 'private') {
       // ROK-1750 (D4): picked members are invitees too, so the private
       // lineup's view / vote guards admit them.
@@ -266,30 +266,38 @@ export class StandalonePollService {
     return new Date(Date.now() + hours * 60 * 60 * 1000);
   }
 
-  /** Add creator + provided members to the match; returns the valid picks. */
+  /**
+   * Add the creator, the provided members and — on a reschedule poll — the
+   * linked event's active roster (ROK-2463) to the match. Returns only the
+   * valid PICKS: the roster already has its own reschedule DM, so it must not
+   * ride the picked-members DM as well.
+   */
   private async addMembers(
     matchId: number,
     creatorId: number,
-    memberUserIds?: number[],
+    input: Pick<CreatePollInput, 'memberUserIds' | 'linkedEventId'>,
   ): Promise<number[]> {
-    const validIds = memberUserIds?.length
-      ? await filterValidUserIds(this.db, memberUserIds)
+    const validIds = input.memberUserIds?.length
+      ? await filterValidUserIds(this.db, input.memberUserIds)
       : [];
-    const allIds = [creatorId, ...validIds];
+    const rosterIds = input.linkedEventId
+      ? await findActiveEventSignupUserIds(this.db, input.linkedEventId)
+      : [];
+    const allIds = [creatorId, ...validIds, ...rosterIds];
     await insertMatchMembers(this.db, matchId, allIds);
     return validIds;
   }
 
-  /** Atomically set reschedulingPollId on the linked event. */
+  /** Atomically set reschedulingPollId on the linked event (or discard the
+   *  poll when the event was taken since the pre-check — ROK-2463). */
   private async linkEventToPoll(
     eventId: number,
     matchId: number,
+    lineupId: number,
   ): Promise<void> {
-    const stamped = await stampReschedulingPollId(this.db, eventId, matchId);
-    if (!stamped) {
-      throw new ConflictException(
-        'Event is already being rescheduled or has been cancelled.',
-      );
+    const poll = { matchId, lineupId };
+    if (!(await stampOrDiscardPoll(this.db, eventId, poll))) {
+      throw new ConflictException(RESCHEDULE_CONFLICT_MESSAGE);
     }
     // ROK-1370 (Option A): flip the Discord embed to RESCHEDULING and tear down
     // the Scheduled Event now — lock-in recreates it at the winning time.

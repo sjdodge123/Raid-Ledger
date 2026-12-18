@@ -192,6 +192,26 @@ export async function stampReschedulingPollId(
 }
 
 /**
+ * Stamp the event with its new reschedule poll, or — when the event was taken
+ * (already rescheduling, or cancelled) between the create's pre-check and
+ * here — delete the poll's just-inserted lineup, whose match cascades, so a
+ * refused create leaves no empty poll behind (ROK-2463).
+ *
+ * @returns Whether the stamp landed.
+ */
+export async function stampOrDiscardPoll(
+  db: Db,
+  eventId: number,
+  poll: { matchId: number; lineupId: number },
+): Promise<boolean> {
+  if (await stampReschedulingPollId(db, eventId, poll.matchId)) return true;
+  await db
+    .delete(schema.communityLineups)
+    .where(eq(schema.communityLineups.id, poll.lineupId));
+  return false;
+}
+
+/**
  * Clear reschedulingPollId on an event (used on poll expiry).
  * Does NOT cancel the event — just removes the linkage.
  */
@@ -343,4 +363,29 @@ export async function countActiveEventSignups(
       ),
     );
   return row?.count ?? 0;
+}
+
+/**
+ * User ids of an event's active roster — the members a reschedule poll enrols
+ * at creation (ROK-2463), so the people already signed up are asked to vote
+ * on the new time. Same audience as `countActiveEventSignups` (signed_up /
+ * tentative, bench included, anonymous Discord signups excluded), minus
+ * deactivated accounts, which can't vote.
+ */
+export async function findActiveEventSignupUserIds(
+  db: Db,
+  eventId: number,
+): Promise<number[]> {
+  const rows = await db
+    .select({ userId: schema.users.id })
+    .from(schema.eventSignups)
+    .innerJoin(schema.users, eq(schema.users.id, schema.eventSignups.userId))
+    .where(
+      and(
+        eq(schema.eventSignups.eventId, eventId),
+        inArray(schema.eventSignups.status, ['signed_up', 'tentative']),
+        activeUsersFilter(),
+      ),
+    );
+  return rows.map((r) => r.userId);
 }
