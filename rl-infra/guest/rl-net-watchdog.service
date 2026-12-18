@@ -1,0 +1,12 @@
+# ROK-2400 — see /usr/local/sbin/rl-net-watchdog. Started by rl-net-watchdog.timer.
+[Unit]
+Description=rl-infra network watchdog (re-heal eth0 if it lost its address)
+After=systemd-networkd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/rl-net-watchdog
+StateDirectory=rl-net-watchdog
+SyslogIdentifier=net-watchdog
+OOMScoreAdjust=-900
+TimeoutStartSec=60
