@@ -24,6 +24,8 @@
   <!-- Operator view (default) — slots + envs grid. Hidden when the tester
        route activates (URL carries ?slug=<name>). -->
   <main id="operator-main">
+    <!-- rl-infra autodeploy: failure / long-hold banner (autodeploy-banner.js). -->
+    <div id="autodeploy-banner" class="autodeploy-banner" role="status" hidden></div>
     <!-- ROK-1337 — tester discovery entry. Driven by /api/test-plans/summaries,
          decoupled from env-registry so testers reaching fleet.gamernight.net
          find their tests even when env-spin / env-registry are out of sync. -->

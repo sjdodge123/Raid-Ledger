@@ -376,6 +376,8 @@ services:
       - ./dashboard/approvals-store.js:/app/approvals-store.js:ro
       - ./dashboard/approvals-validate.js:/app/approvals-validate.js:ro
       - ./dashboard/client-ip.js:/app/client-ip.js:ro
+      # rl-infra autodeploy banner, imported by server.js.
+      - ./dashboard/autodeploy-banner.js:/app/autodeploy-banner.js:ro
     labels:
       rl.role: infra
 

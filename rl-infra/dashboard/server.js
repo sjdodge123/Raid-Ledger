@@ -24,6 +24,7 @@ import { createApprovalLimits } from './approvals-limits.js';
 import { createContentSigner } from './approvals-sign.js';
 import { createPlanStepSource } from './approvals-plan-steps.js';
 import { createApprovalRoutes } from './approvals-routes.js';
+import { readAutodeployStatus, autodeployBanner } from './autodeploy-banner.js';
 import { createApprovalStore } from './approvals-store.js';
 
 const STATE_DIR = process.env.STATE_DIR || '/state';
@@ -425,11 +426,12 @@ const handleApiState = async (res) => {
       readFile(join(STATE_DIR, 'env-registry.json'), 'utf-8'),
     ]);
     const slots = JSON.parse(claims).filter((s) => s && (s.claimed === true || s.slot <= RUNNER_SLOTS));
-    const [probedSlots, planSummaries, activeTasks, leaseQueues] = await Promise.all([
+    const [probedSlots, planSummaries, activeTasks, leaseQueues, autodeploy] = await Promise.all([
       enrichSlotsWithProbes(slots),
       collectPlanSummaries(),
       collectActiveTasks(),
       collectLeaseQueues(slots),
+      readAutodeployStatus(STATE_DIR).catch(() => null),
     ]);
     const parsedEnvs = JSON.parse(envs);
     // ROK-1346: prune stale test plans when a new env has registered. Awaited
@@ -456,6 +458,8 @@ const handleApiState = async (res) => {
       envs: enrichedEnvs,
       active_tasks: activeTasks,
       lease_queues: leaseQueues,
+      autodeploy,
+      autodeploy_banner: autodeployBanner(autodeploy),
       public_domain: PUBLIC_DOMAIN || null,
       generated_at: new Date().toISOString(),
     });

@@ -11,6 +11,9 @@ source "$(dirname "$0")/_bot_identity.sh"
 # TDB:1904 — settings-bundle freshness (age, key count, decrypts) without SSH.
 # shellcheck disable=SC1091
 source "$(dirname "$0")/_settings_bundle.sh"
+# Autodeploy status (enabled, last check, deployed sha, last failure).
+# shellcheck disable=SC1091
+source "$(dirname "$0")/_autodeploy_status.sh"
 
 PRETTY=0
 [[ "${1:-}" == "--pretty" ]] && PRETTY=1
@@ -148,6 +151,12 @@ fi
 # "who is holding a heavy slot right now" is first-class status.
 ADMISSION_JSON=$(admission::snapshot 2>/dev/null || echo '{}')
 
+# Autodeploy (design §3.4): enabled, last check, deployed sha, last failure.
+# Guarded like settings_bundle — must never take `rl status` down.
+AUTODEPLOY=$(autodeploy::status_json 2>/dev/null || echo null)
+[[ -z "$AUTODEPLOY" ]] && AUTODEPLOY=null
+jq -e . >/dev/null 2>&1 <<<"$AUTODEPLOY" || AUTODEPLOY=null
+
 OUT=$(jq -nc \
     --argjson adm "$ADMISSION_JSON" \
     --argjson claims "$CLAIMS" \
@@ -157,7 +166,8 @@ OUT=$(jq -nc \
     --argjson queue "$QUEUE" \
     --argjson deployed_sha "$DEPLOYED_SHA" \
     --argjson settings_bundle "$SETTINGS_BUNDLE" \
-    '{ok: true, generated_at: (now | strftime("%Y-%m-%dT%H:%M:%SZ")), deployed_sha: $deployed_sha, settings_bundle: $settings_bundle, slots: $claims, envs: $envs, runners: $runners, host: $host, queue: $queue, queue_depth: ($queue | length), queue_head: ($queue[0].agent_id // null)} + $adm')
+    --argjson autodeploy "$AUTODEPLOY" \
+    '{ok: true, generated_at: (now | strftime("%Y-%m-%dT%H:%M:%SZ")), deployed_sha: $deployed_sha, settings_bundle: $settings_bundle, autodeploy: $autodeploy, slots: $claims, envs: $envs, runners: $runners, host: $host, queue: $queue, queue_depth: ($queue | length), queue_head: ($queue[0].agent_id // null)} + $adm')
 
 if [[ $PRETTY -eq 1 ]]; then
     echo "=== rl-infra status ==="
@@ -180,6 +190,8 @@ if [[ $PRETTY -eq 1 ]]; then
     echo "Admission (ROK-1470): heavy_running=$(jq -r '.heavy_running // 0' <<<"$OUT")  heavy_waiting=$(jq -r '.heavy_waiting // 0' <<<"$OUT")  mem_available=$(jq -r '.mem_available_mb // "?"' <<<"$OUT")MB  floor=$(jq -r '.heavy_task_min_free_mb // "?"' <<<"$OUT")MB"
     echo
     echo "Settings bundle: $(jq -r 'if .settings_bundle == null then "unknown" elif .settings_bundle.present then "age=\(.settings_bundle.age_hours // "?")h  keys=\(.settings_bundle.key_count // "?")  decrypts=\(.settings_bundle.decrypts)\(if .settings_bundle.warning then "  WARNING: \(.settings_bundle.warning)" else "" end)" else "absent" end' <<<"$OUT")"
+    echo
+    echo "Autodeploy: $(jq -r 'if .autodeploy == null then "not installed" else "\(if .autodeploy.enabled then "enabled" else "disabled" end)  state=\(.autodeploy.state // "?")  deployed=\((.autodeploy.deployed_sha // "?")[0:9])  last_check=\(.autodeploy.last_check_at // "?")\(if .autodeploy.last_failure then "  last_failure=\(.autodeploy.last_failure.state)@\((.autodeploy.last_failure.sha // "?")[0:9])" else "" end)" end' <<<"$OUT")"
     echo
     echo "Runners (live):"
     jq -r '.runners[] | "  \(.container): cpu=\(.cpu)  mem=\(.mem)"' <<<"$OUT"

@@ -1,0 +1,22 @@
+# Installed by rl-infra/autodeploy/install.sh into /etc/systemd/system.
+# One autodeploy cycle as `rl` (same privilege as a manual deploy.sh run).
+[Unit]
+Description=rl-infra autodeploy: deploy origin/main's rl-infra/ when the fleet is idle
+Documentation=file:///srv/rl-infra/README.md
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=rl
+ExecStart=/usr/local/libexec/rl-infra-autodeploy/autodeploy.sh
+# A hung deploy releases the infra-deploy flock when systemd kills it here;
+# task-start's shared wait is bounded independently (RL_DEPLOY_LOCK_WAIT_SECONDS).
+TimeoutStartSec=20min
+Nice=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# The leading '-' skips a path that does not exist (docker's client config).
+ReadWritePaths=/srv/rl-infra /srv/rl-infra-src -/home/rl/.docker

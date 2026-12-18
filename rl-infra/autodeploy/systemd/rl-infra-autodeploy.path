@@ -1,0 +1,12 @@
+# Installed by rl-infra/autodeploy/install.sh. "Check now" without sudo:
+#   date > /srv/rl-infra/state/autodeploy/request
+# Still lock- and idle-gated; it cannot choose a sha, branch or argument.
+[Unit]
+Description=rl-infra autodeploy on request
+
+[Path]
+PathModified=/srv/rl-infra/state/autodeploy/request
+Unit=rl-infra-autodeploy.service
+
+[Install]
+WantedBy=paths.target
