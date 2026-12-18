@@ -6,6 +6,12 @@
  * and the people already signed up had to be added by hand. The server now
  * adds the event's active roster (signed_up / tentative RL members) as match
  * members at creation.
+ *
+ * Same story: a REFUSED reschedule poll (event already being rescheduled, or
+ * cancelled) used to leave its lineup + match behind — an empty poll, still
+ * listed as open. Production had two of them on one event. The create now
+ * refuses before writing anything, and the atomic stamp discards the poll
+ * when a race slips past that check.
  */
 import { eq } from 'drizzle-orm';
 import { getTestApp, type TestApp } from '../../common/testing/test-app';
@@ -15,6 +21,11 @@ import {
 } from '../../common/testing/integration-helpers';
 import * as schema from '../../drizzle/schema';
 import { nonEmpty } from '../../common/testing/narrow';
+import {
+  insertDecidedLineup,
+  insertSchedulingMatch,
+  stampOrDiscardPoll,
+} from './standalone-poll-query.helpers';
 
 let testApp: TestApp;
 let adminToken: string;
@@ -152,5 +163,96 @@ describe('POST /scheduling-polls — reschedule poll roster (ROK-2463)', () => {
     expect(await memberIds(res.body.id as number)).toEqual([
       testApp.seed.adminUser.id,
     ]);
+  });
+});
+
+/** Ids of every poll lineup in the DB, ascending. */
+async function lineupIds(): Promise<number[]> {
+  const rows = await testApp.db
+    .select({ id: schema.communityLineups.id })
+    .from(schema.communityLineups);
+  return rows.map((r) => r.id).sort((a, b) => a - b);
+}
+
+async function matchCount(): Promise<number> {
+  const rows = await testApp.db
+    .select({ id: schema.communityLineupMatches.id })
+    .from(schema.communityLineupMatches);
+  return rows.length;
+}
+
+async function reschedulingPollId(eventId: number): Promise<number | null> {
+  const [event] = nonEmpty(
+    await testApp.db
+      .select({ pollId: schema.events.reschedulingPollId })
+      .from(schema.events)
+      .where(eq(schema.events.id, eventId)),
+    'event',
+  );
+  return event.pollId;
+}
+
+describe('POST /scheduling-polls — a refused reschedule poll leaves nothing behind (ROK-2463)', () => {
+  it('writes no second poll for an event that is already being rescheduled', async () => {
+    const eventId = await createEvent('Already Polling');
+    const body = { gameId: testApp.seed.game.id, linkedEventId: eventId };
+    const first = await postSchedulingPoll(body);
+    expect(first.status).toBe(201);
+
+    const second = await postSchedulingPoll(body);
+
+    expect(second.status).toBe(409);
+    expect(await lineupIds()).toEqual([first.body.lineupId]);
+    expect(await matchCount()).toBe(1);
+    expect(await reschedulingPollId(eventId)).toBe(first.body.id);
+  });
+
+  it('writes no poll for a cancelled event', async () => {
+    const eventId = await createEvent('Cancelled Event');
+    await testApp.db
+      .update(schema.events)
+      .set({ cancelledAt: new Date() })
+      .where(eq(schema.events.id, eventId));
+
+    const res = await postSchedulingPoll({
+      gameId: testApp.seed.game.id,
+      linkedEventId: eventId,
+    });
+
+    expect(res.status).toBe(409);
+    expect(await lineupIds()).toEqual([]);
+    expect(await matchCount()).toBe(0);
+  });
+
+  it('discards the losing poll when the event is taken after the pre-check', async () => {
+    const eventId = await createEvent('Stamp Race');
+    const winner = await postSchedulingPoll({
+      gameId: testApp.seed.game.id,
+      linkedEventId: eventId,
+    });
+    expect(winner.status).toBe(201);
+    // The loser got past the pre-check and inserted its rows before the stamp.
+    const loser = await insertDecidedLineup(
+      testApp.db,
+      testApp.seed.adminUser.id,
+      eventId,
+      null,
+    );
+    const loserMatch = await insertSchedulingMatch(
+      testApp.db,
+      loser.id,
+      testApp.seed.game.id,
+      eventId,
+    );
+
+    const stamped = await stampOrDiscardPoll(testApp.db, eventId, {
+      matchId: loserMatch.id,
+      lineupId: loser.id,
+    });
+
+    expect(stamped).toBe(false);
+    expect(await lineupIds()).toEqual([winner.body.lineupId]);
+    expect(await matchCount()).toBe(1);
+    expect(await reschedulingPollId(eventId)).toBe(winner.body.id);
   });
 });

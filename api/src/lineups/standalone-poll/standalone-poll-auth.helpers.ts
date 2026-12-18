@@ -16,6 +16,7 @@
  */
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -27,23 +28,41 @@ import { assertSlotIsFuture } from '../scheduling/scheduling-lock-in.helpers';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
+/** 409 copy when an event cannot take a (new) reschedule poll. */
+export const RESCHEDULE_CONFLICT_MESSAGE =
+  'Event is already being rescheduled or has been cancelled.';
+
+/** An event's owner and reschedule state, or null when it does not exist. */
+async function findEventRescheduleState(db: Db, eventId: number) {
+  const [row] = await db
+    .select({
+      creatorId: schema.events.creatorId,
+      reschedulingPollId: schema.events.reschedulingPollId,
+      cancelledAt: schema.events.cancelledAt,
+    })
+    .from(schema.events)
+    .where(eq(schema.events.id, eventId))
+    .limit(1);
+  return row ?? null;
+}
+
 /** Fetch an event's creatorId, or null when the event does not exist. */
 async function findEventCreatorId(
   db: Db,
   eventId: number,
 ): Promise<number | null> {
-  const [row] = await db
-    .select({ creatorId: schema.events.creatorId })
-    .from(schema.events)
-    .where(eq(schema.events.id, eventId))
-    .limit(1);
-  return row?.creatorId ?? null;
+  return (await findEventRescheduleState(db, eventId))?.creatorId ?? null;
 }
 
 /**
  * P1 — authorize opening a reschedule poll against `eventId`. 404 when the
  * event is gone (preserves the pre-existing not-found contract), 403 unless the
  * caller owns the event or is an admin.
+ *
+ * ROK-2463: also 409 here — BEFORE the poll's lineup and match are inserted —
+ * when the event is already being rescheduled or was cancelled. The atomic
+ * stamp used to be the only check and it runs after those inserts, so every
+ * refused create left an empty, still-listed poll behind.
  */
 export async function assertCanRescheduleEvent(
   db: Db,
@@ -51,10 +70,13 @@ export async function assertCanRescheduleEvent(
   userId: number,
   isAdmin: boolean,
 ): Promise<void> {
-  const creatorId = await findEventCreatorId(db, eventId);
-  if (creatorId === null) throw new NotFoundException('Event not found');
-  if (creatorId !== userId && !isAdmin) {
+  const event = await findEventRescheduleState(db, eventId);
+  if (!event) throw new NotFoundException('Event not found');
+  if (event.creatorId !== userId && !isAdmin) {
     throw new ForbiddenException('You can only reschedule your own events');
+  }
+  if (event.reschedulingPollId !== null || event.cancelledAt !== null) {
+    throw new ConflictException(RESCHEDULE_CONFLICT_MESSAGE);
   }
 }
 

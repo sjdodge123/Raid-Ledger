@@ -34,9 +34,12 @@ import {
   findActiveEventSignupUserIds,
   findActiveStandalonePolls,
   completeStandalonePoll,
-  stampReschedulingPollId,
+  stampOrDiscardPoll,
 } from './standalone-poll-query.helpers';
-import { assertCanRescheduleEvent } from './standalone-poll-auth.helpers';
+import {
+  assertCanRescheduleEvent,
+  RESCHEDULE_CONFLICT_MESSAGE,
+} from './standalone-poll-auth.helpers';
 import { EventsService } from '../../events/events.service';
 import { APP_EVENT_EVENTS } from '../../discord-bot/discord-bot.constants';
 import {
@@ -203,7 +206,7 @@ export class StandalonePollService {
       await this.resolveMinVoteThreshold(input),
     );
     if (input.linkedEventId) {
-      await this.linkEventToPoll(input.linkedEventId, match.id);
+      await this.linkEventToPoll(input.linkedEventId, match.id, lineup.id);
     }
     const pickedIds = await this.addMembers(match.id, userId, input);
     if (share.visibility === 'private') {
@@ -285,16 +288,16 @@ export class StandalonePollService {
     return validIds;
   }
 
-  /** Atomically set reschedulingPollId on the linked event. */
+  /** Atomically set reschedulingPollId on the linked event (or discard the
+   *  poll when the event was taken since the pre-check — ROK-2463). */
   private async linkEventToPoll(
     eventId: number,
     matchId: number,
+    lineupId: number,
   ): Promise<void> {
-    const stamped = await stampReschedulingPollId(this.db, eventId, matchId);
-    if (!stamped) {
-      throw new ConflictException(
-        'Event is already being rescheduled or has been cancelled.',
-      );
+    const poll = { matchId, lineupId };
+    if (!(await stampOrDiscardPoll(this.db, eventId, poll))) {
+      throw new ConflictException(RESCHEDULE_CONFLICT_MESSAGE);
     }
     // ROK-1370 (Option A): flip the Discord embed to RESCHEDULING and tear down
     // the Scheduled Event now — lock-in recreates it at the winning time.

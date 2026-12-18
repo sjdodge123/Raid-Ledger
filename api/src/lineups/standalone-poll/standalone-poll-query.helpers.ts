@@ -192,6 +192,26 @@ export async function stampReschedulingPollId(
 }
 
 /**
+ * Stamp the event with its new reschedule poll, or — when the event was taken
+ * (already rescheduling, or cancelled) between the create's pre-check and
+ * here — delete the poll's just-inserted lineup, whose match cascades, so a
+ * refused create leaves no empty poll behind (ROK-2463).
+ *
+ * @returns Whether the stamp landed.
+ */
+export async function stampOrDiscardPoll(
+  db: Db,
+  eventId: number,
+  poll: { matchId: number; lineupId: number },
+): Promise<boolean> {
+  if (await stampReschedulingPollId(db, eventId, poll.matchId)) return true;
+  await db
+    .delete(schema.communityLineups)
+    .where(eq(schema.communityLineups.id, poll.lineupId));
+  return false;
+}
+
+/**
  * Clear reschedulingPollId on an event (used on poll expiry).
  * Does NOT cancel the event — just removes the linkage.
  */
