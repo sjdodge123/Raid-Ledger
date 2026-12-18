@@ -25,7 +25,7 @@ import {
   checkE2eSpecs,
   envForSlug,
   resolveInnerEnv,
-  resolveSecretEnv,
+  resolveSecretStdin,
   sanitizeBaseUrl,
   slugFromBaseUrl,
   type E2eScope,
@@ -47,7 +47,7 @@ export {
   MAX_E2E_SPECS,
   envForSlug,
   resolveInnerEnv,
-  resolveSecretEnv,
+  resolveSecretStdin,
   sanitizeBaseUrl,
   slugFromBaseUrl,
 } from './validate-ci-target.js';
@@ -223,6 +223,9 @@ export async function execute(
   const adminPw =
     params.admin_password ??
     (seedSlug ? await seedEnvAdminPassword(sshUser, sshHost, seedSlug) : null);
+  // ROK-2339: the password rides ssh stdin, never the remote command line.
+  const secret = resolveSecretStdin(adminPw);
+  if (!secret) return { ok: false, error: 'admin_password_invalid', message: 'admin_password must be one line (no CR/LF/NUL)' };
   const innerEnv = resolveInnerEnv({
     baseUrl,
     e2eScope: params.e2e_scope,
@@ -260,7 +263,7 @@ export async function execute(
   // pipeline launches, which is what makes the over-subscribed 6g runner caps safe.
   const wantWeight = fanout ? 'light' : resolveValidateCiWeight(resolveArgs(params), params.weight);
   const remoteFor = (w: TaskWeight): string =>
-    resolveSecretEnv(adminPw) +
+    secret.prefix +
     `RL_AGENT_ID=${shellQuote(agentId)} ` +
     `/srv/rl-infra/orchestrator/bin/task-start ${shellQuote(taskId)} ` +
     `--tool rl_validate_ci ${slotFlag}${weightFlag(w)}${timeoutFlag}` +
@@ -273,7 +276,7 @@ export async function execute(
       execFileP(
         'ssh',
         ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', `${sshUser}@${sshHost}`, remoteFor(w)],
-        { maxBuffer: 4 * 1024 * 1024, timeout: 60_000 },
+        { maxBuffer: 4 * 1024 * 1024, timeout: 60_000, ...(secret.input !== undefined ? { input: secret.input } : {}) },
       ),
     );
     weight = sent.weight;
