@@ -26,7 +26,6 @@ import { LineupNotificationService } from '../lineup-notification.service';
 import { SchedulingPollEmbedService } from './scheduling-poll-embed.service';
 import { SchedulingUnanimousService } from './scheduling-unanimous.service';
 import { SignupsService } from '../../events/signups.service';
-import { NotificationService } from '../../notifications/notification.service';
 import { GameActivityNudge } from '../../discord-bot/channel-lifecycle/channel-lifecycle.nudge';
 import { lockMatchMember } from './scheduling-member-lock.helpers';
 
@@ -145,10 +144,6 @@ describe('SchedulingService', () => {
             firePostInitialEmbed: jest.fn(),
             fireUpdateEmbed: jest.fn(),
           },
-        },
-        {
-          provide: NotificationService,
-          useValue: { createMany: jest.fn().mockResolvedValue([]) },
         },
         // ROK-1632 AC3: the post-commit "everyone's in" hook.
         { provide: SchedulingUnanimousService, useValue: mockUnanimous },

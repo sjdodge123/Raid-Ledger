@@ -48,6 +48,7 @@ import { parseWeekStartQuery } from './scheduling-availability-query.helpers';
 import { parseTzOffset } from '../../users/users-controller.helpers';
 import { SchedulingRemindService } from './scheduling-remind.service';
 import { SchedulingRallyService } from './scheduling-rally.service';
+import { SchedulingPollCancelService } from './scheduling-poll-cancel.service';
 import {
   SchedulingMembersService,
   type AddMatchMembersResult,
@@ -73,6 +74,7 @@ export class SchedulingController {
     private readonly remindService: SchedulingRemindService,
     private readonly rallyService: SchedulingRallyService,
     private readonly membersService: SchedulingMembersService,
+    private readonly cancelService: SchedulingPollCancelService,
   ) {}
 
   /** GET /lineups/:lineupId/schedule/:matchId — full poll page. */
@@ -185,7 +187,7 @@ export class SchedulingController {
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.flatten().fieldErrors);
     }
-    await this.schedulingService.cancelPoll(
+    await this.cancelService.cancelPoll(
       matchId,
       req.user!.id,
       parsed.data.reason,

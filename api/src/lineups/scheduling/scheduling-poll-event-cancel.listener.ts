@@ -1,11 +1,15 @@
 /**
- * ROK-2418 — re-render a locked-in poll's card when its linked event is
- * cancelled. Nothing in `lineups` listened for `event.cancelled`, so the
- * Discord channel card and the hub forum starter kept saying `LOCKED IN`
- * after the event was called off. `fireUpdateEmbed` re-renders both (one
- * render path, `SchedulingPollForumCard.renderMatch`) and nudges open poll
- * pages to refetch. Fire-and-forget: a failure is logged, never thrown back
- * into the cancel.
+ * What a cancelled event does to the polls linked to it.
+ *
+ * - ROK-2418: a LOCKED-IN poll's card is re-rendered. Nothing in `lineups`
+ *   listened for `event.cancelled`, so the Discord channel card and the hub
+ *   forum starter kept saying `LOCKED IN` after the event was called off.
+ *   `fireUpdateEmbed` re-renders both (one render path,
+ *   `SchedulingPollForumCard.renderMatch`) and nudges open poll pages.
+ * - A still-OPEN poll (a reschedule poll on that event) is closed the way an
+ *   operator cancel closes it, so nobody keeps voting on a dead event.
+ *
+ * Fire-and-forget: a failure is logged, never thrown back into the cancel.
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -15,13 +19,14 @@ import { APP_EVENT_EVENTS } from '../../discord-bot/discord-bot.constants';
 import { DrizzleAsyncProvider } from '../../drizzle/drizzle.module';
 import * as schema from '../../drizzle/schema';
 import { lifecycleEventId } from '../../events/event-lifecycle-payload.helpers';
+import { SchedulingPollCancelService } from './scheduling-poll-cancel.service';
 import { SchedulingPollEmbedService } from './scheduling-poll-embed.service';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
 /**
  * Ids of the LOCKED-IN polls (`status = 'scheduled'`) linked to an event.
- * An open reschedule poll is out of scope (spec Q7).
+ * Open polls are closed by `SchedulingPollCancelService` instead.
  */
 export async function findLockedInPollsForEvent(
   db: Db,
@@ -46,6 +51,7 @@ export class SchedulingPollEventCancelListener {
   constructor(
     @Inject(DrizzleAsyncProvider) private readonly db: Db,
     private readonly pollEmbed: SchedulingPollEmbedService,
+    private readonly pollCancel: SchedulingPollCancelService,
   ) {}
 
   /** Single cancel and series cancel both emit this per event id. */
@@ -63,5 +69,6 @@ export class SchedulingPollEventCancelListener {
         }`,
       );
     }
+    await this.pollCancel.closePollsForCancelledEvent(eventId);
   }
 }

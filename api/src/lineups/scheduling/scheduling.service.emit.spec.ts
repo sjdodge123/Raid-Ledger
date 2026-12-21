@@ -46,7 +46,6 @@ function build(): { service: SchedulingService; db: MockDb; emit: jest.Mock } {
     {} as never,
     {} as never,
     { fireUpdateEmbed: jest.fn() } as never,
-    {} as never,
     { checkMatch: jest.fn().mockResolvedValue(0) } as never,
     { isMember: jest.fn(), areMembers: jest.fn() } as never,
     { touch: jest.fn() } as never,

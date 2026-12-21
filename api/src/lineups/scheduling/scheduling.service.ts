@@ -59,11 +59,6 @@ import {
   assertCallerMayVote,
   assertCallerMayViewPoll,
 } from './scheduling-guard.helpers';
-import {
-  archiveAndNotifyCancel,
-  normalizeReason,
-} from './scheduling-cancel.helpers';
-import { NotificationService } from '../../notifications/notification.service';
 import { GuildAccessService } from '../../guilds/guild-access.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitPollVotedFor } from '../lineup-lifecycle-emit.helpers';
@@ -80,7 +75,6 @@ export class SchedulingService {
     private readonly signupsService: SignupsService,
     private readonly lineupNotifications: LineupNotificationService,
     private readonly pollEmbed: SchedulingPollEmbedService,
-    private readonly notifications: NotificationService,
     private readonly unanimous: SchedulingUnanimousService,
     private readonly guildAccess: GuildAccessService,
     @Optional() private readonly nudge?: GameActivityNudge,
@@ -355,30 +349,6 @@ export class SchedulingService {
     viewer: SideReadViewer,
   ): Promise<OtherPollsResponseDto> {
     return loadOtherPolls(this.db, lineupId, excludeMatchId, viewer);
-  }
-
-  /**
-   * Cancel/archive a scheduling poll (operator). Archives first (source of
-   * truth), then notifies matched voters except the actor. Notification
-   * dispatch is fire-safe — a failure is logged, never thrown (ROK-1219).
-   */
-  async cancelPoll(
-    matchId: number,
-    actorUserId: number,
-    reason?: string | null,
-  ): Promise<void> {
-    const match = await this.findMatchOrThrow(matchId);
-    assertSchedulingEnabled(match);
-    assertSchedulable(match);
-    await archiveAndNotifyCancel(
-      { db: this.db, notifications: this.notifications, logger: this.logger },
-      match,
-      actorUserId,
-      normalizeReason(reason),
-      this.events,
-    );
-    // ROK-1461: archived — re-render so the embed shows "POLL CLOSED".
-    this.pollEmbed.fireUpdateEmbed(matchId);
   }
 
   // -- Private helpers --
