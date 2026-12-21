@@ -44,7 +44,13 @@ const NOTHING_RELEASED: PollRelease = {
   eventCancelled: false,
 };
 
-/** The polls still open (`scheduling` / `suggested`) that link an event. */
+/**
+ * The polls still open on an event: the match is `scheduling` / `suggested`
+ * AND its lineup is not archived. The lineup check matters — a poll that
+ * EXPIRED has its lineup archived by the phase job while the match row stays
+ * `scheduling`, and that poll already ended; it must not be closed (or its
+ * voters told) a second time.
+ */
 export async function findOpenPollsForEvent(
   db: Db,
   eventId: number,
@@ -58,10 +64,15 @@ export async function findOpenPollsForEvent(
       linkedEventId: m.linkedEventId,
     })
     .from(m)
+    .innerJoin(
+      schema.communityLineups,
+      eq(schema.communityLineups.id, m.lineupId),
+    )
     .where(
       and(
         eq(m.linkedEventId, eventId),
         inArray(m.status, ['scheduling', 'suggested']),
+        ne(schema.communityLineups.status, 'archived'),
       ),
     );
 }

@@ -284,6 +284,35 @@ describe('Cancelling an event with an open reschedule poll (integration)', () =>
     expect(reemittedUpdate(eventId)).toBe(false);
   });
 
+  it('leaves a poll that already expired alone', async () => {
+    const eventId = await createEvent('Expired Then Cancelled');
+    const voter = await addSignedUpMember(eventId, 'expired-poll-voter');
+    const expired = await openReschedulePoll(eventId);
+    // What expiry leaves: the carrier archived and the link cleared, while
+    // the match row stays `scheduling`.
+    await testApp.db
+      .update(schema.communityLineups)
+      .set({ status: 'archived' })
+      .where(eq(schema.communityLineups.id, expired.lineupId));
+    await clearLinkedEventsByLineup(testApp.db, expired.lineupId);
+    const open = await openReschedulePoll(eventId);
+
+    await testApp.request
+      .patch(`/events/${eventId}/cancel`)
+      .set(auth())
+      .send({});
+
+    await settle(() => fire.mock.calls.some(([id]) => id === open.matchId));
+    expect((await matchRow(open.matchId)).status).toBe('archived');
+    expect(await matchRow(expired.matchId)).toEqual({
+      status: 'scheduling',
+      cancellationReason: null,
+    });
+    // One DM, for the poll that was open — none for the one that had ended.
+    expect(await pollCancelledReasons(voter)).toEqual([EVENT_CANCELLED_REASON]);
+    expect(fire.mock.calls.map(([id]) => id)).not.toContain(expired.matchId);
+  });
+
   it('leaves an open poll on another event alone', async () => {
     const cancelled = await createEvent('Cancelled Event');
     const other = await createEvent('Other Event');
