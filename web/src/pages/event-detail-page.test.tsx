@@ -501,6 +501,16 @@ describe('EventDetailPage — open reschedule poll (ROK-2465)', () => {
         expect(screen.queryByText('Click to Join')).toBeNull();
     });
 
+    it.each([
+        ['offered without a poll', null, 1],
+        ['gone while the poll is open', POLL, 0],
+    ])("an organizer's own \"Assign Myself\" sign-up is %s", async (_label, reschedulingPoll, count) => {
+        renderEventDetailPage({ reschedulingPoll });
+        fireEvent.click(await screen.findByRole('button', { name: /Assign healer slot 1/i }, { timeout: 4000 }));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).queryAllByRole('button', { name: /Assign Myself/ })).toHaveLength(count);
+    });
+
     it('a cancelled event shows only the cancelled banner', async () => {
         renderEventDetailPage({ reschedulingPoll: POLL, cancelledAt: '2026-08-20T00:00:00.000Z' });
         expect(await screen.findByText('This event has been cancelled', {}, { timeout: 4000 })).toBeInTheDocument();
