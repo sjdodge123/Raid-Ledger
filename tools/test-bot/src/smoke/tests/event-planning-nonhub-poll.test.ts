@@ -10,6 +10,8 @@
  *     tagged ONLY `Poll`, its bot starter linking the poll page;
  *  3. that voter gets ONE ping line (`🗳 <@id> voted: <t:…:f>` — ROK-2295:
  *     it lists their slots); changing the vote adds no second line (anchor: the lock-in line lands after it);
+ *     then `@event` in the post makes the bot @mention the poll's other
+ *     member (a fixture user linked to a synthetic snowflake), never its author;
  *  4. the organiser votes (an open poll is locked in only by a voter), then
  *     lock-in posts `is happening!` + the event link;
  *  5. `close-planning-post-now` + `lock-sweep` lock and archive the post.
@@ -21,6 +23,7 @@ import { ChannelType, type ForumChannel, type ThreadChannel } from "discord.js";
 import { getGuild } from "../../client.js";
 import { activePostIds } from "./hub-forum-shared.js";
 import { pollForCondition } from "../../helpers/polling.js";
+import { syntheticSnowflake } from "./event-roster-ping.test.js";
 import { linkDiscord, seedFixtureUser, type FixtureUser } from "../fixtures.js";
 import type { SmokeTest, TestContext } from "../types.js";
 import { expectResolvedForum } from "./event-planning-nonhub-event.test.js";
@@ -48,6 +51,8 @@ import {
 const FIXTURES = "/admin/test/hub-forum-discord";
 /** Fixture-user slot no other smoke uses (1, 5–9 are taken). */
 const VOTER_SLOT = 4;
+/** The poll's second member, pinged by `@event` (serial tests never share a slot at once). */
+const OTHER_SLOT = 9;
 
 async function createNonHubPoll(
   ctx: TestContext,
@@ -84,9 +89,13 @@ async function expectNoPostYet(
     fail("ROK-2272 S10: no poll post may exist before the first vote", names);
 }
 
-/** The voter suggests a slot 3 days out; the suggest's auto-vote is the first vote. */
-async function voterSuggests(voter: FixtureUser, poll: Poll): Promise<number> {
-  const at = new Date(Date.now() + 3 * 24 * 3_600_000);
+/** The voter suggests a slot `days` (3) out; the suggest's auto-vote is the first vote. */
+async function voterSuggests(
+  voter: FixtureUser,
+  poll: Poll,
+  days = 3,
+): Promise<number> {
+  const at = new Date(Date.now() + days * 24 * 3_600_000);
   at.setUTCSeconds(0, 0);
   const res = await voter.api.post<{ id?: unknown }>(
     `${schedulePath(poll)}/suggest`,
@@ -211,6 +220,30 @@ async function organiserVotes(
   if (res.stance !== "yes") fail("organiser vote: expected stance 'yes'", res);
 }
 
+/** `@event` in a poll post @mentions the poll's other people, not the author. */
+async function atEventPingsPoll(
+  ctx: TestContext,
+  poll: Poll,
+  post: ThreadChannel,
+): Promise<void> {
+  const other = await seedFixtureUser(ctx.api, 3, OTHER_SLOT);
+  const otherId = syntheticSnowflake();
+  await linkDiscord(ctx.api, other.userId, otherId, "poll-ping-other", {
+    quietDms: true,
+  });
+  await voterSuggests(other, poll, 4);
+  await post.send("@event can anyone do this one?");
+  await expectInPost(
+    post,
+    `expected a "📣" mention with <@${otherId}> after @event in a poll post`,
+    (c, wh) =>
+      !wh &&
+      c.startsWith("📣") &&
+      c.includes(`<@${otherId}>`) &&
+      !c.includes(`<@${ctx.testBotDiscordId}>`),
+  );
+}
+
 /** Steps 3–5: the single ping survives a second vote; lock-in line; lock. */
 async function pingThenLockIn(
   ctx: TestContext,
@@ -234,6 +267,7 @@ async function pingThenLockIn(
     (c, wh) =>
       !wh && c.includes(`<@${me}>`) && c.includes("voted: no times right now"),
   );
+  await atEventPingsPoll(ctx, poll, post);
   await organiserVotes(ctx, poll, slotId);
   const eventId = await lockIn(ctx, poll, slotId, made);
   const link = `/events/${String(eventId)}`;

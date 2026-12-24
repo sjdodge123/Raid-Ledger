@@ -9,11 +9,13 @@ import {
   cooldownReply,
   NOBODY_TEXT,
   pingPrefix,
+  POLL_NOBODY_TEXT,
 } from '../roster-ping/roster-ping.copy';
 import type { EventRosterPingService } from '../roster-ping/roster-ping.service';
 import { EventRosterPingDiscordListener } from './event-roster-ping.listener';
 import {
   findLinkedAuthor,
+  livePollRosterPost,
   liveRosterPost,
   resolveRosterThread,
 } from './event-roster-ping.thread.queries';
@@ -219,6 +221,43 @@ describe('ROK-2393 — a mention of the empty `event` role counts as @event', ()
     await build().handleMessage(message().msg);
     expect(pings.request).toHaveBeenCalledWith(
       expect.objectContaining({ body: 'heads up @event' }),
+    );
+  });
+});
+
+describe('@event in a scheduling poll post', () => {
+  beforeEach(() => {
+    jest.mocked(resolveRosterThread).mockResolvedValue({ matchId: 8 });
+  });
+
+  it('hands the poll to the core service', async () => {
+    await build().handleMessage(message().msg);
+    expect(pings.request).toHaveBeenCalledWith({
+      matchId: 8,
+      body: 'heads up @event',
+      author: { userId: null, discordId: 'u-7', name: 'Gally' },
+    });
+  });
+
+  it('nobody else in the poll → the poll wording', async () => {
+    pings.request.mockResolvedValue({ status: 'nobody' });
+    const { msg, reply } = message();
+    await build().handleMessage(msg);
+    expect(reply).toHaveBeenCalledWith(
+      expect.objectContaining({ content: POLL_NOBODY_TEXT }),
+    );
+  });
+
+  it("a sent ping mentions into the poll's own post", async () => {
+    jest.mocked(livePollRosterPost).mockResolvedValue('dt-poll');
+    const sent = { matchId: 8, authorName: 'Ana', discordIds: ['111'] };
+    await build().onSent(sent);
+    expect(livePollRosterPost).toHaveBeenCalledWith({}, 8);
+    expect(resolvePingThread).not.toHaveBeenCalled();
+    expect(outbound.mention).toHaveBeenCalledWith(
+      'dt-poll',
+      `${pingPrefix('Ana')} <@111>`,
+      ['111'],
     );
   });
 });

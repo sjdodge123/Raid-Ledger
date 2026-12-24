@@ -215,7 +215,7 @@ export class HubForumService {
 
   /**
    * New reply; 409 when removed (Q8) or read-only, 403 when not signed up.
-   * ROK-2390: on an attached event thread an `@event` pings the roster —
+   * ROK-2390: on an attached event or poll thread an `@event` pings the roster —
    * the one call for both web routes; the outcome rides back additively.
    */
   async createReply(
