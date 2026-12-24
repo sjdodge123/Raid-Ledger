@@ -833,6 +833,9 @@ blocking. Tint = `bg-<hue>-500/10 border border-<hue>-500/30`.
 - **Status banners use the tokens**: `bg-success/10 border-success/30 text-success`, the same for `warning` and
   `danger` (`TestResultBanner` in `components/admin/admin-form-helpers.tsx`; ROK-1652 ruling 9 maps red →
   `danger`, emerald → `success`, amber → `warning` 1:1).
+  `ReschedulingBanner` (`pages/event-detail/ReschedulingBanner.tsx`, ROK-2465) is a `warning` `role="status"`
+  adopter with one primary button-styled `<Link>` (full width below `sm`); it takes the cancelled banner's slot, never
+  beside it, and pairs with a struck-through time + `StatusChip tone="warning"` "Rescheduling" in `EventBanner`.
 - **Instruction callouts are the neutral panel**: `bg-overlay/30 border border-edge rounded-lg p-4`, with
   `text-foreground` headings and `text-secondary` body. Set-up steps are not a status, so they take no hue.
   The admin integration forms use it (IGDB, ITAD, Steam, Co-Optimus, Discord Bot/OAuth, Blizzard; ROK-1652

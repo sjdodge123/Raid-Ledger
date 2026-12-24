@@ -475,3 +475,36 @@ describe('EventDetailPage — planned temporary voice channel (operator ruling 2
         expect(screen.queryByTestId('event-banner-voice-channel')).not.toBeInTheDocument();
     });
 });
+
+describe('EventDetailPage — open reschedule poll (ROK-2465)', () => {
+    const POLL = { matchId: 41, lineupId: 40, closesAt: '2027-01-05T12:00:00.000Z' };
+    const JOIN = /join event|sign up/i;
+
+    it('control: without a poll the event offers sign-up and no banner', async () => {
+        renderEventDetailPage({ reschedulingPoll: null });
+        expect(await screen.findByRole('button', { name: JOIN }, { timeout: 4000 })).toBeInTheDocument();
+        expect(screen.queryByTestId('rescheduling-banner')).toBeNull();
+        expect(screen.queryByTestId('signups-paused')).toBeNull();
+        expect(screen.queryByText('Rescheduling')).toBeNull();
+    });
+
+    it('shows the banner, strikes the old time and replaces sign-up with the paused line', async () => {
+        renderEventDetailPage({ reschedulingPoll: POLL });
+        const banner = await screen.findByTestId('rescheduling-banner', {}, { timeout: 4000 });
+        expect(within(banner).getByRole('link', { name: 'Vote on a new time' })).toHaveAttribute('href', '/community-lineup/40/schedule/41');
+        const oldTime = screen.getByText(/2026 @ /);
+        expect(oldTime.tagName, 'the old time is struck through').toBe('S');
+        expect(screen.getByTitle('Status: rescheduling')).toHaveTextContent('Rescheduling');
+        const roster = document.getElementById('event-roster-section');
+        expect(roster?.contains(screen.getByTestId('signups-paused')), 'the paused line sits in the roster card').toBe(true);
+        expect(screen.queryByRole('button', { name: JOIN }), 'no sign-up control while the poll is open').toBeNull();
+        expect(screen.queryByText('Click to Join')).toBeNull();
+    });
+
+    it('a cancelled event shows only the cancelled banner', async () => {
+        renderEventDetailPage({ reschedulingPoll: POLL, cancelledAt: '2026-08-20T00:00:00.000Z' });
+        expect(await screen.findByText('This event has been cancelled', {}, { timeout: 4000 })).toBeInTheDocument();
+        expect(screen.queryByTestId('rescheduling-banner'), 'never both banners').toBeNull();
+        expect(screen.queryByTestId('signups-paused')).toBeNull();
+    });
+});
