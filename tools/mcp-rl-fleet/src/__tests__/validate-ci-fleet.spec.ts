@@ -15,7 +15,7 @@ import {
   envForSlug,
   resolveArgs,
   resolveInnerEnv,
-  resolveSecretEnv,
+  resolveSecretStdin,
   sanitizeBaseUrl,
   slugFromBaseUrl,
 } from '../tools/validate-ci.js';
@@ -107,15 +107,16 @@ describe('resolveInnerEnv', () => {
   });
 });
 
-describe('resolveSecretEnv (ROK-1846 c6)', () => {
-  it('is empty without a seeded password', () => {
-    expect(resolveSecretEnv(null)).toBe('');
-    expect(resolveSecretEnv(undefined)).toBe('');
+describe('resolveSecretStdin (ROK-1846 c6, ROK-2339)', () => {
+  it('is a no-op without a seeded password', () => {
+    expect(resolveSecretStdin(null)).toEqual({ prefix: '', input: undefined });
+    expect(resolveSecretStdin(undefined)).toEqual({ prefix: '', input: undefined });
   });
 
-  it('shell-quotes a password containing metacharacters', () => {
-    expect(resolveSecretEnv('pw')).toBe("ADMIN_PASSWORD='pw' ");
-    expect(resolveSecretEnv("a'b;c")).not.toMatch(/ADMIN_PASSWORD=a'b;c /);
+  it('never puts a password containing metacharacters on the remote command', () => {
+    const s = resolveSecretStdin("a'b;c");
+    expect(s?.prefix, 'the remote-command prefix must not carry the value').not.toContain("a'b;c");
+    expect(s?.input).toBe("a'b;c\n");
   });
 });
 
