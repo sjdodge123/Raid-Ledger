@@ -7,6 +7,9 @@ import { ROSTER_PING_COOLDOWN_SECONDS } from './roster-ping.cooldown';
 /** Discord reply when nobody but the author is signed up. */
 export const NOBODY_TEXT = 'Nobody else is signed up yet.';
 
+/** The same, in a poll's post. */
+export const POLL_NOBODY_TEXT = 'Nobody else is in this poll yet.';
+
 /** The opening words of the Discord roster mention. */
 export function pingPrefix(author: string): string {
   return `📣 **${escapeMarkdown(author)}** pinged the roster:`;
@@ -29,6 +32,17 @@ export function bellTitle(author: string): string {
 export function bellMessage(eventTitle: string, excerpt: string): string {
   if (excerpt === '') return `${eventTitle}: check the event discussion`;
   return `${eventTitle}: "${excerpt}"`;
+}
+
+/** The poll form of {@link bellMessage}. */
+export function pollBellMessage(pollTitle: string, excerpt: string): string {
+  if (excerpt === '') return `${pollTitle}: check the poll discussion`;
+  return `${pollTitle}: "${excerpt}"`;
+}
+
+/** The scheduling-poll page (its Discussion card is on the page). */
+export function pollPagePath(lineupId: number, matchId: number): string {
+  return `/community-lineup/${lineupId}/schedule/${matchId}`;
 }
 
 /**

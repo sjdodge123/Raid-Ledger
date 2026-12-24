@@ -5,8 +5,13 @@
  */
 import type { RosterPingOutcome } from '@raid-ledger/contract';
 import type { Message } from 'discord.js';
-import { cooldownReply, NOBODY_TEXT } from '../roster-ping/roster-ping.copy';
+import {
+  cooldownReply,
+  NOBODY_TEXT,
+  POLL_NOBODY_TEXT,
+} from '../roster-ping/roster-ping.copy';
 import { hasEventPing } from '../roster-ping/roster-ping.detect';
+import type { RosterPingSubject } from '../roster-ping/roster-ping.subject';
 
 /** The parts of a message the candidate check reads. */
 export interface RosterPingCandidate {
@@ -31,9 +36,12 @@ export function isRosterPingCandidate(
 /** What the Discord author is told; null = say nothing. */
 export function rosterReplyText(
   outcome: RosterPingOutcome | null,
+  subject: RosterPingSubject,
 ): string | null {
   if (outcome?.status === 'cooldown') return cooldownReply(outcome.retryInSec);
-  if (outcome?.status === 'nobody') return NOBODY_TEXT;
+  if (outcome?.status === 'nobody') {
+    return 'matchId' in subject ? POLL_NOBODY_TEXT : NOBODY_TEXT;
+  }
   return null;
 }
 

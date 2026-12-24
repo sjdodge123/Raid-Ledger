@@ -2,7 +2,8 @@
  * ROK-2390 — `@event` in an event discussion pings everyone signed up.
  *
  * One service decides for every surface (web reply, hub Discord post,
- * planning Discord post): token → event open → author signed up → roster →
+ * planning Discord post) and both subjects (an event, or a scheduling poll:
+ * `roster-ping.plan`): token → subject open → author on the roster →
  * cooldown claim → bell rows → `ROSTER_PING_SENT` for the Discord mention.
  * It never imports the Discord module; the Discord listener subscribes.
  */
@@ -23,20 +24,10 @@ import {
   type CooldownRedis,
   type RosterPingClaim,
 } from './roster-ping.cooldown';
-import {
-  bellMessage,
-  bellTitle,
-  eventDiscussionPath,
-} from './roster-ping.copy';
+import { bellTitle } from './roster-ping.copy';
 import { hasEventPing, pingExcerpt } from './roster-ping.detect';
 import { ROSTER_PING_SENT, type RosterPingSent } from './roster-ping.events';
-import {
-  findRosterPingEvent,
-  isRosterSignupByDiscord,
-  isRosterSignupByUser,
-  listRosterPingRecipients,
-  type RosterPingEvent,
-} from './roster-ping.queries';
+import { planRosterPing, type RosterPingBell } from './roster-ping.plan';
 import {
   pingAfterReply,
   withRosterPing,
@@ -46,17 +37,14 @@ import {
   rosterPingTargets,
   type RosterPingAuthor,
 } from './roster-ping.recipients';
+import { subjectLabel, type RosterPingSubject } from './roster-ping.subject';
 
 /** One `@event` candidate from any surface. */
-export interface RosterPingRequest {
-  eventId: number;
+export type RosterPingRequest = RosterPingSubject & {
   /** The reply body (markdown / Discord content). */
   body: string;
   author: RosterPingAuthor;
-}
-
-/** The bell outlives the event by a day. */
-const BELL_GRACE_MS = 24 * 60 * 60 * 1000;
+};
 
 @Injectable()
 export class EventRosterPingService {
@@ -71,7 +59,7 @@ export class EventRosterPingService {
 
   /**
    * Ping the roster when `body` holds `@event`. Returns null when there is
-   * no token, the event is gone / cancelled / ended, or Redis failed (fail
+   * no token, the subject is gone / cancelled / ended, or Redis failed (fail
    * closed); otherwise the outcome the surface reports.
    */
   async request(
@@ -79,18 +67,18 @@ export class EventRosterPingService {
     now: Date = new Date(),
   ): Promise<RosterPingOutcome | null> {
     if (!hasEventPing(input.body)) return null;
-    const event = await findRosterPingEvent(this.db, input.eventId);
-    if (event === null || !isOpen(event, now)) return null;
-    if (!(await this.authorEligible(input))) return { status: 'not_signed_up' };
-    const rows = await listRosterPingRecipients(this.db, input.eventId);
+    const plan = await planRosterPing(this.db, input, now);
+    if (plan === null) return null;
+    const rows = await plan.rosterFor(input.author);
+    if (rows === null) return { status: 'not_signed_up' };
     const targets = rosterPingTargets(rows, input.author);
     if (targets.count === 0) return { status: 'nobody' };
-    const claim = await this.claim(input.eventId, now);
+    const claim = await this.claim(input, now);
     if (claim === null) return null;
     if (!claim.claimed) {
       return { status: 'cooldown', retryInSec: claim.retryInSec };
     }
-    await this.notify(input, event, targets.userIds);
+    await this.notify(input, plan.bell, targets.userIds);
     this.emitSent(input, targets.discordIds);
     return { status: 'sent', pinged: targets.count };
   }
@@ -98,7 +86,7 @@ export class EventRosterPingService {
   /**
    * The one ping after a web reply (event panel + hub Forum tab both land in
    * `HubForumService.createReply`): the reply plus `rosterPing` when the
-   * attached event thread's body held `@event`. Never throws.
+   * attached event or poll thread's body held `@event`. Never throws.
    */
   async afterReply(
     thread: PingThreadColumns,
@@ -110,29 +98,16 @@ export class EventRosterPingService {
     return withRosterPing(reply, outcome);
   }
 
-  /** Ruling OQ-1: a `signed_up` / `tentative` signup on every surface. */
-  private async authorEligible(input: RosterPingRequest): Promise<boolean> {
-    const { userId, discordId } = input.author;
-    if (
-      userId !== null &&
-      (await isRosterSignupByUser(this.db, input.eventId, userId))
-    ) {
-      return true;
-    }
-    if (discordId === null) return false;
-    return isRosterSignupByDiscord(this.db, input.eventId, discordId);
-  }
-
   /** The cooldown claim, or null when Redis failed (fail closed, §4.5). */
   private async claim(
-    eventId: number,
+    subject: RosterPingSubject,
     now: Date,
   ): Promise<RosterPingClaim | null> {
     try {
-      return await claimRosterPing(this.redis, eventId, now);
+      return await claimRosterPing(this.redis, subject, now);
     } catch (err) {
       this.logger.warn(
-        `roster ping cooldown claim failed for event ${eventId}: ${String(err)}`,
+        `roster ping cooldown claim failed for ${subjectLabel(subject)}: ${String(err)}`,
       );
       return null;
     }
@@ -141,17 +116,13 @@ export class EventRosterPingService {
   /** One bell row per Raid Ledger recipient; never a Discord DM. */
   private async notify(
     input: RosterPingRequest,
-    event: RosterPingEvent,
+    bell: RosterPingBell,
     userIds: readonly number[],
   ): Promise<void> {
     if (userIds.length === 0) return;
     const title = bellTitle(input.author.name);
-    const message = bellMessage(event.title, pingExcerpt(input.body));
-    const payload = {
-      link: eventDiscussionPath(input.eventId),
-      rosterPingEventId: input.eventId,
-    };
-    const expiresAt = new Date(event.end.getTime() + BELL_GRACE_MS);
+    const message = bell.message(pingExcerpt(input.body));
+    const { payload, expiresAt } = bell;
     await this.notifications.createManyIsolated(
       userIds.map((userId): CreateNotificationInput => ({
         userId,
@@ -168,16 +139,12 @@ export class EventRosterPingService {
   /** Hand the Discord mention to the listener (only when someone has a real id). */
   private emitSent(input: RosterPingRequest, discordIds: string[]): void {
     if (discordIds.length === 0) return;
-    const payload: RosterPingSent = {
-      eventId: input.eventId,
-      authorName: input.author.name,
-      discordIds,
-    };
+    const subject: RosterPingSubject =
+      'eventId' in input
+        ? { eventId: input.eventId }
+        : { matchId: input.matchId };
+    const authorName = input.author.name;
+    const payload: RosterPingSent = { ...subject, authorName, discordIds };
     this.emitter.emit(ROSTER_PING_SENT, payload);
   }
-}
-
-/** Not cancelled and not yet over — the thread is read-only otherwise. */
-function isOpen(event: RosterPingEvent, now: Date): boolean {
-  return event.cancelledAt === null && event.end.getTime() > now.getTime();
 }

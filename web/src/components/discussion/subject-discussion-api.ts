@@ -14,14 +14,15 @@ import {
     type UseQueryResult,
 } from '@tanstack/react-query';
 import {
-    HubForumReplySchema,
     SubjectDiscussionSchema,
+    eventDiscussionReplyCreatedSchema,
+    type EventDiscussionReplyCreated,
     type HubForumLock,
-    type HubForumReply,
     type SubjectDiscussion,
 } from '@raid-ledger/contract';
 import { fetchApi } from '../../lib/api-client';
 import { httpStatusOf } from '../../lib/api/api-error';
+import { toastForRosterPing } from '../../pages/event-detail/roster-ping-toast';
 import { useViewerCacheScope } from '../../hooks/use-auth';
 import type { ReplyVars } from '../hub/forum/use-hub-forum';
 import {
@@ -61,18 +62,21 @@ export function useSubjectDiscussion(
 /** A 403 (lost reply access) or 409 (thread locked) means the card's `can` / `lock` are stale. */
 const STALE_CARD_STATUSES = new Set([403, 409]);
 
-/** POST a reply to the subject thread (`threadId` is implied by the URL); refetches the card on success, and on a 403 / 409 so the composer goes away. */
+/** POST a reply to the subject thread (`threadId` is implied by the URL); refetches the card on success, and on a 403 / 409 so the composer goes away. A poll reply with `@event` also toasts the roster-ping outcome. */
 export function useCreateSubjectReply(
     subject: DiscussionSubject,
-): UseMutationResult<HubForumReply, Error, ReplyVars> {
+): UseMutationResult<EventDiscussionReplyCreated, Error, ReplyVars> {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: ({ body }: ReplyVars) =>
-            fetchApi(
+        mutationFn: async ({ body }: ReplyVars) => {
+            const reply = await fetchApi(
                 `${base(subject)}/replies`,
                 { method: 'POST', body: JSON.stringify({ body }) },
-                HubForumReplySchema,
-            ),
+                eventDiscussionReplyCreatedSchema,
+            );
+            toastForRosterPing(reply.rosterPing);
+            return reply;
+        },
         onSuccess: () =>
             queryClient.invalidateQueries({ queryKey: subjectDiscussionKey(subject) }),
         onError: (error: Error) => {

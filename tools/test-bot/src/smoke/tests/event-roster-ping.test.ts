@@ -51,7 +51,7 @@ function castUser(users: unknown, role: string): CastUser {
 }
 
 /** An 18-digit snowflake-shaped id no real Discord user owns. */
-function syntheticSnowflake(): string {
+export function syntheticSnowflake(): string {
   return `4790${String(Date.now()).padStart(14, "0")}`;
 }
 
