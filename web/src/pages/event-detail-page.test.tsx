@@ -36,12 +36,13 @@ const FIXTURE_VOICE_CHANNEL_NAME = 'Raid Voice Lobby';
 const FIXTURE_SIGNUP_USERNAME = 'TestSignup';
 const FIXTURE_PUG_USERNAME = 'TestPug';
 
+const auth = vi.hoisted(() => ({ signedIn: true }));
 vi.mock('../hooks/use-auth', () => ({
     useAuth: () => ({
-        user: { id: 1, username: 'TestUser', role: 'admin' as const },
-        isAuthenticated: true,
+        user: auth.signedIn ? { id: 1, username: 'TestUser', role: 'admin' as const } : null,
+        isAuthenticated: auth.signedIn,
     }),
-    isOperatorOrAdmin: () => true,
+    isOperatorOrAdmin: () => auth.signedIn,
     getAuthToken: () => 'test-token',
     useViewerCacheScope: (): number | 'anon' => 1,
 }));
@@ -479,6 +480,7 @@ describe('EventDetailPage — planned temporary voice channel (operator ruling 2
 describe('EventDetailPage — open reschedule poll (ROK-2465)', () => {
     const POLL = { matchId: 41, lineupId: 40, closesAt: '2027-01-05T12:00:00.000Z' };
     const JOIN = /join event|sign up/i;
+    afterEach(() => { auth.signedIn = true; });
 
     it('control: without a poll the event offers sign-up and no banner', async () => {
         renderEventDetailPage({ reschedulingPoll: null });
@@ -507,6 +509,17 @@ describe('EventDetailPage — open reschedule poll (ROK-2465)', () => {
         const popup = await screen.findByRole('dialog');
         expect(popup, 'the assign popup, not the sign-up dialog').not.toHaveTextContent('Select Character & Role');
         expect(within(popup).queryByRole('button', { name: /Assign Myself/ }), 'self-assign is a sign-up').toBeNull();
+    });
+
+    it.each([
+        ['an open poll shows the paused line, not "Login to Join"', POLL, 0],
+        ['control: without a poll "Login to Join" is offered', null, 1],
+    ])('signed out: %s', async (_label, reschedulingPoll, loginLinks) => {
+        auth.signedIn = false;
+        renderEventDetailPage({ reschedulingPoll });
+        expect(await screen.findByRole('heading', { name: /Roster Slots/ }, { timeout: 4000 })).toBeInTheDocument();
+        expect(screen.queryAllByRole('link', { name: 'Login to Join' }), '"Login to Join" links').toHaveLength(loginLinks);
+        expect(screen.queryAllByTestId('signups-paused'), 'paused lines').toHaveLength(1 - loginLinks);
     });
 
     it('a cancelled event shows only the cancelled banner', async () => {

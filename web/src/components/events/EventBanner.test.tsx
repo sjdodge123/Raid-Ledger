@@ -240,3 +240,12 @@ describe('planned temporary voice channel (operator ruling 2026-11-13)', () => {
         expect(screen.queryByText(/Stocks 5 man/)).not.toBeInTheDocument();
     });
 });
+
+describe('EventBanner collapsed — open reschedule poll (ROK-2465)', () => {
+    it.each([[true, 2], [false, 0]])('isRescheduling=%s strikes the date and time: %i struck', (isRescheduling, struck) => {
+        const { container } = renderWithRouter(<EventBanner {...mockProps} isCollapsed isRescheduling={isRescheduling} />);
+        expect(container.querySelector('.event-banner--collapsed__date')).toHaveTextContent('Feb 6');
+        expect(container.querySelectorAll('.event-banner--collapsed__date s, .event-banner--collapsed__time s'), 'struck date and time').toHaveLength(struck);
+        expect(screen.queryAllByTitle('Status: rescheduling'), 'Rescheduling chips').toHaveLength(struck / 2);
+    });
+});
