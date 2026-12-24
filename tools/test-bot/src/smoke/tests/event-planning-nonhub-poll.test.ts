@@ -228,7 +228,9 @@ async function atEventPingsPoll(
 ): Promise<void> {
   const other = await seedFixtureUser(ctx.api, 3, OTHER_SLOT);
   const otherId = syntheticSnowflake();
-  await linkDiscord(ctx.api, other.userId, otherId, "poll-ping-other");
+  await linkDiscord(ctx.api, other.userId, otherId, "poll-ping-other", {
+    quietDms: true,
+  });
   await voterSuggests(other, poll, 4);
   await post.send("@event can anyone do this one?");
   await expectInPost(
