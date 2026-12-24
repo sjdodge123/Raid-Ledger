@@ -96,7 +96,8 @@ export interface DispatchCancelDeps {
 export async function archiveAndNotifyCancel(
   deps: DispatchCancelDeps,
   match: { id: number; lineupId: number; gameId: number },
-  actorUserId: number,
+  /** The cancelling user (never DM'd), or null when no user cancelled it. */
+  actorUserId: number | null,
   reason: string | null,
   /** ROK-2272 S6: lifecycle bus for `POLL_CANCELLED` (winner only). */
   events?: EventEmitter2,

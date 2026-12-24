@@ -30,6 +30,7 @@ import { SchedulingUnanimousService } from './scheduling-unanimous.service';
 import { SchedulingLockInRecoveryService } from './scheduling-lockin-recovery.service';
 import { SchedulingLockInRecoveryController } from './scheduling-lockin-recovery.controller';
 import { SchedulingPollEventCancelListener } from './scheduling-poll-event-cancel.listener';
+import { SchedulingPollCancelService } from './scheduling-poll-cancel.service';
 
 @Module({
   imports: [
@@ -68,6 +69,9 @@ import { SchedulingPollEventCancelListener } from './scheduling-poll-event-cance
     SchedulingUnanimousService,
     // ROK-2033: reopen polls whose lock-in claim never linked an event.
     SchedulingLockInRecoveryService,
+    // Cancelling a poll (operator, or its event was cancelled) and releasing
+    // a reschedule poll's event — one path for both.
+    SchedulingPollCancelService,
     // ROK-2418: re-render a locked-in poll's card when its event is cancelled.
     SchedulingPollEventCancelListener,
   ],

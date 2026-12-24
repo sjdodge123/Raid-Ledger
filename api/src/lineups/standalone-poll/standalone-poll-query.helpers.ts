@@ -212,17 +212,29 @@ export async function stampOrDiscardPoll(
 }
 
 /**
- * Clear reschedulingPollId on an event (used on poll expiry).
- * Does NOT cancel the event — just removes the linkage.
+ * Clear reschedulingPollId on an event — only while it still names THIS poll,
+ * so an older poll's archive, cancel or lock-in can never wipe the link a
+ * newer poll stamped on the same event. Does NOT cancel the event — just
+ * removes the linkage.
+ *
+ * @returns Whether a link was cleared.
  */
 export async function clearReschedulingPollId(
   db: Db,
   eventId: number,
-): Promise<void> {
-  await db
+  matchId: number,
+): Promise<boolean> {
+  const cleared = await db
     .update(schema.events)
     .set({ reschedulingPollId: null })
-    .where(eq(schema.events.id, eventId));
+    .where(
+      and(
+        eq(schema.events.id, eventId),
+        eq(schema.events.reschedulingPollId, matchId),
+      ),
+    )
+    .returning({ id: schema.events.id });
+  return cleared.length > 0;
 }
 
 /**
@@ -302,28 +314,34 @@ function flipAndArchive(
     // ROK-1370: release the lock only — the event was already moved to the
     // winning time in place. Do NOT cancel it.
     if (match.linkedEventId)
-      await clearReschedulingPollId(tx, match.linkedEventId);
+      await clearReschedulingPollId(tx, match.linkedEventId, match.id);
     return true;
   });
 }
 
 /**
- * Clear reschedulingPollId on all events linked to matches
- * in the given lineup (used on poll expiry / archive).
+ * Clear reschedulingPollId on the events linked to matches in the given
+ * lineup (used on poll expiry / archive). Each event is released only while
+ * its link still names that match.
+ *
+ * @returns The ids of the events whose link was cleared.
  */
 export async function clearLinkedEventsByLineup(
   db: Db,
   lineupId: number,
 ): Promise<number[]> {
   const matches = await db
-    .select({ linkedEventId: schema.communityLineupMatches.linkedEventId })
+    .select({
+      id: schema.communityLineupMatches.id,
+      linkedEventId: schema.communityLineupMatches.linkedEventId,
+    })
     .from(schema.communityLineupMatches)
     .where(eq(schema.communityLineupMatches.lineupId, lineupId));
 
   const cleared: number[] = [];
   for (const m of matches) {
-    if (m.linkedEventId) {
-      await clearReschedulingPollId(db, m.linkedEventId);
+    if (!m.linkedEventId) continue;
+    if (await clearReschedulingPollId(db, m.linkedEventId, m.id)) {
       cleared.push(m.linkedEventId);
     }
   }

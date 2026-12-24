@@ -150,6 +150,33 @@ describe('Poll card after its event is cancelled (integration, ROK-2418)', () =>
     expect(fire.mock.calls.map(([id]) => id)).toEqual([poll.matchId]);
   });
 
+  it('only re-renders a locked-in poll: it stays locked in, its lineup stays open', async () => {
+    const poll = await seedPoll();
+    const eventId = await lockIn(poll);
+    fire.mockClear();
+
+    await testApp.request
+      .patch(`/events/${eventId}/cancel`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+
+    await waitFor(
+      () => fire.mock.calls.some(([id]) => id === poll.matchId),
+      `fireUpdateEmbed(${poll.matchId}) after cancelling event ${eventId}`,
+    );
+    const [match] = await testApp.db
+      .select()
+      .from(schema.communityLineupMatches)
+      .where(eq(schema.communityLineupMatches.id, poll.matchId));
+    const [lineup] = await testApp.db
+      .select()
+      .from(schema.communityLineups)
+      .where(eq(schema.communityLineups.id, poll.lineupId));
+    expect(match?.status).toBe('scheduled');
+    expect(match?.cancellationReason).toBeNull();
+    expect(lineup?.status).toBe('decided');
+  });
+
   it('renders the card as EVENT CANCELLED, greyed out (AC1, AC2, AC4)', async () => {
     const poll = await seedPoll();
     const eventId = await lockIn(poll);

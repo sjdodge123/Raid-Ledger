@@ -262,14 +262,32 @@ async function lockInAtNewTime(eventId: number, matchId: number, start: Date) {
   }, 2);
 }
 
+function abortRequest(lineupId: number) {
+  return testApp.request
+    .post(`/lineups/${lineupId}/abort`)
+    .set(auth(adminToken))
+    .send({ reason: 'rok-1857' });
+}
+
 async function abortLineup(lineupId: number): Promise<void> {
   await step(async () => {
-    const res = await testApp.request
-      .post(`/lineups/${lineupId}/abort`)
-      .set(auth(adminToken))
-      .send({ reason: 'rok-1857' });
-    expect(res.status).toBe(200);
+    expect((await abortRequest(lineupId)).status).toBe(200);
   });
+}
+
+/** Cancelling the event closes its open poll: match and carrier archived. */
+async function expectPollClosed(poll: { matchId: number; lineupId: number }) {
+  await waitFor(async () => {
+    const [match] = await testApp.db
+      .select({ status: schema.communityLineupMatches.status })
+      .from(schema.communityLineupMatches)
+      .where(eq(schema.communityLineupMatches.id, poll.matchId));
+    const [lineup] = await testApp.db
+      .select({ status: schema.communityLineups.status })
+      .from(schema.communityLineups)
+      .where(eq(schema.communityLineups.id, poll.lineupId));
+    expect([match?.status, lineup?.status]).toEqual(['archived', 'archived']);
+  }, 10_000);
 }
 
 /** Expiry: the poll's own archive job fires once its deadline has passed. */
@@ -436,7 +454,7 @@ describe('ROK-1857 — closing on the same slot, and polls back to back', () => 
 
 describe('ROK-1857 — cases where nothing may be restored or moved', () => {
   it.each(['abort', 'close'] as const)(
-    '5. event cancelled during the poll → nothing restored on %s',
+    '5. event cancelled during the poll → nothing restored, a late %s is refused',
     async (ending) => {
       const m = await member();
       const del = jest.spyOn(fake, 'deleteEvent');
@@ -452,11 +470,16 @@ describe('ROK-1857 — cases where nothing may be restored or moved', () => {
           .send({});
         expect(res.status).toBe(200);
       });
-      if (ending === 'abort') await abortLineup(poll.lineupId);
-      else
-        await step(async () => {
-          expect((await completeRequest(poll.matchId)).status).toBe(200);
-        }, 0); // complete skips the re-emit for a cancelled event
+      // The cancel closes the poll with its event, so nothing is left to end:
+      // a late abort / close is refused and still restores nothing.
+      await expectPollClosed(poll);
+      await step(async () => {
+        const late =
+          ending === 'abort'
+            ? abortRequest(poll.lineupId)
+            : completeRequest(poll.matchId);
+        expect((await late).status).toBe(409);
+      }, 0);
       expect(upsert).not.toHaveBeenCalled();
       expect(del).toHaveBeenCalledTimes(1); // nothing left for the cancel
       expect(copiesIn(before.link.calendarId)).toEqual([]);

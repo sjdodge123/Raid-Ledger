@@ -213,6 +213,7 @@ async function loadRescheduleTarget(
 /** What `/complete` does after its flip: archive the lineup, release the lock. */
 async function archiveAndRelease(
   db: Db,
+  matchId: number,
   target: RescheduleTarget,
 ): Promise<void> {
   await db.transaction(async (tx) => {
@@ -220,7 +221,7 @@ async function archiveAndRelease(
       .update(schema.communityLineups)
       .set({ status: 'archived' })
       .where(eq(schema.communityLineups.id, target.lineupId));
-    await clearReschedulingPollId(tx, target.eventId);
+    await clearReschedulingPollId(tx, target.eventId, matchId);
   });
 }
 
@@ -234,7 +235,7 @@ export async function archiveOrLog(
   target: RescheduleTarget,
 ): Promise<void> {
   try {
-    await archiveAndRelease(deps.db, target);
+    await archiveAndRelease(deps.db, matchId, target);
     emitStandaloneLineupArchived(deps.events, target.lineupId);
   } catch (err: unknown) {
     // Not rethrown: the event moved and the claim holds, so a retry can only
