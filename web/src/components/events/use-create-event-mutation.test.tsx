@@ -11,7 +11,7 @@ import { completeStandalonePoll, createEvent, inviteCharacters, lockInScheduling
 import { withHttpStatus } from '../../lib/api/api-error';
 import { toast } from '../../lib/toast';
 import { must } from '../../test/must';
-import { invalidateHubPolls } from '../hub/events/hub-polls-api';
+import { invalidateOpenPolls } from '../hub/events/hub-polls-api';
 import { FALLBACK_TOAST } from './use-bench-pick';
 import { INVITES_FAILED_TOAST, LOCK_IN_LOST_TOAST, inviteSkipNote, useCreateEventMutation, type CreateEventMutationOptions } from './use-create-event-mutation';
 
@@ -22,7 +22,7 @@ vi.mock('../../lib/api-client', () => ({
     lockInSchedulingPoll: vi.fn(), completeStandalonePoll: vi.fn(), inviteCharacters: vi.fn(),
 }));
 vi.mock('../../lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
-vi.mock('../hub/events/hub-polls-api', () => ({ invalidateHubPolls: vi.fn() }));
+vi.mock('../hub/events/hub-polls-api', () => ({ invalidateOpenPolls: vi.fn() }));
 
 const EVENT = { id: 77 } as EventResponseDto;
 const DTO = { title: 'Raid night' } as CreateEventDto;
@@ -55,7 +55,7 @@ describe('useCreateEventMutation — poll lock-in (ROK-2032)', () => {
         });
         expect(createEvent).not.toHaveBeenCalled();
         expect(completeStandalonePoll).not.toHaveBeenCalled();
-        expect(invalidateHubPolls).toHaveBeenCalledWith(qc);
+        expect(invalidateOpenPolls).toHaveBeenCalledWith(qc);
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ['events', 77] });
         expect(toast.warning).not.toHaveBeenCalled();
         expect(mockNavigate).toHaveBeenCalledWith('/events/77');
@@ -99,7 +99,7 @@ describe('useCreateEventMutation — without a poll (unchanged)', () => {
         await submit({});
         expect(createEvent).toHaveBeenCalledWith(DTO);
         expect(lockInSchedulingPoll).not.toHaveBeenCalled();
-        expect(invalidateHubPolls).not.toHaveBeenCalled();
+        expect(invalidateOpenPolls).not.toHaveBeenCalled();
         expect(toast.success).toHaveBeenCalledWith('Event created successfully!');
         expect(mockNavigate).toHaveBeenCalledWith('/events/77');
     });

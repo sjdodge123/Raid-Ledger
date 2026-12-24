@@ -10,7 +10,7 @@ import type { CreateEventDto, EventResponseDto, InviteCharactersResultDto, LockI
 import { createEvent, inviteCharacters, lockInSchedulingPoll, updateEvent, updateSeries } from '../../lib/api-client';
 import { isConflictError } from '../../lib/api/api-error';
 import { toast } from '../../lib/toast';
-import { invalidateHubPolls } from '../hub/events/hub-polls-api';
+import { invalidateOpenPolls } from '../hub/events/hub-polls-api';
 import { FALLBACK_TOAST, refreshLockedInEvent } from './use-bench-pick';
 
 /** ROK-2032 Q3: shown to the organizer who lost a concurrent lock-in. */
@@ -107,7 +107,7 @@ export function useCreateEventMutation(o: CreateEventMutationOptions): UseMutati
             void queryClient.invalidateQueries({ queryKey: ['events'] });
             if (o.isEditMode) void queryClient.invalidateQueries({ queryKey: ['event', o.editEventId] });
             if (isLockIn) {
-                invalidateHubPolls(queryClient);
+                invalidateOpenPolls(queryClient);
                 refreshLockedInEvent(queryClient, event?.id);
                 if (benchPickFallback) toast.warning(FALLBACK_TOAST);
             }

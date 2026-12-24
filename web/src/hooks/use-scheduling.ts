@@ -35,7 +35,7 @@ import {
 } from '../lib/api-client';
 import { PARTICIPANTS_KEY } from './use-lineups';
 import { weekStartQueryValue, weekTzOffsetMinutes } from '../lib/week-start-query';
-import { invalidateHubPolls } from '../components/hub/events/hub-polls-api';
+import { invalidateOpenPolls } from '../components/hub/events/hub-polls-api';
 import { isConflictError } from '../lib/api/api-error';
 
 /** Query key prefix for scheduling poll queries. */
@@ -268,7 +268,7 @@ export function useCreateEventFromSlot() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [...SCHEDULE_KEY] });
       void qc.invalidateQueries({ queryKey: ['events'] });
-      invalidateHubPolls(qc);
+      invalidateOpenPolls(qc);
     },
   });
 }
@@ -403,7 +403,9 @@ export function useCancelSchedulePoll() {
     mutationFn: ({ lineupId, matchId, reason }) => cancelSchedulePoll(lineupId, matchId, reason),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [...SCHEDULE_KEY] });
-      invalidateHubPolls(qc);
+      // ROK-2465: the event a reschedule poll belonged to is back to normal.
+      void qc.invalidateQueries({ queryKey: ['events'] });
+      invalidateOpenPolls(qc);
       toast.success('Scheduling poll cancelled');
     },
     onError: (err) => { toast.error(err.message || 'Failed to cancel poll'); },
@@ -427,7 +429,7 @@ export function useReopenLockIn() {
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: [...SCHEDULE_KEY] });
-      invalidateHubPolls(qc);
+      invalidateOpenPolls(qc);
     },
   });
 }

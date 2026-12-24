@@ -2,6 +2,7 @@
  * React Query hooks for Community Lineup features (ROK-934).
  */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { invalidateOpenPolls } from '../components/hub/events/hub-polls-api';
 import { invalidateSubjectDiscussion } from './subject-discussion-key';
 import { VIEWER_INDEPENDENT_META } from './viewer-private-caches';
 import type {
@@ -274,6 +275,9 @@ export function useTransitionLineupStatus() {
     mutationFn: ({ lineupId, body }) => transitionLineupStatus(lineupId, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [...LINEUPS_PREFIX] });
+      // ROK-2465: archiving a poll's lineup ends its reschedule poll.
+      void qc.invalidateQueries({ queryKey: ['events'] });
+      invalidateOpenPolls(qc);
     },
   });
 }
@@ -369,6 +373,9 @@ export function useAbortLineup() {
         queryKey: [...DETAIL_KEY, variables.lineupId],
       });
       void qc.invalidateQueries({ queryKey: [...LINEUPS_PREFIX] });
+      // ROK-2465: archiving a poll's lineup ends its reschedule poll.
+      void qc.invalidateQueries({ queryKey: ['events'] });
+      invalidateOpenPolls(qc);
       // ROK-1207: the detail-page banner is driven off the activity log
       // (`lineup_aborted` entry). Invalidate the timeline so the banner
       // appears immediately for the operator who just clicked Abort, instead

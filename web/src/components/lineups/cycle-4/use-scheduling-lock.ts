@@ -37,7 +37,7 @@ import {
   countDistinctVoters,
 } from '../../../pages/scheduling/threshold';
 import { resolvePollStatus } from './scheduling-poll-status';
-import { invalidateHubPolls } from '../../hub/events/hub-polls-api';
+import { invalidateOpenPolls } from '../../hub/events/hub-polls-api';
 import { refreshLockedInEvent } from '../../events/use-bench-pick';
 
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
@@ -156,7 +156,7 @@ function setLfgGroupParams(
 function refreshAfterReschedule(qc: QueryClient, eventId: number): void {
   void qc.invalidateQueries({ queryKey: ['events'] });
   void qc.invalidateQueries({ queryKey: ['event', eventId] });
-  invalidateHubPolls(qc);
+  invalidateOpenPolls(qc);
   refreshLockedInEvent(qc, eventId);
 }
 

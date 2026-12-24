@@ -192,6 +192,18 @@ describe('useSchedulingLock — commit', () => {
         invalidate.mockRestore();
     });
 
+    it('linked-event lock refreshes the event page and the site-wide poll list (ROK-2465)', async () => {
+        const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+        const { result } = renderLock(buildMatch({ linkedEventId: 77 }));
+
+        await act(() => result.current.requestLock(buildSlot()));
+
+        await act(async () => {});
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['events'] });
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['standalone-polls'] });
+        invalidate.mockRestore();
+    });
+
     it('a lost lock-in race (409) shows the lost-race toast, not success (ROK-2040)', async () => {
         vi.mocked(rescheduleLockInSchedulingPoll).mockRejectedValueOnce(
             withHttpStatus(new Error('This poll has already been locked in'), 409),
