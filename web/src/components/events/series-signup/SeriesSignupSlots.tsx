@@ -5,12 +5,15 @@ import { JoinSeriesButton } from './JoinSeriesButton';
 import { SeriesMemberActions, SeriesSkippedNight } from './SeriesMemberActions';
 import { isSeriesJoinCandidate, isSeriesMember, nightFor } from './series-signup-format';
 
-/** Beside "Sign Up" / "Join Event": Join series, or the skipped-night note for a member who declined this night. */
-export function SeriesNotSignedUpSlot({ event }: { event: EventResponseDto }): JSX.Element | null {
+/**
+ * Beside "Sign Up" / "Join Event": Join series, or the skipped-night note for a member who declined this night.
+ * `isJoinPaused` (ROK-2465: a reschedule poll is open) drops Join series and keeps the note with its Leave series.
+ */
+export function SeriesNotSignedUpSlot({ event, isJoinPaused = false }: { event: EventResponseDto; isJoinPaused?: boolean }): JSX.Element | null {
     const candidate = isSeriesJoinCandidate(event);
     const { data: state } = useSeriesSignupState(event.id, candidate);
     if (candidate && state && isSeriesMember(state) && nightFor(state, event.id)?.state === 'stays_inactive') return <SeriesSkippedNight event={event} state={state} />;
-    return <JoinSeriesButton event={event} />;
+    return isJoinPaused ? null : <JoinSeriesButton event={event} />;
 }
 
 /**

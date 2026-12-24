@@ -31,7 +31,7 @@ function RosterSlotHeader({ event, canManageRoster, canJoinSlot, isRescheduling,
                 {canManageRoster && !isMMOGame && <AutoSubToggle event={event} handlers={handlers} />}
                 {!isAuthenticated && !isRescheduling && <Link to="/login" className={buttonClass({ size: 'sm' })}>Login to Join</Link>}
                 {canJoinSlot && <Button size="sm" className="whitespace-nowrap" onClick={handlers.handleSignup} disabled={handlers.signup.isPending}>{handlers.signup.isPending ? 'Joining...' : 'Join Event'}</Button>}
-                {canJoinSlot && <SeriesNotSignedUpSlot event={event} />}
+                {(canJoinSlot || (isRescheduling && isAuthenticated && !isSignedUp)) && <SeriesNotSignedUpSlot event={event} isJoinPaused={isRescheduling} />}
                 {isSignedUp && <SignedUpActions event={event} userSignup={userSignup} handlers={handlers} />}
             </div>
             {isRescheduling && <SignupsPausedNote />}
@@ -55,7 +55,8 @@ function buildStickyExtra(isAuthenticated: boolean, event: EventResponseDto, ros
  * directly under the header that carries the viewer's Join / signed-up state,
  * so the "Join <hub>?" prompt is on screen right after a signup.
  * `isRescheduling` (ROK-2465) swaps every sign-up control — an organizer's
- * self-assign included — for the "Sign-ups are paused" line.
+ * self-assign included — for the "Sign-ups are paused" line; a series member
+ * skipping this night keeps Leave series.
  */
 export function RosterSlotSection({ event, eventId, roster, rosterAssignments, isAuthenticated, isSignedUp, userSignup, canManageRoster, canJoinSlot, isRescheduling, isMMOGame, handlers, user, hubPrompt }: {
     event: EventResponseDto; eventId: number; roster: ViewerEventRosterDto | undefined; rosterAssignments: ViewerRosterWithAssignments | undefined;
