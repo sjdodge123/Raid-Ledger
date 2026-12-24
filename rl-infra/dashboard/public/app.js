@@ -1195,7 +1195,18 @@ const renderTestSection = (data) => {
   return [renderEmpty('No active tests. Post a plan with rl_test_plan_create to surface it here.')];
 };
 
+// rl-infra autodeploy banner: the server already decided whether to show it.
+const renderAutodeployBanner = (banner) => {
+  const node = $('autodeploy-banner');
+  if (!node) return;
+  const show = !!(banner && typeof banner.text === 'string');
+  node.hidden = !show;
+  node.className = `autodeploy-banner ${show && banner.level === 'danger' ? 'danger' : 'warn'}`;
+  node.textContent = show ? banner.text : '';
+};
+
 const render = (data) => {
+  renderAutodeployBanner(data.autodeploy_banner);
   // ROK-1326 fix-9 (final): preserve scroll position across re-renders by
   // PINNING the containers' min-height to their current height BEFORE
   // the replaceChildren swap. Without this, even an atomic
