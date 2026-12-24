@@ -13,7 +13,7 @@ vi.mock('../../components/features/game-time/GameTimeWidget', () => ({
     },
 }));
 
-import { EventDetailGameTimeWidget, EventDetailTopbar, MoreActionsMenu } from './EventDetailSubComponents';
+import { EventDetailGameTimeWidget, EventDetailTopbar, MobileQuickInfo, MoreActionsMenu } from './EventDetailSubComponents';
 import type { ComponentProps } from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -330,5 +330,13 @@ describe('EventDetailTopbar — Invite uses the themed primary (ROK-2340)', () =
         const invite = screen.getByRole('button', { name: 'Invite' });
         expect(invite.className, 'Invite should paint the themed emerald primary fill').toContain('bg-emerald-600');
         expect(invite.className, 'Invite still carries a retired legacy .btn class').not.toMatch(/\bbtn(-primary|-sm)?\b/);
+    });
+});
+
+describe('MobileQuickInfo — open reschedule poll (ROK-2465)', () => {
+    it.each([[true, 'S'], [false, 'P']])('isRescheduling=%s renders the event time in <%s>', (isRescheduling, tag) => {
+        render(<MobileQuickInfo event={{ startTime: '2026-02-06T13:00:00Z' }} roster={undefined} isSignedUp={false}
+            isRescheduling={isRescheduling} alphabetical={() => 0} />);
+        expect(screen.getByText(/Feb 6/).tagName, 'element holding the event time').toBe(tag);
     });
 });

@@ -206,6 +206,19 @@ export const EventHubRefSchema = z.object({
 });
 export type EventHubRef = z.infer<typeof EventHubRefSchema>;
 
+/**
+ * ROK-2465: an event's open reschedule poll. `closesAt` is when the poll
+ * stops taking votes (null when the poll has no deadline).
+ */
+export const EventReschedulingPollSchema = z.object({
+  matchId: z.number().int(),
+  lineupId: z.number().int(),
+  closesAt: z.string().datetime().nullable(),
+});
+export type EventReschedulingPollDto = z.infer<
+  typeof EventReschedulingPollSchema
+>;
+
 /** Single event response */
 export const EventResponseSchema = z.object({
   id: z.number(),
@@ -256,6 +269,13 @@ export const EventResponseSchema = z.object({
   myConflicts: z.array(ConflictingEventSchema).optional(),
   /** ROK-1034: FK to scheduling poll match ID when event is being rescheduled */
   reschedulingPollId: z.number().nullable().optional(),
+  /**
+   * ROK-2465: the event's OPEN reschedule poll — everything the web needs to
+   * link to it (`/community-lineup/:lineupId/schedule/:matchId`). Set only on
+   * the event detail response and only while the poll is still votable; null
+   * or absent otherwise (no poll, or a stale `reschedulingPollId`).
+   */
+  reschedulingPoll: EventReschedulingPollSchema.nullable().optional(),
   /** ROK-1352: Per-event ephemeral-voice override (null = inherit series/global). */
   ephemeralVoiceEnabled: z.boolean().nullable().optional(),
   /** ROK-1352: Live ephemeral voice channel ID (null when none). */

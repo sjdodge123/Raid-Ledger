@@ -63,6 +63,7 @@ import {
   findEventsByIds,
   assertEventExists,
 } from './event-find.helpers';
+import { withReschedulingPoll } from './event-rescheduling-poll.helpers';
 import { ActivityLogService } from '../activity-log/activity-log.service';
 import {
   auditEventCancelled,
@@ -98,10 +99,9 @@ export class EventsService {
   /** Lists events with filtering and pagination. */
   async findAll(
     query: EventListQueryDto,
-    authenticatedUserId?: number,
+    userId?: number,
   ): Promise<EventListResponseDto> {
-    const id = authenticatedUserId;
-    return queryEventList(this.db, query, id, mapEventToResponse);
+    return queryEventList(this.db, query, userId, mapEventToResponse);
   }
 
   /** Throws NotFoundException if the event does not exist. */
@@ -109,10 +109,10 @@ export class EventsService {
     await assertEventExists(this.db, id);
   }
 
-  /** Finds a single event by ID with creator and game data. */
+  /** Finds one event with creator, game and open reschedule poll (ROK-2465). */
   async findOne(id: number): Promise<EventResponseDto> {
     const row = await findOneEvent(this.db, id);
-    return mapEventToResponse(row);
+    return withReschedulingPoll(this.db, mapEventToResponse(row));
   }
 
   /** Finds multiple events by IDs. */

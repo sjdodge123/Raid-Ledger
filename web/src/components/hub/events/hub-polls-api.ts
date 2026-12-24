@@ -7,18 +7,19 @@ import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react
 import type { ActiveStandalonePollDto } from '@raid-ledger/contract';
 import { fetchApi } from '../../../lib/api/fetch-api';
 
-/** Prefix of every hub's polls list — invalidate it to refresh them all. */
-export const hubPollsRootKey = ['standalone-polls', 'hub'] as const;
+/** Root of every open-polls list: the site-wide one (`active`) and each hub's. */
+const openPollsRootKey = ['standalone-polls'] as const;
 
-export const hubPollsKey = (hubId: number): readonly unknown[] => [...hubPollsRootKey, hubId];
+export const hubPollsKey = (hubId: number): readonly unknown[] => [...openPollsRootKey, 'hub', hubId];
 
 /**
- * Refetch every hub's Open polls list. Called after a poll stops being open
- * (cancel, complete, lock-in) so a closed poll does not linger for the
- * five-minute default freshness window.
+ * Refetch the site-wide and every hub's open-polls list. Called after a poll
+ * stops being open (cancel, complete, lock-in), or the event it is named after
+ * goes away, so a stale row does not linger for the five-minute default
+ * freshness window.
  */
-export function invalidateHubPolls(qc: QueryClient): void {
-    void qc.invalidateQueries({ queryKey: hubPollsRootKey });
+export function invalidateOpenPolls(qc: QueryClient): void {
+    void qc.invalidateQueries({ queryKey: openPollsRootKey });
 }
 
 export function getHubPolls(hubId: number): Promise<ActiveStandalonePollDto[]> {

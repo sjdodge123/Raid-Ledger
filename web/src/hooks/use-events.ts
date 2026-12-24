@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getEvents, getEvent, getEventRoster, getEventDetail, getEventVariantContext, cancelEvent, deleteEvent, updateSeries, deleteSeries, cancelSeries } from '../lib/api-client';
 import type { EventListParams } from '../lib/api-client';
 import { useInfiniteList } from './use-infinite-list';
+import { invalidateOpenPolls } from '../components/hub/events/hub-polls-api';
 import { plannedVoiceRefetchDelay } from './planned-voice-refetch';
 import type { EventResponseDto, SeriesScope, UpdateEventDto } from '@raid-ledger/contract';
 
@@ -96,6 +97,7 @@ export function useCancelEvent(eventId: number) {
             queryClient.invalidateQueries({ queryKey: ['events', eventId] });
             queryClient.invalidateQueries({ queryKey: ['events', eventId, 'detail'], exact: true });
             queryClient.invalidateQueries({ queryKey: ['events'] });
+            invalidateOpenPolls(queryClient);
         },
     });
 }
@@ -108,6 +110,7 @@ export function useDeleteEvent(eventId: number) {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['events', eventId, 'detail'], exact: true });
             queryClient.invalidateQueries({ queryKey: ['events'] });
+            invalidateOpenPolls(queryClient);
         },
     });
 }
@@ -133,6 +136,7 @@ export function useDeleteSeries(eventId: number) {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['events', eventId, 'detail'], exact: true });
             queryClient.invalidateQueries({ queryKey: ['events'] });
+            invalidateOpenPolls(queryClient);
         },
     });
 }
@@ -146,6 +150,7 @@ export function useCancelSeries(eventId: number) {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['events', eventId, 'detail'], exact: true });
             queryClient.invalidateQueries({ queryKey: ['events'] });
+            invalidateOpenPolls(queryClient);
         },
     });
 }

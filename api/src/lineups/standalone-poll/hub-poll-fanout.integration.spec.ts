@@ -216,14 +216,17 @@ describe('reschedule poll on a hub event (ruling 2026-10-23)', () => {
 });
 
 describe('hub poll lists (ruling 2026-10-23)', () => {
-  it('banner + digest omit the hub poll and keep the untagged one; the hub list has it', async () => {
+  it('outsider banner + digest omit the hub poll and keep the untagged one; the hub list has it', async () => {
     const leader = await mkUser();
+    const outsider = await mkUser();
     const hub = await mkHub(leader.id);
     const hubPoll = await createPoll(leader.token, { hubId: hub.id });
     const plain = await createPoll((await mkUser()).token, {});
-    const banner = await bannerMatchIds(leader.token);
+    const banner = await bannerMatchIds(outsider.token);
     expect(banner).toContain(plain.id);
     expect(banner).not.toContain(hubPoll.id);
+    // Ruling 2026-12-23 (ROK-2465): its creator does get it site-wide.
+    expect(await bannerMatchIds(leader.token)).toContain(hubPoll.id);
     const digest = await digestMatchIds();
     expect(digest).toContain(plain.id);
     expect(digest).not.toContain(hubPoll.id);

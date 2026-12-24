@@ -88,6 +88,28 @@ describe('StandalonePollBanner (ROK-1609)', () => {
   });
 });
 
+describe('StandalonePollBanner — reschedule and hub polls (ROK-2465)', () => {
+  it('names a hub reschedule poll after its event, then the hub, slots and Vote', () => {
+    activePolls.mockReturnValue([
+      buildPoll({ linkedEvent: { id: 9, title: 'Friday dungeon run' }, hub: { id: 3, name: 'Night Shift' } }),
+    ]);
+    renderWithProviders(<StandalonePollBanner />);
+
+    const link = screen.getByRole('link', { name: /Reschedule: Friday dungeon run/ });
+    expect(link).toHaveAttribute('href', '/community-lineup/7/schedule/500');
+    expect(link).toHaveTextContent(/^Reschedule: Friday dungeon run\s*Night Shift\s*6 slots\s*Vote →$/);
+    expect(screen.getByTitle('Hub: Night Shift')).toHaveAttribute('data-tone', 'neutral');
+  });
+
+  it('a poll with neither keeps the game name and no chip', () => {
+    activePolls.mockReturnValue([buildPoll({ linkedEvent: null, hub: null })]);
+    renderWithProviders(<StandalonePollBanner />);
+
+    expect(screen.getByRole('link')).toHaveTextContent(/^Valheim\s*6 slots\s*Vote →$/);
+    expect(screen.queryByTitle(/^Hub:/)).toBeNull();
+  });
+});
+
 describe('StandalonePollBanner — cover thumb (ROK-1159)', () => {
   it('the 20px cover reserves its box, loads lazily and offers a 20px srcset', () => {
     activePolls.mockReturnValue([

@@ -11,8 +11,10 @@
  *
  *  1. A crew member opens the hub's Events tab → New poll → the modal is
  *     locked to the hub's game and "Tagged to Seed Crew" → Create; the poll is
- *     in the hub's Open polls and NOT in the events-page banner (operator
- *     ruling 2026-10-23: a hub poll shows only on its hub until P2b).
+ *     in the hub's Open polls and, for its creator, in the events-page banner
+ *     with the hub's name (operator ruling 2026-12-23, ROK-2465). A signed-in
+ *     user who is neither creator nor match member still does not get it
+ *     site-wide (ruling 2026-10-23).
  *  2. The poll page names its hub ("Hub: Seed Crew") and marks a member voter.
  *  3. A signed-in non-member of Seed Solo sees "Join hub" on a Solo poll,
  *     joins, the card goes away and the API reports them a member.
@@ -22,7 +24,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { test, expect } from './base';
-import { apiGet, apiPost, getAdminToken } from './api-helpers';
+import { apiGet, apiGetOrThrow, apiPost, getAdminToken, getInviteeToken } from './api-helpers';
 import { seedCommunityHubs, type HubSeedNames } from './hub-seed';
 import { signInOnboardedMember } from './browser-session';
 import { dismissGameTimeCheck } from './helpers';
@@ -135,7 +137,7 @@ async function openHubEvents(page: Page, hubId: number): Promise<void> {
 }
 
 test.describe('hub polls', () => {
-    test('Events tab → New poll (hub-locked) → listed in Open polls, kept off the events banner', async ({ page }, testInfo) => {
+    test('Events tab → New poll (hub-locked) → listed in Open polls and on its creator’s events banner only', async ({ page }, testInfo) => {
         const { seed, game } = await seedHubs(testInfo);
         const jwt = await signInOnboardedMember(page, actorId(seed, testInfo));
         await openHubEvents(page, seed.hubIds.crew);
@@ -162,20 +164,18 @@ test.describe('hub polls', () => {
         await expect(row, 'Open polls lists the new poll (exactly once)').toHaveCount(1, { timeout: 15_000 });
         await expect(row.getByRole('link', { name: game.name })).toHaveAttribute('href', pollHref(poll));
 
-        // Ruling 2026-10-23: the banner's API list leaves hub polls out — the
-        // poll is confirmed on the hub list above, so an absence here is real.
-        const banner = ((await apiGet(jwt, '/scheduling-polls/active')) ?? []) as Array<{ matchId: number }>;
-        expect(banner.map((p) => p.matchId), 'the site-wide polls list omits the hub poll').not.toContain(poll.matchId);
-        // Register the wait BEFORE navigating so the banner's own list request
-        // is caught; the DOM absence below is only meaningful once it settled.
-        const bannerLoaded = page.waitForResponse(
-            (r) => r.url().includes('/scheduling-polls/active') && r.request().method() === 'GET' && r.ok(),
-            { timeout: 20_000 },
-        );
+        // Ruling 2026-12-23 (ROK-2465): the creator gets it site-wide too; a
+        // signed-in user who is neither creator nor match member does not. The
+        // creator's list is checked first, so the outsider's absence is real.
+        const siteWide = async (token: string): Promise<number[]> =>
+            ((await apiGetOrThrow(token, '/scheduling-polls/active')) as Array<{ matchId: number }>).map((p) => p.matchId);
+        expect(await siteWide(jwt), "the creator's site-wide list has the hub poll").toContain(poll.matchId);
+        expect(await siteWide(await getInviteeToken()), "an outsider's site-wide list omits the hub poll").not.toContain(poll.matchId);
+
         await page.goto('/events');
-        await bannerLoaded;
-        await expect(page.getByRole('heading', { level: 1 }).first(), 'the events page rendered').toBeVisible({ timeout: 20_000 });
-        await expect(page.locator(`a[href="${pollHref(poll)}"]`), 'the events banner has no link to the hub poll').toHaveCount(0);
+        const pill = page.getByTestId('standalone-poll-banner').locator(`a[href="${pollHref(poll)}"]`);
+        await expect(pill, "the creator's events banner links the hub poll").toBeVisible({ timeout: 20_000 });
+        await expect(pill.getByTitle(`Hub: ${seed.hubNames.crew}`), 'the pill carries the hub name').toBeVisible();
     });
 
     test('poll page: "Hub: Seed Crew" links the hub and a member voter carries the Member mark', async ({ page }, testInfo) => {

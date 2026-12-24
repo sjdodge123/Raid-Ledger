@@ -37,6 +37,22 @@ describe('HubPollsSection (ROK-1893 P3)', () => {
         expect(within(second).getByText(/1 time ·/)).toBeInTheDocument();
     });
 
+    it('names a reschedule poll after its event; any other poll keeps the game row (ROK-2465)', async () => {
+        server.use(...hubPollsHandlers([
+            createMockActivePoll({ linkedEvent: { id: 9, title: 'Friday dungeon run' } }),
+            createMockActivePoll({ matchId: 52, lineupId: 50, linkedEvent: null }),
+        ]));
+        renderWithProviders(<HubPollsSection {...PROPS} canCreate={false} />);
+        const [linked, plain] = await screen.findAllByTestId('hub-poll-row');
+        if (!linked || !plain) throw new Error('rows missing');
+        expect(within(linked).getByRole('link', { name: 'Friday dungeon run' })).toHaveAttribute('href', '/community-lineup/40/schedule/41');
+        expect(within(linked).getByTitle('This poll reschedules an event')).toHaveTextContent('Reschedule');
+        expect(within(linked).getByText("Baldur's Gate 3 · 3 times · 6 invited")).toBeInTheDocument();
+        expect(within(plain).getByRole('link', { name: "Baldur's Gate 3" })).toBeInTheDocument();
+        expect(within(plain).getByText('3 times · 6 invited')).toBeInTheDocument();
+        expect(within(plain).queryByText('Reschedule')).toBeNull();
+    });
+
     it('shows an empty state when the hub has no open polls', async () => {
         server.use(...hubPollsHandlers([]));
         renderWithProviders(<HubPollsSection {...PROPS} canCreate={false} />);
