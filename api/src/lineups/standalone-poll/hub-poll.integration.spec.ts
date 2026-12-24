@@ -2,7 +2,8 @@
  * ROK-1893 P3 — hub-tagged scheduling polls against a real database:
  * create with `hubId` (member / non-member / wrong game / hidden hub), the
  * poll page `hub` + `isHubMember`, `GET /hubs/:id/polls` (the banner list omits
- * hub polls — ruling 2026-10-23),
+ * hub polls for anyone who is not their creator or a match member — rulings
+ * 2026-10-23 and 2026-12-23, `standalone-poll-active-hub-visibility`),
  * reschedule polls inheriting the event's hub, and an event created from a
  * hub poll's match inheriting the hub (D16). Fleet-only.
  */
@@ -198,7 +199,7 @@ describe('hub polls — reads', () => {
       false,
     );
     // Operator ruling 2026-10-23: a hub poll is NOT on the site-wide banner
-    // list; it is on its hub's list, carrying the hub.
+    // list for someone outside it; it is on its hub's list, carrying the hub.
     const active = await get('/scheduling-polls/active', outsider.token);
     expect(active.status).toBe(200);
     expect((active.body as ListItem[]).map((p) => p.matchId)).not.toContain(
