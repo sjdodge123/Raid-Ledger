@@ -14,9 +14,10 @@ import { Button } from '../../components/ui/button';
 import { SeriesNotSignedUpSlot } from '../../components/events/series-signup/SeriesSignupSlots';
 import type { useEventDetailHandlers } from './use-event-detail-handlers';
 import { buttonClass } from '../../components/ui/button-classes';
+import { SignupsPausedNote } from './ReschedulingBanner';
 
-function RosterSlotHeader({ event, canManageRoster, canJoinSlot, isMMOGame, isAuthenticated, isSignedUp, userSignup, handlers }: {
-    event: EventResponseDto; canManageRoster: boolean; canJoinSlot: boolean; isMMOGame: boolean;
+function RosterSlotHeader({ event, canManageRoster, canJoinSlot, isRescheduling, isMMOGame, isAuthenticated, isSignedUp, userSignup, handlers }: {
+    event: EventResponseDto; canManageRoster: boolean; canJoinSlot: boolean; isRescheduling: boolean; isMMOGame: boolean;
     isAuthenticated: boolean; isSignedUp: boolean; userSignup: { status: string } | undefined; handlers: ReturnType<typeof useEventDetailHandlers>;
 }) {
     return (
@@ -28,11 +29,12 @@ function RosterSlotHeader({ event, canManageRoster, canJoinSlot, isMMOGame, isAu
             </h2>
             <div className="flex items-center gap-2">
                 {canManageRoster && !isMMOGame && <AutoSubToggle event={event} handlers={handlers} />}
-                {!isAuthenticated && <Link to="/login" className={buttonClass({ size: 'sm' })}>Login to Join</Link>}
+                {!isAuthenticated && !isRescheduling && <Link to="/login" className={buttonClass({ size: 'sm' })}>Login to Join</Link>}
                 {canJoinSlot && <Button size="sm" className="whitespace-nowrap" onClick={handlers.handleSignup} disabled={handlers.signup.isPending}>{handlers.signup.isPending ? 'Joining...' : 'Join Event'}</Button>}
                 {canJoinSlot && <SeriesNotSignedUpSlot event={event} />}
                 {isSignedUp && <SignedUpActions event={event} userSignup={userSignup} handlers={handlers} />}
             </div>
+            {isRescheduling && <SignupsPausedNote />}
         </div>
     );
 }
@@ -52,21 +54,23 @@ function buildStickyExtra(isAuthenticated: boolean, event: EventResponseDto, ros
  * Roster slot section with RosterBuilder. `hubPrompt` (ROK-1893 P1) renders
  * directly under the header that carries the viewer's Join / signed-up state,
  * so the "Join <hub>?" prompt is on screen right after a signup.
+ * `isRescheduling` (ROK-2465) swaps every sign-up control — an organizer's
+ * self-assign included — for the "Sign-ups are paused" line.
  */
-export function RosterSlotSection({ event, eventId, roster, rosterAssignments, isAuthenticated, isSignedUp, userSignup, canManageRoster, canJoinSlot, isMMOGame, handlers, user, hubPrompt }: {
+export function RosterSlotSection({ event, eventId, roster, rosterAssignments, isAuthenticated, isSignedUp, userSignup, canManageRoster, canJoinSlot, isRescheduling, isMMOGame, handlers, user, hubPrompt }: {
     event: EventResponseDto; eventId: number; roster: ViewerEventRosterDto | undefined; rosterAssignments: ViewerRosterWithAssignments | undefined;
     isAuthenticated: boolean; isSignedUp: boolean; userSignup: { status: string } | undefined;
-    canManageRoster: boolean; canJoinSlot: boolean; isMMOGame: boolean; handlers: ReturnType<typeof useEventDetailHandlers>; user: { id: number } | null | undefined;
+    canManageRoster: boolean; canJoinSlot: boolean; isRescheduling: boolean; isMMOGame: boolean; handlers: ReturnType<typeof useEventDetailHandlers>; user: { id: number } | null | undefined;
     hubPrompt?: ReactNode;
 }): JSX.Element | null {
     if (!rosterAssignments) return null;
     return (
         <div className="event-detail-slots" id="event-roster-section">
-            <RosterSlotHeader event={event} canManageRoster={canManageRoster} canJoinSlot={canJoinSlot} isMMOGame={isMMOGame}
+            <RosterSlotHeader event={event} canManageRoster={canManageRoster} canJoinSlot={canJoinSlot} isRescheduling={isRescheduling} isMMOGame={isMMOGame}
                 isAuthenticated={isAuthenticated} isSignedUp={isSignedUp} userSignup={userSignup} handlers={handlers} />
             {hubPrompt}
             <RosterBuilder pool={rosterAssignments.pool as never} assignments={rosterAssignments.assignments as never} slots={rosterAssignments.slots as never}
-                onRosterChange={handlers.handleRosterChange as never} canEdit={canManageRoster} onSlotClick={handlers.handleSlotClick} canJoin={canJoinSlot}
+                onRosterChange={handlers.handleRosterChange as never} canEdit={canManageRoster} onSlotClick={isRescheduling ? undefined : handlers.handleSlotClick} canJoin={canJoinSlot}
                 currentUserId={user?.id}
                 onSelfRemove={isSignedUp && !canManageRoster ? handlers.handleSelfRemove : undefined}
                 onGenerateInviteLink={canManageRoster ? handlers.handleGenerateInviteLink : undefined}

@@ -26,15 +26,29 @@ export interface HubPollsSectionProps {
     canCreate: boolean;
 }
 
+/** ROK-2465: a reschedule poll is named after the event it moves; any other poll after its game. */
+function PollName({ poll }: { poll: ActiveStandalonePollDto }): JSX.Element {
+    const link = (
+        <Link to={`/community-lineup/${poll.lineupId}/schedule/${poll.matchId}`}
+            className="block truncate text-sm font-medium text-foreground hover:underline">{poll.linkedEvent?.title ?? poll.gameName}</Link>
+    );
+    if (!poll.linkedEvent) return link;
+    return (
+        <div className="flex min-w-0 items-center gap-2">
+            {link}
+            <StatusChip tone="warning" title="This poll reschedules an event" className="shrink-0">Reschedule</StatusChip>
+        </div>
+    );
+}
+
 function PollRow({ poll }: { poll: ActiveStandalonePollDto }): JSX.Element {
     const label = poll.visibility === 'private' ? 'Link only' : 'Public';
     const times = poll.slotCount === 1 ? '1 time' : `${poll.slotCount} times`;
     return (
         <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-testid="hub-poll-row">
             <div className="min-w-0">
-                <Link to={`/community-lineup/${poll.lineupId}/schedule/${poll.matchId}`}
-                    className="block truncate text-sm font-medium text-foreground hover:underline">{poll.gameName}</Link>
-                <p className="text-xs text-muted">{times} · {poll.memberCount} invited</p>
+                <PollName poll={poll} />
+                <p className="text-xs text-muted">{poll.linkedEvent && `${poll.gameName} · `}{times} · {poll.memberCount} invited</p>
             </div>
             <StatusChip tone="neutral" title={`Visibility: ${label}`}>{label}</StatusChip>
         </li>

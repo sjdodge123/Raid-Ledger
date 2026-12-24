@@ -31,7 +31,7 @@ function renderSection() {
     render(
         <MemoryRouter>
             <RosterSlotSection event={event} eventId={1} roster={roster} rosterAssignments={assignments}
-                isAuthenticated isSignedUp={false} userSignup={undefined} canManageRoster={false} canJoinSlot={false}
+                isAuthenticated isSignedUp={false} userSignup={undefined} canManageRoster={false} canJoinSlot={false} isRescheduling={false}
                 isMMOGame={false} handlers={{} as never} user={null} />
         </MemoryRouter>,
     );

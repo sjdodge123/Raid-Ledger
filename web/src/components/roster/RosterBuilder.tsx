@@ -18,7 +18,7 @@ interface RosterBuilderProps {
     slots?: { tank?: number; healer?: number; dps?: number; flex?: number; player?: number; bench?: number };
     onRosterChange: (pool: RosterAssignmentResponse[], assignments: RosterAssignmentResponse[], characterIdMap?: Map<number, string>) => void;
     canEdit: boolean;
-    onSlotClick?: (role: RosterRole, position: number) => void;
+    onSlotClick?: ((role: RosterRole, position: number) => void) | undefined;
     canJoin?: boolean;
     currentUserId?: number | undefined;
     onSelfRemove?: (() => void) | undefined;

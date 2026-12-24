@@ -42,6 +42,7 @@ import {
 } from './event-detail/EventDetailSubComponents';
 import { SchemaValidationError } from '../lib/api/fetch-api';
 import { RosterSlotSection } from './event-detail/EventDetailRosterSlot';
+import { ReschedulingBanner, SignupsPausedNote } from './event-detail/ReschedulingBanner';
 import { EventCalendarLine } from '../components/features/calendar-sync/EventCalendarLine';
 import { ActivityTimeline } from '../components/common/ActivityTimeline';
 import { HubJoinPromptsLazy } from '../components/hub/community/hub-join-prompt-lazy';
@@ -82,12 +83,14 @@ function useEventDetailDerived(event: EventResponseDto | undefined, roster: View
     const canManageRoster = isEventCreator || isOperatorOrAdmin(user);
 
     const isCancelled = !!event?.cancelledAt;
+    /** ROK-2465: the event's reschedule poll is open — the old time is off and sign-ups are paused. */
+    const isRescheduling = !isCancelled && !!event?.reschedulingPoll;
     const isEnded = event ? getEventStatus(event.startTime, event.endTime) === 'ended' : false;
     const isInPool = isSignedUp && rosterAssignments?.pool.some(p => p.userId === user?.id);
-    const canJoinSlot = isAuthenticated && (!isSignedUp || isInPool) && !isCancelled;
+    const canJoinSlot = isAuthenticated && (!isSignedUp || isInPool) && !isCancelled && !isRescheduling;
     const isMMOGame = isMMOSlotConfig(rosterAssignments?.slots);
 
-    return { gameRegistryEntry, shouldShowCharacterModal, userSignup, isSignedUp, canManageRoster, isCancelled, isEnded, rosterAssignments, canJoinSlot, isMMOGame };
+    return { gameRegistryEntry, shouldShowCharacterModal, userSignup, isSignedUp, canManageRoster, isCancelled, isRescheduling, isEnded, rosterAssignments, canJoinSlot, isMMOGame };
 }
 
 function useEventDetailPageState() {
@@ -216,13 +219,14 @@ function EventDetailBodySections({ page, voice, derived, handlers }: {
         <>
             <PostEventSections event={page.event} eventId={page.eventId} isCancelled={derived.isCancelled} isAdHoc={voice.isAdHoc} canManageRoster={derived.canManageRoster} />
             <EventReportLinkCard event={page.event} canManage={derived.canManageRoster} isCancelled={derived.isCancelled} />
-            <MobileQuickInfo event={page.event} roster={page.roster} isSignedUp={derived.isSignedUp} alphabetical={alphabetical} />
+            <MobileQuickInfo event={page.event} roster={page.roster} isSignedUp={derived.isSignedUp} isRescheduling={derived.isRescheduling} alphabetical={alphabetical} />
             <EventConflictsNotice conflicts={page.event.myConflicts} />
             <RosterSlotSection event={page.event} eventId={page.eventId} roster={page.roster} rosterAssignments={derived.rosterAssignments}
                 isAuthenticated={page.isAuthenticated} isSignedUp={derived.isSignedUp} userSignup={derived.userSignup}
-                canManageRoster={derived.canManageRoster} canJoinSlot={!!derived.canJoinSlot} isMMOGame={derived.isMMOGame} handlers={handlers} user={page.user} hubPrompt={hubPrompt} />
+                canManageRoster={derived.canManageRoster} canJoinSlot={!!derived.canJoinSlot} isRescheduling={derived.isRescheduling} isMMOGame={derived.isMMOGame} handlers={handlers} user={page.user} hubPrompt={hubPrompt} />
             <EventDetailFallbackSignup event={page.event} rosterAssignments={derived.rosterAssignments} isAuthenticated={page.isAuthenticated} isSignedUp={derived.isSignedUp}
-                isCancelled={derived.isCancelled} onSignup={handlers.handleSignup} isPending={handlers.signup.isPending} />
+                isCancelled={derived.isCancelled || derived.isRescheduling} onSignup={handlers.handleSignup} isPending={handlers.signup.isPending} />
+            {!derived.rosterAssignments && derived.isRescheduling && <SignupsPausedNote />}
             {!derived.rosterAssignments && hubPrompt}
             {page.isAuthenticated && <GameServerStatusChip gameId={page.event.game?.id} />}
             {page.isAuthenticated && <EventCalendarLine event={page.event} isSignedUp={derived.isSignedUp && !derived.isCancelled} />}
@@ -248,13 +252,14 @@ function EventDetailBody({ page, voice, bannerRef, isBannerCollapsed, derived, h
                 recurrenceGroupId={page.event.recurrenceGroupId} onInvite={() => modals.setShowInviteModal(true)} onReschedule={() => modals.setShowRescheduleModal(true)}
                 onCancel={() => modals.setShowCancelModal(true)} onDelete={handlers.requestDelete} onSeriesAction={modals.setSeriesAction} />
             <CancelledBanner event={page.event} isCancelled={derived.isCancelled} />
+            <ReschedulingBanner event={page.event} isRescheduling={derived.isRescheduling} />
             <div ref={bannerRef}>
                 <EventBanner title={page.event.title} game={page.event.game} startTime={page.event.startTime} endTime={page.event.endTime} creator={page.event.creator}
                     description={page.event.description} voiceChannelName={voice.voiceChannel?.name ?? null} voiceChannelUrl={voice.voiceChannel?.url ?? null}
                     voiceChannelOpensAt={voice.voiceChannel?.opensAt ?? null}
-                    recurrenceGroupId={page.event.recurrenceGroupId} hub={page.event.hub} />
+                    recurrenceGroupId={page.event.recurrenceGroupId} hub={page.event.hub} isRescheduling={derived.isRescheduling} />
             </div>
-            {isBannerCollapsed && <EventBanner title={page.event.title} game={page.event.game} startTime={page.event.startTime} endTime={page.event.endTime} creator={page.event.creator} isCollapsed />}
+            {isBannerCollapsed && <EventBanner title={page.event.title} game={page.event.game} startTime={page.event.startTime} endTime={page.event.endTime} creator={page.event.creator} isRescheduling={derived.isRescheduling} isCollapsed />}
             <EventDetailBodySections page={page} voice={voice} derived={derived} handlers={handlers} />
             <EventDetailModals event={page.event} eventId={page.eventId} derived={derived} handlers={handlers} roster={page.roster} {...modals} />
         </div>

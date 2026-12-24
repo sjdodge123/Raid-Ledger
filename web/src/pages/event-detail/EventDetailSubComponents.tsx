@@ -242,10 +242,11 @@ export function PostEventSections({ event, eventId, isCancelled, isAdHoc, canMan
 }
 
 /** Mobile quick info bar */
-export function MobileQuickInfo({ event, roster, isSignedUp, alphabetical: sortFn }: {
+export function MobileQuickInfo({ event, roster, isSignedUp, isRescheduling = false, alphabetical: sortFn }: {
     event: { startTime: string; game?: { id?: number } | null };
     roster: { count: number; signups: Array<{ id: number; user: AttendeeUser }> } | undefined;
     isSignedUp: boolean;
+    isRescheduling?: boolean;
     alphabetical: (a: { user: { username: string } }, b: { user: { username: string } }) => number;
 }): JSX.Element {
     const dateStr = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(event.startTime));
@@ -256,7 +257,7 @@ export function MobileQuickInfo({ event, roster, isSignedUp, alphabetical: sortF
         <div className="md:hidden event-detail-quick-info">
             <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                    <p className="text-xs text-muted">{dateStr}</p>
+                    <p className="text-xs text-muted">{isRescheduling ? <s>{dateStr}</s> : dateStr}</p>
                     <div className="flex items-center gap-2 mt-0.5 cursor-pointer group" onClick={scrollToRoster}>
                         <span className="text-sm font-semibold text-foreground group-hover:text-indigo-400 transition-colors">{roster?.count ?? 0} signed up</span>
                         {avatarSignups && <AttendeeAvatars signups={avatarSignups} gameId={event.game?.id ?? undefined} totalCount={roster!.count} maxVisible={5} size="md" />}

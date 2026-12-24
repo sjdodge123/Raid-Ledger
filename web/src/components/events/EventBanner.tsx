@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { EventHubRef } from '@raid-ledger/contract';
 import { UserLink } from '../common/UserLink';
@@ -7,6 +7,7 @@ import { formatDuration } from '../../utils/game-utils';
 import { useTimezoneStore } from '../../stores/timezone-store';
 import { useScrollDirection } from '../../hooks/use-scroll-direction';
 import { SeriesBadge } from './SeriesBadge';
+import { StatusChip } from '../ui/status-chip';
 import { HUB_PAGE_PREFIX } from '../routing/hub-paths';
 import { hubCopy } from '../hub/hub-copy';
 import { safeHttpUrl } from '../../lib/safe-http-url';
@@ -38,6 +39,8 @@ interface EventBannerProps {
     recurrenceGroupId?: string | null | undefined;
     /** ROK-1893: the visible hub the event belongs to (`null` when untagged or the hub is hidden, R28). */
     hub?: EventHubRef | null | undefined;
+    /** ROK-2465: a reschedule poll is open — strike the old time and mark it "Rescheduling". */
+    isRescheduling?: boolean;
 }
 
 function useFormattedTimes(startTime: string, endTime: string) {
@@ -64,16 +67,26 @@ function CreatorLink({ creator }: { creator: EventBannerProps['creator'] }) {
     );
 }
 
-function CollapsedBanner({ title, game, dateStr, timeStr, duration, creator, isHeaderHidden }: {
+/** The event time as rendered, struck through while a new one is being voted on (ROK-2465). */
+function EventTime({ isOff, children }: { isOff: boolean; children: ReactNode }) {
+    return isOff ? <s>{children}</s> : <>{children}</>;
+}
+
+function ReschedulingChip() {
+    return <StatusChip tone="warning" title="Status: rescheduling" className="shrink-0">Rescheduling</StatusChip>;
+}
+
+function CollapsedBanner({ title, game, dateStr, timeStr, duration, creator, isHeaderHidden, isRescheduling }: {
     title: string; game: EventBannerProps['game']; dateStr: string; timeStr: string; duration: string;
-    creator: EventBannerProps['creator']; isHeaderHidden: boolean;
+    creator: EventBannerProps['creator']; isHeaderHidden: boolean; isRescheduling: boolean;
 }) {
     return (
         <div className={`event-banner event-banner--collapsed${isHeaderHidden ? ' event-banner--collapsed--header-hidden' : ''}`} role="banner">
             {game && <span className="event-banner--collapsed__game" aria-label={game.name}>🎮</span>}
             <span className="event-banner--collapsed__title">{title}</span>
-            <span className="event-banner--collapsed__date">📅 {dateStr}</span>
-            <span className="event-banner--collapsed__time">⏱️ {timeStr} ({duration})</span>
+            <span className="event-banner--collapsed__date">📅 <EventTime isOff={isRescheduling}>{dateStr}</EventTime></span>
+            <span className="event-banner--collapsed__time">⏱️ <EventTime isOff={isRescheduling}>{timeStr}</EventTime> ({duration})</span>
+            {isRescheduling && <ReschedulingChip />}
             <span className="event-banner--collapsed__creator"><CreatorLink creator={creator} /></span>
         </div>
     );
@@ -137,10 +150,19 @@ function VoiceChannel({ name, url: rawUrl, opensAt }: { name: string; url?: stri
     );
 }
 
-function FullBanner({ title, game, hub, dateStr, timeStr, duration, creator, description, voiceChannelName, voiceChannelUrl, voiceChannelOpensAt, recurrenceGroupId }: {
+function BannerDate({ dateStr, timeStr, isRescheduling }: { dateStr: string; timeStr: string; isRescheduling: boolean }) {
+    return (
+        <>
+            <span className="event-banner__date"><span role="img" aria-hidden="true">📅</span> <EventTime isOff={isRescheduling}>{dateStr} @ {timeStr}</EventTime></span>
+            {isRescheduling && <ReschedulingChip />}
+        </>
+    );
+}
+
+function FullBanner({ title, game, hub, dateStr, timeStr, duration, creator, description, voiceChannelName, voiceChannelUrl, voiceChannelOpensAt, recurrenceGroupId, isRescheduling }: {
     title: string; game: EventBannerProps['game']; hub: EventHubRef | null | undefined; dateStr: string; timeStr: string; duration: string;
     creator: EventBannerProps['creator']; description?: string | null | undefined;
-    voiceChannelName?: string | null | undefined; voiceChannelUrl?: string | null | undefined; voiceChannelOpensAt?: string | null | undefined; recurrenceGroupId?: string | null | undefined;
+    voiceChannelName?: string | null | undefined; voiceChannelUrl?: string | null | undefined; voiceChannelOpensAt?: string | null | undefined; recurrenceGroupId?: string | null | undefined; isRescheduling: boolean;
 }) {
     return (
         <div className="event-banner">
@@ -149,7 +171,7 @@ function FullBanner({ title, game, hub, dateStr, timeStr, duration, creator, des
                 <BannerBadges game={game} hub={hub} />
                 <h1 className="event-banner__title">{title}</h1>
                 <div className="event-banner__meta">
-                    <span className="event-banner__date"><span role="img" aria-hidden="true">📅</span> {dateStr} @ {timeStr}</span>
+                    <BannerDate dateStr={dateStr} timeStr={timeStr} isRescheduling={isRescheduling} />
                     <span className="event-banner__separator">•</span>
                     <span className="event-banner__duration"><span role="img" aria-hidden="true">⏱️</span> {duration}</span>
                     {voiceChannelName && <VoiceChannel name={voiceChannelName} url={voiceChannelUrl} opensAt={voiceChannelOpensAt} />}
@@ -176,7 +198,7 @@ function FullBanner({ title, game, hub, dateStr, timeStr, duration, creator, des
  */
 export const EventBanner = memo(function EventBanner({
     title, game, startTime, endTime, creator, description,
-    voiceChannelName, voiceChannelUrl, voiceChannelOpensAt, isCollapsed = false, recurrenceGroupId, hub,
+    voiceChannelName, voiceChannelUrl, voiceChannelOpensAt, isCollapsed = false, recurrenceGroupId, hub, isRescheduling = false,
 }: EventBannerProps) {
     const { dateStr, timeStr, duration } = useFormattedTimes(startTime, endTime);
     const scrollDirection = useScrollDirection();
@@ -184,10 +206,11 @@ export const EventBanner = memo(function EventBanner({
 
     if (isCollapsed) {
         return <CollapsedBanner title={title} game={game} dateStr={dateStr} timeStr={timeStr}
-            duration={duration} creator={creator} isHeaderHidden={isHeaderHidden} />;
+            duration={duration} creator={creator} isHeaderHidden={isHeaderHidden} isRescheduling={isRescheduling} />;
     }
 
     return <FullBanner title={title} game={game} hub={hub} dateStr={dateStr} timeStr={timeStr}
         duration={duration} creator={creator} description={description}
-        voiceChannelName={voiceChannelName} voiceChannelUrl={voiceChannelUrl} voiceChannelOpensAt={voiceChannelOpensAt} recurrenceGroupId={recurrenceGroupId} />;
+        voiceChannelName={voiceChannelName} voiceChannelUrl={voiceChannelUrl} voiceChannelOpensAt={voiceChannelOpensAt} recurrenceGroupId={recurrenceGroupId}
+        isRescheduling={isRescheduling} />;
 });
