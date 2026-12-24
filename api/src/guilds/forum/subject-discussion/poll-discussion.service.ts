@@ -10,6 +10,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   SUBJECT_DISCUSSION_LATEST_MAX,
+  type EventDiscussionReplyCreated,
   type HubForumLock,
   type HubForumReply,
   type SubjectDiscussion,
@@ -83,12 +84,12 @@ export class PollDiscussionService {
     };
   }
 
-  /** `POST scheduling-polls/:matchId/discussion/replies`. */
+  /** `POST …/replies`; `rosterPing` rides back when the body had `@event`. */
   async createReply(
     actor: GuildActor,
     matchId: number,
     input: unknown,
-  ): Promise<HubForumReply> {
+  ): Promise<EventDiscussionReplyCreated> {
     await this.requireHubPoll(matchId);
     const live = await findLivePollThread(this.db, matchId);
     const record = live && (await findThread(this.db, live.guildId, live.id));

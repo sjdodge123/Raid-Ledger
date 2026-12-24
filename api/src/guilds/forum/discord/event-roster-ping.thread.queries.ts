@@ -1,15 +1,17 @@
 /**
  * ROK-2390 — the reads behind the Discord `@event` listener: which event or
  * scheduling poll a Discord post discusses (a hub thread's linked post, else a
- * registry post in the event-planning forum), the author's linked RL account, and the live post
- * a sent ping @mentions into.
+ * registry post in the event-planning forum), the author's linked RL account,
+ * and the live post a sent ping @mentions into.
  */
 import { and, eq, gte, inArray, isNull } from 'drizzle-orm';
 import * as schema from '../../../drizzle/schema';
 import { rosterPingSubject } from '../roster-ping/roster-ping.reply';
 import type { RosterPingSubject } from '../roster-ping/roster-ping.subject';
 import { findLivePollThread } from '../subject-discussion/poll-discussion.queries';
+import { findPlanningPoll } from './event-planning-posts.hub';
 import { findLivePlanningPost } from './event-planning-posts.queries';
+import { pollOnPlanningPath } from './event-planning-posts.subjects.rules';
 import * as forumLinks from './hub-forum-discord-links.queries';
 import type { PingThreadRef } from './hub-forum-discord-signup-pings.queries';
 import type { ForumDiscordDb } from './hub-forum-discord.queries';
@@ -138,7 +140,9 @@ async function liveHubPost(
 /**
  * The live Discord post of a poll, never created: its hub thread's post, else
  * its registry post (ROK-2419: also a hub poll whose hub has no bound forum).
- * Null when neither is live, unlocked and before its close.
+ * Null when neither is live, unlocked and before its close, or when the poll
+ * left the shared forum (private, hub hidden or since bound) and its post is
+ * only waiting for the sweep to close it.
  */
 export async function livePollRosterPost(
   db: ForumDiscordDb,
@@ -151,5 +155,6 @@ export async function livePollRosterPost(
   const post = await findLivePlanningPost(db, 'poll', matchId);
   if (!post || post.discordLockedAt !== null) return null;
   if (post.closesAt !== null && post.closesAt <= now) return null;
-  return post.discordThreadId;
+  const poll = await findPlanningPoll(db, matchId);
+  return poll && pollOnPlanningPath(poll) ? post.discordThreadId : null;
 }

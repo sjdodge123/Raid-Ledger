@@ -5,6 +5,8 @@
  * the author's linked RL account. Every other post resolves to null, so the
  * listener stays silent there.
  */
+import { randomBytes } from 'crypto';
+import { eq } from 'drizzle-orm';
 import { nonEmpty } from '../../../common/testing/narrow';
 import * as schema from '../../../drizzle/schema';
 import {
@@ -122,6 +124,32 @@ async function registryPost(values: Partial<PostValues>): Promise<string> {
       ...values,
     });
   return discordThreadId;
+}
+
+/** A real open poll (its hub decides whether the shared forum may hold it). */
+async function newPoll(guildId: number | null): Promise<number> {
+  const { adminUser, game } = ctx.testApp.seed;
+  const [lineup] = nonEmpty(
+    await db()
+      .insert(schema.communityLineups)
+      .values({
+        title: 'Poll target',
+        status: 'decided',
+        createdBy: adminUser.id,
+        publicSlug: randomBytes(8).toString('hex'),
+        guildId,
+      })
+      .returning(),
+    'lineup',
+  );
+  const [match] = nonEmpty(
+    await db()
+      .insert(schema.communityLineupMatches)
+      .values({ lineupId: lineup.id, gameId: game.id, status: 'scheduling' })
+      .returning(),
+    'match',
+  );
+  return match.id;
 }
 
 const resolve = (discordThreadId: string) =>
@@ -255,26 +283,33 @@ describe('livePollRosterPost', () => {
     await expect(target(matchId)).resolves.toBe(h.discordThreadId);
   });
 
-  it('a hub poll with no bound forum falls back to its registry post', async () => {
-    const matchId = nextSubject();
-    await hubLinked({ matchId }, {}, null);
-    const post = await registryPost({
-      subjectKind: 'poll',
-      subjectId: matchId,
-    });
-    await expect(target(matchId)).resolves.toBe(post);
+  it('a non-hub poll, or one whose hub has no bound forum → its registry post', async () => {
+    for (const guildId of [null, await newHub(ctx)]) {
+      const subjectId = await newPoll(guildId);
+      const post = await registryPost({ subjectKind: 'poll', subjectId });
+      await expect(target(subjectId)).resolves.toBe(post);
+    }
+  });
+
+  it('a hidden hub → null, even while its registry post is still open', async () => {
+    const guildId = await newHub(ctx);
+    const subjectId = await newPoll(guildId);
+    await registryPost({ subjectKind: 'poll', subjectId });
+    await db()
+      .update(schema.guilds)
+      .set({ hiddenAt: new Date() })
+      .where(eq(schema.guilds.id, guildId));
+    await expect(target(subjectId)).resolves.toBeNull();
   });
 
   it('a locked or past-close registry post, or none → null', async () => {
-    const locked = nextSubject();
-    const closed = nextSubject();
     const past = new Date(Date.now() - HOUR);
-    const poll = { subjectKind: 'poll' as const };
-    await registryPost({ ...poll, subjectId: locked, discordLockedAt: past });
-    await registryPost({ ...poll, subjectId: closed, closesAt: past });
-    await expect(target(locked)).resolves.toBeNull();
-    await expect(target(closed)).resolves.toBeNull();
-    await expect(target(nextSubject())).resolves.toBeNull();
+    for (const state of [{ discordLockedAt: past }, { closesAt: past }]) {
+      const subjectId = await newPoll(null);
+      await registryPost({ subjectKind: 'poll', subjectId, ...state });
+      await expect(target(subjectId)).resolves.toBeNull();
+    }
+    await expect(target(await newPoll(null))).resolves.toBeNull();
   });
 });
 

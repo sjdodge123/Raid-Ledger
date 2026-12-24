@@ -1,8 +1,9 @@
 /**
  * ROK-2390 §4.6 — `@event` in a Discord event or poll post. One listener
  * covers both Discord surfaces (a hub thread's post and a registry post in
- * the event-planning forum): it asks the core `EventRosterPingService`, quietly tells
- * the author about a cooldown / empty roster, and @mentions the roster into
+ * the event-planning forum): it asks the core `EventRosterPingService`,
+ * quietly tells the author about a cooldown / empty roster, and @mentions the
+ * roster into
  * the subject's post on every `ROSTER_PING_SENT` (web pings included). A Core
  * behaviour (`event.roster-ping`).
  */

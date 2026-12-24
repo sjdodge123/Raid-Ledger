@@ -10,7 +10,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import type { HubForumReply, SubjectDiscussion } from '@raid-ledger/contract';
+import type {
+  EventDiscussionReplyCreated,
+  SubjectDiscussion,
+} from '@raid-ledger/contract';
 import type { AuthenticatedRequest } from '../../../auth/types';
 import { PollDiscussionReplyThrottleGuard } from './poll-discussion-throttle.guard';
 import { PollDiscussionService } from './poll-discussion.service';
@@ -43,7 +46,7 @@ export class PollDiscussionController {
     @Request() req: AuthenticatedRequest,
     @MatchId() matchId: number,
     @Body() body: unknown,
-  ): Promise<HubForumReply> {
+  ): Promise<EventDiscussionReplyCreated> {
     return this.discussion.createReply(req.user, matchId, body);
   }
 }

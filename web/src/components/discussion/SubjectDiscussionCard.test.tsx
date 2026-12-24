@@ -37,6 +37,9 @@ const API = 'http://localhost:3000';
 const POLL_URL = `${API}/scheduling-polls/31/discussion`;
 const LINEUP_URL = `${API}/lineups/9/discussion`;
 const POLL: SubjectDiscussionCardProps['subject'] = { kind: 'poll', id: 31 };
+const toastMock = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+vi.mock('../../lib/toast', () => ({ toast: toastMock }));
+
 let calls = 0;
 
 function ready(overrides: Partial<SubjectDiscussionReady> = {}): SubjectDiscussionReady {
@@ -85,6 +88,7 @@ function failReplies(status: number): void {
 
 beforeEach(() => {
     calls = 0;
+    vi.clearAllMocks();
 });
 
 describe('SubjectDiscussionCard — hidden', () => {
@@ -140,6 +144,18 @@ describe('SubjectDiscussionCard — voter can reply (R7)', () => {
         expect(screen.getByTestId('poll-discussion-count')).toHaveTextContent('2 replies');
         expect(screen.getByTestId('forum-reply-input')).toHaveValue('');
         expect(screen.queryByTestId('poll-discussion-signup-note')).toBeNull();
+    });
+
+    it('an `@event` reply says how many players were pinged', async () => {
+        serve(ready());
+        server.use(
+            http.post(`${POLL_URL}/replies`, () =>
+                HttpResponse.json({ ...buildForumReply({ id: 23 }), rosterPing: { status: 'sent', pinged: 3 } }),
+            ),
+        );
+        renderCard();
+        await typeAndSubmit('@event please vote');
+        await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Pinged 3 players'));
     });
 
     it.each<[number, string]>([
