@@ -14,6 +14,7 @@ import {
 } from '../../posts/hub-posts.test-fixtures';
 import {
   findLinkedAuthor,
+  livePollRosterPost,
   liveRosterPost,
   resolveRosterThread,
 } from './event-roster-ping.thread.queries';
@@ -133,6 +134,17 @@ describe('resolveRosterThread — hub event threads (ROK-2390)', () => {
     await expect(resolve(id)).resolves.toEqual({ eventId });
   });
 
+  it('a live hub poll thread link → its poll; detached → null', async () => {
+    const matchId = nextSubject();
+    const live = await hubThread({ matchId });
+    const detached = await hubThread({
+      matchId: nextSubject(),
+      eventDetachedAt: new Date(),
+    });
+    await expect(resolve(live)).resolves.toEqual({ matchId });
+    await expect(resolve(detached)).resolves.toBeNull();
+  });
+
   it('a detached event thread → null', async () => {
     const id = await hubThread({
       eventId: nextSubject(),
@@ -212,15 +224,57 @@ describe('resolveRosterThread — non-hub registry posts (ROK-2390)', () => {
     await expect(resolve(id)).resolves.toBeNull();
   });
 
-  it('a poll or lineup registry post → null', async () => {
-    const poll = await registryPost({ subjectKind: 'poll' });
+  it('a live poll registry post → its poll; a locked one → null', async () => {
+    const matchId = nextSubject();
+    const values = { subjectKind: 'poll' as const, subjectId: matchId };
+    const live = await registryPost(values);
+    const locked = await registryPost({
+      subjectKind: 'poll',
+      discordLockedAt: new Date(),
+    });
+    await expect(resolve(live)).resolves.toEqual({ matchId });
+    await expect(resolve(locked)).resolves.toBeNull();
+  });
+
+  it('a lineup registry post → null', async () => {
     const lineup = await registryPost({ subjectKind: 'lineup' });
-    await expect(resolve(poll)).resolves.toBeNull();
     await expect(resolve(lineup)).resolves.toBeNull();
   });
 
   it('an unknown Discord thread → null', async () => {
     await expect(resolve(snowflake())).resolves.toBeNull();
+  });
+});
+
+describe('livePollRosterPost', () => {
+  const target = (matchId: number) => livePollRosterPost(db(), matchId);
+
+  it("a hub poll → its thread's Discord post", async () => {
+    const matchId = nextSubject();
+    const h = await hubLinked({ matchId });
+    await expect(target(matchId)).resolves.toBe(h.discordThreadId);
+  });
+
+  it('a hub poll with no bound forum falls back to its registry post', async () => {
+    const matchId = nextSubject();
+    await hubLinked({ matchId }, {}, null);
+    const post = await registryPost({
+      subjectKind: 'poll',
+      subjectId: matchId,
+    });
+    await expect(target(matchId)).resolves.toBe(post);
+  });
+
+  it('a locked or past-close registry post, or none → null', async () => {
+    const locked = nextSubject();
+    const closed = nextSubject();
+    const past = new Date(Date.now() - HOUR);
+    const poll = { subjectKind: 'poll' as const };
+    await registryPost({ ...poll, subjectId: locked, discordLockedAt: past });
+    await registryPost({ ...poll, subjectId: closed, closesAt: past });
+    await expect(target(locked)).resolves.toBeNull();
+    await expect(target(closed)).resolves.toBeNull();
+    await expect(target(nextSubject())).resolves.toBeNull();
   });
 });
 

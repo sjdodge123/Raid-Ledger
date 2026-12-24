@@ -1,9 +1,9 @@
 /**
- * ROK-2390 §4.6 — `@event` in a Discord event post. One listener covers
- * both Discord surfaces (a hub event thread's post and a non-hub event's
- * registry post): it asks the core `EventRosterPingService`, quietly tells
+ * ROK-2390 §4.6 — `@event` in a Discord event or poll post. One listener
+ * covers both Discord surfaces (a hub thread's post and a registry post in
+ * the event-planning forum): it asks the core `EventRosterPingService`, quietly tells
  * the author about a cooldown / empty roster, and @mentions the roster into
- * the event's post on every `ROSTER_PING_SENT` (web pings included). A Core
+ * the subject's post on every `ROSTER_PING_SENT` (web pings included). A Core
  * behaviour (`event.roster-ping`).
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -25,12 +25,17 @@ import {
 import type { RosterPingAuthor } from '../roster-ping/roster-ping.recipients';
 import { EventRosterPingService } from '../roster-ping/roster-ping.service';
 import {
+  subjectLabel,
+  type RosterPingSubject,
+} from '../roster-ping/roster-ping.subject';
+import {
   isRosterPingCandidate,
   quietReply,
   rosterReplyText,
 } from './event-roster-ping.discord';
 import {
   findLinkedAuthor,
+  livePollRosterPost,
   liveRosterPost,
   resolveRosterThread,
 } from './event-roster-ping.thread.queries';
@@ -87,25 +92,24 @@ export class EventRosterPingDiscordListener {
       content,
     };
     if (!isRosterPingCandidate(candidate, this.botUserId())) return;
-    const thread = await resolveRosterThread(this.db, m.channelId);
-    if (!thread) return;
+    const subject = await resolveRosterThread(this.db, m.channelId);
+    if (!subject) return;
     const author = await this.authorOf(m);
     const outcome = await this.pings.request({
-      eventId: thread.eventId,
+      ...subject,
       body: content,
       author,
     });
-    const text = rosterReplyText(outcome);
+    const text = rosterReplyText(outcome, subject);
     if (text !== null) await quietReply(m, text);
   }
 
-  /** A sent ping (any surface) → @mention the roster into the event's post. */
+  /** A sent ping (any surface) → @mention the roster into the subject's post. */
   @OnEvent(ROSTER_PING_SENT, { async: true })
   async onSent(sent: RosterPingSent): Promise<void> {
     try {
       if (!this.outbound.isOnline()) return;
-      const ref = await resolvePingThread(this.db, sent.eventId);
-      const threadId = ref ? await liveRosterPost(this.db, ref) : null;
+      const threadId = await this.livePostOf(sent);
       if (threadId === null) return;
       const prefix = pingPrefix(sent.authorName);
       for (const msg of mentionMessages(sent.discordIds, prefix)) {
@@ -113,8 +117,17 @@ export class EventRosterPingDiscordListener {
       }
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Roster ping event ${sent.eventId}: ${why}`);
+      this.logger.error(`Roster ping ${subjectLabel(sent)}: ${why}`);
     }
+  }
+
+  /** The Discord post a sent ping lands in; null when there is no live one. */
+  private async livePostOf(subject: RosterPingSubject): Promise<string | null> {
+    if ('matchId' in subject) {
+      return livePollRosterPost(this.db, subject.matchId);
+    }
+    const ref = await resolvePingThread(this.db, subject.eventId);
+    return ref ? liveRosterPost(this.db, ref) : null;
   }
 
   /**

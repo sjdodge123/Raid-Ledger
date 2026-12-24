@@ -30,7 +30,11 @@ export interface RosterPingTargets {
 
 const ROSTER_STATUSES: ReadonlySet<string> = new Set(WRITABLE_SIGNUP_STATUSES);
 
-function isAuthor(row: RosterPingRow, author: RosterPingAuthor): boolean {
+/** True when a roster row is the author (by account or Discord id). */
+export function isAuthor(
+  row: RosterPingRow,
+  author: RosterPingAuthor,
+): boolean {
   if (author.userId !== null && row.userId === author.userId) return true;
   return author.discordId !== null && row.discordId === author.discordId;
 }

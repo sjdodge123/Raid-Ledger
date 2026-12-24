@@ -1,7 +1,7 @@
 import type { HubForumReply } from '@raid-ledger/contract';
 import {
   pingAfterReply,
-  rosterPingEventId,
+  rosterPingSubject,
   withRosterPing,
 } from './roster-ping.reply';
 
@@ -11,7 +11,8 @@ const reply = {
   body: 'go @event',
   author: { userId: 9, displayName: 'Ana', avatarUrl: null },
 } as unknown as HubForumReply;
-const attached = { eventId: 5, eventDetachedAt: null };
+const attached = { eventId: 5, matchId: null, eventDetachedAt: null };
+const pollThread = { eventId: null, matchId: 8, eventDetachedAt: null };
 
 function setup() {
   const pings = { request: jest.fn().mockResolvedValue(null) };
@@ -19,13 +20,14 @@ function setup() {
   return { pings, logger };
 }
 
-describe('ROK-2390 rosterPingEventId', () => {
-  it('an attached event thread → its event; plain or detached → null', () => {
-    expect(rosterPingEventId(attached)).toBe(5);
-    expect(rosterPingEventId({ eventId: null, eventDetachedAt: null })).toBe(
-      null,
-    );
-    expect(rosterPingEventId({ eventId: 5, eventDetachedAt: NOW })).toBe(null);
+describe('ROK-2390 rosterPingSubject', () => {
+  it('an attached event or poll thread → its subject; plain or detached → null', () => {
+    expect(rosterPingSubject(attached)).toEqual({ eventId: 5 });
+    expect(rosterPingSubject(pollThread)).toEqual({ matchId: 8 });
+    expect(rosterPingSubject({ ...attached, eventId: null })).toBeNull();
+    const eventDetachedAt = NOW;
+    expect(rosterPingSubject({ ...attached, eventDetachedAt })).toBeNull();
+    expect(rosterPingSubject({ ...pollThread, eventDetachedAt })).toBeNull();
   });
 });
 
@@ -47,9 +49,19 @@ describe('ROK-2390 pingAfterReply', () => {
     );
   });
 
+  it('a poll thread reply asks for a ping of its poll', async () => {
+    const { pings, logger } = setup();
+    const posted = { thread: pollThread, actorId: 9, reply, now: NOW };
+    await pingAfterReply(pings, logger, posted);
+    expect(pings.request).toHaveBeenCalledWith(
+      expect.objectContaining({ matchId: 8, body: 'go @event' }),
+      NOW,
+    );
+  });
+
   it('a detached thread never asks for a ping', async () => {
     const { pings, logger } = setup();
-    const thread = { eventId: 5, eventDetachedAt: NOW };
+    const thread = { ...attached, eventDetachedAt: NOW };
     const posted = { thread, actorId: 9, reply, now: NOW };
     expect(await pingAfterReply(pings, logger, posted)).toBeNull();
     expect(pings.request).not.toHaveBeenCalled();

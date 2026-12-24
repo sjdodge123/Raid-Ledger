@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { DrizzleAsyncProvider } from '../../../drizzle/drizzle.module';
 import { NotificationService } from '../../../notifications/notification.service';
 import { REDIS_CLIENT } from '../../../redis/redis.module';
+import * as pollQueries from './roster-ping.poll.queries';
 import * as queries from './roster-ping.queries';
 import { ROSTER_PING_SENT } from './roster-ping.events';
 import type { RosterPingAuthor, RosterPingRow } from './roster-ping.recipients';
@@ -12,7 +13,9 @@ import {
 } from './roster-ping.service';
 
 jest.mock('./roster-ping.queries');
+jest.mock('./roster-ping.poll.queries');
 const q = jest.mocked(queries);
+const pq = jest.mocked(pollQueries);
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
 const END = new Date('2026-12-01T15:00:00.000Z');
@@ -209,5 +212,70 @@ describe('ROK-2393 — one cooldown for the role and text forms', () => {
     expect(set).toHaveBeenCalledTimes(2);
     expect(set.mock.calls[1]?.[0]).toBe(set.mock.calls[0]?.[0]);
     expect(createManyIsolated).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EventRosterPingService.request — a scheduling poll', () => {
+  const pollReq = (author: RosterPingAuthor = ALICE): RosterPingRequest => ({
+    matchId: 8,
+    body: '@event can anyone do Tuesday?',
+    author,
+  });
+
+  beforeEach(() => {
+    pq.findRosterPingPoll.mockResolvedValue({
+      title: 'Reschedule: Deadmines',
+      lineupId: 3,
+      linkedEventId: 7,
+    });
+    pq.listPollPingRecipients.mockResolvedValue(ROSTER);
+  });
+
+  it('pings the poll audience: bells link the poll page, the mention carries the poll', async () => {
+    const { svc, redis, createManyIsolated, emit } = await build();
+    await expect(svc.request(pollReq(), NOW)).resolves.toEqual({
+      status: 'sent',
+      pinged: 3,
+    });
+    expect(pq.listPollPingRecipients).toHaveBeenCalledWith({}, 8, 7);
+    expect(redis.set.mock.calls[0]?.[0]).toBe(
+      'event-roster-ping:cooldown:poll:8',
+    );
+    const bell = {
+      type: 'event_roster_ping',
+      title: 'Alice pinged the roster',
+      message: 'Reschedule: Deadmines: "can anyone do Tuesday?"',
+      payload: {
+        link: '/community-lineup/3/schedule/8',
+        rosterPingMatchId: 8,
+      },
+      expiresAt: new Date('2026-12-08T12:00:00.000Z'),
+      skipDiscord: true,
+    };
+    expect(createManyIsolated).toHaveBeenCalledWith([
+      { userId: 2, ...bell },
+      { userId: 3, ...bell },
+    ]);
+    expect(emit).toHaveBeenCalledWith(ROSTER_PING_SENT, {
+      matchId: 8,
+      authorName: 'Alice',
+      discordIds: ['222', '444'],
+    });
+  });
+
+  it('an author outside the poll audience pings nobody', async () => {
+    const stranger = { userId: 99, discordId: '999', name: 'Zed' };
+    const { svc, redis, emit } = await build();
+    await expect(svc.request(pollReq(stranger), NOW)).resolves.toEqual({
+      status: 'not_signed_up',
+    });
+    expect(redis.set).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('a closed or missing poll → null', async () => {
+    pq.findRosterPingPoll.mockResolvedValue(null);
+    const { svc } = await build();
+    await expect(svc.request(pollReq(), NOW)).resolves.toBeNull();
   });
 });
