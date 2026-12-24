@@ -46,7 +46,7 @@ function PollRow({ poll }: { poll: ActiveStandalonePollDto }): JSX.Element {
     const times = poll.slotCount === 1 ? '1 time' : `${poll.slotCount} times`;
     return (
         <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-testid="hub-poll-row">
-            <div className="min-w-0">
+            <div className={poll.linkedEvent ? 'min-w-0 flex-1' : 'min-w-0'}>
                 <PollName poll={poll} />
                 <p className="text-xs text-muted">{poll.linkedEvent && `${poll.gameName} · `}{times} · {poll.memberCount} invited</p>
             </div>

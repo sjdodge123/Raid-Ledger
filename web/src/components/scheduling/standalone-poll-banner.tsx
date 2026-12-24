@@ -16,13 +16,16 @@ function PollLink({ poll }: { poll: ActiveStandalonePollDto }): JSX.Element {
       to={`/community-lineup/${poll.lineupId}/schedule/${poll.matchId}`}
       className="inline-flex max-w-full flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg bg-surface hover:bg-overlay transition-colors text-sm"
     >
-      {poll.gameCoverUrl && (
-        <img src={poll.gameCoverUrl} alt={poll.gameName} className="w-5 h-5 rounded object-cover"
-          width={20} height={20} loading="lazy" decoding="async"
-          {...coverSrcSetProps(poll.gameCoverUrl, '20px')} />
-      )}
-      <span className="min-w-0 truncate text-foreground font-medium">
-        {poll.linkedEvent ? `Reschedule: ${poll.linkedEvent.title}` : poll.gameName}
+      {/* Cover and name wrap as one, so a long name never leaves the cover alone on a line. */}
+      <span className="inline-flex min-w-0 max-w-full items-center gap-2">
+        {poll.gameCoverUrl && (
+          <img src={poll.gameCoverUrl} alt={poll.gameName} className="w-5 h-5 shrink-0 rounded object-cover"
+            width={20} height={20} loading="lazy" decoding="async"
+            {...coverSrcSetProps(poll.gameCoverUrl, '20px')} />
+        )}
+        <span className="min-w-0 truncate text-foreground font-medium">
+          {poll.linkedEvent ? `Reschedule: ${poll.linkedEvent.title}` : poll.gameName}
+        </span>
       </span>
       {poll.hub && (
         <StatusChip tone="neutral" title={`Hub: ${poll.hub.name}`} className="min-w-0 max-w-full">
