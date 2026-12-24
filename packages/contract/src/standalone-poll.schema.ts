@@ -162,6 +162,11 @@ export const ActiveStandalonePollSchema = z.object({
     visibility: StandalonePollVisibilitySchema.optional(),
     /** ROK-1893 P3: the hub the poll is tagged to (drives the hub chip); null/absent = none or hidden. */
     hub: z.object({ id: z.number().int(), name: z.string() }).nullable().optional(),
+    /**
+     * ROK-2465: the event this poll reschedules (drives the "Reschedule"
+     * row label); null/absent = the poll reschedules nothing.
+     */
+    linkedEvent: z.object({ id: z.number().int(), title: z.string() }).nullable().optional(),
 });
 
 export type ActiveStandalonePollDto = z.infer<typeof ActiveStandalonePollSchema>;
