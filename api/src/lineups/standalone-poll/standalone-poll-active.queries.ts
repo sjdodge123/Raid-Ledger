@@ -73,6 +73,15 @@ function callerCanSeeSql(caller: { id: number; isAdmin: boolean }): SQL {
   )`;
 }
 
+/** ROK-2465: `ev` = the one live event poll `m` reschedules, if any. */
+function linkedEventJoinSql(): SQL {
+  return sql`LEFT JOIN LATERAL (
+      SELECT e.id, e.title FROM events e
+      WHERE e.rescheduling_poll_id = m.id AND e.cancelled_at IS NULL
+      ORDER BY e.id LIMIT 1
+    ) ev ON TRUE`;
+}
+
 function toActivePoll(row: ActivePollRow): ActiveStandalonePoll {
   const { hubId, hubName, linkedEventId, linkedEventTitle, ...rest } = row;
   const hub =
@@ -117,11 +126,7 @@ export async function findActiveStandalonePolls(
       AND hg.hidden_at IS NULL
     LEFT JOIN (SELECT match_id, COUNT(*)::int AS cnt FROM community_lineup_match_members GROUP BY match_id) mem ON mem.match_id = m.id
     LEFT JOIN (SELECT match_id, COUNT(*)::int AS cnt FROM community_lineup_schedule_slots GROUP BY match_id) sl ON sl.match_id = m.id
-    LEFT JOIN LATERAL (
-      SELECT e.id, e.title FROM events e
-      WHERE e.rescheduling_poll_id = m.id AND e.cancelled_at IS NULL
-      ORDER BY e.id LIMIT 1
-    ) ev ON TRUE
+    ${linkedEventJoinSql()}
     WHERE ${votableStandalonePollSql()}
       ${hubFilterSql(opts.hubId, caller.id)}
       AND ${callerCanSeeSql(caller)}

@@ -99,10 +99,9 @@ export class EventsService {
   /** Lists events with filtering and pagination. */
   async findAll(
     query: EventListQueryDto,
-    authenticatedUserId?: number,
+    userId?: number,
   ): Promise<EventListResponseDto> {
-    const id = authenticatedUserId;
-    return queryEventList(this.db, query, id, mapEventToResponse);
+    return queryEventList(this.db, query, userId, mapEventToResponse);
   }
 
   /** Throws NotFoundException if the event does not exist. */
