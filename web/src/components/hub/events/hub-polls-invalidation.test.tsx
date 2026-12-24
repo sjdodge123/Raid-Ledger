@@ -10,7 +10,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { createTestQueryClient } from '../../../test/render-helpers';
 import { useHubPolls } from './hub-polls-api';
-import { useCancelSchedulePoll, useCreateEventFromSlot } from '../../../hooks/use-scheduling';
+import { useCancelSchedulePoll, useCreateEventFromSlot, useSuggestSlot, useToggleScheduleVote } from '../../../hooks/use-scheduling';
 import { useCancelEvent, useCancelSeries, useDeleteEvent, useDeleteSeries } from '../../../hooks/use-events';
 import { useAbortLineup, useTransitionLineupStatus } from '../../../hooks/use-lineups';
 
@@ -123,5 +123,14 @@ describe('site-wide poll list and event page after a reschedule poll ends (ROK-2
         ['archiving', () => staleAfter(() => useTransitionLineupStatus(), (m) => m.mutateAsync({ lineupId: 1, body: { status: 'archived' } }))],
     ])("%s the poll's lineup refreshes the event page and the site-wide list", async (_label, run) => {
         expect(await run()).toEqual({ eventDetail: true, siteWidePolls: true });
+    });
+
+    // A first vote or suggestion enrols the viewer as a match member, which is
+    // what lists a hub poll on their Events banner (Codex P2).
+    it.each([
+        ['voting', () => staleAfter(() => useToggleScheduleVote(), (m) => m.mutateAsync({ lineupId: 1, matchId: 9, slotId: 3 }))],
+        ['suggesting a time', () => staleAfter(() => useSuggestSlot(), (m) => m.mutateAsync({ lineupId: 1, matchId: 9, proposedTime: '2027-01-05T20:00:00.000Z' }))],
+    ])('%s on a poll refreshes the site-wide list', async (_label, run) => {
+        expect((await run()).siteWidePolls, 'site-wide poll list is refetched, so a newly joined hub poll shows').toBe(true);
     });
 });

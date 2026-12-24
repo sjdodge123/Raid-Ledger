@@ -190,6 +190,9 @@ export function invalidatePollViews(
   });
   // ROK-2272 S9: a vote / suggestion grants (or a retract revokes) reply on the Discussion card.
   invalidateSubjectDiscussion(qc, { kind: 'poll', id: matchId });
+  // ROK-2465: a first vote or suggestion enrols the viewer in the poll, which
+  // puts a hub poll on their Events banner — refresh the open-poll lists.
+  invalidateOpenPolls(qc);
 }
 
 /** Hook for fetching full scheduling poll page data. */
