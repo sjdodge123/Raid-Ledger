@@ -1,14 +1,15 @@
-// env-admin-seed — rl_validate_ci's remote string stays byte-identical; the
+// env-admin-seed — rl_validate_ci's remote string is pinned verbatim; the
 // requireFixed variant (rl_env_signin_link) never rotates to a random password.
 import { describe, it, expect, vi } from 'vitest';
 import { buildSeedRemote, seedFixedEnvAdminPassword } from '../env-admin-seed.js';
 
-// Verbatim remote from before the requireFixed split (slug rok-1).
-const LEGACY_REMOTE = "PW=\"$(grep -E '^RL_ADMIN_PASSWORD=' /srv/rl-infra/.env 2>/dev/null | head -1 | cut -d= -f2-)\"; [ -z \"$PW\" ] && PW=\"rl-ci-$(openssl rand -hex 8)\"; DOCKER_HOST=unix:///srv/rl-infra/run/docker-proxy/docker.sock docker exec -e ADMIN_PASSWORD=\"$PW\" -e RESET_PASSWORD=true rl-env-rok-1-allinone node /app/dist/scripts/bootstrap-admin.js >/dev/null 2>&1 && printf 'RL_SEEDED_PW=%s' \"$PW\"";
+// The default remote, pinned verbatim (slug rok-1). ROK-2339 changed only the
+// password handoff: `export` + `docker exec -e ADMIN_PASSWORD` (no value).
+const DEFAULT_REMOTE = "PW=\"$(grep -E '^RL_ADMIN_PASSWORD=' /srv/rl-infra/.env 2>/dev/null | head -1 | cut -d= -f2-)\"; [ -z \"$PW\" ] && PW=\"rl-ci-$(openssl rand -hex 8)\"; export ADMIN_PASSWORD=\"$PW\"; DOCKER_HOST=unix:///srv/rl-infra/run/docker-proxy/docker.sock docker exec -e ADMIN_PASSWORD -e RESET_PASSWORD=true rl-env-rok-1-allinone node /app/dist/scripts/bootstrap-admin.js >/dev/null 2>&1 && printf 'RL_SEEDED_PW=%s' \"$PW\"";
 
 describe('buildSeedRemote', () => {
-  it('default (rl_validate_ci) form is byte-identical to the pre-split string', () => {
-    expect(buildSeedRemote('rok-1')).toBe(LEGACY_REMOTE);
+  it('default (rl_validate_ci) form is pinned verbatim', () => {
+    expect(buildSeedRemote('rok-1')).toBe(DEFAULT_REMOTE);
   });
 
   it('requireFixed form has no random fallback and exits when RL_ADMIN_PASSWORD is empty', () => {

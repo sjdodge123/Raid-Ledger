@@ -25,8 +25,11 @@ export function buildSeedRemote(slug: string, requireFixed = false): string {
   return (
     `PW="$(grep -E '^RL_ADMIN_PASSWORD=' /srv/rl-infra/.env 2>/dev/null | head -1 | cut -d= -f2-)"; ` +
     fallback +
+    // ROK-2339: `export` is a builtin and `-e NAME` (no value) makes the docker
+    // CLI copy it from its env, so the password is never on the docker argv.
+    `export ADMIN_PASSWORD="$PW"; ` +
     `DOCKER_HOST=${VM_DOCKER_HOST} docker exec ` +
-    `-e ADMIN_PASSWORD="$PW" -e RESET_PASSWORD=true ${container} ` +
+    `-e ADMIN_PASSWORD -e RESET_PASSWORD=true ${container} ` +
     `node /app/dist/scripts/bootstrap-admin.js >/dev/null 2>&1 && ` +
     `printf 'RL_SEEDED_PW=%s' "$PW"`
   );
