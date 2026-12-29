@@ -262,78 +262,52 @@ describe('rl_db_query — dogfood #4 unknown-key rejection', () => {
   });
 });
 
-describe('rl_db_query — SSH invocation shape (JSON-mode, round-3 corrected)', () => {
-  it('builds the JSON-aggregation remote command (no PGOPTIONS, no CSV, no sentinel)', async () => {
+describe('rl_db_query — SSH invocation shape (ROK-2343 base64 + server-side cursor)', () => {
+  function remoteOf(callIndex = 0): string {
+    return String(must(mockExecFile.mock.calls[callIndex], 'the execFile call')[1].at(-1));
+  }
+  function decodedPayload(remote: string): string {
+    // The script sits inside a shell-quoted arg, so `'` arrives as `'\\''`.
+    const m = remote.match(/decode\(['\\]*([A-Za-z0-9+/=]+)['\\]*, ['\\]*base64/);
+    return Buffer.from(must(m?.[1], 'the base64 payload'), 'base64').toString('utf8');
+  }
+
+  it('builds the read-only cursor script (no PGOPTIONS, no CSV, no sentinel)', async () => {
     execFileOk('[{"count":42}]\n');
-    await execute({
-      slug: 'myslug',
-      sql: 'SELECT count(*) FROM users',
-      read_only: true,
-    });
+    await execute({ slug: 'myslug', sql: 'SELECT count(*) FROM users', read_only: true });
     const call = must(mockExecFile.mock.calls[0], 'the first execFile call');
     expect(call[0]).toBe('ssh');
-    const remote = String(call[1].at(-1));
-    // Round-2 #1 — PGOPTIONS proven dead. SET LOCAL inside the txn is the
-    // actual timeout chokepoint.
+    const remote = remoteOf();
     expect(remote).not.toContain('PGOPTIONS');
-    expect(remote).toMatch(/SET LOCAL statement_timeout\s*=\s*'\\''5s'\\''/);
-    // Round-3 #3 — CSV mode dropped; switched to JSON-aggregation. No
-    // --csv, no -P null=..., no --set=FETCH_COUNT.
     expect(remote).not.toContain('--csv');
-    expect(remote).not.toContain('--set=FETCH_COUNT');
     expect(remote).not.toContain('null=');
-    // psql flags — -A -t for raw-cell output, -q for quiet, ON_ERROR_STOP.
     expect(remote).toContain('-A -t -q -v ON_ERROR_STOP=1');
-    // env-psql orchestrator binary path.
     expect(remote).toContain('/srv/rl-infra/orchestrator/bin/env-psql');
-    // Slug shellQuoted.
     expect(remote).toContain("'myslug'");
-    // BEGIN/SET TRANSACTION READ ONLY/ROLLBACK wrapper.
-    expect(remote).toContain('BEGIN;');
-    expect(remote).toContain('SET TRANSACTION READ ONLY;');
+    expect(remote).toContain('BEGIN TRANSACTION READ ONLY;');
+    expect(remote).toMatch(/SET LOCAL statement_timeout\s*=\s*'\\''5s'\\''/);
+    expect(remote).toContain('OPEN rl_cur NO SCROLL FOR EXECUTE');
+    expect(remote).toContain('row_to_json(rl_row)');
+    expect(remote).toContain('cardinality(rl_out) >= 1001');
     expect(remote).toContain('ROLLBACK;');
-    // JSON-aggregation wrap with COALESCE for the empty-result case.
-    // Round-4 #1 — outer alias renamed from `t` to `__rl_q_row__` to avoid
-    // collision with user columns aliased as `t`.
-    expect(remote).toContain('json_agg(row_to_json(__rl_q_row__))');
-    expect(remote).not.toContain('json_agg(row_to_json(t))');
-    expect(remote).toContain("COALESCE");
-    expect(remote).toContain("'[]'");
-    // Inner subquery wrap with LIMIT 1001 (1000 + 1 truncation sentinel).
-    expect(remote).toContain('SELECT * FROM (SELECT count(*) FROM users) AS rl_inner LIMIT 1001');
-    expect(remote).toContain('AS __rl_q_row__;');
+    // The caller's SQL is never in the command as text — only as base64.
+    expect(remote).not.toContain('SELECT count(*) FROM users');
+    expect(decodedPayload(remote)).toBe('SELECT count(*) FROM users');
   });
 
-  it('strips a trailing semicolon from user SQL before wrapping', async () => {
+  it('strips trailing semicolons from user SQL before encoding', async () => {
     execFileOk('[{"id":1}]\n');
-    await execute({
-      slug: 'myslug',
-      sql: 'SELECT id FROM users;',
-      read_only: true,
-    });
-    const remote = String(must(mockExecFile.mock.calls[0], 'the first execFile call')[1].at(-1));
-    // Should wrap `SELECT id FROM users` (no trailing semicolon) so the
-    // subquery is syntactically valid.
-    expect(remote).toContain('(SELECT id FROM users) AS rl_inner');
+    await execute({ slug: 'myslug', sql: 'SELECT id FROM users; ;', read_only: true });
+    expect(decodedPayload(remoteOf())).toBe('SELECT id FROM users');
   });
 
-  it('shellQuotes the wrapped SQL — single quotes in user data round-trip (architect case 4)', async () => {
-    // SQL with a doubled-up single quote (legitimate Postgres string literal
-    // for "O'Brien"). The shellQuote at the SSH boundary wraps the whole
-    // psql -c argument in single quotes and escapes embedded ones via
-    // `'\''`. Postgres sees the original `'O''Brien'` byte-for-byte.
+  it('single quotes in user data round-trip byte-for-byte (architect case 4)', async () => {
     execFileOk('[{"id":7,"name":"O\'Brien"}]\n');
-    const result = await execute({
-      slug: 'myslug',
-      sql: "SELECT id, name FROM users WHERE name = 'O''Brien'",
-      read_only: true,
-    });
+    const sql = "SELECT id, name FROM users WHERE name = 'O''Brien'";
+    const result = await execute({ slug: 'myslug', sql, read_only: true });
     expect(result.ok).toBe(true);
     expect(result.rows).toEqual([{ id: 7, name: "O'Brien" }]);
-    // Inspect the shell-quoted argv: every literal single quote in the
-    // user SQL becomes '\'' inside the outer single-quoted argument.
-    const remote = String(must(mockExecFile.mock.calls[0], 'the first execFile call')[1].at(-1));
-    expect(remote).toContain("'\\''O'\\''");
+    expect(decodedPayload(remoteOf())).toBe(sql);
   });
 });
 
@@ -476,12 +450,14 @@ describe('rl_db_query — error classification (architect §D layers + spec §6)
     expect(result.error).toBe('read_only_violation');
   });
 
-  it('returns syntax_error when subquery wrap rejects multi-statement (architect case 2)', async () => {
-    // `SELECT 1; CREATE TABLE pwn(y int)` becomes
-    //   SELECT * FROM (SELECT 1; CREATE TABLE pwn(y int)) AS rl_user_query LIMIT 1001
-    // Postgres parses the inner subquery and chokes on the semicolon —
-    // surfaces "ERROR: syntax error at or near ';'".
-    execFileFail(3, "ERROR:  syntax error at or near \";\"\n");
+  it('returns syntax_error when the server-side cursor refuses multi-statement (architect case 2)', async () => {
+    // ROK-2343 — Postgres 16, verified against a real server: the cursor
+    // refuses `SELECT 1; CREATE TABLE pwn(y int)` with this exact text.
+    execFileFail(
+      3,
+      'ERROR:  cannot open multi-query plan as cursor\n' +
+        'CONTEXT:  PL/pgSQL function inline_code_block line 7 at OPEN\n',
+    );
     const result = await execute({
       slug: 'myslug',
       sql: 'SELECT 1; CREATE TABLE pwn(y int)',
@@ -676,12 +652,10 @@ describe('rl_db_query — round-4 fixes', () => {
   });
 
   // Round-4 #1 — alias `t` collided with user columns aliased as `t`.
-  // The SSH-shape test (above) asserts the new alias `__rl_q_row__` is
-  // used. This test confirms a user column named `t` doesn't break the
-  // happy-path flow now.
+  // ROK-2343 — rows now come from `row_to_json(rl_row)` on a plpgsql record
+  // variable, so no table alias can collide (verified on Postgres 16 with a
+  // `true AS t` column). This test confirms the happy-path flow.
   it('handles user query with column aliased `t` (round-4 #1 regression test)', async () => {
-    // psql executes `row_to_json(__rl_q_row__)` which no longer collides
-    // with the user's `t` column inside the inner SELECT.
     execFileOk('[{"t": "hello"}]\n');
     const result = await execute({
       slug: 'myslug',

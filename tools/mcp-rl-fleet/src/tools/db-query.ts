@@ -16,23 +16,28 @@
 // with SET LOCAL inside the explicit transaction (which DOES bind to the
 // running txn). The real layered defence is:
 //
-//   1. BEGIN; SET TRANSACTION READ ONLY; SET LOCAL statement_timeout='5s';
-//      ...; ROLLBACK; wrapper — **THE** read-only + timeout chokepoint.
-//      SET LOCAL is bound to the current explicit transaction; both ON_ERROR_STOP
-//      and ROLLBACK ensure we never escape it.
-//   2. FORBIDDEN_KEYWORDS pre-check — string-rejects known knobs that
+//   1. ROK-2343 — the caller's SQL is never spliced into SQL, psql or shell
+//      text. It travels base64-encoded inside a fixed script and is opened
+//      server-side as a plpgsql cursor (`OPEN ... FOR EXECUTE`), which
+//      accepts exactly ONE row-returning statement: multi-statement strings,
+//      COMMIT, DDL and SET are refused by Postgres itself. Before ROK-2343
+//      the SQL sat inside `SELECT * FROM (<sql>)` in a multi-statement
+//      `psql -c`, and `1) x; COMMIT; <anything>; --` escaped the read-only
+//      transaction. See db-query-script.ts.
+//   2. BEGIN TRANSACTION READ ONLY + SET LOCAL statement_timeout='5s' —
+//      the read-only + timeout chokepoint. The single cursor statement
+//      cannot end or relax it.
+//   3. FORBIDDEN_KEYWORDS pre-check — string-rejects known knobs that
 //      could flip the read-only GUC. Surface-level pre-filter; NOT the
-//      primary defender. Catches plain-text attempts (`SET default_transaction_read_only`,
-//      `SET SESSION AUTHORIZATION`, `RESET ALL`, `\connect`, and the
-//      `set_config(...)` function family that string-concat bypass uses).
-//   3. SELECT * FROM (<user-sql>) AS rl_user_query LIMIT 1001 —
-//      forces user input to be a single SELECT-able expression at the
-//      SQL-syntax layer; semicolons + DDL + BEGIN/COMMIT inside the subquery
-//      are syntax errors at the Postgres parser. Doubles as the row-limit.
-//   4. `-v ON_ERROR_STOP=1` — psql aborts on first error instead of
-//      running subsequent statements with relaxed state.
-//   5. `-q` (--quiet) — suppresses BEGIN/SET/ROLLBACK command-tag echoes
-//      that would otherwise poison CSV parsing (dogfood-found).
+//      primary defender (`set_config(...)` family, `SET SESSION
+//      AUTHORIZATION`, `RESET ALL`, `\connect`).
+//   4. FETCH stops at 1001 rows (1000 + truncation sentinel).
+//   5. `-v ON_ERROR_STOP=1` + `-q` (no BEGIN/SET/DO/ROLLBACK tag echo).
+//
+// Known gap (ROK-2343, rl-infra side): env-psql connects as the env's
+// superuser role, so a single read-only SELECT can still call superuser
+// functions such as pg_read_file(). Closing that needs a non-superuser
+// read-only role provisioned per env and env-psql connecting as it.
 //
 // Output format: psql emits a single text cell containing a JSON array
 // produced by `json_agg(row_to_json(t))`. JSON has unambiguous NULL
@@ -66,10 +71,11 @@ import {
   shellQuote,
   synthesizeEmptyStderrDiagnostic,
 } from '../exec.js';
+import { buildQueryScript, FETCH_LIMIT, ROW_LIMIT } from './db-query-script.js';
 
 export const TOOL_NAME = 'rl_db_query';
 export const TOOL_DESCRIPTION =
-  'Run a one-shot read-only SQL query against a fleet env Postgres via env-psql. Defends against writes/DDL via BEGIN/SET TRANSACTION READ ONLY/ROLLBACK wrapper + SET LOCAL statement_timeout=5s + FORBIDDEN_KEYWORDS pre-check + subquery LIMIT 1001 wrap + ON_ERROR_STOP. Returns rows as [{col: val,...}] parsed from JSON via `json_agg(row_to_json(...))` — JSON-native NULL encoding (unambiguous; no sentinel-vs-data collision possible). Integers >= Number.MAX_SAFE_INTEGER (2^53−1) come back as JS strings via json-bigint to preserve bigint/numeric precision; safe values stay as JS Number. Caps at 1000 rows (truncated:true flag). v1 is read_only:true only — write-mode is a separate future tool.';
+  'Run a one-shot read-only SQL query against a fleet env Postgres via env-psql. Your SQL is sent base64-encoded and run server-side as ONE cursor statement inside BEGIN TRANSACTION READ ONLY + SET LOCAL statement_timeout=5s, so multi-statement SQL, COMMIT, DDL and writes are refused by Postgres; FORBIDDEN_KEYWORDS pre-check on top. Returns rows as [{col: val,...}] parsed from JSON via `json_agg(row_to_json(...))` — JSON-native NULL encoding (unambiguous; no sentinel-vs-data collision possible). Integers >= Number.MAX_SAFE_INTEGER (2^53−1) come back as JS strings via json-bigint to preserve bigint/numeric precision; safe values stay as JS Number. Caps at 1000 rows (truncated:true flag). v1 is read_only:true only — write-mode is a separate future tool.';
 
 // ---------------------------------------------------------------------------
 // Zod schema (MCP boundary)
@@ -126,9 +132,6 @@ export interface DbQueryResult {
   hint?: string;
 }
 
-const ROW_LIMIT = 1000; // hard cap returned to caller
-const FETCH_LIMIT = ROW_LIMIT + 1; // 1001 — the truncation sentinel
-
 // ---------------------------------------------------------------------------
 // FORBIDDEN_KEYWORDS (architect §D layer 3)
 // ---------------------------------------------------------------------------
@@ -148,6 +151,13 @@ const FETCH_LIMIT = ROW_LIMIT + 1; // 1001 — the truncation sentinel
 // Round-2 dogfood added the `set_config()` function family to block the
 // `set_config('default'||'_transaction_read_only', ...)` string-concat
 // bypass. `current_setting()` (read-only counterpart) is NOT blocked.
+//
+// ROK-2343 — this filter is COSMETIC: it only gives an early, readable
+// error. It is trivially dodged (`"set_config"(...)` with a quoted name
+// passes it), so it is not a security boundary. Postgres enforces
+// read-only: the single server-side cursor inside BEGIN TRANSACTION READ
+// ONLY refuses the flip ("transaction read-write mode must be set before
+// any query") — proven in __tests__/db-query-escape.pg.spec.ts.
 const FORBIDDEN_KEYWORDS: RegExp[] = [
   /\bset\s+(local\s+)?default_transaction_read_only\b/i,
   /\bset\s+session\s+authorization\b/i,
@@ -158,60 +168,16 @@ const FORBIDDEN_KEYWORDS: RegExp[] = [
 ];
 
 /**
- * Build the hardened remote command. The `params.sql` has been pre-stripped
- * of trailing semicolons. All defense layers assembled here in one place.
- *
- * Layers:
- *   1. BEGIN; SET TRANSACTION READ ONLY; SET LOCAL statement_timeout='5s'
- *      — the actual read-only + timeout chokepoint. SET LOCAL is bound to
- *      the current explicit transaction; ROLLBACK ends it cleanly.
- *   2. SELECT * FROM (<user-sql>) AS rl_inner LIMIT 1001 — forces a single
- *      SELECT-able expression at the SQL-syntax layer (semicolons, DDL,
- *      multi-statement reject as Postgres syntax errors).
- *   3. SELECT json_agg(row_to_json(t)) wrap — output is one text cell
- *      with a JSON array. NULL is `null` (unambiguous), no sentinel-vs-
- *      data collision possible (round-3 dogfood proved string sentinels
- *      ALWAYS collide because psql `--csv` only quotes values with
- *      delimiter / quote / newline chars).
- *   4. COALESCE(..., '[]') — empty result is `[]`, not psql's empty-cell.
+ * Build the remote command. The psql script is fixed text plus the
+ * caller's SQL as base64 (db-query-script.ts); it is passed as ONE
+ * shell-quoted `-c` argument, so the remote shell sees no interpolation.
+ * `-A -t` emits just the JSON cell; `-q` hides BEGIN/SET/DO/ROLLBACK tags.
  */
 function buildRemoteCommand(slug: string, sql: string): string {
-  // Strip any combination of trailing semicolons + whitespace (e.g. `;`,
-  // `;  `, `;;`, `; ;`). Reviewer feedback: the single-semicolon strip used
-  // to leave `SELECT 1; ;` with a stray `;` inside the subquery wrap, which
-  // produced a confusing syntax_error. Now the syntax_error path is reserved
-  // for genuine multi-statement attempts.
-  const stripped = sql.trim().replace(/[;\s]+$/, '');
-  // The user's SQL goes inside a sub-subquery so the LIMIT applies BEFORE
-  // json_agg builds the array (bounded memory). The outer COALESCE handles
-  // the zero-row case (json_agg returns NULL → we want `[]`).
-  //
-  // Round-4 #1 — the outer table alias used to be `t`. If a user query
-  // SELECTed a column AS `t`, Postgres preferred the column reference over
-  // the table reference inside `row_to_json(t)` and resolved as
-  // `row_to_json(<col_type>)` (no such overload) — db_query_failed for the
-  // common `SELECT ... AS t FROM ...` idiom. Renamed to a `__rl_`-prefixed
-  // alias that's extremely unlikely to collide with a user column name.
-  const wrappedSql =
-    `BEGIN; ` +
-    `SET TRANSACTION READ ONLY; ` +
-    `SET LOCAL statement_timeout = '5s'; ` +
-    `SELECT COALESCE(json_agg(row_to_json(__rl_q_row__)), '[]'::json)::text ` +
-    `FROM (SELECT * FROM (${stripped}) AS rl_inner LIMIT ${FETCH_LIMIT}) AS __rl_q_row__; ` +
-    `ROLLBACK;`;
-  // `-A -t` (unaligned + tuples-only) emits just the cell value — no
-  // header, no padding. For our single-row, single-cell SELECT, that's
-  // exactly the JSON text we want to parse.
-  //
-  // `-q` (--quiet) suppresses the BEGIN / SET / ROLLBACK command-tag echo
-  // that would otherwise prepend `BEGIN\nSET\n...` to our JSON cell.
-  //
-  // No `-P null=...` needed — JSON is the canonical null encoding now.
-  // No `--csv` — we use tuples-only text output.
   return (
     `/srv/rl-infra/orchestrator/bin/env-psql ${shellQuote(slug)} -- ` +
     `-A -t -q -v ON_ERROR_STOP=1 ` +
-    `-c ${shellQuote(wrappedSql)}`
+    `-c ${shellQuote(buildQueryScript(sql))}`
   );
 }
 
@@ -311,17 +277,21 @@ function classifyError(
         'Query exceeded the 5s statement_timeout. Narrow your WHERE clause or precompute the aggregate.',
     };
   }
-  // Postgres syntax errors. Includes the subquery-wrap rejection path —
-  // any multi-statement / DDL / BEGIN-COMMIT injection becomes a syntax
-  // error inside the subquery.
-  if (/ERROR:\s+syntax error/i.test(stderr)) {
+  // Postgres syntax errors in the caller's single statement.
+  // ROK-2343 — the server-side cursor refuses multi-statement strings
+  // ("cannot open multi-query plan as cursor") and non-SELECT statements
+  // ("cannot open COMMIT query as cursor"); same bucket as a syntax error.
+  if (
+    /ERROR:\s+syntax error/i.test(stderr) ||
+    /ERROR:\s+cannot open .* as cursor/i.test(stderr)
+  ) {
     return {
       ok: false,
       slug,
       error: 'syntax_error',
       message: stderr.trim(),
       hint:
-        'rl_db_query supports a single SELECT statement (wrapped in a subquery for safety). ' +
+        'rl_db_query supports a single SELECT statement (run server-side as one cursor). ' +
         'Multi-statement queries, DDL, and explicit BEGIN/COMMIT/ROLLBACK are rejected.',
     };
   }
@@ -394,8 +364,9 @@ export async function execute(params: DbQueryParams): Promise<DbQueryResult> {
   }
   const { slug, sql } = validated.data;
 
-  // Layer 3 — FORBIDDEN_KEYWORDS pre-check. The four known knobs that flip
-  // the PGOPTIONS read-only GUC mid-session. Cheap, no network cost.
+  // Layer 3 — FORBIDDEN_KEYWORDS pre-check: known read-only / role knobs
+  // (see the list above). Cosmetic early error, no network cost; the
+  // server-side cursor in a READ ONLY transaction is what enforces it.
   for (const re of FORBIDDEN_KEYWORDS) {
     if (re.test(sql)) {
       return {
@@ -416,7 +387,7 @@ export async function execute(params: DbQueryParams): Promise<DbQueryResult> {
   try {
     const { stdout } = await execFileP('ssh', sshArgs, {
       // 16 MB stdout cap — at 1001 rows × reasonable row sizes this is
-      // ample headroom; the subquery LIMIT keeps the actual payload tiny.
+      // ample headroom; the 1001-row FETCH cap keeps the actual payload tiny.
       maxBuffer: 16 * 1024 * 1024,
       timeout: 30_000,
     });
