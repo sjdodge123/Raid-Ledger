@@ -190,6 +190,7 @@ describe('ROK-2295 lane C — the voted line lists slots and is stored', () => {
       messageId: 'line-msg-1',
       discordId: DISCORD_ID,
       slots: [SLOT],
+      postedAt: expect.any(Number) as number,
     });
   });
 

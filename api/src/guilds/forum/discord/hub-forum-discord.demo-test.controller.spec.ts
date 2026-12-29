@@ -19,12 +19,18 @@ import {
   findLivePlanningPost,
   setPlanningPostClosesAt,
 } from './event-planning-posts.queries';
+import { findPollPostThreadId } from './poll-forum-starter.sync';
+import type { PollVoterLines } from './poll-voter-lines.refresh';
 import { HubForumDiscordDemoTestController } from './hub-forum-discord.demo-test.controller';
 
 jest.mock('./event-planning-posts.queries', () => ({
   findLivePlanningPost: jest.fn(),
   setPlanningPostClosesAt: jest.fn(),
 }));
+jest.mock('./poll-forum-starter.sync', () => ({
+  findPollPostThreadId: jest.fn(),
+}));
+const findThreadId = jest.mocked(findPollPostThreadId);
 const findPost = jest.mocked(findLivePlanningPost);
 const setClosesAt = jest.mocked(setPlanningPostClosesAt);
 
@@ -38,6 +44,7 @@ function build() {
     { syncEvent } as unknown as EventPlanningPostsService,
     { sweep } as unknown as HubForumDiscordEventLockSweep,
     {} as EventPlanningSubjectPosts,
+    {} as PollVoterLines,
   );
   return { controller, syncEvent, sweep };
 }
@@ -86,6 +93,7 @@ describe('close-discussion-now (ROK-2272 S8 fixture)', () => {
       {} as EventPlanningPostsService,
       {} as HubForumDiscordEventLockSweep,
       {} as EventPlanningSubjectPosts,
+      {} as PollVoterLines,
     );
     return { controller, update, set, where };
   }
@@ -128,6 +136,7 @@ describe('non-hub poll planning post fixtures (ROK-2272 S10)', () => {
       {} as EventPlanningPostsService,
       {} as HubForumDiscordEventLockSweep,
       { syncPoll } as unknown as EventPlanningSubjectPosts,
+      {} as PollVoterLines,
     );
     return { controller, syncPoll };
   }
@@ -173,5 +182,37 @@ describe('non-hub poll planning post fixtures (ROK-2272 S10)', () => {
       NotFoundException,
     );
     expect(setClosesAt).not.toHaveBeenCalled();
+  });
+});
+
+describe('age-voter-lines (ROK-2466 fixture)', () => {
+  function build() {
+    const ageLines = jest.fn().mockResolvedValue(2);
+    const controller = new HubForumDiscordDemoTestController(
+      {} as ForumDiscordDb,
+      {} as HubForumDiscordGateway,
+      {} as HubForumDiscordSignupPings,
+      {} as EventPlanningPostsService,
+      {} as HubForumDiscordEventLockSweep,
+      {} as EventPlanningSubjectPosts,
+      { ageLines } as unknown as PollVoterLines,
+    );
+    return { controller, ageLines };
+  }
+
+  it('ages the lines of the poll post past the hour', async () => {
+    const { controller, ageLines } = build();
+    findThreadId.mockResolvedValue('d-post-1');
+    await expect(controller.ageVoterLines(31)).resolves.toEqual({ aged: 2 });
+    expect(ageLines).toHaveBeenCalledWith('d-post-1', 3_660_000);
+  });
+
+  it('404s a poll with no Discord post', async () => {
+    const { controller, ageLines } = build();
+    findThreadId.mockResolvedValue(null);
+    await expect(controller.ageVoterLines(31)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(ageLines).not.toHaveBeenCalled();
   });
 });

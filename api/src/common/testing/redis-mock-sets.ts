@@ -94,7 +94,7 @@ function writeHash(
   expiries.delete(key);
 }
 
-/** ROK-2271 — HGETALL / HSET (object form) / HDEL over the backing store. */
+/** ROK-2271 — HGETALL / HGET / HSET (object form) / HDEL over the backing store. */
 export function mockRedisHashes(
   store: Map<string, string>,
   expiries: Map<string, number>,
@@ -102,6 +102,8 @@ export function mockRedisHashes(
   return {
     hgetall: (key: string): Promise<Record<string, string>> =>
       Promise.resolve(readHash(store, key)),
+    hget: (key: string, field: string): Promise<string | null> =>
+      Promise.resolve(readHash(store, key)[field] ?? null),
     hset: (key: string, fields: Record<string, string>): Promise<number> => {
       const hash = readHash(store, key);
       const added = Object.keys(fields).filter((f) => !(f in hash)).length;

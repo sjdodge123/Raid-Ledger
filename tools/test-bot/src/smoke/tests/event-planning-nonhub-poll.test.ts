@@ -10,6 +10,7 @@
  *     tagged ONLY `Poll`, its bot starter linking the poll page;
  *  3. that voter gets ONE ping line (`🗳 <@id> voted: <t:…:f>` — ROK-2295:
  *     it lists their slots); changing the vote adds no second line (anchor: the lock-in line lands after it);
+ *     past the hour (ROK-2466, aged by a fixture) a new vote DOES add a line;
  *     then `@event` in the post makes the bot @mention the poll's other
  *     member (a fixture user linked to a synthetic snowflake), never its author;
  *  4. the organiser votes (an open poll is locked in only by a voter), then
@@ -179,13 +180,45 @@ async function changeVote(
   voter: FixtureUser,
   poll: Poll,
   slotId: number,
+  stance: "yes" | "no" = "no",
 ): Promise<void> {
   const res = await voter.api.post<{ stance?: unknown }>(
     `${schedulePath(poll)}/vote`,
-    { slotId, stance: "no" },
+    { slotId, stance },
   );
-  if (res.stance !== "no")
-    fail("vote change: expected stance 'no' (a non-null second vote)", res);
+  if (res.stance !== stance)
+    fail(`vote change: expected stance '${stance}' (a non-null vote)`, res);
+}
+
+/**
+ * ROK-2466: a vote more than an hour after the voter's line posts a second
+ * line with only the change; undoing it edits that second line.
+ */
+async function voteAfterTheHour(
+  ctx: TestContext,
+  voter: FixtureUser,
+  poll: Poll,
+  post: ThreadChannel,
+  slotId: number,
+): Promise<void> {
+  const me = `<@${ctx.testBotDiscordId}>`;
+  const res = await ctx.api.post<{ aged?: unknown }>(
+    `${FIXTURES}/polls/${String(poll.matchId)}/age-voter-lines`,
+    {},
+  );
+  if (res.aged !== 1) fail("age-voter-lines: expected { aged: 1 }", res);
+  await changeVote(voter, poll, slotId, "yes");
+  await expectInPost(
+    post,
+    `ROK-2466: expected a new "${me} voted: added <t:…>" line after the hour`,
+    (c, wh) => !wh && c.includes(`${me} voted: added <t:`),
+  );
+  await changeVote(voter, poll, slotId);
+  await expectInPost(
+    post,
+    `ROK-2466: undoing the vote should edit the new line to "no changes"`,
+    (c, wh) => !wh && c.includes(`${me} voted: no changes`),
+  );
 }
 
 async function closePostAndSweep(ctx: TestContext, poll: Poll): Promise<void> {
@@ -267,6 +300,7 @@ async function pingThenLockIn(
     (c, wh) =>
       !wh && c.includes(`<@${me}>`) && c.includes("voted: no times right now"),
   );
+  await voteAfterTheHour(ctx, voter, poll, post, slotId);
   await atEventPingsPoll(ctx, poll, post);
   await organiserVotes(ctx, poll, slotId);
   const eventId = await lockIn(ctx, poll, slotId, made);
@@ -277,9 +311,9 @@ async function pingThenLockIn(
     (c, wh) => !wh && c.includes("is happening!") && c.includes(link),
   );
   const lines = await pingLines(post, me);
-  if (lines.length !== 1)
+  if (lines.length !== 2)
     fail(
-      "ROK-2272 S10 R5: a voter is pinged once per post, not once per vote",
+      "ROK-2466: expected two voted lines — the first, and one after the hour",
       lines,
     );
   await closePostAndSweep(ctx, poll);
