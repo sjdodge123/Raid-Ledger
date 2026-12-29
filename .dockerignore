@@ -1,10 +1,13 @@
 # Dependencies
-node_modules
+# `**/` prefixes: a bare pattern matches only at the context root, so nested
+# trees (api/node_modules, web/dist, ...) went into the context and
+# Dockerfile.allinone's `COPY . .` (ROK-2386).
+**/node_modules
 .npm
 
 # Build outputs
-dist
-build
+**/dist
+**/build
 .next
 
 # Development files
@@ -36,16 +39,23 @@ Thumbs.db
 .gitignore
 
 # Documentation (not needed in image)
-*.md
+**/*.md
 !README.md
+# web/public assets are served as-is (e.g. /gg/music/CREDITS.md)
+!web/public/**/*.md
 docs/
 
 # Test files
-*.spec.ts
-*.test.ts
-__tests__
-coverage
+**/*.spec.ts
+**/*.test.ts
+**/__tests__
+**/coverage
 .nyc_output
+
+# Workspaces no image builds (ROK-2386). Safe to drop: no Dockerfile copies
+# their package.json, and api/web/contract import nothing from them.
+tools/
+relay-hub/
 
 # Planning artifacts (not needed in production)
 planning-artifacts/
