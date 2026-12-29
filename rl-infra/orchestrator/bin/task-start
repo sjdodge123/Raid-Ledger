@@ -173,6 +173,9 @@ INITIAL_JSON=$(jq -nc \
     }')
 
 # Create JSON + log files BEFORE returning so callers can poll immediately.
+# Never blocks on the infra deploy lock (the MCP dispatch ssh call times out
+# at 60 s): a deploy that checks idleness after this sees the task running and
+# holds; a task created mid-deploy waits for it in the supervisor below.
 echo "$INITIAL_JSON" > "$JSON_PATH"
 chmod 664 "$JSON_PATH" 2>/dev/null || true
 : > "$LOG_PATH"
@@ -244,6 +247,22 @@ JSON_PATH="$RL_TASKS_DIR/$TASK_ID.json"
 LOG_PATH="$RL_TASKS_DIR/$TASK_ID.log"
 PARSE_DONE="$RL_TASKS_DIR/.$TASK_ID.parse-done"
 rm -f "$PARSE_DONE"
+
+# Autodeploy design §3.3 — wait out an in-flight infra deploy (shared lock,
+# bounded, never a deadlock; see _deploy_lock.sh) before admission and run.
+# shellcheck disable=SC1090,SC1091
+source "$BIN/_deploy_lock.sh"
+deploy_lock::run true 2>>"$LOG_PATH"
+if [[ "$DEPLOY_LOCK_OUTCOME" == timeout ]]; then
+    task::audit "$TASK_ID" "deploy_lock_timeout" "warn" \
+        "$(jq -nc --arg w "$DEPLOY_LOCK_WAIT" "{waited_seconds: (\$w | tonumber? // null)}")" 2>/dev/null || true
+fi
+# Cancelled while waiting on the lock (task-cancel had no pid to kill): never
+# run it. Light tasks skip the admission re-check below (review N2).
+if admission::json_status_terminal "$JSON_PATH"; then
+    rm -f "$RL_TASKS_DIR/$TASK_ID.pid" 2>/dev/null || true
+    exit 0
+fi
 
 # ROK-1470 — heavy-task admission gate. It runs HERE, inside the detached
 # supervisor, so task-start itself still returns in <1s (AC-M1-1) while a
