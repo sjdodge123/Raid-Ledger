@@ -1,18 +1,86 @@
 #!/bin/bash
 set -e
 
+# ROK-2341: /data is app-owned, so app can replace /data/logs (or another
+# app-owned dir) with a symlink. These checks run BEFORE the first mkdir: a
+# dangling symlink makes `mkdir -p` fail with "File exists", and set -e would
+# then abort every boot before any later remediation could run.
+# /data/logs is never legitimately a symlink, so any symlink there is removed.
+if [ -L /data/logs ]; then
+  echo "⚠️  ROK-2341: /data/logs was a symlink — removed"
+  rm -f /data/logs
+fi
+# An operator may point these at another mount on purpose, so only a dangling
+# symlink (the boot-loop case) is removed; chown -Rh below never follows one.
+for d in /data/backups /data/avatars /data/uploads; do
+  if [ -L "$d" ] && [ ! -e "$d" ]; then
+    echo "⚠️  ROK-2341: $d was a dangling symlink — removed"
+    rm -f "$d"
+  fi
+done
+
 # Ensure /data subdirectories exist and have correct ownership
-# (volume mounts may arrive as root-owned empty dirs)
-mkdir -p /data/postgresql /data/redis /data/backups/daily /data/backups/migrations /data/logs /data/ollama/models
+# (volume mounts may arrive as root-owned empty dirs). /data/logs and
+# /data/backups are created further down, after the symlink checks above.
+mkdir -p /data/postgresql /data/redis /data/ollama/models
 chown -R postgres:postgres /data/postgresql
 chown -R redis:redis /data/redis
+
+# ROK-2341: /data and /data/logs are owned by `app`, so the app user can swap
+# any entry in them for a symlink (or hard link) to a root-owned file such as
+# /etc/supervisor.d/raid-ledger.ini. A root step that then touches, chmods,
+# chowns or appends to that path follows the link and hands `app` root on the
+# next restart, undoing ROK-1036. Every root step below on an app-writable path
+# goes through a check first. No app process runs yet (supervisord starts at
+# the end of this script), so a check and the step after it cannot race.
+# Files are created as root with O_EXCL (`set -C`), which refuses a symlink,
+# rather than via su-exec app: on a NAS bind mount that defeats chown, su-exec
+# would fail here with a bare error before the friendly FATAL probe below.
+
+# not_plain_file <path>: true when <path> exists as anything but a regular file
+# with a single link (a symlink, a hard link, a directory, a fifo...).
+# Fail-safe: only a symlink, a non-regular file or a link count stat actually
+# reports above 1 counts. If stat itself fails the hard-link check is skipped
+# with a warning, so a missing applet cannot FATAL every existing install.
+not_plain_file() {
+  local links
+  [ -L "$1" ] && return 0
+  [ -e "$1" ] || return 1
+  [ -f "$1" ] || return 0
+  links=$(stat -c %h "$1" 2>/dev/null) || links=""
+  case "$links" in
+    1) return 1 ;;
+    '' | *[!0-9]*)
+      echo "⚠️  ROK-2341: could not read the link count of $1 — hard-link check skipped" >&2
+      return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+# prepare_log_file <path> <owner:group> <mode>: logs are disposable, so a
+# non-plain entry is removed and an empty file created in its place.
+prepare_log_file() {
+  if not_plain_file "$1"; then
+    echo "⚠️  ROK-2341: $1 was not a plain file (symlink or hard link?) — removed"
+    rm -rf "$1"
+  fi
+  [ -e "$1" ] || ( set -C; : > "$1" )
+  chown -h "$2" "$1"
+  chmod "$3" "$1"
+}
 
 # ROK-1036: prepare app-owned filesystem state. The API now runs as `app`
 # (UID 1001) and needs write access to logs, backups, avatars, uploads, and
 # the persisted JWT secret. Runs synchronously before supervisord so the
 # child processes never observe a half-chowned tree.
+# ROK-2341: /data/logs itself must be a real directory — root creates and
+# chowns files in it and the nginx master (root) opens its logs there. Its
+# symlink check runs at the very top of this script, before the first mkdir.
 mkdir -p /data/logs /data/backups/daily /data/backups/migrations /data/avatars /data/uploads/branding
-chown -R app:app /data/logs /data/backups /data/avatars /data/uploads || true
+# Nothing legitimately symlinks inside /data/logs.
+find /data/logs -maxdepth 1 -type l -exec rm -f {} \;
+# -h: never follow a symlink (busybox -R already uses lchown; -h makes it explicit).
+chown -Rh app:app /data/logs /data/backups /data/avatars /data/uploads || true
 
 # /data parent must be app-writable so the API can CREATE new files at
 # runtime (the ROK-1035 re-encryption sentinel `.jwt_secret_migrated` is
@@ -22,38 +90,55 @@ chown -R app:app /data/logs /data/backups /data/avatars /data/uploads || true
 # ownership (postgres/redis/etc — not affected).
 chown app:app /data
 
-# ROK-1035 .jwt_secret: pre-touch as root so the existing root:root 600 file
+# ROK-1035 .jwt_secret: pre-create as root so the existing root:root 600 file
 # on upgraded volumes flips to app:app 600 without start-api.sh needing
 # parent-directory write permission. chmod 600 matches start-api.sh's
 # invariant. The redirect that start-api.sh performs
 # (`printf '%s' "$JWT_SECRET" > /data/.jwt_secret`) overwrites the existing
 # app-owned file without touching the parent directory.
-touch /data/.jwt_secret
+# ROK-2341: the secret is not disposable, so a non-plain entry stops the boot
+# instead of being deleted.
+if not_plain_file /data/.jwt_secret; then
+  echo "❌ FATAL: /data/.jwt_secret is not a plain file (a symlink or hard link?)."
+  echo "   Boot steps run as root and would follow it. Inspect it, move the real"
+  echo "   secret back to a plain /data/.jwt_secret, then start the container again."
+  echo "   For a hard link (e.g. a volume copied with cp -al), break it with:"
+  echo "   cp /data/.jwt_secret /tmp/s && rm /data/.jwt_secret && mv /tmp/s /data/.jwt_secret"
+  exit 1
+fi
+[ -e /data/.jwt_secret ] || ( set -C; : > /data/.jwt_secret )
+chown -h app:app /data/.jwt_secret
 chmod 600 /data/.jwt_secret
-chown app:app /data/.jwt_secret
 
 # ROK-1035 .jwt_secret_migrated: this is the re-encryption sentinel —
 # `docker-entrypoint.sh:32` skips the migration block when the file exists,
 # so we MUST NOT pre-create it. Only fix ownership if a previous boot
 # already wrote it (pre-ROK-1036 upgrade after ROK-1035 already ran).
-[ -e /data/.jwt_secret_migrated ] && chown app:app /data/.jwt_secret_migrated || true
+# ROK-2341: a symlink there is removed (the re-encryption attempt it guards is
+# idempotent); chown -h never follows one.
+[ -L /data/.jwt_secret_migrated ] && rm -f /data/.jwt_secret_migrated
+[ -f /data/.jwt_secret_migrated ] && chown -h app:app /data/.jwt_secret_migrated || true
 
-# Log file for the api program's tee pipeline. Flip api.log to `app` so the
-# unprivileged tee can append.
-touch /data/logs/api.log
-chown app:app /data/logs/api.log
 # ROK-1164: nginx.log is no longer written (nginx logs to nginx-access.log /
 # nginx-error.log). Remove the empty placeholder earlier images left behind;
 # keep it if it holds anything.
 [ -s /data/logs/nginx.log ] || rm -f /data/logs/nginx.log
 
-# Restore log ownership for the postgres/redis programs after the recursive
-# chown swept their files to `app`. Touch-and-chown so existing files survive
-# unchanged and fresh-install creates an empty file with the right owner.
-touch /data/logs/postgresql.log
-chown postgres:postgres /data/logs/postgresql.log || true
-touch /data/logs/redis.log
-chown redis:redis /data/logs/redis.log || true
+# Log files the services append to. ROK-2341: every one is owned by `app` so
+# logrotate and the supervisor event listener can run as `app` instead of root:
+# - api.log: the api program's tee runs as app.
+# - postgresql.log: the postgres program's tee now runs as app (su-exec).
+# - redis.log: the redis program (tee included) runs as redis; app:redis 0660
+#   lets it append through the group (app is in the redis group, ROK-840).
+# - nginx-*.log: opened by the root nginx master; pre-created app-owned so
+#   logrotate (app) can truncate them from the first boot.
+# - supervisor-events.log: the event listener now runs as app.
+prepare_log_file /data/logs/api.log app:app 0644
+prepare_log_file /data/logs/postgresql.log app:app 0644
+prepare_log_file /data/logs/redis.log app:redis 0660
+prepare_log_file /data/logs/nginx-access.log app:app 0644
+prepare_log_file /data/logs/nginx-error.log app:app 0644
+prepare_log_file /data/logs/supervisor-events.log app:app 0644
 
 # Diagnostic block — one `docker logs` look answers "did chown run?".
 echo "🔒 PRIVILEGE DROP: filesystem prepared for app (UID 1001)"
