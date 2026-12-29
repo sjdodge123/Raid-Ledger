@@ -61,6 +61,9 @@ function fakeRedis() {
     }),
     del: jest.fn(() => Promise.resolve(1)),
     hgetall: jest.fn((k: string) => Promise.resolve(hashes.get(k) ?? {})),
+    hget: jest.fn((k: string, f: string) =>
+      Promise.resolve(hashes.get(k)?.[f] ?? null),
+    ),
     hset: jest.fn((k: string, f: Record<string, string>) => {
       hashes.set(k, { ...(hashes.get(k) ?? {}), ...f });
       return Promise.resolve(1);

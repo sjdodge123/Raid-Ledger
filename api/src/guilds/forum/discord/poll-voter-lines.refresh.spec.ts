@@ -44,6 +44,9 @@ function fakeRedis(hash: Record<string, string> = {}) {
     }),
     del: jest.fn((k: string) => Promise.resolve(claims.delete(k) ? 1 : 0)),
     hgetall: jest.fn((k: string) => Promise.resolve(store.get(k) ?? {})),
+    hget: jest.fn((k: string, f: string) =>
+      Promise.resolve(store.get(k)?.[f] ?? null),
+    ),
     hset: jest.fn((k: string, f: Record<string, string>) => {
       store.set(k, { ...(store.get(k) ?? {}), ...f });
       return Promise.resolve(1);
@@ -228,6 +231,29 @@ describe('PollVoterLines.refreshVoterLines — after the hour (ROK-2466)', () =>
       lines.refreshVoterLines(7, POST),
     ]);
     expect(gateway.mention).toHaveBeenCalledTimes(1);
+  });
+
+  it('an edit that finishes after the line was followed up keeps the new line', async () => {
+    const hash = { '11': lineAged(HOUR - 60_000, [A]) };
+    const { lines, gateway, redis } = setup([row(A), row(B)], hash);
+    const next = { messageId: 'line-next', discordId: '99', slots: [A, B] };
+    gateway.editBotMessage.mockImplementation(async () => {
+      await redis.hset(KEY, { '11': JSON.stringify(next) });
+      return 'ok';
+    });
+    await lines.refreshVoterLines(7, POST);
+    expect(field(redis)).toEqual(next);
+  });
+
+  it('a refresh holding a line already followed up sends nothing', async () => {
+    const old = lineAged(HOUR + 60_000, [A]);
+    const next = { messageId: 'line-next', discordId: '99', slots: [A, B] };
+    const hash = { '11': JSON.stringify(next) };
+    const { lines, gateway, redis } = setup([row(A), row(B)], hash);
+    redis.hgetall.mockResolvedValueOnce({ '11': old });
+    await lines.refreshVoterLines(7, POST);
+    expect(gateway.mention).not.toHaveBeenCalled();
+    expect(field(redis)).toEqual(next);
   });
 
   it('a change made during the send lands on the new line', async () => {

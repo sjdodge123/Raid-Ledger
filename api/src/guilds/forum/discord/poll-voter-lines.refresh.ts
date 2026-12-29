@@ -23,6 +23,7 @@ import { HubForumDiscordOutboundGateway } from './hub-forum-discord-outbound.dis
 import {
   isLineSettled,
   nextLineKey,
+  parseVoterLine,
   sameSlots,
   storedLineText,
   storedVoterLines,
@@ -173,7 +174,8 @@ export class PollVoterLines {
   /**
    * Post the line that follows a settled one. Two refreshes of a post can
    * overlap (the first-vote pass and the card job), and unlike an edit a send
-   * is not repeatable, so only the claim's winner sends.
+   * is not repeatable, so only the claim's winner sends — and only while
+   * `prev` is still the voter's line (a claim can expire under a slow send).
    */
   private async postNext(
     threadId: string,
@@ -185,6 +187,9 @@ export class PollVoterLines {
     const { discordId, slots: base } = prev;
     try {
       if (!(await this.claimOnce(claim))) return false;
+      if (!(await this.isCurrent(threadId, userId, prev.messageId))) {
+        return false;
+      }
       const text = voterChangeLine(discordId, base, slots);
       const messageId = await this.gateway.mention(threadId, text, []);
       const postedAt = Date.now();
@@ -203,7 +208,22 @@ export class PollVoterLines {
     return (await this.redis.set(key, '1', 'EX', ttl, 'NX')) !== null;
   }
 
-  /** One in-place edit; a vanished message (10008 / 404) drops its field. */
+  /** The post's hash still names `messageId` as this voter's line. */
+  private async isCurrent(
+    threadId: string,
+    userId: number,
+    messageId: string,
+  ): Promise<boolean> {
+    const key = voterLinesKey(threadId);
+    const raw = await this.redis.hget(key, String(userId));
+    return raw !== null && parseVoterLine(raw)?.messageId === messageId;
+  }
+
+  /**
+   * One in-place edit; a vanished message (10008 / 404) drops its field. An
+   * overlapping refresh may have followed the line up meanwhile: then the
+   * hash names the new line and is left alone.
+   */
   private async editOne(
     key: string,
     threadId: string,
@@ -217,6 +237,7 @@ export class PollVoterLines {
         next.messageId,
         content,
       );
+      if (!(await this.isCurrent(threadId, userId, next.messageId))) return;
       if (res === 'gone') await this.redis.hdel(key, String(userId));
       else await this.write(key, userId, next);
     } catch (err) {
