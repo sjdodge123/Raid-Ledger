@@ -168,6 +168,8 @@ jobs:
               - 'api/src/plugins/ai/providers/ollama-setup*'
               # TDB:4842: container-release-upgrade's health-wait helper.
               - 'scripts/ci/allinone-wait-healthy.sh'
+              # ROK-2439: the PG runtime asserts both container jobs run.
+              - 'scripts/ci/allinone-assert-postgres.sh'
               # ROK-2382: as for smoke (ROK-1904), an edit to this workflow
               # must run the container jobs it may have changed.
               - '.github/workflows/ci.yml'
@@ -1425,6 +1427,11 @@ jobs:
           docker exec rl-ci-test redis-cli -s /tmp/redis.sock ping | grep -q PONG
           echo "✅ Redis responding on Unix socket"
 
+      # ROK-2439: PG16 from the official postgres image on a fresh initdb:
+      # version, pgvector, pg_stat_statements, tzdata, amcheck, pg_dump.
+      - name: Verify the PostgreSQL runtime
+        run: bash scripts/ci/allinone-assert-postgres.sh rl-ci-test
+
       - name: Verify nginx proxy
         run: |
           # Use 127.0.0.1 to avoid IPv6 resolution issues in CI
@@ -1873,10 +1880,54 @@ jobs:
           fi
           echo "✅ Second boot healthy, nothing re-migrated"
 
+      # ROK-2439: the same PG runtime asserts as container-startup, here on
+      # the volume the previous image initialised (main leg = production's
+      # Alpine-apk PG16 data directory under the official-image PG16).
+      - name: Assert the PostgreSQL runtime on the upgraded volume
+        run: |
+          bash scripts/ci/allinone-assert-postgres.sh rl-up-pr2
+          users=$(docker exec rl-up-pr2 sh -c 'psql "$DATABASE_URL" -tAc "SELECT count(*) FROM users"')
+          echo "PR2_USERS=$users" >> "$GITHUB_ENV"
+          docker stop rl-up-pr2
+
+      # ROK-2439 rollback leg: production rolls back by re-pulling the
+      # previous image onto the same volume, so it must still boot the data
+      # directory the PR image ran on, with nothing lost. A failure here on a
+      # PR that ships a destructive migration means its rollback is not
+      # data-safe, which is worth knowing before merge too.
+      - name: Roll back to the previous image on the same volume
+        env:
+          PREV_REF: ${{ steps.prev.outputs.ref }}
+        run: |
+          docker run -d --name rl-up-rollback \
+            -v "$VOLUME":/data \
+            -p 8080:80 \
+            -e ADMIN_PASSWORD=ci-test-password \
+            -e ENABLE_TELEMETRY=false \
+            "$PREV_REF"
+          bash scripts/ci/allinone-wait-healthy.sh rl-up-rollback 8080 180
+          jwt_fp=$(docker exec rl-up-rollback sha256sum /data/.jwt_secret | cut -d' ' -f1)
+          if [ "$jwt_fp" != "$JWT_FP" ]; then
+            echo "❌ /data/.jwt_secret changed on the rollback boot"
+            exit 1
+          fi
+          num=$(docker exec rl-up-rollback sh -c 'psql "$DATABASE_URL" -tAc "SHOW server_version_num"')
+          users=$(docker exec rl-up-rollback sh -c 'psql "$DATABASE_URL" -tAc "SELECT count(*) FROM users"')
+          echo "rollback boot: server_version_num=$num users=$users (PR image had $PR2_USERS)"
+          case "$num" in ''|*[!0-9]*) echo "❌ Could not read the server version after rollback"; exit 1 ;; esac
+          if [ "$num" -lt 160000 ] || [ "$num" -ge 170000 ]; then
+            echo "❌ Rolled-back image runs server $num, expected PostgreSQL 16.x"; exit 1
+          fi
+          case "$users" in ''|*[!0-9]*) echo "❌ Could not count users after rollback"; exit 1 ;; esac
+          if [ "$users" -lt "$PR2_USERS" ]; then
+            echo "❌ Users were lost on the rollback boot"; exit 1
+          fi
+          echo "✅ Previous image boots the volume the PR image ran on"
+
       - name: Dump container logs on failure
         if: failure()
         run: |
-          for c in rl-up-prev rl-up-pr1 rl-up-pr2; do
+          for c in rl-up-prev rl-up-pr1 rl-up-pr2 rl-up-rollback; do
             docker inspect "$c" >/dev/null 2>&1 || continue
             echo "::group::docker logs $c (tail 300)"
             docker logs "$c" --tail 300 2>&1 || true
@@ -1892,7 +1943,7 @@ jobs:
       - name: Cleanup
         if: always()
         run: |
-          docker rm -f rl-up-prev rl-up-pr1 rl-up-pr2 2>/dev/null || true
+          docker rm -f rl-up-prev rl-up-pr1 rl-up-pr2 rl-up-rollback 2>/dev/null || true
           docker volume rm "$VOLUME" 2>/dev/null || true
 
   # ─── Docker Image Build (main only) ───────────────────────────────
