@@ -391,67 +391,13 @@ rl-infra VM; agents never SSH to it. They stop a runaway from starving sshd
 pages somewhere to go, earlyoom kills the right process early, and the
 drop-ins keep the control plane off the reclaim and kill lists.
 
-1. **zram 4 GiB + 2 GiB swapfile + swappiness.**
-
-   ```bash
-   sudo apt-get install -y systemd-zram-generator
-   printf '[zram0]\nzram-size = 4096\ncompression-algorithm = zstd\nswap-priority = 100\n' \
-     | sudo tee /etc/systemd/zram-generator.conf
-   sudo systemctl daemon-reload && sudo systemctl start systemd-zram-setup@zram0.service
-   # ext4 assumed; on btrfs/XFS use: sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
-   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile
-   sudo swapon --priority 10 /swapfile
-   echo '/swapfile none swap sw,pri=10 0 0' | sudo tee -a /etc/fstab
-   printf 'vm.swappiness=100\nvm.min_free_kbytes=131072\n' | sudo tee /etc/sysctl.d/90-rl-memory.conf
-   sudo sysctl --system
-   swapon --show   # zram0 at priority 100, /swapfile at 10
-   ```
-
-   `vm.swappiness=100` is right only once zram exists; the old value of 10
-   assumed no swap.
-
-2. **earlyoom.** Kill node / jest / eslint / vitest / tsc first, never sshd,
-   dockerd, containerd or the orchestrator.
-
-   ```bash
-   sudo apt-get install -y earlyoom
-   sudo tee /etc/default/earlyoom >/dev/null <<'EOF'
-   EARLYOOM_ARGS="-m 6,3 -s 15,5 -r 60 --prefer ^(node|jest|vitest|eslint|tsc|playwright|chrome)$ --avoid ^(sshd|dockerd|containerd|containerd-shim.*|systemd.*|postgres|traefik|mutagen.*|task-start|bash)$"
-   EOF
-   sudo systemctl enable --now earlyoom && sudo systemctl restart earlyoom
-   journalctl -u earlyoom -n 20 | grep -E 'prefer|avoid'   # regexes with NO quote characters
-   ```
-
-   The regexes are unquoted on purpose: the unit expands `$EARLYOOM_ARGS` by
-   whitespace only, so inner `'…'` quotes would become part of the regex and
-   match nothing. They contain no spaces, and earlyoom matches them against
-   the bare process name (`/proc/PID/comm`), so `^…$` anchors are enough.
-
-   The orchestrator is bash under sshd (`task-start` supervisors), hence
-   `bash` in the avoid list.
-
-3. **Protect sshd / dockerd / containerd from the OOM killer and from reclaim.**
-
-   ```bash
-   for u in ssh docker containerd; do
-     sudo mkdir -p /etc/systemd/system/$u.service.d
-     mm=256M; [ "$u" = ssh ] && mm=128M
-     adj=-900; [ "$u" = containerd ] && adj=-999   # Debian already ships -999 for containerd
-     printf '[Service]\nOOMScoreAdjust=%s\nMemoryMin=%s\n' "$adj" "$mm" \
-       | sudo tee /etc/systemd/system/$u.service.d/90-rl-oom.conf
-   done
-   sudo systemctl daemon-reload
-   systemctl show ssh docker containerd -p OOMScoreAdjust -p MemoryMin
-   ```
-
-   sshd's children inherit its score, so every SSH session, `task-start`
-   supervisor and the host-side Mutagen agent also run at -900. That is
-   intended (the orchestrator is control plane); the test workloads run in
-   containers, which are not children of sshd.
-
-   The new values apply on each unit's next restart. Restart `ssh` from a
-   console session, not over SSH, and restart `docker` only when `rl status`
-   shows no claims.
+**Superseded by ROK-2400.** The old steps 1-3 (zram + disk swapfile,
+earlyoom, `90-rl-oom.conf` drop-ins with `MemoryMin` and an ssh -900 score)
+are retired — do NOT run them: their `90-` drop-ins would override the
+ROK-2400 `50-` ones and their `/etc/default/earlyoom` replaces the current
+regexes. The live VM gets zram, earlyoom, the OOM drop-ins, persistent journald
+and the net watchdog from one idempotent script: see `SETUP.md` → "Memory +
+network resilience (ROK-2400)" → "Apply on the live VM".
 
 4. **Stop-gap: drop to 3 runner slots** until the admission ledger above is
    deployed. Do it only when `rl status` shows slot 4 unclaimed.

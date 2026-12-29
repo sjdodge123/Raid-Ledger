@@ -117,10 +117,19 @@ Rules of thumb:
   heavy runs; lower it only if heavy tasks queue more than you like AND you
   have verified the host tolerates the overlap.
 
-### 1.3  Stage the cloud-init file
+### 1.3  Stage the cloud-init file (NEW VMs ONLY)
+
+> **NEVER run this section against the running VM 200.**
+> `/var/lib/vz/snippets/rl-infra.cloud-init.yaml` is the file VM 200 reads.
+> Copying anything over it, or pointing `qm set 200 --cicustom` anywhere, gives
+> VM 200 a new cloud-init instance-id, and cloud-init re-provisions it at its
+> next boot (see the warning in 1.4). **The existing VM gets new settings only
+> in-guest:** `sudo bash /srv/rl-infra/guest/apply-resilience.sh` — see
+> "Memory + network resilience (ROK-2400)" → "Apply on the live VM".
 
 The cloud-init in this repo lives at `rl-infra/proxmox/cloud-init.yaml`.
-Before you upload it:
+Before you upload it for a NEW VM (`<new-vmid>` = the id you created in 1.2,
+never `200`):
 
 1. Open it locally and replace the placeholder SSH key line:
    ```yaml
@@ -130,15 +139,16 @@ Before you upload it:
    with the contents of `~/.ssh/id_ed25519.pub` from your laptop.
 
 2. SCP it to the Proxmox host's snippets storage (Datacenter → Storage → pick
-   one that supports "Snippets" content, usually `local`):
+   one that supports "Snippets" content, usually `local`) under a **per-VM
+   name** — never over `rl-infra.cloud-init.yaml`:
    ```bash
    scp rl-infra/proxmox/cloud-init.yaml \
-       root@proxmox-host:/var/lib/vz/snippets/rl-infra.cloud-init.yaml
+       root@proxmox-host:/var/lib/vz/snippets/rl-infra-<new-vmid>.cloud-init.yaml
    ```
 
-3. Tell the VM to use it:
+3. Tell the NEW VM to use it, before its first boot:
    ```bash
-   qm set 200 --cicustom "user=local:snippets/rl-infra.cloud-init.yaml"
+   qm set <new-vmid> --cicustom "user=local:snippets/rl-infra-<new-vmid>.cloud-init.yaml"
    ```
 
 ### 1.4  Network — static IP + hostname
@@ -148,10 +158,21 @@ Either (a) make a DHCP reservation in your router for the VM's MAC address (run
 `ipconfig0`:
 
 ```bash
-qm set 200 --ipconfig0 ip=192.168.1.50/24,gw=192.168.1.1
+# NEW VMs ONLY, before their first boot:
+qm set <new-vmid> --ipconfig0 ip=192.168.1.50/24,gw=192.168.1.1
 ```
 
 (Adjust subnet + gateway to your LAN.)
+
+> **Never run `qm set --ipconfig0`, `--nameserver`, `--sshkeys` or a new
+> `--cicustom` snippet against the LIVE fleet VM.** Proxmox derives the
+> cloud-init `instance-id` from the user-data + network-data it generates, so
+> any of those changes gives VM 200 a new instance-id at its next boot and
+> cloud-init re-provisions it: new SSH host keys (laptop, mcp-rl-fleet and
+> Mutagen stop trusting it), a full `apt upgrade` that restarts docker, and the
+> whole `runcmd` again, including `chown -R rl:rl /srv/rl-infra` (env Postgres
+> data dirs are uid 999 and stop starting). See "Memory + network resilience
+> (ROK-2400)" for how the live VM gets its settings instead.
 
 ### 1.5  Boot
 
@@ -735,6 +756,136 @@ rl release                                       # end of session
 ```
 
 That's it.
+
+---
+
+## Memory + network resilience (ROK-2400)
+
+Why: on 2026-12-01 a guest OOM storm (16 GiB, **no swap**) stalled
+`systemd-networkd`; eth0 went to `Failed`, its DHCP client stopped, the lease
+ran out ~16 h later and the VM sat `running` with no IPv4 for 21 h until a
+`qm reset`. The fix has two halves: stop the OOM storm (zram + earlyoom +
+control-plane OOM protection) and make eth0 unable to lose its address
+(netplan `critical: true` + `accept-ra: false`, plus a watchdog that re-heals
+it).
+
+**Two paths, never mixed:**
+
+- **The live VM (200) gets it ONLY from `guest/apply-resilience.sh`.** Do not
+  copy the new `proxmox/cloud-init.yaml` to `local:snippets/`, do not point
+  `--cicustom` at it, and do not change `ipconfig0` (see the warning in 1.4:
+  any of these re-provisions the VM). Editing the repo file changes nothing on
+  VM 200 by itself: Proxmox reads the copy at
+  `/var/lib/vz/snippets/rl-infra.cloud-init.yaml` on proxmox32, and only
+  `scp` + `qm set --cicustom` would change what the VM sees.
+- **New VMs** get the same files from `proxmox/cloud-init.yaml` at first
+  boot (`scripts/test/rl-infra-cloud-init.test.sh` keeps the two identical).
+
+Read-only check on proxmox32, before and after any Proxmox-side change to VM
+200 (it changes nothing):
+
+```bash
+qm cloudinit dump 200 meta      # prints instance-id: <hash>
+```
+
+Record that `instance-id`. **If it ever differs from the value you recorded,
+do not boot or reboot VM 200** — cloud-init would re-provision it at the next
+boot. Put the old settings back first, until the id matches again.
+
+What it installs: `systemd-zram-generator` (zram0 = RAM/4, zstd, priority
+100), `vm.swappiness=100` + `vm.min_free_kbytes=131072`, `earlyoom` (prefers
+the Node test processes — comm `MainThread`/`node`/jest/vitest — and the
+Playwright browsers, largest first; avoids sshd/dockerd/containerd/systemd*/
+postgres/traefik/mutagen/qemu-ga), `OOMScoreAdjust=-900` drop-ins for docker
+and systemd-networkd (sshd already runs its listener at -1000 and containerd
+ships -999; no `MemoryMin`, which would be inert without a `system.slice`
+floor), persistent journald (4 GiB, 30 days), sar history 28 days,
+`qemu-guest-agent`, and `rl-net-watchdog.timer`.
+
+**Runner swap cap:** `docker-compose.yml` now sets `memswap_limit: 6g` (equal
+to `mem_limit`) on every runner, so a runner still hits its own clean 6 GiB
+cgroup OOM instead of swapping another 6 GiB into the shared zram.
+`./rl-infra/deploy.sh` syncs the file but does **not** recreate runners, so
+apply it while the fleet is idle (recreating a runner kills its in-flight
+task), before or together with the apply below:
+`ssh rl@192.168.0.132 'cd /srv/rl-infra && docker compose up -d --no-deps runner-1 runner-2'`
+(add `--profile extra-slots ... runner-3 runner-4` if slots 3-4 run). Check:
+`docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' rl-runner-1`
+prints two equal numbers.
+
+**Apply on the live VM** (once, from the laptop, after `./rl-infra/deploy.sh`):
+
+```bash
+ssh rl@192.168.0.132 'sudo bash /srv/rl-infra/guest/apply-resilience.sh --dry-run'
+ssh rl@192.168.0.132 'sudo bash /srv/rl-infra/guest/apply-resilience.sh'
+```
+
+- Exit codes: `0` done, `1` a step **FAILED** (each failed step is listed at
+  the end — fix the cause and re-run), `3` the eth0 step was deferred.
+- It never restarts docker or containerd (it lowers `oom_score_adj` on their
+  running PIDs instead, never raising a score that is already lower).
+- "Already applied" is checked against the live state, not only the files:
+  zram0 in `swapon`, the sysctls, earlyoom and the watchdog timer enabled and
+  active, networkd's eth0 file carrying `KeepConfiguration`. Anything not live
+  is activated again on the next run.
+- The eth0 step is **deferred (exit 3)** while any fleet task is running or an
+  admission hold exists; re-run when idle, or pass `--force` in a quiet window.
+  When it runs it: checks cloud-init's eth0 is DHCP and that the merged config
+  generates (also in `--dry-run`), keeps the previous file, runs `netplan
+  generate`, arms a transient `rl-netplan-revert.timer` (120 s, survives your
+  SSH session dropping), runs `networkctl reload` + `reconfigure eth0`, and
+  cancels the timer only once eth0 holds its IPv4 address with
+  `KeepConfiguration` for 3 s. Otherwise it restores the previous file at once
+  (or the timer does), so a bad file is never left for the next boot.
+- Verified means: eth0 holds its IPv4 address and a default route, networkd
+  reports it `routable` + `configured`, and its file has `KeepConfiguration`,
+  for 3 s in a row.
+- The generate/arm/reconfigure/verify/cancel part runs **detached from your SSH
+  session**, so the reconfigure blip dropping the session cannot stop it from
+  cancelling the timer. **If your SSH session drops, wait ~2 min, reconnect and
+  read `/var/lib/rl-resilience/netplan-confirm.log`** (it ends with "revert
+  timer cancelled" or a `FAILED:` line), then re-run the script; a re-run on an
+  applied VM prints "already applied".
+- A reboot inside the 120 s window keeps the new file unverified (the timer
+  lives in `/run`); that is safe, because `netplan generate` already accepted it.
+
+**Verify:**
+
+```bash
+ssh rl@192.168.0.132 'swapon --show; sysctl vm.swappiness;   systemctl is-active earlyoom qemu-guest-agent rl-net-watchdog.timer;   grep -h KeepConfiguration /run/systemd/network/*eth0*.network;   cat /proc/$(systemctl show -p MainPID --value systemd-networkd)/oom_score_adj;   systemctl list-timers rl-netplan-revert.timer --no-pager;   journalctl -u rl-net-watchdog -n 5 --no-pager'
+qm guest cmd 200 ping && echo agent-ok      # on proxmox32
+```
+
+Expect `/dev/zram0`, `100`, three `active`, `KeepConfiguration=true`, `-900`
+and **no** `rl-netplan-revert.timer`. The watchdog logs `net-watchdog: eth0
+lost address, reconfiguring` (or `lost default route` / `networkd link state
+failed`) when it acts; it waits 5 min between actions, restarts
+`systemd-networkd` after 3 failed reconfigures and never reboots. Search for
+it with `journalctl -t net-watchdog`.
+
+**Optional on proxmox32** (not done by the script; needs a cold restart of VM
+200 in a quiet window, wrapped in an uptime-kuma maintenance):
+
+- Stop auto-ballooning: `qm set 200 --balloon 0` (VM 200 currently has
+  `--balloon 8192`, below the 15360 floor in "Optional — Proxmox memory
+  ballooning" above). This moves pressure to the host, which already swaps the
+  pelican VM — check `free -m` on proxmox32 first. It is not a cloud-init
+  setting, but run `qm cloudinit dump 200 meta` before and after anyway.
+- `qm set 200 --agent enabled=1` is already set; the guest agent now exists to
+  answer it.
+- There is deliberately **no** "pin a static `ipconfig0`" step for the live
+  VM: it would re-provision it, and `critical: true` already means the DHCP
+  address is never dropped. Keep the UniFi DHCP reservation.
+
+Revert in the guest (quiet window): `sudo systemctl disable --now
+rl-net-watchdog.timer earlyoom`, `sudo swapoff /dev/zram0`, then `sudo rm
+/etc/netplan/90-rl-eth0-resilience.yaml /etc/systemd/zram-generator.conf
+/etc/sysctl.d/99-rl-resilience.conf /etc/default/earlyoom
+/etc/systemd/system/*.service.d/50-rl-oom-protect.conf
+/etc/systemd/journald.conf.d/50-rl-retention.conf
+/etc/systemd/system/rl-net-watchdog.* /usr/local/sbin/rl-net-watchdog`, then
+`sudo systemctl daemon-reload && sudo netplan generate && sudo networkctl
+reload`.
 
 ---
 
