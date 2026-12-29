@@ -3,6 +3,8 @@
  * place only when the voter's slots changed; a vanished message drops its
  * hash field; a post with no hash (lines sent before this story) is left
  * alone; nothing here ever throws into the poll-card job.
+ * ROK-2466 — more than an hour after it was posted, a line stays as it is
+ * and the change goes out as a new line listing only what changed.
  */
 import { Logger } from '@nestjs/common';
 import type Redis from 'ioredis';
@@ -17,22 +19,30 @@ const A = '2026-11-23T18:00:00.000Z';
 const B = '2026-11-24T18:00:00.000Z';
 const t = (iso: string) => `<t:${Date.parse(iso) / 1000}:f>`;
 
-/** A db whose one read is the joined `yes` votes: `rows` as given. */
-function fakeDb(rows: { userId: number; at: Date }[]) {
+/** Reads: the joined `yes` votes (`rows`) and the membership probe. */
+function fakeDb(rows: { userId: number; at: Date }[], isMember: boolean) {
   const chain = {
     select: () => chain,
     from: () => chain,
     innerJoin: () => chain,
     where: () => chain,
-    orderBy: () => Promise.resolve(rows),
+    orderBy: () => Promise.resolve([...rows]),
+    limit: () => Promise.resolve(isMember ? [{ id: 1 }] : []),
   };
   return chain;
 }
 
 function fakeRedis(hash: Record<string, string> = {}) {
   const store = new Map<string, Record<string, string>>([[KEY, { ...hash }]]);
+  const claims = new Set<string>();
   return {
     store,
+    set: jest.fn((k: string) => {
+      if (claims.has(k)) return Promise.resolve(null);
+      claims.add(k);
+      return Promise.resolve('OK');
+    }),
+    del: jest.fn((k: string) => Promise.resolve(claims.delete(k) ? 1 : 0)),
     hgetall: jest.fn((k: string) => Promise.resolve(store.get(k) ?? {})),
     hset: jest.fn((k: string, f: Record<string, string>) => {
       store.set(k, { ...(store.get(k) ?? {}), ...f });
@@ -51,14 +61,19 @@ function fakeRedis(hash: Record<string, string> = {}) {
 const stored = (slots: string[], messageId = 'line-1') =>
   JSON.stringify({ messageId, discordId: '99', slots });
 
-function setup(rows: { userId: number; at: Date }[], hash = {}) {
+function setup(
+  rows: { userId: number; at: Date }[],
+  hash = {},
+  isMember = true,
+) {
   const gateway = {
     isOnline: jest.fn().mockReturnValue(true),
     editBotMessage: jest.fn().mockResolvedValue('ok'),
+    mention: jest.fn().mockResolvedValue('line-next'),
   };
   const redis = fakeRedis(hash);
   const lines = new PollVoterLines(
-    fakeDb(rows) as unknown as ForumDiscordDb,
+    fakeDb(rows, isMember) as unknown as ForumDiscordDb,
     gateway as unknown as HubForumDiscordOutboundGateway,
     redis as unknown as Redis,
   );
@@ -132,6 +147,112 @@ describe('PollVoterLines.refreshVoterLines', () => {
     await lines.refreshVoterLines(7, POST);
     expect(redis.hgetall).not.toHaveBeenCalled();
     expect(gateway.editBotMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('PollVoterLines.refreshVoterLines — after the hour (ROK-2466)', () => {
+  const HOUR = 3_600_000;
+  const lineAged = (ms: number, slots: string[]) =>
+    JSON.stringify({
+      messageId: 'line-1',
+      discordId: '99',
+      slots,
+      postedAt: Date.now() - ms,
+    });
+  const row = (iso: string, userId = 11) => ({ userId, at: new Date(iso) });
+  const field = (redis: ReturnType<typeof fakeRedis>): unknown =>
+    JSON.parse(redis.store.get(KEY)?.['11'] ?? 'null');
+
+  it('within the hour the line is edited, not followed', async () => {
+    const hash = { '11': lineAged(HOUR - 60_000, [A]) };
+    const { lines, gateway } = setup([row(A), row(B)], hash);
+    await lines.refreshVoterLines(7, POST);
+    expect(gateway.editBotMessage).toHaveBeenCalledTimes(1);
+    expect(gateway.mention).not.toHaveBeenCalled();
+  });
+
+  it('a new date posts one new line with only that date, pinging nobody', async () => {
+    const hash = { '11': lineAged(HOUR + 60_000, [A]) };
+    const { lines, gateway, redis } = setup([row(A), row(B)], hash);
+    await lines.refreshVoterLines(7, POST);
+    expect(gateway.mention.mock.calls).toEqual([
+      [POST, `\u{1F5F3} <@99> voted: added ${t(B)}`, []],
+    ]);
+    expect(gateway.editBotMessage).not.toHaveBeenCalled();
+    expect(field(redis)).toMatchObject({
+      messageId: 'line-next',
+      slots: [A, B],
+      base: [A],
+    });
+  });
+
+  it('later changes edit the new line, still listing changes from the old one', async () => {
+    const rows = [row(A), row(B)];
+    const hash = { '11': lineAged(HOUR + 60_000, [A]) };
+    const { lines, gateway } = setup(rows, hash);
+    await lines.refreshVoterLines(7, POST);
+    rows.shift();
+    await lines.refreshVoterLines(7, POST);
+    expect(gateway.mention).toHaveBeenCalledTimes(1);
+    expect(gateway.editBotMessage.mock.calls).toEqual([
+      [
+        POST,
+        'line-next',
+        `\u{1F5F3} <@99> voted: added ${t(B)} \u00B7 removed ${t(A)}`,
+      ],
+    ]);
+  });
+
+  it('a member who only removed dates gets a new line', async () => {
+    const hash = { '11': lineAged(HOUR + 60_000, [A]) };
+    const { lines, gateway } = setup([], hash);
+    await lines.refreshVoterLines(7, POST);
+    expect(gateway.mention.mock.calls).toEqual([
+      [POST, `\u{1F5F3} <@99> voted: removed ${t(A)}`, []],
+    ]);
+  });
+
+  it('a person an organiser removed did not vote: the old line is edited', async () => {
+    const hash = { '11': lineAged(HOUR + 60_000, [A]) };
+    const { lines, gateway } = setup([], hash, false);
+    await lines.refreshVoterLines(7, POST);
+    expect(gateway.mention).not.toHaveBeenCalled();
+    expect(gateway.editBotMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('two overlapping refreshes post one new line', async () => {
+    const hash = { '11': lineAged(HOUR + 60_000, [A]) };
+    const { lines, gateway } = setup([row(A), row(B)], hash);
+    await Promise.all([
+      lines.refreshVoterLines(7, POST),
+      lines.refreshVoterLines(7, POST),
+    ]);
+    expect(gateway.mention).toHaveBeenCalledTimes(1);
+  });
+
+  it('a change made during the send lands on the new line', async () => {
+    const rows = [row(A), row(B)];
+    const hash = { '11': lineAged(HOUR + 60_000, [A]) };
+    const { lines, gateway } = setup(rows, hash);
+    gateway.mention.mockImplementation(() => {
+      rows.pop();
+      return Promise.resolve('line-next');
+    });
+    await lines.refreshVoterLines(7, POST);
+    expect(gateway.editBotMessage.mock.calls).toEqual([
+      [POST, 'line-next', '\u{1F5F3} <@99> voted: no changes'],
+    ]);
+  });
+
+  it('a failed send is retried by the next refresh', async () => {
+    const hash = { '11': lineAged(HOUR + 60_000, [A]) };
+    const { lines, gateway, redis } = setup([row(A), row(B)], hash);
+    gateway.mention.mockRejectedValueOnce(new Error('rate limited'));
+    await expect(lines.refreshVoterLines(7, POST)).resolves.toBeUndefined();
+    expect(field(redis)).toMatchObject({ messageId: 'line-1', slots: [A] });
+    await lines.refreshVoterLines(7, POST);
+    expect(gateway.mention).toHaveBeenCalledTimes(2);
+    expect(field(redis)).toMatchObject({ messageId: 'line-next' });
   });
 });
 

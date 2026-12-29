@@ -8,6 +8,7 @@
  * poll has a real match in `scheduling` and real vote rows.
  * ROK-2295 lane C: the line lists the voter's `yes` slots and a later
  * refresh edits it in place (a `no` slot is never listed).
+ * ROK-2466: past the hour, the refresh posts a new line with the change.
  */
 import { randomBytes } from 'crypto';
 import { eq } from 'drizzle-orm';
@@ -307,6 +308,37 @@ describe('ROK-2272 S10 voter pings — non-hub poll (registry post)', () => {
     await voterLines.refreshVoterLines(poll.matchId, row.discordThreadId);
     expect(out.spies.editBotMessage).toHaveBeenCalledTimes(1);
     expect(mentions()).toHaveLength(1);
+  });
+
+  it('ROK-2466: past the hour a change posts a new line; a removed voter only gets an edit', async () => {
+    const poll = await newPoll(null, [ctx.ids.signed]);
+    const members = schema.communityLineupMatchMembers;
+    await db().insert(members).values({
+      matchId: poll.matchId,
+      userId: ctx.ids.signed,
+      source: 'voted',
+    });
+    await pings.planningVote(voteBy(poll, ctx.ids.signed));
+    const { discordThreadId: post } = await postRow(poll.matchId);
+    const voterLines = app().get(PollVoterLines);
+
+    expect(await voterLines.ageLines(post, 2 * HOUR)).toBe(1);
+    const later = await answerSlot(poll.matchId, ctx.ids.signed, 48, 'yes');
+    await voterLines.refreshVoterLines(poll.matchId, post);
+    const head = `\u{1F5F3} <@${discordIds.signed}> voted:`;
+    expect(mentions().slice(1)).toEqual([
+      [post, `${head} added ${ts(later)}`, []],
+    ]);
+    expect(out.spies.editBotMessage).not.toHaveBeenCalled();
+
+    await voterLines.ageLines(post, 2 * HOUR);
+    await db()
+      .delete(schema.communityLineupScheduleVotes)
+      .where(eq(schema.communityLineupScheduleVotes.userId, ctx.ids.signed));
+    await db().delete(members).where(eq(members.matchId, poll.matchId));
+    await voterLines.refreshVoterLines(poll.matchId, post);
+    expect(mentions()).toHaveLength(2);
+    expect(out.spies.editBotMessage).toHaveBeenCalledTimes(1);
   });
 
   it('a cleared tap creates no post and pings nobody', async () => {

@@ -32,6 +32,9 @@ import {
 } from './hub-forum-discord-signup-pings.target';
 import { HubForumDiscordGateway } from './hub-forum-discord.gateway';
 import { findBinding, type ForumDiscordDb } from './hub-forum-discord.queries';
+import { VOTER_LINE_EDIT_WINDOW_MS } from './hub-forum-discord-poll-voter-pings';
+import { findPollPostThreadId } from './poll-forum-starter.sync';
+import { PollVoterLines } from './poll-voter-lines.refresh';
 
 /** What the OQ-9 probe reports — never the token itself. */
 export interface WebhookTokenProbe {
@@ -63,6 +66,7 @@ export class HubForumDiscordDemoTestController {
     private readonly planning: EventPlanningPostsService,
     private readonly lockSweep: HubForumDiscordEventLockSweep,
     private readonly subjects: EventPlanningSubjectPosts,
+    private readonly voterLines: PollVoterLines,
   ) {}
 
   @Get(':guildId/webhook-token')
@@ -167,5 +171,20 @@ export class HubForumDiscordDemoTestController {
       new Date(Date.now() - 1000),
     );
     return { postId: post.id };
+  }
+
+  /**
+   * ROK-2466 — make a poll's voted lines older than the hour in which they
+   * are edited, so the voter's next change posts a new line. No smoke can
+   * wait the hour out.
+   */
+  @Post('polls/:matchId/age-voter-lines')
+  async ageVoterLines(
+    @Param('matchId', ParseIntPipe) matchId: number,
+  ): Promise<{ aged: number }> {
+    const threadId = await findPollPostThreadId(this.db, matchId);
+    if (threadId === null) throw new NotFoundException('Poll has no post');
+    const ms = VOTER_LINE_EDIT_WINDOW_MS + 60_000;
+    return { aged: await this.voterLines.ageLines(threadId, ms) };
   }
 }

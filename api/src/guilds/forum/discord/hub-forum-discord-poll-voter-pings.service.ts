@@ -11,7 +11,8 @@
  * marks it deleted on either arm, so later votes stop claiming and failing.
  *
  * ROK-2295 lane C: the one line lists the voter's slots read at send time
- * and its message id is stored (`PollVoterLines`), so later votes edit it.
+ * and its message id is stored (`PollVoterLines`), so later votes edit it
+ * (ROK-2466: for an hour; after that they post a new line there).
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
@@ -136,6 +137,7 @@ export class HubForumDiscordPollVoterPings {
       messageId,
       discordId,
       slots,
+      postedAt: Date.now(),
     });
     // Codex P2 / review m-1: a vote change during the send may have run its
     // coalesced refresh before this line was stored (and skipped it). One
